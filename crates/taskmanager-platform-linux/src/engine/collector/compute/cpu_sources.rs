@@ -14,7 +14,7 @@ mod temperatures;
 pub(crate) mod throttle;
 use temperatures::observe_temperatures_from_paths;
 
-const SYSINFO_PROVIDER: &str = "linux.telemetry.cpu.sysinfo";
+pub(crate) const SYSINFO_PROVIDER: &str = "linux.telemetry.cpu.sysinfo";
 const CPUFREQ_PROVIDER: &str = "linux.telemetry.cpu.cpufreq";
 const BOGOMIPS_PROVIDER: &str = "linux.telemetry.cpu.bogomips";
 const TEMPERATURE_PROVIDER: &str = "linux.telemetry.cpu.hwmon-temperature";

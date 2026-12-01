@@ -158,6 +158,11 @@ fn scenario_tokens_parse_strictly() {
         ),
         ("apps-zero-gray", CaptureScenario::AppsZeroGray),
         ("apps-group-expanded", CaptureScenario::AppsGroupExpanded),
+        ("apps-container-group", CaptureScenario::AppsContainerGroup),
+        (
+            "performance-chart-detached",
+            CaptureScenario::PerformanceChartDetached,
+        ),
         ("apps-identity-matrix", CaptureScenario::AppsIdentityMatrix),
         ("sidebar-hidden", CaptureScenario::SidebarHidden),
         ("sidebar-edit", CaptureScenario::SidebarEdit),
@@ -615,6 +620,50 @@ fn apps_group_capture_keeps_a_bounded_expanded_fixture_after_refresh() {
     evidence.mark_apps_group_expanded_ready(true);
     assert!(evidence.scenario_ready());
     assert!(!evidence.apps_group_expanded_requested());
+
+    let before = processes.len();
+    assert!(
+        evidence
+            .on_processes_update(true, PROCESSES_OBSERVED_AT_MS, &mut processes)
+            .is_none()
+    );
+    assert_eq!(processes.len(), before, "fixture refresh must stay bounded");
+}
+
+#[test]
+fn apps_container_capture_keeps_two_typed_buckets_and_a_host_row() {
+    let mut evidence = CaptureEvidence::for_test(Some(CaptureScenario::AppsContainerGroup));
+    let mut snapshot = SystemSnapshot::default();
+    evidence.on_snapshot(&mut snapshot);
+    let mut processes = Vec::new();
+
+    assert!(
+        evidence
+            .on_processes_update(true, PROCESSES_OBSERVED_AT_MS, &mut processes)
+            .is_none()
+    );
+    assert!(evidence.apps_container_group_requested());
+    assert_eq!(processes.len(), 5);
+    let mut runtimes = processes
+        .iter()
+        .filter_map(|process| {
+            process
+                .current_container_metadata()
+                .map(|metadata| metadata.runtime.display_label())
+        })
+        .collect::<Vec<_>>();
+    runtimes.sort_unstable();
+    assert_eq!(runtimes, ["Docker", "Docker", "Podman", "Podman"]);
+    assert!(
+        processes
+            .iter()
+            .any(|process| process.current_container_metadata().is_none())
+    );
+
+    evidence.mark_apps_container_group_ready(false);
+    assert!(!evidence.scenario_ready());
+    evidence.mark_apps_container_group_ready(true);
+    assert!(evidence.scenario_ready());
 
     let before = processes.len();
     assert!(

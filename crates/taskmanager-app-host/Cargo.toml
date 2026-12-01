@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-app-host"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Toolkit-neutral native application composition for TaskForest"
 publish = false
@@ -20,7 +20,7 @@ taskforest-contract = { path = "../taskforest-contract" }
 taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime" }
 taskforest-ipc = { path = "../taskforest-ipc" }
 crossbeam-channel = "0.5"
-ctrlc = { version = "3.5", features = ["termination"] }
+ctrlc = { version = "3.5.3", features = ["termination"] }
 zhuge-ui-core.workspace = true
 
 [dev-dependencies]

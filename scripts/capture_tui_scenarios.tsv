@@ -134,6 +134,8 @@ apps-search-highlight	applications	default	120	36	gnome-dark
 apps-search-highlight-compact	applications	default	54	16	gnome-dark
 apps-group-expanded	applications	default	120	36	gnome-dark
 apps-group-expanded-compact	applications	default	54	16	gnome-dark
+apps-container-group	applications	default	120	36	gnome-dark
+apps-container-group-compact	applications	default	54	16	gnome-dark
 telemetry-paused	performance	default	120	36	gnome-dark
 telemetry-paused-compact	performance	default	54	16	gnome-dark
 service-details-logs	services	default	120	36	gnome-dark

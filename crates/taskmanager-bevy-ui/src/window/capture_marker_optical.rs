@@ -2,7 +2,7 @@
 
 use super::capture_marker::CaptureAccess;
 use super::capture_marker_interactive::has_all_texts;
-use crate::glass::optical::{OpticalGlassBinding, OpticalGlassSurface, OpticalNestingDepths};
+use crate::glass::optical::{OpticalGlassBinding, OpticalGlassSurface};
 use crate::help_overlay::HelpOverlay;
 use crate::menu_modal::{MenuModalChanged, MenuModalPopover};
 use crate::pages::processes::card_lane::{
@@ -14,6 +14,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::With;
 use bevy::ecs::system::{Query, Res, SystemParam};
+use bevy::math::Rect;
 use bevy::ui::{ComputedNode, Display, Node, UiGlobalTransform};
 
 #[derive(SystemParam)]
@@ -61,14 +62,13 @@ pub(super) struct HelpGlassCapture<'w, 's> {
     parents: Query<'w, 's, &'static ChildOf>,
 }
 
-/// Measured facts behind a production two-layer optical capture.
+/// Measured facts behind a production optical capture.
 ///
-/// The resource reports the real stack-derived depth, while the query reports
-/// the live material binding: a Painted fallback on either layer cannot pass
-/// as optical evidence.
+/// The query reports the live material binding: a Painted fallback cannot
+/// pass as optical evidence. Nesting depth is not required, because a menu
+/// anchored beside a card is still a real optical surface and a real menu.
 #[derive(SystemParam)]
 pub(super) struct NestedGlassCapture<'w, 's> {
-    depths: Option<Res<'w, OpticalNestingDepths>>,
     surfaces: Query<
         'w,
         's,
@@ -76,27 +76,74 @@ pub(super) struct NestedGlassCapture<'w, 's> {
             Entity,
             &'static OpticalGlassBinding,
             &'static OpticalGlassSurface,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
         ),
     >,
-    menus: Query<'w, 's, Entity, With<MenuModalPopover>>,
+    menus: Query<
+        'w,
+        's,
+        (Entity, &'static ComputedNode, &'static UiGlobalTransform),
+        With<MenuModalPopover>,
+    >,
     parents: Query<'w, 's, &'static ChildOf>,
 }
 
 impl NestedGlassCapture<'_, '_> {
-    pub(super) fn attached_pair(&self) -> Option<(u8, u8)> {
-        let depths = self.depths.as_deref()?;
-        let top_level = self.surfaces.iter().any(|(entity, binding, _)| {
-            matches!(binding, OpticalGlassBinding::Optical(_)) && depths.depth_of(entity) == 0
-        });
-        let nested_menu = self.menus.iter().any(|menu| {
-            self.surfaces.iter().any(|(entity, binding, _)| {
+    /// At least one non-menu surface is bound to the real optical material.
+    fn optical_card_bound(&self) -> bool {
+        self.surfaces.iter().any(|(entity, binding, _, _, _)| {
+            matches!(binding, OpticalGlassBinding::Optical(_))
+                && !self
+                    .menus
+                    .iter()
+                    .any(|(menu, _, _)| is_descendant(entity, menu, &self.parents))
+        })
+    }
+
+    /// The mounted menu owns an optical surface under it.
+    fn optical_menu_bound(&self) -> bool {
+        self.menus.iter().any(|(menu, _, _)| {
+            self.surfaces.iter().any(|(entity, binding, _, _, _)| {
                 matches!(binding, OpticalGlassBinding::Optical(_))
-                    && depths.depth_of(entity) == 1
                     && is_descendant(entity, menu, &self.parents)
             })
-        });
-        (top_level && nested_menu).then_some((0, 1))
+        })
     }
+
+    /// Whether a menu actually sits over an optical card.
+    ///
+    /// The menu itself carries an optical surface, so its own rectangle is
+    /// excluded. A menu anchored beside a card is a real optical surface and
+    /// a real menu, but it does not need the second-layer chain capture.
+    fn menu_overlaps_optical_card(&self) -> bool {
+        self.menus.iter().any(|(menu, menu_node, menu_transform)| {
+            let menu_rect = measured_rect(menu_node, menu_transform);
+            self.surfaces
+                .iter()
+                .any(|(entity, binding, _, node, transform)| {
+                    matches!(binding, OpticalGlassBinding::Optical(_))
+                        && !is_descendant(entity, menu, &self.parents)
+                        && rects_overlap(menu_rect, measured_rect(node, transform))
+                })
+        })
+    }
+
+    fn optical_menu_ready(&self) -> bool {
+        self.optical_card_bound() && self.optical_menu_bound()
+    }
+}
+
+fn measured_rect(node: &ComputedNode, transform: &UiGlobalTransform) -> Rect {
+    let half = node.size() / 2.0;
+    Rect::from_corners(transform.translation - half, transform.translation + half)
+}
+
+fn rects_overlap(left: Rect, right: Rect) -> bool {
+    left.min.x < right.max.x
+        && right.min.x < left.max.x
+        && left.min.y < right.max.y
+        && right.min.y < left.max.y
 }
 
 /// Whole card groups and the measured dashboard protect the lane viewport.
@@ -168,13 +215,13 @@ pub(super) fn attached_help_surface(glass: &HelpGlassCapture<'_, '_>) -> bool {
     })
 }
 
-/// An optical menu capture needs an attached depth-0 surface, the mounted menu
-/// attached at depth 1, and complete card-lane bounds.
+/// An optical menu capture needs a real optical card, the mounted menu bound
+/// to the optical material, and complete card-lane bounds.
 pub(super) fn nested_optical_ready(
     access: &CaptureAccess<'_, '_>,
     glass: &NestedGlassCapture<'_, '_>,
 ) -> bool {
-    glass.attached_pair() == Some((0, 1)) && card_lane_bounds_ready(access)
+    glass.optical_menu_ready() && card_lane_bounds_ready(access)
 }
 
 pub(super) fn optical_menu_capture_ready(access: &mut CaptureAccess<'_, '_>) -> bool {
@@ -222,7 +269,8 @@ pub(super) fn optical_menu_capture_ready(access: &mut CaptureAccess<'_, '_>) -> 
     }
     !hardware_optical_capture_requested()
         || (nested_optical_ready(access, &access.nested_glass)
-            && access.chain_cameras.iter().any(|camera| camera.is_active))
+            && (!access.nested_glass.menu_overlaps_optical_card()
+                || access.chain_cameras.iter().any(|camera| camera.is_active)))
 }
 
 fn hardware_optical_capture_requested() -> bool {

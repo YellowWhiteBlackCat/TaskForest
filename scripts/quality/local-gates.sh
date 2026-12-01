@@ -84,6 +84,18 @@ set -u
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo"
 
+# A second gate owner would share the same log, cargo cache, and optical
+# receipt, producing interleaved evidence and duplicate GPU work. Serialize
+# invocations where flock exists; macOS keeps the historical unlocked path.
+if command -v flock >/dev/null 2>&1; then
+    gate_lock="${TMPDIR:-/tmp}/taskforest-local-gates-${UID:-0}.lock"
+    exec 9>"$gate_lock"
+    flock -n 9 || {
+        echo "local-gates: another gate run already owns $gate_lock" >&2
+        exit 2
+    }
+fi
+
 export CARGO_BUILD_JOBS="${JOBS:-4}"
 scratch_root="${TM_SCRATCH_ROOT:-$(dirname "$repo")/.agent-scratch}"
 if ! mkdir -p "$scratch_root" 2>/dev/null || ! test -w "$scratch_root"; then
@@ -100,10 +112,10 @@ export TMPDIR="$scratch_root/local-gates-$$-$(date +%s)/tmp"
 scratch="${TMPDIR%/tmp}"
 mkdir -p "$TMPDIR"
 
-# Keep local Cargo invocations on the same pinned 1.99.1 toolchain and warning
+# Keep local Cargo invocations on the same pinned 1.100.0 toolchain and warning
 # policy as CI. The repository's rust-version remains a compatibility floor;
 # it is not the toolchain selected for the current gate run.
-export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.1}"
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.100.0}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
 rustflags="${RUSTFLAGS:-}"
@@ -500,6 +512,7 @@ if maybe visual-capture-coverage; then
 fi
 if maybe bevy-optical-capability-self; then
     run_stage bevy-optical-capability-self quick run_py scripts/quality/bevy_optical_capability_guard.py --self-test
+    run_stage bevy-frame-performance-self quick run_py scripts/quality/bevy_frame_performance.py --self-test
 fi
 if maybe bevy-optical-capability; then
     run_stage bevy-optical-capability quick run_py scripts/quality/bevy_optical_capability_guard.py --repo-root "$repo"

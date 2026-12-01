@@ -906,6 +906,9 @@ fn text_input_word_navigation_and_deletion() {
 #[path = "input_arms.rs"]
 mod dispatch_arms;
 
+#[path = "keyboard_flow.rs"]
+mod keyboard_flow;
+
 #[test]
 fn diagnostic_review_owns_keys_until_dismissed() {
     use crate::pages::system::diagnostic_modal::{self, DiagnosticCommand};

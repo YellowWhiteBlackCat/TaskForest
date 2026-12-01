@@ -151,10 +151,10 @@ else
         rustup target add "$musl_target"
         # mold's static-pie support is not a release gate; the musl link uses
         # the default linker instead of betting the artifact on it.
-        RUSTFLAGS="${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}" \
+        RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}}" \
             cargo build --locked --release -p taskmanager-tui --target "$musl_target" \
             -j "${CARGO_BUILD_JOBS:-4}" 2>/dev/null || \
-        RUSTFLAGS="${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}" \
+        RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}}" \
             cargo build --release -p taskmanager-tui --target "$musl_target" \
             -j "${CARGO_BUILD_JOBS:-4}"
         bin="$repo/target/$musl_target/release/taskforest-t"

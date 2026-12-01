@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ringbuf::HeapRb;
-use ringbuf::traits::{Consumer, Observer, Producer};
+use ringbuf::traits::Observer;
 use taskforest_core::{DeviceId, GpuEngineMetricPoint, SystemObservationState};
 
 mod device;
@@ -157,7 +157,7 @@ impl<T> BoundedHistory<T> {
         T: Clone,
     {
         let _commit = lock_unpoisoned(&self.commit_gate);
-        let buffer = self
+        let mut buffer = self
             .buffer
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());

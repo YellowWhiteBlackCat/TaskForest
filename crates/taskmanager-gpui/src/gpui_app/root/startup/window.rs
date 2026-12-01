@@ -132,12 +132,25 @@ pub(super) fn make_root_builder(inputs: RootWindowInputs) -> RootBuilder {
         if !capture_mode {
             let tray_available = super::super::tray::spawn_tray_host(&entity, cx);
             if tray_available {
-                window.on_window_should_close(cx, |window, _cx| {
+                let weak = entity.downgrade();
+                window.on_window_should_close(cx, move |window, cx| {
+                    // The detached chart must not outlive its main window: with
+                    // `QuitMode::LastWindowClosed` the app would otherwise keep
+                    // running with no main surface. Reattach first, then let the
+                    // tray policy minimise instead of quitting.
+                    let _ = weak.update(cx, |view, cx| {
+                        if view.detached_chart.is_detached() {
+                            view.reattach_performance_chart(cx);
+                        }
+                    });
                     window.minimize_window();
                     false
                 });
             }
         }
+        entity.update(cx, |view, cx| {
+            view.install_detached_chart_close_subscription(cx);
+        });
         let window_handle = window.window_handle();
         spawn_update_loop(
             cx,

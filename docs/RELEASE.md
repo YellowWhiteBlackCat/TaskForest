@@ -8,14 +8,14 @@
 
 当前官方发布矩阵已实现四个独立前端产品（TaskForest-G、TaskForest-I、TaskForest-T、TaskForest-B）四端发行物与
 前端语义同权（即「四端平权」）：Linux 同时提供四端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
-`taskforest-common` 的同架构 DEB/RPM；Windows 同时提供四端的 x64/arm64 MSI 安装包。macOS 打包、签名和公证暂缓。
+`taskforest-common` 与可选服务包 `taskforest-daemon` 的同架构 DEB/RPM；Windows 同时提供四端的 x64/arm64 MSI 安装包；macOS 在 PR/main 上由 portability workflow 阻塞执行原生编译与库测试，打包、签名、公证和真实设备视觉验证仍暂缓。
 该平权仅指四端发行物与前端语义同权，不含「跨平台功能对等」；平台能力边界见下方说明。
 
 ### 发行面与平价矩阵
 
 正式发行面已扩展至全前端全格式产品体系：Linux 发布流水线原生构建与发布四端（GPUI、Iced、TUI、Bevy）全量 DEB 与
-RPM 安装包；Windows 原生流水线构建与发布四端全量 MSI。三大图形前端（GPUI、Iced、Bevy）严格保持 Wayland-only，
-彻底不含 X11 依赖；TUI 为零图形栈终端渲染，不依赖任何显示服务器（X11 同样不受支持）。
+RPM 安装包；Windows 原生流水线构建与发布四端全量 MSI。GPUI、Iced、Bevy 的产品前端 Linux normal closure 不启用 X11
+feature，也不链接 X11；`Cargo.lock` 是跨 target 的统一解析结果，可能保留其他 target 或可选上游路径的 X11 传递包，锁文件出现 X11 crate 不等于 Linux 产品闭包链接 X11。TUI 为零图形栈终端渲染，不依赖任何显示服务器（X11 同样不受支持）。
 
 四端须实现同一产品合同的入口、事实与控制结果；toolkit 的布局和手势可以不同。三个平台的系统级能力按来源分别判定。
 发行面内没有合格数据源、授权或原生实现的能力，必须继续以 typed 能力状态作答（五种 `CapabilityStatus` 不可用变体与
@@ -24,9 +24,9 @@ RPM 安装包；Windows 原生流水线构建与发布四端全量 MSI。三大�
 [ADR-053](../adr/053-product-expected-capability-surface.md)。
 
 只有推送与根 `Cargo.toml` 版本逐字一致的 `vX.Y.Z` 或 `vX.Y.Z-rcN` tag，才会创建对应 Release（预发布 tag 自动标记为
-GitHub prerelease）并生成 28 项构建产物（四端各 4 个 DEB/RPM 与 2 架构 MSI、`taskforest-common` 两架构 DEB/RPM）加
-4 份 sha256 校验清单，共 32 个发布附件。所有发布产物遵循统一命名 `TaskForest-<UI>-<版本>-<平台>.<格式>`（UI 对应为
-`G`、`I`、`T`、`B`，共享数据包用 `Common`，平台为 `x64`/`arm64`）；权威定义见 [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md)。
+GitHub prerelease）并生成 32 项构建产物（四端各 x64/arm64 DEB、RPM 与 MSI，`taskforest-common` 与
+`taskforest-daemon` 各 x64/arm64 DEB/RPM）加 4 份 sha256 校验清单，共 36 个发布附件。所有发布产物遵循统一命名
+`TaskForest-<UI>-<版本>-<平台>.<格式>`（UI 对应为 `G`、`I`、`T`、`B`，共享数据包用 `Common`，服务包用 `Daemon`，平台为 `x64`/`arm64`）；权威定义见 [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md)。
 
 | 平台 | 架构 | 产物 | 包内 arch | 构建入口 |
 |---|---|---|---|---|
@@ -50,6 +50,8 @@ GitHub prerelease）并生成 28 项构建产物（四端各 4 个 DEB/RPM 与 2
 | Linux | arm64 | `TaskForest-Common-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-common.sh` |
 | Linux | x64 | `TaskForest-Common-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... C` |
 | Linux | arm64 | `TaskForest-Common-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... C` |
+| Linux | x64 | `TaskForest-Daemon-<ver>-x64.deb`, `TaskForest-Daemon-<ver>-x64.rpm` | `amd64` / `x86_64` | `build-deb-daemon.sh` / `build-rpm.sh ... Daemon` |
+| Linux | arm64 | `TaskForest-Daemon-<ver>-arm64.deb`, `TaskForest-Daemon-<ver>-arm64.rpm` | `arm64` / `aarch64` | `build-deb-daemon.sh` / `build-rpm.sh ... Daemon` |
 | Windows | x64 | `TaskForest-G-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... G` |
 | Windows | arm64 | `TaskForest-G-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... G` |
 | Windows | x64 | `TaskForest-I-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... I` |
@@ -75,7 +77,7 @@ Linux amd64/arm64 和 Windows x64/arm64 均使用对应的 GitHub-hosted 原生 
 2. DEB 和 RPM 构建器只叠加格式元数据；共享图标资产由数据包 `taskforest-common`
    独占，四端包从自身文件清单移除这些路径并声明对该包的依赖；
 3. `packaging/arch/stage-package-sim.sh` 检查 manifest、权限和 polkit `exec.path`；
-4. 桌面安装包包含对应前端与系统安装树；后台持久化服务 `taskforest-daemon` 作为可选独立服务包分发，便携单文件暂不进发行面。
+4. 桌面安装包包含对应前端与系统安装树；后台持久化服务 `taskforest-daemon` 作为可选独立服务包分发（安装可选，但发布附件与 sha256 清单必需），便携单文件暂不进发行面。
 
 ## 跨代升级
 
@@ -134,10 +136,10 @@ CI 构建后通过 WiX 反编译实际 MSI、提取载荷，校验版本、安�
 每次发布必须固定并记录下列事实，缺一不得发布：
 
 1. workspace `Cargo.lock`（依赖版本与补丁解析结果）；
-2. `rust-toolchain.toml` 声明的 1.99.1 工具链；
+2. `rust-toolchain.toml` 声明的 1.100.0 工具链；
 3. 根 `Cargo.toml` 的 `rust-version` 下限；
-4. `[patch.crates-io]` 中的 GPUI Kit（`gpui-kit` 0.8.1）、`bevy_clipboard` 0.20.0 与
-   `cryoglyph` 0.1.0 补丁版本；
+4. `[patch.crates-io]` 中的 `bevy_clipboard` 0.20.1 与 `cryoglyph` 0.1.0 补丁版本
+   （`gpui-kit` 0.12.0 走 crates.io，不再有本地副本）；
 5. 目标平台 SDK 与系统库版本；
 6. 打包与签名工具版本。
 
@@ -168,7 +170,7 @@ RC 编号。打 RC tag 前必须满足：
 | Workflow | 触发 | 作用 |
 |---|---|---|
 | `ci.yml` | PR、main push、手动 | 合并质量门，不生产发布物 |
-| `portability.yml` | PR、main push、手动、月度 | Windows（PR/main 阻塞）与 macOS（手动/月度 advisory）原生边界检查 |
+| `portability.yml` | PR、main push、手动、月度 | Windows（PR/main 阻塞原生边界）与 macOS（PR/main 阻塞原生编译和库测试；打包、签名、真实设备视觉暂缓） |
 | `packaging.yml` | 仅 `workflow_call` | 构建和验证 Linux/Windows 多架构产物 |
 | `rehearsal.yml` | 手动 | 同时排练 Linux 与 Windows，不发布 |
 | `release.yml` | `v*` tag、指定已有 tag 手动 | 当前树与上一稳定 tag 以来的历史预检 → packaging → 单一发布 |

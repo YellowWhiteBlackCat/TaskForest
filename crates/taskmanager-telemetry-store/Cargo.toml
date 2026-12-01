@@ -1,17 +1,16 @@
 [package]
 name = "taskmanager-telemetry-store"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Platform-neutral bounded telemetry history read model for TaskForest"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-telemetry-store"
 
 [dependencies]
-ringbuf = "0.5"
+ringbuf = "0.6"
 taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
 
 [dev-dependencies]

@@ -14,7 +14,8 @@ use taskmanager_iced::theme_binding::font_weight;
 use taskmanager_theme::platform::WeightCompensationAxis;
 use taskmanager_theme::tokens;
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
-use windows_capture::frame::{Frame, ImageFormat};
+use windows_capture::encoder::ImageFormat;
+use windows_capture::frame::Frame;
 use windows_capture::graphics_capture_api::InternalCaptureControl;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
@@ -52,9 +53,7 @@ impl GraphicsCaptureApiHandler for OneFrameCapture {
         if let Ok(mut size) = self.size.lock() {
             *size = Some((frame.width(), frame.height()));
         }
-        frame
-            .buffer()?
-            .save_as_image(&self.png_path, ImageFormat::Png)?;
+        frame.save_as_image(&self.png_path, ImageFormat::Png)?;
         control.stop();
         Ok(())
     }

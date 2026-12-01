@@ -211,7 +211,7 @@ fn paints_function(frontend: Frontend, signature: &Signature, body: &Block) -> b
 }
 
 fn paints_impl(frontend: Frontend, item: &ItemImpl) -> bool {
-    let Some((_, path, _)) = &item.trait_ else {
+    let Some((path, _)) = &item.trait_ else {
         return false;
     };
     let Some(name) = path

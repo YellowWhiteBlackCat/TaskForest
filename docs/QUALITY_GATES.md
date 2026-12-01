@@ -23,7 +23,7 @@
 | CORE-04 functional matrix | 验证每个产品意图在 GPUI/Iced/TUI/Bevy 都有显式 surface decision |
 | capability delivery registry | 拒绝参考层把语义合同能力声明为已挂载组件（`Reference`）；语义合同须声明 `Ported`，集合只按挂载证据增长 |
 
-CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.99.1；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
+CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.100.0；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
 所有 Cargo 验证使用锁文件，并行度不超过四。Windows 原生边界以及 macOS 编译/库测试在每次 PR 与 main push 的
 portability workflow 中阻塞运行；macOS 打包和真实设备视觉验证仍然 deferred，跨平台编译不能替代原生 API 或设备证据。
 
@@ -104,10 +104,10 @@ Bevy UI 资源访问由 `scripts/quality/bevy_world_access_guard.py` 在 quick �
 
 ## 5. 发布物门禁
 
-tag 发布必须同时构建并验证全量 28 项产物（四端各 4 个 DEB/RPM 与 2 架构 MSI，加 Common 数据包）：
+tag 发布必须同时构建并验证全量 32 项产物（四端各 x64/arm64 DEB、RPM 与 MSI，加 Common 数据包与可选 Daemon 服务包）：
 
-- 四端（G/I/T/B）与 Common 的 DEB 包：`dpkg-deb --info` 和 `--contents` 完整校验；
-- 四端（G/I/T/B）与 Common 的 RPM 包：`rpm -qp --info`、`--list` 和 `--requires` 完整校验；
+- 四端（G/I/T/B）与 Common、Daemon 的 DEB 包：`dpkg-deb --info` 和 `--contents` 完整校验；
+- 四端（G/I/T/B）与 Common、Daemon 的 RPM 包：`rpm -qp --info`、`--list` 和 `--requires` 完整校验；
 - 四端（G/I/T/B）Windows MSI 安装包：WiX 构建、MSI 数据库反编译和 payload 引用检查；
 - 每个架构独立的 Linux/Windows SHA-256 清单（共 4 份清单）。
 
@@ -152,7 +152,7 @@ runtime/config/data/cache/state、Niri socket、D-Bus session 与 receipt 绑定
 和 detached watchdog 管理完整进程树。失败、取消或父进程消失都必须留下可审计 receipt 并回收 runtime；`latest` 只能由
 通过独立 validator 的完整 run 在 `flock` 下以原子 pointer 发布。并发隔离由 `scripts/test_capture_isolation.py` 证明：
 A/B 同时运行、窗口互不可见、单独终止 A 不得影响 B，主机 D-Bus/Wayland/KWin 状态不变，最终两个 run 都无进程和
-runtime 残留。正式 RC7 本地收口必须以 `TM_CAPTURE_ISOLATION_GATE=1 bash scripts/quality/local-gates.sh standard`
+runtime 残留。正式 0.6.0 本地收口必须以 `TM_CAPTURE_ISOLATION_GATE=1 bash scripts/quality/local-gates.sh standard`
 重跑；CI/Rehearsal 若提供真实 Wayland/KWin runner，则同样强制该变量，普通无图形 runner 只能报告环境性 SKIP，
 不能把它记为隔离 PASS。
 

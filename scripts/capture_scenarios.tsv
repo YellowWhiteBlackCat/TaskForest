@@ -19,6 +19,10 @@ application-history-replay	gnome-light	app-history	cpu	0	application-history-rep
 apps-group-expanded	gnome-light	apps	cpu	0	apps-group-expanded	1180x780	1180x780
 apps-group-expanded-wide	gnome-light	apps	cpu	0	apps-group-expanded	1920x1080	1920x1080
 apps-group-expanded-compact	gnome-light	apps	cpu	0	apps-group-expanded	720x480	720x480
+apps-container-group	gnome-light	apps	cpu	0	apps-container-group	1180x780	1180x780
+apps-container-group-compact	gnome-light	apps	cpu	0	apps-container-group	720x480	720x480
+performance-chart-detached	gnome-light	performance	cpu	0	performance-chart-detached	1180x780	1180x780
+performance-chart-detached-compact	gnome-light	performance	cpu	0	performance-chart-detached	720x480	720x480
 tooltip-overlay	gnome-light	apps	cpu	0	tooltip-overlay	1180x780	1180x780
 tooltip-overlay-compact	gnome-light	apps	cpu	0	tooltip-overlay	720x480	720x480
 feedback-overlay	gnome-light	performance	cpu	0	feedback-overlay	1180x780	1180x780

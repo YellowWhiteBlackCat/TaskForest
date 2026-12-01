@@ -110,6 +110,27 @@
       "reason": "控件几何：高 24.0（按钮/行/输入高度契约）"
     },
     {
+      "path": "crates/taskmanager-gpui/src/gpui_app/detached_chart.rs",
+      "value": "80.0",
+      "count": 2,
+      "category": "geometry-math",
+      "reason": "分离图表窗口初始 origin 80px（独立窗口定位几何）"
+    },
+    {
+      "path": "crates/taskmanager-gpui/src/gpui_app/detached_chart.rs",
+      "value": "180.0",
+      "count": 1,
+      "category": "surface-geometry",
+      "reason": "分离图表窗口最小高度 180px（独立窗口表面几何）"
+    },
+    {
+      "path": "crates/taskmanager-gpui/src/gpui_app/detached_chart.rs",
+      "value": "320.0",
+      "count": 1,
+      "category": "surface-geometry",
+      "reason": "分离图表窗口最小宽度 320px（独立窗口表面几何）"
+    },
+    {
       "path": "crates/taskmanager-gpui/src/gpui_app/elements/actions.rs",
       "value": "12.0",
       "count": 1,
@@ -490,7 +511,7 @@
     {
       "path": "crates/taskmanager-gpui/src/gpui_app/root/render/pages/performance.rs",
       "value": "30.0",
-      "count": 2,
+      "count": 1,
       "category": "control-geometry",
       "reason": "控件几何：高 30.0（按钮/行/输入高度契约）"
     },

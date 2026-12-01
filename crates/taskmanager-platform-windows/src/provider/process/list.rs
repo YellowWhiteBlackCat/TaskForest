@@ -49,7 +49,7 @@ use taskmanager_windows_api::query_process_user;
 const FD_COUNT_REFRESH_EVERY_N_TICKS: u32 = 5;
 
 pub struct WinProcessListProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     /// PID-keyed disk baselines carry the process start token so PID reuse
     /// cannot turn an older process's cumulative counter into a fake zero-rate
     /// sample for the replacement process.
@@ -67,7 +67,7 @@ pub struct WinProcessListProvider {
 impl WinProcessListProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
             disk_rates: HashMap::new(),
             previous_fds: HashMap::new(),
             previous_users: HashMap::new(),
@@ -90,8 +90,10 @@ impl ProcessListProvider for WinProcessListProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<PartialSourceSnapshot<ProcessItem>, ProviderFailure> {
-        self.system
-            .refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
         let want_fd_count = self.fd_tick.rem_euclid(FD_COUNT_REFRESH_EVERY_N_TICKS) == 0;
         self.fd_tick = self.fd_tick.wrapping_add(1);
         self.histories
@@ -103,7 +105,7 @@ impl ProcessListProvider for WinProcessListProvider {
         let mut next_users = HashMap::new();
         let thread_counts = enumerate_all_process_thread_counts();
 
-        for (pid, process) in self.system.processes() {
+        for (pid, process) in system.processes() {
             let pid_value = pid.as_u32();
             current_pids.insert(pid_value);
             let disk = process.disk_usage();

@@ -23,9 +23,10 @@ impl SensorProvider for MacSensorProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<DeviceSourceSnapshot<SensorCenterSnapshot>, ProviderFailure> {
-        let components = sysinfo::Components::new_with_refreshed_list();
+        let Ok(components) = sysinfo::Components::new_with_refreshed_list() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
         let mut samples = components
-            .list()
             .iter()
             .map(|component| (component.label().trim().to_owned(), component.temperature()))
             .filter(|(label, _)| !label.is_empty())

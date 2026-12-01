@@ -280,13 +280,19 @@ pub(super) fn render_processes(
                 Some(ProcessRow::Group {
                     name: _,
                     label,
+                    container_badge,
                     depth,
                     count,
                     aggregate,
                     expanded,
                     row_key: _,
                 }) => {
-                    let label = format!("{}{}", "  ".repeat(depth), label);
+                    let label = match container_badge {
+                        Some(badge) => {
+                            format!("{}{} [{badge}]", "  ".repeat(depth), label)
+                        }
+                        None => format!("{}{}", "  ".repeat(depth), label),
+                    };
                     Row::new(process_details::group_header_cells(
                         &label,
                         count,

@@ -53,7 +53,7 @@ use taskmanager_theme::{AppearanceOverride, GlassTier, LightDark, Skin, Theme};
 use super::appearance::resolve_demo_theme;
 use super::backdrop_capture::{
     BackdropCaptureCamera, BackdropCaptureRoot, BackdropCaptureTarget, BackdropChainCamera,
-    BackdropRevision, PresentationCamera, drive_backdrop_capture,
+    BackdropChainTarget, BackdropRevision, PresentationCamera, drive_backdrop_capture,
 };
 use super::{
     AppShellRoot, FeedbackActivityLine, FrontendWindowPlugin, Role, SummaryLine, TextRole,
@@ -885,5 +885,184 @@ fn a_projection_fold_bumps_the_backdrop_revision() {
         app.world().resource::<BackdropRevision>().0,
         before + 1,
         "a fold invalidates the captured lower composite"
+    );
+}
+
+#[test]
+fn resize_palette_and_theme_invalidation_reuse_the_window_tree() {
+    let (client, _host_requests) = scripted_client();
+    let cache: &'static RuntimeCache = Box::leak(Box::new(RuntimeCache::new()));
+    let runtime = cache
+        .get_or_init(move || Ok(client))
+        .expect("scripted runtime starts");
+    let mut app = headless_window_app(runtime);
+    app.add_plugins(WindowPlugin {
+        primary_window: None,
+        exit_condition: ExitCondition::DontExit,
+        ..Default::default()
+    });
+    app.world_mut().spawn((
+        Window {
+            resolution: WindowResolution::new(1180, 780).with_scale_factor_override(1.0),
+            ..Default::default()
+        },
+        PrimaryWindow,
+    ));
+    app.update();
+    app.update();
+
+    let world = app.world_mut();
+    world.spawn(attached_optical_surface());
+    let shell = world
+        .query_filtered::<Entity, With<AppShellRoot>>()
+        .iter(world)
+        .next()
+        .expect("the interactive shell root");
+    let presentation = world
+        .query_filtered::<Entity, With<PresentationCamera>>()
+        .iter(world)
+        .next()
+        .expect("the presentation camera");
+    let capture = world
+        .query_filtered::<Entity, With<BackdropCaptureCamera>>()
+        .iter(world)
+        .next()
+        .expect("the offscreen capture camera");
+    let chain = world
+        .query_filtered::<Entity, With<BackdropChainCamera>>()
+        .iter(world)
+        .next()
+        .expect("the chain camera");
+    let before = world.resource::<BackdropRevision>().0;
+
+    let window_entity = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .iter(world)
+        .next()
+        .expect("primary window exists");
+    {
+        let mut window = world
+            .get_mut::<Window>(window_entity)
+            .expect("primary window component");
+        window.resolution.set_physical_resolution(1024, 768);
+        window.resolution.set_scale_factor_override(Some(1.25));
+    }
+    app.update();
+    let world = app.world_mut();
+    assert!(
+        world.resource::<BackdropRevision>().0 > before,
+        "a resize invalidates the lower composite"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<AppShellRoot>>()
+            .iter(world)
+            .next(),
+        Some(shell),
+        "resize must not rebuild the interactive shell"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<PresentationCamera>>()
+            .iter(world)
+            .next(),
+        Some(presentation),
+        "resize must not rebuild the presentation camera"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<BackdropCaptureCamera>>()
+            .iter(world)
+            .next(),
+        Some(capture),
+        "resize must rebind the existing capture target"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<BackdropChainCamera>>()
+            .iter(world)
+            .next(),
+        Some(chain),
+        "resize must rebind the existing chain target"
+    );
+    let chain_target = world.resource::<BackdropChainTarget>();
+    assert_eq!(
+        chain_target.physical_size,
+        UVec2::new(1024, 768),
+        "the chain image follows the resized window"
+    );
+    assert!(
+        (chain_target.scale_factor - 1.25).abs() < f32::EPSILON,
+        "the chain image follows the new DPI"
+    );
+    assert_eq!(
+        world
+            .resource::<Assets<Image>>()
+            .get(&chain_target.image)
+            .expect("the chain image is registered")
+            .size(),
+        UVec2::new(1024, 768),
+        "the chain texture is resized instead of retaining a stale view"
+    );
+
+    let resized = world.resource::<BackdropRevision>().0;
+    world.resource_mut::<WindowPalette>().inner = ui_palette(&Theme::dark(), UiSize::Large);
+    app.update();
+    let world = app.world_mut();
+    assert!(
+        world
+            .get::<Camera>(capture)
+            .expect("capture camera")
+            .is_active,
+        "a UI-size/palette change re-arms the live optical capture"
+    );
+    assert_eq!(
+        world.resource::<BackdropRevision>().0,
+        resized,
+        "a palette change re-captures without inventing a geometry revision"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<AppShellRoot>>()
+            .iter(world)
+            .next(),
+        Some(shell),
+        "a UI-size change must rescale the existing shell, not respawn it"
+    );
+    assert_eq!(
+        world.resource::<RemSize>().0,
+        ui_palette(&Theme::dark(), UiSize::Large).rem_px,
+        "the same shell follows the new rem axis"
+    );
+
+    let scaled = world.resource::<BackdropRevision>().0;
+    let mut theme = Theme::dark();
+    theme.set_high_contrast(true);
+    world.resource_mut::<WindowPalette>().inner = ui_palette(&theme, UiSize::Large);
+    app.update();
+    let world = app.world_mut();
+    assert!(
+        world
+            .get::<Camera>(capture)
+            .expect("capture camera")
+            .is_active,
+        "a theme change re-arms the live optical capture"
+    );
+    assert_eq!(
+        world.resource::<BackdropRevision>().0,
+        scaled,
+        "a theme change re-captures without inventing a geometry revision"
+    );
+    assert_eq!(
+        world
+            .query_filtered::<Entity, With<AppShellRoot>>()
+            .iter(world)
+            .next(),
+        Some(shell),
+        "a theme change must repaint the existing shell, not respawn it"
+    );
+    assert!(
+        world.resource::<WindowPalette>().inner.high_contrast,
+        "the live palette carries the new theme"
     );
 }

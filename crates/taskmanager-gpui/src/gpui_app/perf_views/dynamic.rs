@@ -12,7 +12,7 @@ use taskmanager_ui::theme_binding::font_size;
 use taskmanager_ui::theme_binding::font_weight;
 use taskmanager_ui::theme_binding::hsla;
 
-use gpui::{Div, ElementId, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Div, ElementId, IntoElement, ParentElement, Styled, div, px};
 use taskmanager_telemetry_store::TelemetryStore;
 
 use super::dynamic_stats::{battery_stats, fan_stats};
@@ -42,6 +42,7 @@ pub(crate) struct BatteryViewProps<'a> {
     pub(crate) hover_slot: &'a Rc<RefCell<Option<GraphHover>>>,
     pub(crate) graph_cache: GraphCacheHandle,
     pub(crate) budget: PerformancePageBudget,
+    pub(crate) title_action: Option<AnyElement>,
 }
 
 pub(crate) fn render_battery(props: BatteryViewProps<'_>) -> Div {
@@ -54,6 +55,7 @@ pub(crate) fn render_battery(props: BatteryViewProps<'_>) -> Div {
         hover_slot,
         graph_cache,
         budget,
+        title_action,
     } = props;
     let Some(battery) = power_supplies.batteries.get(index) else {
         return dynamic_device_empty(
@@ -116,6 +118,7 @@ pub(crate) fn render_battery(props: BatteryViewProps<'_>) -> Div {
         theme,
         title,
         subtitle: model,
+        title_action,
         vital_line: None,
         header_extra: None,
         headline: HeadlineSurface::Charts(vec![ChartSpec::headline(
@@ -145,6 +148,7 @@ pub(crate) struct FanViewProps<'a> {
     pub(crate) hover_slot: &'a Rc<RefCell<Option<GraphHover>>>,
     pub(crate) graph_cache: GraphCacheHandle,
     pub(crate) budget: PerformancePageBudget,
+    pub(crate) title_action: Option<AnyElement>,
 }
 
 pub(crate) fn render_fan(props: FanViewProps<'_>) -> Div {
@@ -157,6 +161,7 @@ pub(crate) fn render_fan(props: FanViewProps<'_>) -> Div {
         hover_slot,
         graph_cache,
         budget,
+        title_action,
     } = props;
     let Some(fan) = sensors
         .readings
@@ -222,6 +227,7 @@ pub(crate) fn render_fan(props: FanViewProps<'_>) -> Div {
         theme,
         title: i18n::t("common.fan").to_string(),
         subtitle: fan.label().to_owned(),
+        title_action,
         vital_line: None,
         header_extra: None,
         headline: HeadlineSurface::Charts(vec![

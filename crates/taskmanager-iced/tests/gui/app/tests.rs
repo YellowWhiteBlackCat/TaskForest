@@ -750,6 +750,9 @@ mod service_details;
 #[path = "tests/visual_navigation.rs"]
 mod visual_navigation;
 
+#[path = "tests/keyboard_flow.rs"]
+mod keyboard_flow;
+
 #[path = "tests/phase3_gaps.rs"]
 mod phase3_gaps;
 

@@ -29,9 +29,9 @@ use taskmanager_shell::shell_local_bindings;
 /// Shared commands come straight from the router table
 /// ([`taskmanager_shell::presentation::command_help`]). Shared commands explicitly absent from the TUI
 /// binding surface are filtered out because the terminal must never advertise
-/// a chord it does not execute: confirmation uses `y` / `n` / `Esc`, the
-/// terminal has a resource selector instead of a sidebar, and Alerts management
-/// is not implemented yet. The shared `OpenProperties` Enter row is composed
+/// a chord it does not execute: confirmation uses `y` / `n` / `Esc`, and the
+/// terminal has a resource selector instead of a sidebar. The shared
+/// `OpenProperties` Enter row is composed
 /// into the one contextual row-target entry below, so Help does not show the
 /// same Enter token twice. The terminal-only bindings (declared in
 /// [`taskmanager_shell::shell_local_bindings`] and

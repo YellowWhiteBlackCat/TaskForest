@@ -608,6 +608,10 @@ pub(crate) struct PerfPageProps<'a> {
     pub(crate) theme: &'a Theme,
     pub(crate) title: String,
     pub(crate) subtitle: String,
+    /// Optional page-level action that belongs in the title row. Keeping it
+    /// here, rather than in a separate toolbar row, prevents an action-only
+    /// rung from stealing height from the chart and companion bands.
+    pub(crate) title_action: Option<AnyElement>,
     /// One-line distilled fact that keeps the page's meaning when every
     /// other band has degraded (disk capacity, VRAM totals, link state).
     /// Never gated by the vertical ladder — it survives the Floor rung.
@@ -641,6 +645,7 @@ pub(crate) fn perf_page(props: PerfPageProps<'_>) -> Div {
         theme,
         title,
         subtitle,
+        title_action,
         vital_line,
         header_extra,
         headline,
@@ -674,7 +679,7 @@ pub(crate) fn perf_page(props: PerfPageProps<'_>) -> Div {
         // Internal breathing band before the pinned stats rail; the rail
         // itself owns the divider and its left padding.
         .pr(px(budget.main_trailing_inset))
-        .child(performance_title_row(theme, title, subtitle));
+        .child(performance_title_row(theme, title, subtitle, title_action));
     // The vital line is the page's undroppable one-line fact: unlike the
     // header band it renders at EVERY rung, so even the Floor composition
     // (title + headline) still answers "how full / how fast / how healthy".
@@ -768,10 +773,15 @@ pub(crate) fn perf_page(props: PerfPageProps<'_>) -> Div {
 /// basis so a short label never strands a large band, and the row wraps
 /// instead of clipping when device identity + context cannot share one line
 /// on a narrow chart column.
-pub(crate) fn performance_title_row(theme: &Theme, title: String, subtitle: String) -> Div {
+pub(crate) fn performance_title_row(
+    theme: &Theme,
+    title: String,
+    subtitle: String,
+    action: Option<AnyElement>,
+) -> Div {
+    let has_action = action.is_some();
     let row = div()
         .flex()
-        .flex_wrap()
         .items_center()
         .w_full()
         .min_w(px(0.0))
@@ -799,6 +809,15 @@ pub(crate) fn performance_title_row(theme: &Theme, title: String, subtitle: Stri
                 .font_weight(font_weight(tokens::FONT_WEIGHT_BOLD))
                 .text_color(hsla(theme.fg_dim)),
         );
+    let row = if has_action {
+        // The title action is a fixed-width sibling. Keeping the row on one
+        // line lets the elastic text slots truncate instead of wrapping the
+        // action onto a second row and charging unplanned page height.
+        row.flex_nowrap()
+    } else {
+        row.flex_wrap()
+    };
+    let row = row.children(action.map(|action| div().flex_none().child(action)));
     // Geometry breakpoint on the page header — the render-path assertion looks
     // this up to prove a perf page paints its chrome when device data exists.
     #[cfg(any(test, feature = "test-support"))]

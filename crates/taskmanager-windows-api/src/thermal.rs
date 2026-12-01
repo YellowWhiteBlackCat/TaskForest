@@ -217,7 +217,7 @@ fn query_wmi_thermal(
                     let s = if name_val.Anonymous.Anonymous.vt == VT_BSTR {
                         let bstr = &name_val.Anonymous.Anonymous.Anonymous.bstrVal;
                         if !bstr.is_empty() {
-                            bstr.to_string()
+                            String::from_utf16_lossy(&**bstr)
                         } else {
                             "Thermal Zone".to_string()
                         }
@@ -363,7 +363,7 @@ fn query_lhm_thermal(
                     let s = if name_var.Anonymous.Anonymous.vt == VT_BSTR {
                         let bstr = &name_var.Anonymous.Anonymous.Anonymous.bstrVal;
                         if !bstr.is_empty() {
-                            bstr.to_string()
+                            String::from_utf16_lossy(&**bstr)
                         } else {
                             "CPU Temperature".to_string()
                         }

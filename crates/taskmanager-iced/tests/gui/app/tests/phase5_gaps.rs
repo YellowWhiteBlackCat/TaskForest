@@ -4,11 +4,12 @@ use crate::IcedApp;
 use crate::app::Message;
 use std::collections::HashSet;
 use taskforest_core::core::hardware::{CoreBreakdown, CpuType, HardwareInfo};
+use taskforest_core::core::process::ProcessBatchAction;
 use taskforest_core::core::process::ProcessLiveKey;
 use taskforest_core::core::process::ProcessMetadataObservations;
 use taskforest_core::core::process::ProcessOwner;
 use taskforest_core::core::services::{ServiceItem, ServiceStatus};
-use taskmanager_application::{AppAction, AppPage};
+use taskmanager_application::{AppAction, AppPage, ConfirmationKind, PlatformEffect};
 use taskmanager_shell::fixture::ProjectionSeedFact;
 use taskmanager_shell::fixture::seed_projection_fact;
 use taskmanager_shell::matches_process_query;
@@ -134,6 +135,56 @@ fn test_process_tree_bulk_expand_all_and_collapse_all() {
     // 2. Expand all
     let _ = app.update(Message::ExpandAllProcessTree);
     assert!(app.process_presentation.expanded_tree.is_empty());
+}
+
+#[test]
+fn test_process_tree_end_gates_the_frozen_tree_behind_the_shared_confirmation() {
+    let mut app = IcedApp::demo();
+    seed_projection_fact(
+        &mut app.shell,
+        ProjectionSeedFact::Processes(Some(vec![
+            ProcessItemFixtureBuilder::new()
+                .pid(1)
+                .parent_pid(None)
+                .name("systemd".into())
+                .build(),
+            ProcessItemFixtureBuilder::new()
+                .pid(100)
+                .parent_pid(Some(1))
+                .name("dbus".into())
+                .build(),
+            ProcessItemFixtureBuilder::new()
+                .pid(200)
+                .parent_pid(Some(100))
+                .name("app".into())
+                .build(),
+        ])),
+    );
+
+    let root = ProcessLiveKey::from_parts(1, 11).expect("fixture process identity");
+    app.shell.request_process_tree_end(root);
+    assert_eq!(
+        app.shell.application.interaction.confirmation_kind(),
+        Some(ConfirmationKind::ProcessBatch)
+    );
+    let intent = app.shell.pending_batch().expect("frozen tree intent");
+    assert_eq!(intent.action, ProcessBatchAction::EndProcessTree);
+    assert_eq!(
+        intent
+            .targets
+            .iter()
+            .map(|target| target.pid)
+            .collect::<Vec<_>>(),
+        vec![200, 100, 1],
+        "the shared tree traversal freezes descendants leaf-first and the root last"
+    );
+
+    let effect = app.shell.confirm_process_batch();
+    assert!(
+        matches!(effect, Some(PlatformEffect::ExecuteBatch(intent)) if intent.targets.len() == 3),
+        "confirmation must submit the frozen tree, never a recomputed one"
+    );
+    assert_eq!(app.shell.pending_batch(), None);
 }
 
 #[test]

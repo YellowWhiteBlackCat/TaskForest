@@ -1,6 +1,8 @@
 //! CPU page fixed-composition and geometry behavior.
 
 use super::*;
+use crate::gpui_app::cpu_view::matrix_headline_height_from_available;
+use taskforest_core::core::hardware::CpuType;
 
 fn cpu_with_all_metrics() -> CpuMetrics {
     CpuMetrics::from_observations(CpuScalarObservations {
@@ -126,10 +128,17 @@ async fn cpu_page_renders_dominant_graph_readouts_and_per_core_content(cx: &mut 
     let heading_trailing = vcx
         .debug_bounds("tm-perf-subtitle-text")
         .expect("CPU heading trailing slot");
+    let title_action = vcx
+        .debug_bounds("tm-perf-title-action")
+        .expect("CPU title action slot");
     assert!(heading_trailing.left() > heading_leading.left());
     assert!(
-        heading_trailing.right() >= utilization.right() - px(1.0),
-        "the CPU model slot must consume the remaining heading width: leading={heading_leading:?}, trailing={heading_trailing:?}, graph={utilization:?}"
+        heading_trailing.right() <= title_action.left() - px(11.5),
+        "the CPU model slot must yield to the title action without overlapping it: leading={heading_leading:?}, trailing={heading_trailing:?}, action={title_action:?}"
+    );
+    assert!(
+        title_action.right() >= utilization.right() - px(1.0),
+        "the title action must keep the heading's trailing edge: action={title_action:?}, graph={utilization:?}"
     );
     assert!(vcx.debug_bounds("tm-cpu-readouts").is_some());
     let first_core = vcx
@@ -264,5 +273,93 @@ async fn cpu_page_uses_wide_short_budget_without_reintroducing_compact_mode(
     assert!(
         graph.size.height >= px(180.0),
         "the headline tier keeps its readable card floor: {graph:?}"
+    );
+}
+
+#[test]
+fn cpu_matrix_headline_height_respects_the_shared_floor_and_cap() {
+    assert_eq!(
+        matrix_headline_height_from_available(139.9),
+        None,
+        "below the companion floor the matrix must stay hidden"
+    );
+    assert_eq!(
+        matrix_headline_height_from_available(140.0),
+        Some(140.0),
+        "the shared companion floor is the inclusive admission boundary"
+    );
+    assert_eq!(
+        matrix_headline_height_from_available(200.0),
+        Some(200.0),
+        "the companion headline may occupy its full stock cap"
+    );
+    assert_eq!(
+        matrix_headline_height_from_available(200.1),
+        Some(200.0),
+        "surplus height goes to the lower band, never past the headline cap"
+    );
+}
+
+/// A full readout band is taller than the minimum one-line band. With a
+/// 16-core, three-class matrix the allocator must charge that real header
+/// footprint and shrink the headline into the companion band, instead of
+/// reserving the old fixed headline ceiling and cutting the final matrix row
+/// behind the fixed viewport's `overflow_hidden`.
+#[gpui::test]
+async fn cpu_full_readouts_and_16_core_matrix_fit_without_clipping(cx: &mut TestAppContext) {
+    let (win, view) = wrapped_root(cx);
+    cx.simulate_window_resize(win.into(), size(px(1180.0), px(780.0)));
+    view.update(cx, |view, cx| {
+        view.mark_telemetry_frame_ready();
+        view.page = TopPage::Performance;
+        view.selected = SelectedDevice::Cpu;
+        view.system_snapshot_mut_for_test().cpu =
+            CpuMetrics::from_observations(CpuScalarObservations {
+                global_usage_pct: ScalarObservation::available(42.0, 10),
+                core_usage_group: ScalarObservationGroup::available(
+                    (0..16).map(|index| index as f32).collect(),
+                    10,
+                ),
+                frequency_mhz: ScalarObservation::available(3_200, 10),
+                temperature_c: ScalarObservation::available(47.0, 10),
+                power_w: ScalarObservation::available(18.5, 10),
+                ..Default::default()
+            });
+        view.hardware_mut_for_test().cpu_types = (0..16)
+            .map(|index| match index {
+                0..=3 => CpuType::Performance,
+                4..=11 => CpuType::Efficient,
+                _ => CpuType::LowPower,
+            })
+            .collect();
+        cx.notify();
+    });
+    draw(cx, win);
+    let mut vcx = VisualTestContext::from_window(win.into(), cx);
+    assert!(
+        vcx.debug_bounds("tm-cpu-readouts").is_some(),
+        "the full readout band must paint in the Charts runway"
+    );
+    assert!(
+        vcx.debug_bounds("tm-cpu-per-core-matrix").is_some(),
+        "the 16-core matrix must remain admitted when the complete footprint fits"
+    );
+    let viewport = vcx
+        .debug_bounds("tm-perf-main-viewport")
+        .expect("CPU fixed viewport");
+    let headline = vcx
+        .debug_bounds("tm-perf-chart-card:cpu-headline-graph")
+        .expect("CPU headline beside the matrix");
+    assert!(
+        headline.size.height >= px(140.0) && headline.size.height <= px(200.0),
+        "the headline must stay in the companion band: {headline:?}"
+    );
+    let last_core = vcx
+        .debug_bounds("tm-perf-core:15")
+        .expect("final 16-core matrix row");
+    assert!(
+        last_core.bottom() <= viewport.bottom() - px(8.0),
+        "the matrix must retain the shared bottom safety band: last={last_core:?}, \
+         headline={headline:?}, viewport={viewport:?}"
     );
 }

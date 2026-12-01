@@ -19,7 +19,9 @@
 # TaskForest-I, TaskForest-T, TaskForest-B) are packaged as DEB, RPM and MSI
 # releases. Linux additionally ships the shared data-only package
 # taskforest-common, which owns the hicolor icon set the four frontend
-# packages consume instead of installing byte-identical copies.
+# packages consume instead of installing byte-identical copies, plus the
+# optional taskforest-daemon service package. Every built package must be
+# covered by the per-architecture checksum manifest and the publish matrix.
 #
 # Token policy is owned by the CALLER: this workflow declares no `permissions`
 # block, because a called workflow can only restrict the caller's GITHUB_TOKEN.
@@ -131,7 +133,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev libxkbcommon-dev rpm file mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: ${{ matrix.musl_target }}
       - uses: taiki-e/install-action@sccache
@@ -253,11 +255,13 @@ jobs:
             "$(find . -maxdepth 1 -type f -name "TaskForest-T-*-${{ matrix.arch }}.deb" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-B-*-${{ matrix.arch }}.deb" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-Common-*-${{ matrix.arch }}.deb" -print -quit)"
+            "$(find . -maxdepth 1 -type f -name "TaskForest-Daemon-*-${{ matrix.arch }}.deb" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-G-*-${{ matrix.arch }}.rpm" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-I-*-${{ matrix.arch }}.rpm" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-T-*-${{ matrix.arch }}.rpm" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-B-*-${{ matrix.arch }}.rpm" -print -quit)"
             "$(find . -maxdepth 1 -type f -name "TaskForest-Common-*-${{ matrix.arch }}.rpm" -print -quit)"
+            "$(find . -maxdepth 1 -type f -name "TaskForest-Daemon-*-${{ matrix.arch }}.rpm" -print -quit)"
           )
           for file in "${files[@]}"; do test -n "$file" && test -f "$file"; done
           sha256sum "${files[@]}" > "checksums-sha256-linux-${{ matrix.arch }}.txt"
@@ -297,7 +301,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Install Rust target
         shell: bash
         run: rustup target add "$RUST_TARGET"
@@ -463,6 +467,10 @@ jobs:
           deb_common_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Common-*-arm64.deb' -print -quit)
           rpm_common_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-Common-*-x64.rpm' -print -quit)
           rpm_common_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Common-*-arm64.rpm' -print -quit)
+          deb_daemon_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-x64.deb' -print -quit)
+          deb_daemon_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-arm64.deb' -print -quit)
+          rpm_daemon_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-x64.rpm' -print -quit)
+          rpm_daemon_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-arm64.rpm' -print -quit)
 
           msi_g_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-G-*-x64.msi' -print -quit)
           msi_g_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-G-*-arm64.msi' -print -quit)
@@ -484,6 +492,8 @@ jobs:
             "$rpm_b_amd64" "$rpm_b_arm64" \
             "$deb_common_amd64" "$deb_common_arm64" \
             "$rpm_common_amd64" "$rpm_common_arm64" \
+            "$deb_daemon_amd64" "$deb_daemon_arm64" \
+            "$rpm_daemon_amd64" "$rpm_daemon_arm64" \
             "$msi_g_amd64" "$msi_g_arm64" \
             "$msi_i_amd64" "$msi_i_arm64" \
             "$msi_t_amd64" "$msi_t_arm64" \
@@ -491,6 +501,13 @@ jobs:
             test -n "$package"
             test -s "$package"
           done
+
+          package_count=$(find . -maxdepth 1 -type f \
+            \( -name 'TaskForest-*.deb' -o -name 'TaskForest-*.rpm' -o -name 'TaskForest-*.msi' \) \
+            | wc -l)
+          manifest_count=$(find . -maxdepth 1 -type f -name 'checksums-sha256-*.txt' | wc -l)
+          test "$package_count" -eq 32
+          test "$manifest_count" -eq 4
 
           check_checksum_manifest() {
             local manifest=$1
@@ -517,7 +534,9 @@ jobs:
             "$(basename "$rpm_t_amd64")" \
             "$(basename "$rpm_b_amd64")" \
             "$(basename "$deb_common_amd64")" \
-            "$(basename "$rpm_common_amd64")"
+            "$(basename "$rpm_common_amd64")" \
+            "$(basename "$deb_daemon_amd64")" \
+            "$(basename "$rpm_daemon_amd64")"
           check_checksum_manifest checksums-sha256-linux-arm64.txt \
             "$(basename "$deb_g_arm64")" \
             "$(basename "$deb_i_arm64")" \
@@ -528,7 +547,9 @@ jobs:
             "$(basename "$rpm_t_arm64")" \
             "$(basename "$rpm_b_arm64")" \
             "$(basename "$deb_common_arm64")" \
-            "$(basename "$rpm_common_arm64")"
+            "$(basename "$rpm_common_arm64")" \
+            "$(basename "$deb_daemon_arm64")" \
+            "$(basename "$rpm_daemon_arm64")"
           check_checksum_manifest checksums-sha256-windows-x64.txt \
             "$(basename "$msi_g_amd64")" \
             "$(basename "$msi_i_amd64")" \

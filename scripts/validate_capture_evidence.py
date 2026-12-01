@@ -60,6 +60,21 @@ WINDOW_RECEIPT_FIELDS = (
     "action_log",
     "action_sha256",
 )
+COMPANION_RECEIPT_FIELDS = (
+    "scenario",
+    "kind",
+    "app_pid",
+    "window_id",
+    "image",
+    "width",
+    "height",
+    "bytes",
+    "sha256",
+    "windows_json",
+    "windows_sha256",
+    "action_log",
+    "action_sha256",
+)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_PNG_BYTES = 64 * 1024 * 1024
 EXPECTED_NIRI_OUTPUT = "winit"
@@ -375,6 +390,74 @@ def validate_window_receipts(
     return receipts
 
 
+def validate_companion_receipts(
+    path: Path,
+    repo_root: Path,
+    screenshots: Path,
+    matrix: dict[str, dict[str, str]],
+) -> dict[str, dict[str, object]]:
+    rows = read_tsv(path, COMPANION_RECEIPT_FIELDS)
+    receipts: dict[str, dict[str, object]] = {}
+    for row in rows:
+        scenario = row["scenario"]
+        if scenario not in matrix or scenario in receipts:
+            raise EvidenceError(f"invalid or duplicate companion scenario: {scenario!r}")
+        if row["kind"] != "detached-chart":
+            raise EvidenceError(f"{scenario}: unknown companion kind {row['kind']!r}")
+        try:
+            app_pid = int(row["app_pid"])
+            window_id = int(row["window_id"])
+            width = int(row["width"])
+            height = int(row["height"])
+            byte_count = int(row["bytes"])
+        except ValueError as error:
+            raise EvidenceError(f"{scenario}: companion integers are malformed") from error
+        if app_pid < 1 or window_id < 1 or width < 1 or height < 1 or byte_count < 1:
+            raise EvidenceError(f"{scenario}: companion integers must be positive")
+        image = safe_child(screenshots, row["image"])
+        if not image.is_file():
+            raise EvidenceError(f"{scenario}: companion image is absent")
+        receipt = png_receipt(image)
+        if (receipt.width, receipt.height, image.stat().st_size) != (width, height, byte_count):
+            raise EvidenceError(f"{scenario}: companion image geometry or size drifted")
+        if file_sha256(image) != row["sha256"]:
+            raise EvidenceError(f"{scenario}: companion image hash drifted")
+        windows_path = safe_child(repo_root, row["windows_json"])
+        if not windows_path.is_file() or file_sha256(windows_path) != row["windows_sha256"]:
+            raise EvidenceError(f"{scenario}: companion window JSON is absent or drifted")
+        try:
+            windows = json.loads(windows_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise EvidenceError(f"{scenario}: invalid companion window JSON") from error
+        # The detached chart is a second GPUI window without the main app-id,
+        # so this companion binds it by the product PID, its distinct window
+        # id, and the focus action recorded below. The main window receipt
+        # still enforces the product app-id.
+        if not any(
+            isinstance(window, dict)
+            and int(window.get("pid", -1)) == app_pid
+            and int(window.get("id", -1)) == window_id
+            for window in windows
+        ):
+            raise EvidenceError(
+                f"{scenario}: companion window receipt does not bind pid={app_pid}, "
+                f"window_id={window_id}"
+            )
+        action_path = safe_child(repo_root, row["action_log"])
+        if not action_path.is_file() or file_sha256(action_path) != row["action_sha256"]:
+            raise EvidenceError(f"{scenario}: companion action log is absent or drifted")
+        action = action_path.read_text(encoding="utf-8")
+        if (
+            f"app_pid={app_pid}" not in action
+            or f"window_id={window_id}" not in action
+            or f"focus-window --id {window_id}" not in action
+            or "screenshot-screen " not in action
+        ):
+            raise EvidenceError(f"{scenario}: companion screenshot is not bound to its window")
+        receipts[scenario] = {"window_id": window_id, "sha256": row["sha256"]}
+    return receipts
+
+
 def command_output(*args: str, cwd: Path) -> str:
     result = subprocess.run(
         args, cwd=cwd, check=True, text=True, capture_output=True, timeout=instrument_budget.seconds()
@@ -408,6 +491,7 @@ def validate_bundle(args: argparse.Namespace) -> dict[str, object]:
 
     if (args.niri_outputs is None) != (args.window_receipts is None):
         raise EvidenceError("Niri output and window receipts must be supplied together")
+    companion_manifest = metadata.get("companion_receipts")
     if args.require_binary:
         for field in ("binary", "binary_sha256"):
             if field not in metadata or not metadata[field]:
@@ -458,7 +542,29 @@ def validate_bundle(args: argparse.Namespace) -> dict[str, object]:
         window_receipts = validate_window_receipts(args.window_receipts, repo_root, matrix)
 
     actual_pngs = {path.name for path in screenshots.glob("*.png")}
-    expected_pngs = {f"{name}.png" for name in matrix}
+    detached_scenarios = {
+        name for name, row in matrix.items() if row["scenario"] == "performance-chart-detached"
+    }
+    companion_receipts: dict[str, dict[str, object]] = {}
+    if detached_scenarios:
+        if companion_manifest is None:
+            raise EvidenceError("metadata is missing companion_receipts")
+        companion_path = safe_child(repo_root, companion_manifest)
+        if not companion_path.is_file():
+            raise EvidenceError("companion receipt table is absent")
+        if args.window_receipts is not None:
+            companion_receipts = validate_companion_receipts(
+                companion_path, repo_root, screenshots, matrix
+            )
+    if companion_receipts.keys() != detached_scenarios:
+        raise EvidenceError(
+            "detached-chart companion receipts differ from their scenarios: "
+            f"missing={sorted(detached_scenarios - companion_receipts.keys())}, "
+            f"extra={sorted(companion_receipts.keys() - detached_scenarios)}"
+        )
+    expected_pngs = {f"{name}.png" for name in matrix} | {
+        f"{name}.detached-chart.png" for name in detached_scenarios
+    }
     if actual_pngs != expected_pngs:
         raise EvidenceError(
             f"screenshot set differs: missing={sorted(expected_pngs - actual_pngs)}, "
@@ -602,6 +708,82 @@ def require_surface_presentation(name: str, scenario: str, markers: str) -> None
 def self_test() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
+        screenshots = root / "screenshots"
+        screenshots.mkdir()
+        single_window = root / "single-window.json"
+        single_window.write_text(
+            json.dumps([{"id": 7, "pid": 42, "app_id": EXPECTED_APP_ID}]),
+            encoding="utf-8",
+        )
+        single_action = root / "single-action.log"
+        single_action.write_text(
+            "app_pid=42\nwindow_id=7\n"
+            "command=niri msg action screenshot-window --id 7 --write-to-disk true\n",
+            encoding="utf-8",
+        )
+        single_receipt = root / "single-window.tsv"
+        single_receipt.write_text(
+            "scenario\tapp_pid\twindow_id\twindows_json\twindows_sha256\t"
+            "action_log\taction_sha256\n"
+            f"single-window\t42\t7\t{single_window}\t{file_sha256(single_window)}\t"
+            f"{single_action}\t{file_sha256(single_action)}\n",
+            encoding="utf-8",
+        )
+        single_receipts = validate_window_receipts(
+            single_receipt,
+            root,
+            {"single-window": {"scenario": "single-window"}},
+        )
+        if single_receipts["single-window"]["window_id"] != 7:
+            raise EvidenceError("a single-window receipt was not bound")
+        companion_png = screenshots / "detached.png"
+        companion_png.write_bytes(
+            PNG_SIGNATURE
+            + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + png_chunk(b"IDAT", zlib.compress(b"\x00\x10\x20\x30"))
+            + png_chunk(b"IEND", b"")
+        )
+        windows = root / "windows.json"
+        windows.write_text(
+            json.dumps([{"id": 3, "pid": 42, "app_id": EXPECTED_APP_ID}]),
+            encoding="utf-8",
+        )
+        action = root / "action.log"
+        action.write_text(
+            "app_pid=42\nwindow_id=3\n"
+            "command=niri msg action focus-window --id 3\n"
+            "command=niri msg action screenshot-screen --write-to-disk true\n",
+            encoding="utf-8",
+        )
+        companion = root / "companion.tsv"
+        companion.write_text(
+            "scenario\tkind\tapp_pid\twindow_id\timage\twidth\theight\tbytes\tsha256\t"
+            "windows_json\twindows_sha256\taction_log\taction_sha256\n"
+            f"performance-chart-detached\tdetached-chart\t42\t3\tdetached.png\t1\t1\t"
+            f"{companion_png.stat().st_size}\t{file_sha256(companion_png)}\t"
+            f"{windows}\t{file_sha256(windows)}\t{action}\t{file_sha256(action)}\n",
+            encoding="utf-8",
+        )
+        matrix = {
+            "performance-chart-detached": {"scenario": "performance-chart-detached"}
+        }
+        receipts = validate_companion_receipts(companion, root, screenshots, matrix)
+        if receipts["performance-chart-detached"]["window_id"] != 3:
+            raise EvidenceError("companion receipt self-test did not bind the second window")
+        foreign = root / "foreign.tsv"
+        foreign.write_text(
+            companion.read_text(encoding="utf-8").replace(
+                f"{windows}\t{file_sha256(windows)}",
+                f"{windows}\t{'0' * 64}",
+            ),
+            encoding="utf-8",
+        )
+        try:
+            validate_companion_receipts(foreign, root, screenshots, matrix)
+        except EvidenceError:
+            pass
+        else:
+            raise EvidenceError("companion receipt with a drifted window hash was accepted")
         sibling = root.parent / f"{root.name}-external"
         sibling.mkdir()
         allowed = sibling / "allowed.rs"

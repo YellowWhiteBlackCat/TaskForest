@@ -123,6 +123,7 @@ NIRI_RUNTIME=""
 CONF="$RUN_DIR/config.kdl"
 MANIFEST="$RUN_DIR/capture-manifest.tsv"
 WINDOW_MANIFEST="$RUN_DIR/capture-window-receipts.tsv"
+COMPANION_MANIFEST="$RUN_DIR/capture-companion-receipts.tsv"
 METADATA="$RUN_DIR/capture-metadata.txt"
 MARKERS="$RUN_DIR/capture-markers.log"
 VALIDATION="$RUN_DIR/capture-validation.json"
@@ -237,6 +238,23 @@ process_group() {
   ps -o pgid= -p "$pid" 2>/dev/null | tr -d '[:space:]'
 }
 
+# Niri acknowledges screenshot-window before the PNG writer flushes. Wait for
+# a parseable PNG whose byte count has stopped growing.
+wait_png_stable() {
+  local path="$1" stable="" current=""
+  for _ in $(seq 1 50); do
+    if [ -s "$path" ] && file "$path" | grep -q 'PNG image data'; then
+      current="$(stat -c%s "$path" 2>/dev/null || echo 0)"
+      if [ "$current" = "$stable" ]; then
+        return 0
+      fi
+      stable="$current"
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
 terminate_owned() {
   local pid="$1" pgid="$2"
   [ -n "$pid" ] || return 0
@@ -287,6 +305,7 @@ CAPTURED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 printf 'captured_at\tgit_head\tworktree\trust\tscenario\timage\tskin\tpage\tdevice\tsettings\twidth\theight\tbytes\tsha256\tmarkers\tlog\tlog_sha256\tmarker_receipt\n' >"$MANIFEST"
 printf 'scenario\tapp_pid\twindow_id\twindows_json\twindows_sha256\taction_log\taction_sha256\n' >"$WINDOW_MANIFEST"
+printf 'scenario\tkind\tapp_pid\twindow_id\timage\twidth\theight\tbytes\tsha256\twindows_json\twindows_sha256\taction_log\taction_sha256\n' >"$COMPANION_MANIFEST"
 : >"$MARKERS"
 git -C "$REPO" status --porcelain >"$RUN_DIR/git-status.txt" 2>/dev/null
 git -C "$REPO" diff --binary HEAD >"$RUN_DIR/worktree.diff" 2>/dev/null
@@ -337,6 +356,7 @@ APP_RELATIVE="${APP#"$REPO/"}"
   printf 'niri_max_attempts=%s\n' "$CAPTURE_NIRI_MAX_ATTEMPTS"
   printf 'niri_outputs=%s/niri-outputs.json\n' "$RUN_RELATIVE"
   printf 'window_receipts=%s/capture-window-receipts.tsv\n' "$RUN_RELATIVE"
+printf 'companion_receipts=%s/capture-companion-receipts.tsv\n' "$RUN_RELATIVE"
   printf 'command=bash scripts/capture-niri.sh\n'
 } >"$METADATA"
 # Minimal valid 26.04 config: where niri saves screenshots (timestamped), and float
@@ -791,6 +811,7 @@ capture() {
       --id "$window_id" --write-to-disk true --path "$shot" >>"$action_log" 2>&1 \
       && action=ok
   fi
+  local companion_image= companion_window_id= companion_action_log= companion_ok=0
   local f="$shot"
   if [ "$action" = ok ]; then
     # Niri acknowledges the screenshot action BEFORE the PNG writer has
@@ -840,6 +861,74 @@ capture() {
     fi
     FAILURES=$((FAILURES + 1))
     rm -f "$f" 2>/dev/null
+  fi
+  if [ "$scenario" = "performance-chart-detached" ]; then
+    # A detached-chart capture must prove the second window, not only the main
+    # one. Niri drops a second screenshot issued while the first is still
+    # flushing, so the companion is captured only AFTER the main frame has
+    # been staged and hashed. The companion is selected from the same PID's
+    # window list and never enters the canonical 59-scene set.
+    if [ "$status" = ok ] && kill -0 "$APP_PID" 2>/dev/null; then
+      for i in $(seq 1 80); do
+        grep -q "CAPTURE_MARKER event=detached_chart_ready scenario=performance-chart-detached" \
+          "$log" 2>/dev/null && break
+        sleep 0.25
+      done
+      NIRI_SOCKET="$IPC" timeout 3s niri msg -j windows >"$windows_json_tmp" 2>"$windows_error" \
+        && mv "$windows_json_tmp" "$windows_json"
+      companion_window_id="$(jq -r --arg pid "$APP_PID" --arg id "$window_id" \
+        '.[] | select((.pid | tostring) == $pid and (.id | tostring) != $id) | .id' \
+        "$windows_json" 2>/dev/null | head -1)"
+      if [ -n "$companion_window_id" ]; then
+        companion_image="$RUN_DIR/runtime/$name.detached-chart-screen.png"
+        companion_action_log="$RUN_DIR/screenshot-$name.detached-chart$attempt_suffix.log"
+        {
+          printf 'app_pid=%s\n' "$APP_PID"
+          printf 'window_id=%s\n' "$companion_window_id"
+          printf 'command=niri msg action focus-window --id %s\n' "$companion_window_id"
+          printf 'command=niri msg action screenshot-screen --write-to-disk true --path %s\n' \
+            "$companion_image"
+        } >"$companion_action_log"
+        NIRI_SOCKET="$IPC" timeout 5s niri msg action focus-window \
+          --id "$companion_window_id" >>"$companion_action_log" 2>&1
+        sleep 0.5
+        NIRI_SOCKET="$IPC" timeout 8s niri msg action screenshot-screen \
+          --write-to-disk true --path "$companion_image" \
+          >>"$companion_action_log" 2>&1 && companion_ok=1
+        if [ "$companion_ok" = 1 ]; then
+          wait_png_stable "$companion_image"
+        fi
+      fi
+    fi
+    if [ "$status" = ok ] && [ "$companion_ok" = 1 ] \
+      && [ -s "$companion_image" ] \
+      && [ "$(stat -c%s "$companion_image")" -gt 5000 ]; then
+      local companion_dimensions companion_width companion_height
+      companion_dimensions=$(file "$companion_image" | sed -nE 's/.*PNG image data, ([0-9]+) x ([0-9]+).*/\1 \2/p')
+      read -r companion_width companion_height <<<"$companion_dimensions"
+      if [ -n "$companion_width" ] && [ -n "$companion_height" ]; then
+        mv "$companion_image" "$STAGED/$name.detached-chart.png"
+        companion_image="$STAGED/$name.detached-chart.png"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+          "$name" "detached-chart" "$APP_PID" "$companion_window_id" \
+          "$name.detached-chart.png" "$companion_width" "$companion_height" \
+          "$(stat -c%s "$companion_image")" "$(sha256sum "$companion_image" | cut -d' ' -f1)" \
+          "$RUN_RELATIVE/$(basename "$windows_json")" "$(sha256sum "$windows_json" | cut -d' ' -f1)" \
+          "$RUN_RELATIVE/$(basename "$companion_action_log")" \
+          "$(sha256sum "$companion_action_log" | cut -d' ' -f1)" \
+          >>"$COMPANION_MANIFEST"
+      else
+        status=failed
+      fi
+    else
+      status=failed
+    fi
+    if [ "$status" != ok ]; then
+      printf '  FAIL %s (detached-chart companion window=%s action=%s; see %s)\n' \
+        "$name" "${companion_window_id:-missing}" "$companion_ok" "$log"
+      FAILURES=$((FAILURES + 1))
+      rm -f "$STAGED/$name.png" "$companion_image" 2>/dev/null
+    fi
   fi
 
   # The window/ownership receipt and PNG are already fixed. Stop every owned

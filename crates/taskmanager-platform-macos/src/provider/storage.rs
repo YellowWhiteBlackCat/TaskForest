@@ -78,9 +78,10 @@ impl FilesystemHealthProvider for MacFilesystemHealthProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<CompositeSourceSnapshot<FilesystemHealthSnapshot>, ProviderFailure> {
-        let disks = sysinfo::Disks::new_with_refreshed_list();
+        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
         let filesystems: Vec<FilesystemHealth> = disks
-            .list()
             .iter()
             .map(|disk| {
                 let read_only = disk.is_read_only();
@@ -281,7 +282,9 @@ impl StorageTelemetryProvider for MacStorageTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<StorageTelemetryObservation, ProviderFailure> {
-        let disks = sysinfo::Disks::new_with_refreshed_list();
+        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
         let whole_disks = diskutil_mount_to_whole_disk();
         // Reap any finished iostat child so we don't claim sampler activity
         // when it is dead, then snapshot the latest per-disk rate sample
@@ -294,8 +297,8 @@ impl StorageTelemetryProvider for MacStorageTelemetryProvider {
             .lock()
             .map(|guard| guard.clone())
             .unwrap_or(None);
-        let mut metrics = Vec::with_capacity(disks.list().len());
-        for disk in disks.list() {
+        let mut metrics = Vec::with_capacity(disks.len());
+        for disk in disks.iter() {
             let mut row = DiskMetrics::new(disk.name().to_string_lossy().into_owned());
             row.device_id = format!("macos:disk:{}", disk.mount_point().display());
             row.disk_type = disk_kind_label(disk.kind()).to_string();

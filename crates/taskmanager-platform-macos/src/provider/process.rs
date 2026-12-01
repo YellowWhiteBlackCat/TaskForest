@@ -71,7 +71,7 @@ fn source(provider: ProviderId, item_count: usize) -> SourceStatus {
 /// identity, a confirmed non-bundle executable path publishes Absent, and a
 /// missing executable path stays Unknown (see `process/bundle_identity.rs`).
 pub struct MacProcessListProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     /// PID-keyed disk baselines carry the process start time so PID reuse
     /// cannot turn an older process's cumulative counter into a fabricated
     /// rate for the replacement process.
@@ -89,7 +89,7 @@ pub struct MacProcessListProvider {
 impl MacProcessListProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
             disk_rates: HashMap::new(),
             process_facts: ProcessFactsCache::new(),
             process_network_facts: ProcessNetworkFactsCache::new(),
@@ -102,11 +102,13 @@ impl ProcessListProvider for MacProcessListProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<PartialSourceSnapshot<ProcessItem>, ProviderFailure> {
-        self.system
-            .refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
         // Resolve uid -> username labels once per refresh (sysinfo::Users is
         // independent of the process table and owns its own SMC/passwd read).
-        let users = sysinfo::Users::new_with_refreshed_list();
+        let users = sysinfo::Users::new_with_refreshed_list().ok();
 
         // Clone the cached PID -> (nice, threads) map out of the &self borrow
         // before the loop, exactly as the Windows adapter clones the priority
@@ -117,7 +119,7 @@ impl ProcessListProvider for MacProcessListProvider {
 
         let mut items = Vec::new();
         let mut current_pids = std::collections::HashSet::new();
-        for (pid, process) in self.system.processes() {
+        for (pid, process) in system.processes() {
             let pid_value = pid.as_u32();
             current_pids.insert(pid_value);
             let disk = process.disk_usage();
@@ -226,7 +228,8 @@ impl ProcessListProvider for MacProcessListProvider {
             let owner = match process.user_id() {
                 Some(uid) => {
                     let label = users
-                        .get_user_by_id(uid)
+                        .as_ref()
+                        .and_then(|users| users.get_user_by_id(uid))
                         .map(|user| user.name().to_string());
                     #[cfg(unix)]
                     let identity = ProcessOwnerIdentity::Numeric(u64::from(**uid));

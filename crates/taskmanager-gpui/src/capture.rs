@@ -21,13 +21,15 @@ use std::time::Duration;
 use taskmanager_app_host::NativeAppHost;
 use taskmanager_app_host::WindowPresentation;
 use taskmanager_assets::product::GPUI_NAME;
+use time::macros::format_description;
 
 use gpui::{App, AsyncApp};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use sha2::{Digest, Sha256};
 use tracing::{error, info};
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
-use windows_capture::frame::{Frame, ImageFormat};
+use windows_capture::encoder::ImageFormat;
+use windows_capture::frame::Frame;
 use windows_capture::graphics_capture_api::InternalCaptureControl;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
@@ -208,9 +210,7 @@ impl GraphicsCaptureApiHandler for SelfCaptureHandler {
         if let Ok(mut guard) = self.size.lock() {
             *guard = Some((frame.width(), frame.height()));
         }
-        frame
-            .buffer()?
-            .save_as_image(self.out.join("capture.png"), ImageFormat::Png)?;
+        frame.save_as_image(self.out.join("capture.png"), ImageFormat::Png)?;
         capture_control.stop();
         Ok(())
     }
@@ -278,7 +278,12 @@ fn capture_window_blocking(hwnd: isize, out: PathBuf) -> Result<CapturedFrame, S
 /// facts; the runner script merges git head/worktree state into its receipt.
 fn write_evidence(frame: &CapturedFrame) -> Result<(), String> {
     let png_sha256 = hex_digest(&frame.png);
-    let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+    let timestamp = time::OffsetDateTime::now_utc()
+        .format(&format_description!(
+            "[year][month][day]T[hour][minute][second]Z"
+        ))
+        .map(|value| value.to_string())
+        .unwrap_or_else(|_| "unknown".to_owned());
     let metadata = format!(
         "mode=capture-window\n\
          timestamp={timestamp}\n\

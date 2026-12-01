@@ -1279,6 +1279,16 @@ fn packaging_matrix_enforces_complete_parity_across_all_frontends() {
         "Packaging workflow must invoke build-rpm.sh"
     );
     assert!(
+        packaging.contains("TaskForest-Daemon-")
+            && packaging.contains("deb_daemon_amd64")
+            && packaging.contains("rpm_daemon_arm64"),
+        "Packaging workflow must carry the optional daemon package through the publish matrix"
+    );
+    assert!(
+        packaging.contains("package_count") && packaging.contains("-eq 32"),
+        "Packaging workflow must assert the complete 32-package release inventory"
+    );
+    assert!(
         build_rpm.contains("ui=${4:-G}"),
         "build-rpm.sh must support frontend parameterization"
     );
@@ -1344,10 +1354,11 @@ fn packaging_matrix_enforces_complete_parity_across_all_frontends() {
 }
 
 #[test]
-fn release_documentation_matches_24_package_full_parity_matrix() {
+fn release_documentation_matches_full_release_matrix() {
     let release_doc = include_str!("../../docs/RELEASE.md");
 
-    // 4 frontends (G, I, T, B) × 2 architectures (x64, arm64) × 3 package formats (deb, rpm, msi) = 24
+    // 4 frontends × 2 architectures × 3 formats = 24; Common and Daemon add
+    // 2 architectures × 2 formats each = 8, for 32 package artifacts total.
     for ui in ["G", "I", "T", "B"] {
         for arch in ["x64", "arm64"] {
             for ext in ["deb", "rpm", "msi"] {
@@ -1359,4 +1370,17 @@ fn release_documentation_matches_24_package_full_parity_matrix() {
             }
         }
     }
+    for package in ["Common", "Daemon"] {
+        for arch in ["x64", "arm64"] {
+            for ext in ["deb", "rpm"] {
+                let pattern = format!("TaskForest-{package}-<ver>-{arch}.{ext}");
+                assert!(
+                    release_doc.contains(&pattern),
+                    "docs/RELEASE.md table must contain release artifact entry {pattern}"
+                );
+            }
+        }
+    }
+    assert!(release_doc.contains("32 项构建产物"));
+    assert!(release_doc.contains("36 个发布附件"));
 }

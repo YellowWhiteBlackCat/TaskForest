@@ -89,6 +89,11 @@ impl Default for SystemDashboardState {
 }
 #[derive(Component, Clone, Default)]
 pub(crate) struct SystemDashboardToolbar;
+
+/// One laid-out metric card in the dashboard's current page window.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct SystemDashboardCard;
+
 #[derive(Clone, Copy)]
 pub(crate) enum DashboardControl {
     Section(SystemPageSection),
@@ -241,6 +246,7 @@ pub(crate) fn body(
         parts.push(Box::new(bsn! { Text({coverage(series, metric)}) TextRole(Role::Caption) }));
         Box::new(bsn! {
             Node { flex_basis: rem(DASHBOARD_CARD_FLEX_BASIS_REM), flex_grow: 1.0, min_width: px(0.0), max_width: percent(100), height: px(budget.card_height), flex_shrink: 0.0, flex_direction: FlexDirection::Column, row_gap: px(space_4()), padding: UiRect::all(Val::Rem(palette.panel_content_inset_rem().max(palette.rem_ratio(space_8())))), border: UiRect::all(Val::Rem(edge_width_rem)), border_radius: BorderRadius::all(Val::Rem(radius_rem)) }
+            SystemDashboardCard
             BackgroundColor({ fill })
             BorderColor::all(edge)
             BoxShadow({ shadows })
@@ -305,12 +311,18 @@ pub(crate) fn paint_charts(
     }
 }
 
-pub(crate) fn presented(
-    charts: &Query<(&SystemDashboardCurve, &CurveMeasurement, &ComputedNode)>,
+pub(crate) fn presented<'a>(
+    charts: impl IntoIterator<
+        Item = (
+            &'a SystemDashboardCurve,
+            &'a CurveMeasurement,
+            &'a ComputedNode,
+        ),
+    >,
 ) -> bool {
     let mut count = 0;
     let mut seen = Vec::new();
-    for (curve, measured, node) in charts.iter() {
+    for (curve, measured, node) in charts {
         count += 1;
         if seen.contains(&curve.metric) {
             return false;
@@ -329,4 +341,27 @@ pub(crate) fn presented(
         }
     }
     count > 0
+}
+
+/// A dashboard metric card is painted only after its measured node has a
+/// non-zero footprint.
+#[must_use]
+pub(crate) fn card_painted(node: &ComputedNode) -> bool {
+    node.size().x > 0.0 && node.size().y > 0.0
+}
+
+/// Capture readiness for the System dashboard's painted output.
+///
+/// The painted curves are the strongest evidence. A compact layout may
+/// legitimately omit chart height while still painting the metric card, or
+/// admit no card and paint the resize notice instead. Only
+/// `SystemDashboardCard` nodes may satisfy the card branch; arbitrary page
+/// chrome must never make the capture ready.
+#[must_use]
+pub(crate) fn capture_ready(
+    charts_presented: bool,
+    metric_card_painted: bool,
+    resize_notice_painted: bool,
+) -> bool {
+    charts_presented || metric_card_painted || resize_notice_painted
 }

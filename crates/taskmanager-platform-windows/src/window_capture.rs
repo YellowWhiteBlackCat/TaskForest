@@ -44,9 +44,7 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for CaptureHandler {
         if let Ok(mut guard) = self.dims.lock() {
             *guard = Some((frame.width(), frame.height()));
         }
-        frame
-            .buffer()?
-            .save_as_image(&self.out, windows_capture::frame::ImageFormat::Png)?;
+        frame.save_as_image(&self.out, windows_capture::encoder::ImageFormat::Png)?;
         capture_control.stop();
         Ok(())
     }

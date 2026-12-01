@@ -9,7 +9,9 @@ use taskforest_core::core::session::{
 use taskforest_core::core::target::SessionId;
 use taskmanager_application::{AppPage, ConfirmationKind};
 use taskmanager_shell::fixture::process_insights::process_properties_capture_data_ready;
-use taskmanager_shell::fixture::process_tree::seed_shell_process_tree_with_partial_aggregate;
+use taskmanager_shell::fixture::process_tree::{
+    seed_shell_container_groups, seed_shell_process_tree_with_partial_aggregate,
+};
 use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 use taskmanager_shell::presentation::command_identity_summary;
 use taskmanager_ui_contract::navigation::NavOrientation;
@@ -184,6 +186,32 @@ pub(crate) fn scene_capture_ready(app: &TuiApp) -> bool {
                                 == aggregate.memory().member_count()
                 )
             })
+    } else if scene == "apps-container-group" {
+        let rows = app.process_rows_snapshot();
+        let containers: Vec<_> = rows
+            .iter()
+            .filter_map(|row| match row {
+                crate::process_view::ProcessRow::Group {
+                    container_badge: Some(badge),
+                    expanded: true,
+                    count,
+                    ..
+                } => Some((badge.as_str(), *count)),
+                _ => None,
+            })
+            .collect();
+        containers.len() == 2
+            && containers
+                .iter()
+                .any(|(badge, count)| *badge == "Docker" && *count == 2)
+            && containers
+                .iter()
+                .any(|(badge, count)| *badge == "Podman" && *count == 2)
+            && rows
+                .iter()
+                .filter(|row| matches!(row, crate::process_view::ProcessRow::TreeNode { .. }))
+                .count()
+                >= 4
     } else if scene == "keyboard-focus" {
         app.focus_panel == crate::FocusPanel::Details
             && app.shell.selected_process_identity().is_some()
@@ -261,6 +289,15 @@ pub(super) fn prepare_expanded_tree(app: &mut TuiApp) {
     app.shell.query = "capture-".into();
     let _ = crate::runtime::handle_key(app, KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
     app.selected = 1;
+    app.sync_grouped_application_selection();
+}
+
+pub(super) fn prepare_container_groups(app: &mut TuiApp) {
+    app.shell.application.active_page = AppPage::Applications;
+    let _ = seed_shell_container_groups(&mut app.shell);
+    app.shell.query.clear();
+    app.set_tree_expanded(true);
+    app.selected = 0;
     app.sync_grouped_application_selection();
 }
 

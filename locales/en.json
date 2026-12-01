@@ -1277,6 +1277,8 @@
   "settings.quiet_hours": "Quiet hours",
   "perf.replay.toggle": "History",
   "perf.replay.back_to_live": "Back to live",
+  "perf.chart.detach": "Open chart window",
+  "perf.chart.reattach": "Return chart to page",
   "perf.replay.title": "History replay",
   "perf.replay.subtitle": "Read-only view of persisted telemetry",
   "perf.replay.window.1h": "1 hour",

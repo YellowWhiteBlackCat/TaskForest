@@ -1,6 +1,6 @@
 [toolchain]
-# Developer, local-gate, and package manifests all pin the repository's 1.99.1
+# Developer, local-gate, and package manifests all pin the repository's 1.100.0
 # toolchain; `Cargo.toml::rust-version` mirrors the same floor.
-channel = "1.99.1"
+channel = "1.100.0"
 profile = "minimal"
 components = ["clippy", "rustfmt"]

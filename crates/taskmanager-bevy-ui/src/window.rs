@@ -34,6 +34,7 @@ use bevy::camera::ClearColor;
 use bevy::ecs::change_detection::DetectChanges;
 use bevy::ecs::component::Component;
 use bevy::ecs::lifecycle::Add;
+use bevy::ecs::message::MessageWriter;
 use bevy::ecs::observer::On;
 use bevy::ecs::query::{Changed, Has, Or, With, Without};
 use bevy::ecs::resource::Resource;
@@ -48,7 +49,8 @@ use bevy::text::{
 use bevy::ui::Pressed;
 use bevy::ui::prelude::{BackgroundColor, EmSize, Node, RemSize};
 use bevy::ui::widget::Text;
-use bevy::window::{PrimaryWindow, Window, WindowPlugin};
+use bevy::window::{PresentMode, PrimaryWindow, RequestRedraw, Window, WindowPlugin};
+use bevy::winit::WinitSettings;
 use taskforest_ipc::SubscriptionMask;
 use taskmanager_app_host::NativeAppHost;
 use zhuge_ui_kit_bevy::frame_capture::install_sync_frame_capture;
@@ -255,6 +257,15 @@ fn run_with_mode(shared: &'static SharedRuntime, demo: bool) -> ExitCode {
             // server-side title bar and its shadow would otherwise inflate
             // every captured frame.
             decorations: std::env::var_os("TM_BEVY_CAPTURE_PAGE").is_none(),
+            // The production surface keeps Bevy's vsync default. The
+            // performance receipt uses a capture-only no-vsync surface so the
+            // nested software compositor cannot throttle the application loop
+            // before the frame hook observes it.
+            present_mode: if capture_continuous_frame_timing() {
+                PresentMode::AutoNoVsync
+            } else {
+                Window::default().present_mode
+            },
             ..Window::default()
         }),
         ..WindowPlugin::default()
@@ -333,11 +344,23 @@ fn run_with_mode(shared: &'static SharedRuntime, demo: bool) -> ExitCode {
         );
         install_sync_frame_capture(&mut app, frame_capture::SYNC_FRAME_ENV);
     }
+    if capture_continuous_frame_timing() {
+        app.insert_resource(WinitSettings::continuous());
+        app.add_systems(bevy::app::First, request_capture_redraw);
+    }
     install_bevy_frame_timing(&mut app, &crate::frame_timing::env());
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(_) => ExitCode::FAILURE,
     }
+}
+
+fn capture_continuous_frame_timing() -> bool {
+    std::env::var("TM_BEVY_CAPTURE_CONTINUOUS_FRAME_TIMING").is_ok_and(|value| value.trim() == "1")
+}
+
+fn request_capture_redraw(mut redraw: MessageWriter<RequestRedraw>) {
+    redraw.write(RequestRedraw);
 }
 
 /// Compose the history connector at the native edge. The config preference is

@@ -62,9 +62,10 @@ impl FilesystemHealthProvider for WinFilesystemHealthProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<CompositeSourceSnapshot<FilesystemHealthSnapshot>, ProviderFailure> {
-        let disks = sysinfo::Disks::new_with_refreshed_list();
+        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
         let filesystems: Vec<FilesystemHealth> = disks
-            .list()
             .iter()
             .map(|disk| {
                 let read_only = disk.is_read_only();

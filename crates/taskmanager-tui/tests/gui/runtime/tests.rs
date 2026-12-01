@@ -27,6 +27,8 @@ mod draw_predicate;
 mod focus_ring;
 #[path = "tests/group_view.rs"]
 mod group_view;
+#[path = "tests/keyboard_flow.rs"]
+mod keyboard_flow;
 #[path = "tests/keys_gpu.rs"]
 mod keys_gpu;
 #[path = "tests/keys_navigation.rs"]

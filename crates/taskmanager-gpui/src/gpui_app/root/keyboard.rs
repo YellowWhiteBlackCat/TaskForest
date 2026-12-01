@@ -396,3 +396,7 @@ impl RootView {
 #[cfg(test)]
 #[path = "../../../tests/gui/gpui_gpui_app_root_keyboard_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/gui/gpui_gpui_app_root_keyboard_flow_tests.rs"]
+mod flow_tests;

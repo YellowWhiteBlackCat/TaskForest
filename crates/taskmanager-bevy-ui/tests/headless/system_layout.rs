@@ -183,8 +183,8 @@ fn system_layout_app(width: u32, height: u32, client: PlatformClient) -> App {
 #[test]
 fn normal_dashboard_windows_and_paging_preserve_measured_whole_curve_groups() {
     use crate::pages::system::dashboard::{
-        DashboardControl, DashboardControlButton, SystemDashboardCurve, SystemDashboardState,
-        SystemDashboardToolbar,
+        DashboardControl, DashboardControlButton, SystemDashboardCard, SystemDashboardCurve,
+        SystemDashboardState, SystemDashboardToolbar,
     };
     use taskmanager_application::system_timeline::{
         SystemHistoryWindow, SystemPageSection, TimelineMetric,
@@ -251,11 +251,17 @@ fn normal_dashboard_windows_and_paging_preserve_measured_whole_curve_groups() {
             world.query::<(&SystemDashboardCurve, &ComputedNode, &UiGlobalTransform)>();
         let initial = curves.iter(world).count();
         if initial == 0 {
+            let card_count = world
+                .query_filtered::<&ComputedNode, With<SystemDashboardCard>>()
+                .iter(world)
+                .filter(|node| node.size().x > 0.0 && node.size().y > 0.0)
+                .count();
             assert!(
-                world
-                    .query::<&Text>()
-                    .iter(world)
-                    .any(|text| text.0 == t("dashboard.resize"))
+                card_count > 0
+                    || world
+                        .query::<&Text>()
+                        .iter(world)
+                        .any(|text| text.0 == t("dashboard.resize"))
             );
         } else {
             let mut visited = Vec::new();
@@ -312,6 +318,78 @@ fn normal_dashboard_windows_and_paging_preserve_measured_whole_curve_groups() {
             app.update();
         }
     }
+}
+
+/// The compact System dashboard has two honest painted forms: fitted metric
+/// cards and the resize notice when no card can be admitted. The
+/// `history-60m-compact` capture must be ready on either measured surface,
+/// never by treating arbitrary page chrome as dashboard evidence.
+#[test]
+fn history_60m_compact_capture_readiness_uses_a_measured_dashboard_surface() {
+    use crate::pages::system::dashboard::{
+        SystemDashboardCard, SystemDashboardCurve, SystemDashboardState, capture_ready,
+        card_painted, presented,
+    };
+    use crate::widgets::chart::CurveMeasurement;
+    use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
+    use taskmanager_shell::fixture::dashboard_history::seed_shell_system_dashboard_history;
+
+    pin_english();
+    let (client, _) = smbios_memory::platform(memory_inventory_snapshot());
+    let mut app = system_layout_app(720, 480, client);
+    let mut shell = demo_app();
+    assert!(seed_shell_system_dashboard_history(&mut shell, 7_200_000));
+    app.world_mut().non_send_mut::<FrontendTrack>().shell = shell;
+    app.world_mut().resource_mut::<Route>().page = Page::System;
+    {
+        let mut state = app.world_mut().resource_mut::<SystemDashboardState>();
+        state.section = SystemPageSection::Dashboard;
+        state.window = SystemHistoryWindow::SixtyMinutes;
+    }
+    for _ in 0..8 {
+        app.update();
+    }
+
+    let world = app.world_mut();
+    let charts_presented = {
+        let mut charts = world.query::<(&SystemDashboardCurve, &CurveMeasurement, &ComputedNode)>();
+        presented(charts.iter(world))
+    };
+    let metric_cards = {
+        let mut cards = world.query_filtered::<&ComputedNode, With<SystemDashboardCard>>();
+        cards.iter(world).filter(|node| card_painted(node)).count()
+    };
+    let resize_notice = {
+        let mut text = world.query::<(&Text, &ComputedNode)>();
+        text.iter(world)
+            .any(|(text, node)| text.0 == t("dashboard.resize") && card_painted(node))
+    };
+
+    assert!(
+        charts_presented,
+        "history-60m-compact must paint every measured dashboard curve"
+    );
+    assert!(
+        metric_cards > 0,
+        "history-60m-compact must carry a measured SystemDashboardCard, not arbitrary \
+         page chrome: metric_cards={metric_cards}, notice={resize_notice}"
+    );
+    assert!(
+        capture_ready(charts_presented, metric_cards > 0, resize_notice),
+        "the painted dashboard must satisfy the capture readiness rule"
+    );
+    assert!(
+        capture_ready(false, true, false),
+        "a measured metric card is the compact fallback when chart height is omitted"
+    );
+    assert!(
+        capture_ready(false, false, true),
+        "the painted resize notice is the no-card compact fallback"
+    );
+    assert!(
+        !capture_ready(false, false, false),
+        "capture readiness must not degrade to unconditional page presence"
+    );
 }
 
 #[test]

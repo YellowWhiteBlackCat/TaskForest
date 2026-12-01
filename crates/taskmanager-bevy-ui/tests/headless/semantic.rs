@@ -208,7 +208,7 @@ fn mapped_tree_is_well_formed_under_accesskit_consumer_oracle() {
     let tree = accesskit_consumer::Tree::new(update, false);
 
     let root = tree.state().root();
-    assert_eq!(root.role(), accesskit::Role::Application);
+    assert_eq!(root.role(), accesskit_025::Role::Application);
     assert_eq!(root.label().as_deref(), Some("TaskForestB"));
 }
 

@@ -14,6 +14,23 @@ from validate_iced_matrix import validate_markers
 
 
 class IcedMatrixMarkerRoutingTests(unittest.TestCase):
+    def test_container_group_rows_expect_the_applications_page_markers(self) -> None:
+        for device in ("apps-container-group", "apps-container-group-compact"):
+            with self.subTest(device=device), tempfile.TemporaryDirectory() as directory:
+                markers = Path(directory) / "markers.log"
+                markers.write_text(
+                    "\n".join(
+                        (
+                            "ICED_CAPTURE_MARKER event=frame_ready mode=demo page=applications",
+                            f"ICED_CAPTURE_MARKER event=target_ready mode=demo page=applications device={device}",
+                        )
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+
+                validate_markers(markers, device)
+
     def test_session_confirmation_devices_expect_users_page_markers(self) -> None:
         for device in (
             "users-session-confirmation",

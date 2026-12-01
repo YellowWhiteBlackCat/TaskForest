@@ -46,6 +46,9 @@ pub(crate) enum ProcessRow<'a> {
     Group {
         name: String,
         label: String,
+        /// Observed runtime label when this group is an observed container
+        /// bucket; category/application groups leave it empty.
+        container_badge: Option<String>,
         depth: usize,
         count: usize,
         aggregate: Box<ProcessRowAggregate>,
@@ -222,6 +225,7 @@ fn materialize_row_on<'a, L: ?Sized + VisibleLookup<'a>>(
                 .name
                 .clone()
                 .unwrap_or_else(|| metadata.container_id.clone()),
+            container_badge: Some(metadata.runtime.display_label().to_owned()),
             depth: 0,
             count: *count,
             aggregate: Box::new(aggregate.clone()),
@@ -238,6 +242,7 @@ fn materialize_row_on<'a, L: ?Sized + VisibleLookup<'a>>(
         } => Some(ProcessRow::Group {
             name: name.clone(),
             label: category_label(*category).to_owned(),
+            container_badge: None,
             depth: 0,
             count: *count,
             aggregate: Box::new(aggregate.clone()),
@@ -260,6 +265,7 @@ fn materialize_row_on<'a, L: ?Sized + VisibleLookup<'a>>(
                     .current_application_name()
                     .unwrap_or(&root.name)
                     .to_owned(),
+                container_badge: None,
                 depth: 1,
                 count: *count,
                 aggregate: Box::new(aggregate.clone()),

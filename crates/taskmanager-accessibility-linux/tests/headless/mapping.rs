@@ -4,7 +4,7 @@
 //! the well-formedness oracle, exactly as accesskit tests itself.
 
 use accesskit::{Live, NodeId, Role};
-use accesskit_consumer::{Node, Tree, TreeChangeHandler};
+use accesskit_consumer::{NodeRef, Tree, TreeChangeHandler};
 use taskmanager_accessibility_linux::mapping::{
     focused_node_id, map_action, map_role, stable_node_id,
 };
@@ -20,10 +20,10 @@ use taskmanager_ui_contract::{
 struct NoOpChangeHandler;
 
 impl TreeChangeHandler for NoOpChangeHandler {
-    fn node_added(&mut self, _node: &Node) {}
-    fn node_updated(&mut self, _old_node: &Node, _new_node: &Node) {}
-    fn focus_moved(&mut self, _old_node: Option<&Node>, _new_node: Option<&Node>) {}
-    fn node_removed(&mut self, _node: &Node) {}
+    fn node_added(&mut self, _node: &NodeRef) {}
+    fn node_updated(&mut self, _old_node: &NodeRef, _new_node: &NodeRef) {}
+    fn focus_moved(&mut self, _old_node: Option<&NodeRef>, _new_node: Option<&NodeRef>) {}
+    fn node_removed(&mut self, _node: &NodeRef) {}
 }
 
 fn sample_snapshot() -> SemanticSnapshot {
@@ -119,7 +119,7 @@ fn process_table_carries_headers_and_one_row_per_process() {
         .count();
     assert_eq!(headers, 3, "three column headers (Name/CPU/Memory)");
 
-    let rows: Vec<Node<'_>> = table
+    let rows: Vec<NodeRef<'_>> = table
         .children()
         .filter(|child| child.role() == Role::Row)
         .collect();
@@ -257,7 +257,7 @@ fn role_and_action_mappings_are_faithful() {
     assert_eq!(map_action(SemanticAction::ReadNextValue), None);
 }
 
-fn find_child_by_role<'a>(parent: &Node<'a>, role: Role) -> Option<Node<'a>> {
+fn find_child_by_role<'a>(parent: &NodeRef<'a>, role: Role) -> Option<NodeRef<'a>> {
     parent.children().find(|child| child.role() == role)
 }
 

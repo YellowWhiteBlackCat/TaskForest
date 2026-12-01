@@ -33,7 +33,7 @@ use taskmanager_windows_api::query_disk_smart_info;
 
 /// Capacity, throughput, IOPS, active-time, and response-time telemetry for Windows disks.
 pub struct WinStorageTelemetryProvider {
-    disks: sysinfo::Disks,
+    disks: Option<sysinfo::Disks>,
     last_refresh: Option<Instant>,
     io_ready: HashSet<String>,
     perf_samples: HashMap<String, (WindowsDiskPerformance, Instant)>,
@@ -43,7 +43,7 @@ pub struct WinStorageTelemetryProvider {
 impl WinStorageTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            disks: sysinfo::Disks::new(),
+            disks: sysinfo::Disks::new().ok(),
             last_refresh: None,
             io_ready: HashSet::new(),
             perf_samples: HashMap::new(),
@@ -63,7 +63,10 @@ impl StorageTelemetryProvider for WinStorageTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<StorageTelemetryObservation, ProviderFailure> {
-        self.disks.refresh(true);
+        let Some(disks) = self.disks.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        disks.refresh(true);
         self.lifecycles.begin_refresh();
         let now = Instant::now();
         let elapsed_secs = self.last_refresh.and_then(|last| {
@@ -72,8 +75,8 @@ impl StorageTelemetryProvider for WinStorageTelemetryProvider {
                 .map(|duration| duration.as_secs_f64())
         });
         self.last_refresh = Some(now);
-        let mut metrics = Vec::with_capacity(self.disks.list().len());
-        for disk in self.disks.list() {
+        let mut metrics = Vec::with_capacity(disks.len());
+        for disk in disks.iter() {
             let usage = disk.usage();
             let device_id = format!("windows:disk:{}", disk.mount_point().display());
             let device_state = DeviceState::healthy(observed_at_ms);

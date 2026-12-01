@@ -70,6 +70,37 @@ fn projection_generation_saturates_without_wrapping() {
     assert_eq!(max.next(), max);
 }
 
+/// The shared container capture fixture must describe exactly two observed
+/// runtimes plus one host row, and the host row must stay out of every bucket.
+#[test]
+fn container_capture_fixture_groups_two_runtimes_and_keeps_the_host_out() {
+    use crate::fixture::process_tree::container_group_processes;
+    use taskforest_core::core::process::ContainerRuntime;
+
+    let processes = container_group_processes();
+    assert_eq!(processes.len(), 5, "two Docker, two Podman, one host");
+    let refs: Vec<&ProcessItem> = processes.iter().collect();
+    let rows = container_group_rows(&refs, 1);
+    assert_eq!(rows.len(), 2, "the host row never becomes a bucket");
+
+    let mut docker = 0;
+    let mut podman = 0;
+    for row in &rows {
+        match row.metadata().runtime {
+            ContainerRuntime::Docker => docker += 1,
+            ContainerRuntime::Podman => podman += 1,
+            other => panic!("unexpected runtime in fixture: {other:?}"),
+        }
+    }
+    assert_eq!((docker, podman), (1, 1));
+    assert_eq!(rows.iter().map(|row| row.member_count()).sum::<usize>(), 4);
+    assert!(
+        rows.iter()
+            .all(|row| row.member_count() == row.member_live_keys().len()),
+        "every fixture member carries a current live key"
+    );
+}
+
 /// Container grouping keeps host processes out of fabricated buckets, keeps
 /// `(runtime, id)` buckets separate, and preserves first-seen member order
 /// with deterministic, de-duplicated live keys.

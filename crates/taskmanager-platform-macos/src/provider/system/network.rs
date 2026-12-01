@@ -39,7 +39,7 @@ use super::{NETWORK_TELEMETRY_PROVIDER, available_source, unavailable_source};
 /// crossbuild CI) the link/SSID scalars degrade honestly to typed unavailable
 /// states instead of fabricating values.
 pub struct MacNetworkTelemetryProvider {
-    networks: sysinfo::Networks,
+    networks: Option<sysinfo::Networks>,
     rate_counters: HashMap<String, (CumulativeCounter, CumulativeCounter)>,
     /// Per-interface link facts (`ifconfig -a`) plus the Wi-Fi SSID
     /// (`networksetup`), co-refreshed at most every ~10 s. Mirrors the Windows
@@ -51,7 +51,7 @@ pub struct MacNetworkTelemetryProvider {
 impl MacNetworkTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            networks: sysinfo::Networks::new(),
+            networks: sysinfo::Networks::new().ok(),
             rate_counters: HashMap::new(),
             facts: NetworkFacts::default(),
             facts_at: None,
@@ -78,15 +78,19 @@ impl NetworkTelemetryProvider for MacNetworkTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<NetworkTelemetryObservation, ProviderFailure> {
-        self.networks.refresh(true);
         let now = Instant::now();
         // Clone out of the cache borrow so we can iterate `&self.networks`.
         let facts = self.fresh_facts(now).clone();
+        let Some(networks) = self.networks.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        networks.refresh(true);
 
         let mut metrics = Vec::new();
         let mut interfaces = Vec::new();
-        for (name, data) in &self.networks {
-            if is_loopback(name) {
+        for (name, data) in networks.iter() {
+            let name = name.to_string_lossy().into_owned();
+            if is_loopback(&name) {
                 continue;
             }
             let (rx_total, tx_total) = (data.total_received(), data.total_transmitted());
@@ -152,7 +156,7 @@ impl NetworkTelemetryProvider for MacNetworkTelemetryProvider {
             // rather than over-claiming non-applicability for an interface we
             // have not classified.
             if let Some(wifi) = facts.wifi.as_ref()
-                && wifi.iface.eq_ignore_ascii_case(name)
+                && wifi.iface.eq_ignore_ascii_case(&name)
             {
                 let ssid_obs = match &wifi.ssid {
                     WifiSsidState::Associated(name) => {

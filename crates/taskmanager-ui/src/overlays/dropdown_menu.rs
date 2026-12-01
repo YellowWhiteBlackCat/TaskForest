@@ -7,8 +7,8 @@ use std::rc::Rc;
 use crate::MenuBuilder;
 use gpui::{
     App, Bounds, ClickEvent, DismissEvent, Element, ElementId, Entity, FocusHandle,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, StatefulInteractiveElement, Subscription, Window,
+    GlobalElementId, InspectorElementId, LayoutId, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, Point, StatefulInteractiveElement, Subscription, Window,
 };
 use taskmanager_theme::Palette;
 
@@ -54,16 +54,6 @@ impl<E: StatefulInteractiveElement + ParentElement + Element + 'static> Dropdown
             palette,
             anchor_state: Rc::new(RefCell::new(None)),
         }
-    }
-}
-
-impl<E: StatefulInteractiveElement + ParentElement + Element + 'static> IntoElement
-    for DropdownMenu<E>
-{
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

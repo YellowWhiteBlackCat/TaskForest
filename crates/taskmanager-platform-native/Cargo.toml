@@ -1,14 +1,13 @@
 [package]
 name = "taskmanager-platform-native"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "Compile-time native OS adapter selection for TaskForest frontends"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-platform-native"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 
 [features]
 default = ["hardware-all"]
@@ -25,17 +24,17 @@ nvidia = ["taskmanager-platform-linux/nvidia"]
 
 [dependencies]
 taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.5.1" }
-taskforest-ipc = { path = "../taskforest-ipc", version = "0.5.1" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.6.0" }
+taskforest-ipc = { path = "../taskforest-ipc", version = "0.6.0" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-taskmanager-platform-linux = { path = "../taskmanager-platform-linux", version = "0.5.1", default-features = false }
+taskmanager-platform-linux = { path = "../taskmanager-platform-linux", version = "0.6.0", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-taskmanager-platform-macos = { path = "../taskmanager-platform-macos", version = "0.5.1", default-features = false }
+taskmanager-platform-macos = { path = "../taskmanager-platform-macos", version = "0.6.0", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-taskmanager-platform-windows = { path = "../taskmanager-platform-windows", version = "0.5.1", default-features = false }
+taskmanager-platform-windows = { path = "../taskmanager-platform-windows", version = "0.6.0", default-features = false }
 
 [lib]
 name = "taskmanager_platform_native"

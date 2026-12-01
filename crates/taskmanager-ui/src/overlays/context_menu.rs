@@ -90,16 +90,6 @@ impl<E: ParentElement + Styled + Sized + IntoElement + InteractiveElement + 'sta
     }
 }
 
-impl<E: ParentElement + Styled + Sized + Element + InteractiveElement + 'static> IntoElement
-    for ContextMenu<E>
-{
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl<E: ParentElement + Styled + Sized + Element + InteractiveElement + 'static> Element
     for ContextMenu<E>
 {

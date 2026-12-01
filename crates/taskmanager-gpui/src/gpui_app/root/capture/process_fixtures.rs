@@ -14,7 +14,7 @@ use taskforest_core::core::startup::{
     StartupImpact, StartupImpactEvidence, StartupImpactUnknownReason, StartupScope, StartupSource,
 };
 use taskmanager_shell::fixture::process_insights::seed_process_properties_observations;
-use taskmanager_shell::fixture::process_tree::append_process_tree;
+use taskmanager_shell::fixture::process_tree::{append_process_tree, container_group_processes};
 use taskmanager_shell::fixture::startup::startup_failure_evidence;
 
 const CAPTURE_CHROME_ICON: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#4285f4"/><path d="M8 8h7A7 7 0 0 0 3 3z" fill="#ea4335"/><path d="M8 8 4.5 14A7 7 0 0 0 15 8z" fill="#fbbc05"/><circle cx="8" cy="8" r="3" fill="#34a853"/></svg>"##;
@@ -60,6 +60,14 @@ fn attach_capture_metadata(process: &mut ProcessItem, user: &str, executable: Op
 
 pub(super) fn prepare_process_tree(processes: &mut Vec<ProcessItem>) {
     append_process_tree(processes);
+}
+
+/// Seed the two container groups plus one host process used by the
+/// `apps-container-group` capture. The host row carries no container
+/// observation, so the shared fold must render it outside every bucket.
+pub(super) fn prepare_container_groups(processes: &mut Vec<ProcessItem>) {
+    processes.retain(|process| !(93_701..=93_721).contains(&process.pid));
+    processes.extend(container_group_processes());
 }
 
 pub(super) fn prepare_apps_group_expanded(processes: &mut Vec<ProcessItem>) {

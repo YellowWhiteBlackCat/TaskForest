@@ -18,7 +18,7 @@ use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use super::super::parse_meminfo_lines;
 use super::super::{MemoryCompressionObservations, MemoryModuleObservations, OptionalObservation};
 
-const SYSINFO_PROVIDER: &str = "linux.telemetry.memory.sysinfo";
+pub(crate) const SYSINFO_PROVIDER: &str = "linux.telemetry.memory.sysinfo";
 const MEMINFO_PROVIDER: &str = "linux.telemetry.memory.proc-meminfo";
 const DMI_PROVIDER: &str = "linux.telemetry.memory.dmi";
 const COMPRESSED_SWAP_PROVIDER: &str = "linux.telemetry.memory.zram-zswap";

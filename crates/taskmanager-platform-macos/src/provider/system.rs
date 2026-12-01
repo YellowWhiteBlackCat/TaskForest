@@ -126,7 +126,7 @@ fn unavailable_source(provider: ProviderId, failure: FailureKind) -> SourceStatu
 /// thread count on macOS). When the cache is empty the scalar degrades
 /// honestly to typed Unsupported (recorded in ADR-019).
 pub struct MacHostTelemetryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     /// Per-host thread count = sum of every per-process thcount in the cached
     /// `ps` snapshot. The host lane owns its own cache instance, independent of
     /// the process-list lane (each lane refreshes on its own cadence).
@@ -136,7 +136,7 @@ pub struct MacHostTelemetryProvider {
 impl MacHostTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
             process_facts: ProcessFactsCache::new(),
         }
     }
@@ -144,11 +144,13 @@ impl MacHostTelemetryProvider {
 
 impl HostTelemetryProvider for MacHostTelemetryProvider {
     fn refresh(&mut self, observed_at_ms: u64) -> Result<HostRuntimeObservation, ProviderFailure> {
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
         let mut sources = Vec::new();
-        self.system
-            .refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        let process_count = u64::try_from(self.system.processes().len()).unwrap_or(u64::MAX);
-        let uptime_secs = sysinfo::System::uptime();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let process_count = u64::try_from(system.processes().len()).unwrap_or(u64::MAX);
+        let uptime_secs = sysinfo::System::uptime().ok().filter(|secs| *secs > 0);
         // Clone the cached PID -> (nice, threads) map before building the
         // observation (fresh borrows self mutably on a miss).
         let facts_map = self.process_facts.fresh(Instant::now()).clone();
@@ -159,7 +161,7 @@ impl HostTelemetryProvider for MacHostTelemetryProvider {
             pressure: ScalarObservation::unavailable(FailureKind::Unsupported),
             load_average: ScalarObservation::unavailable(FailureKind::Unsupported),
         };
-        if uptime_secs > 0 {
+        if let Some(uptime_secs) = uptime_secs {
             facts.uptime_secs = ScalarObservation::available(uptime_secs, observed_at_ms);
             sources.push(available_source(HOST_TELEMETRY_PROVIDER, 1));
         }
@@ -195,26 +197,29 @@ impl HostTelemetryProvider for MacHostTelemetryProvider {
 /// safe API). Cache/temperature/power scalars stay typed unavailable here;
 /// temperatures are served by the sensor provider (sysinfo Components).
 pub struct MacCpuTelemetryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
 }
 
 impl MacCpuTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
         }
     }
 }
 
 impl CpuTelemetryProvider for MacCpuTelemetryProvider {
     fn refresh(&mut self, observed_at_ms: u64) -> Result<CpuTelemetryObservation, ProviderFailure> {
-        self.system.refresh_cpu_all();
-        self.system.refresh_cpu_usage();
-        let cpus = self.system.cpus();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_cpu_all();
+        system.refresh_cpu_usage();
+        let cpus = system.cpus();
         if cpus.is_empty() {
             return Err(ProviderFailure::TemporarilyUnavailable);
         }
-        let core_usages: Vec<f32> = cpus.iter().map(sysinfo::Cpu::cpu_usage).collect();
+        let core_usages: Vec<f32> = cpus.iter().map(sysinfo::Cpu::usage).collect();
         let brand = cpus
             .first()
             .map(|cpu| cpu.brand().trim().to_string())
@@ -231,7 +236,7 @@ impl CpuTelemetryProvider for MacCpuTelemetryProvider {
             CpuScalarObservationFactory::build(&core_usages, frequency_mhz, observed_at_ms);
         let mut metrics = CpuMetrics::from_observations(observations);
         metrics.brand = brand;
-        metrics.physical_cores = sysinfo::System::physical_core_count();
+        metrics.physical_cores = sysinfo::System::physical_core_count().ok();
         metrics.logical_cores = Some(core_usages.len());
         let sources = vec![
             available_source(CPU_TELEMETRY_PROVIDER, core_usages.len()),
@@ -277,7 +282,7 @@ impl CpuScalarObservationFactory {
 
 /// Memory telemetry from `sysinfo` (host_statistics behind a safe API).
 pub struct MacMemoryTelemetryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     /// Previous (used_bytes, observed_at_ms) for the pressure-rate delta.
     prev_used: Option<(u64, u64)>,
 }
@@ -285,7 +290,7 @@ pub struct MacMemoryTelemetryProvider {
 impl MacMemoryTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
             prev_used: None,
         }
     }
@@ -315,15 +320,18 @@ impl MemoryTelemetryProvider for MacMemoryTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<MemoryTelemetryObservation, ProviderFailure> {
-        self.system.refresh_memory();
-        let total = self.system.total_memory();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_memory();
+        let total = system.total_memory();
         if total == 0 {
             return Err(ProviderFailure::TemporarilyUnavailable);
         }
-        let available = self.system.available_memory();
+        let available = system.available_memory();
         let used = total - available.min(total);
-        let swap_total = self.system.total_swap();
-        let swap_used = self.system.used_swap();
+        let swap_total = system.total_swap();
+        let swap_used = system.used_swap();
         // Pressure rate from the in-process sysinfo delta (pure safe Rust);
         // honest None on the first sample.
         let used_rate = used_rate_mib_per_sec(self.prev_used, used, observed_at_ms);
@@ -359,38 +367,40 @@ impl MemoryTelemetryProvider for MacMemoryTelemetryProvider {
 /// bounded command runner. Fields the tool does not expose (firmware vendor —
 /// "Apple" is implicit but not surfaced) stay honestly `None`.
 pub struct MacHardwareInventoryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
 }
 
 impl MacHardwareInventoryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
         }
     }
 }
 
 impl HardwareInventoryProvider for MacHardwareInventoryProvider {
     fn refresh(&mut self) -> Result<CompositeSourceSnapshot<HardwareInfo>, ProviderFailure> {
-        self.system.refresh_cpu_all();
-        self.system.refresh_memory();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_cpu_all();
+        system.refresh_memory();
 
         let hardware_facts = system_profiler_hardware();
         let host = HostIdentity {
-            os_name: sysinfo::System::long_os_version(),
-            os_version: sysinfo::System::os_version(),
-            hostname: sysinfo::System::host_name(),
+            os_name: sysinfo::System::long_os_version().ok(),
+            os_version: sysinfo::System::os_version().ok(),
+            hostname: sysinfo::System::host_name().ok(),
             ..HostIdentity::default()
         };
         let kernel = KernelInfo {
-            version: sysinfo::System::kernel_version(),
+            version: sysinfo::System::kernel_version().ok(),
             build: None,
             modules_count: None,
             command_line: None,
             compiler: None,
         };
-        let cpu_brand = self
-            .system
+        let cpu_brand = system
             .cpus()
             .first()
             .map(|cpu| cpu.brand().trim().to_string())
@@ -398,9 +408,9 @@ impl HardwareInventoryProvider for MacHardwareInventoryProvider {
             .or(hardware_facts.chip_type);
         let topology = ComputeTopology {
             cpu_brand,
-            logical_cpu_count: Some(self.system.cpus().len()),
+            logical_cpu_count: Some(system.cpus().len()),
             socket_count: None,
-            total_memory_mb: Some(self.system.total_memory() / 1024),
+            total_memory_mb: Some(system.total_memory() / 1024),
             base_frequency_mhz: macos_base_frequency_mhz(),
             instruction_features: sysctl_instruction_features(),
             ..ComputeTopology::default()

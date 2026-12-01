@@ -78,6 +78,21 @@ def content_self_test() -> None:
             raise EvidenceError("client sampling read outside its owned bounds")
 
 
+def validation_receipt(
+    values: dict[str, str], artifacts: list[dict[str, object]]
+) -> dict[str, object]:
+    """Build the single receipt shape accepted by capture_publish.py."""
+    return {
+        "status": "pass",
+        "frontend": "bevy",
+        "run_id": values["run_id"],
+        "run_uuid": values["run_uuid"],
+        "app_id": EXPECTED_APP_ID,
+        "scenario_count": len(artifacts),
+        "artifacts": artifacts,
+    }
+
+
 def read_tsv(path: Path) -> list[dict[str, str]]:
     with path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
@@ -222,6 +237,10 @@ def main() -> int:
             return 1
     if args.self_test:
         content_self_test()
+        assert validation_receipt(
+            {"run_id": "self-test", "run_uuid": "00000000-0000-0000-0000-000000000000"},
+            [],
+        )["status"] == "pass"
         assert parse_window("720x480") == (720, 480)
         try:
             parse_window("0x480")
@@ -301,9 +320,7 @@ def main() -> int:
                 "height": image.height, "sha256": image.sha256,
             })
         args.receipt.write_text(
-            json.dumps({"frontend": "bevy", "run_id": values["run_id"],
-                        "run_uuid": values["run_uuid"], "app_id": EXPECTED_APP_ID,
-                        "scenario_count": len(receipt), "artifacts": receipt}, indent=2)
+            json.dumps(validation_receipt(values, receipt), indent=2)
             + "\n",
             encoding="utf-8",
         )

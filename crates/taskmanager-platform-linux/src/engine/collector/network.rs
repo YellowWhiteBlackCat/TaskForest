@@ -34,7 +34,7 @@ use sources::{
 
 const SYSFS_INVENTORY_PROVIDER: &str = "linux.network.sysfs-inventory";
 const SYSFS_METADATA_PROVIDER: &str = "linux.network.sysfs-metadata";
-const SYSINFO_COUNTER_PROVIDER: &str = "linux.network.sysinfo-counters";
+pub(crate) const SYSINFO_COUNTER_PROVIDER: &str = "linux.network.sysinfo-counters";
 const ADDRESS_PROVIDER: &str = "linux.network.address-enumeration";
 const PROC_WIRELESS_PROVIDER: &str = "linux.network.proc-wireless";
 const IW_PROVIDER: &str = "linux.network.iw-link";
@@ -292,7 +292,7 @@ fn observe_counters(
 ) -> CounterObservation {
     let mut samples = HashMap::new();
     for interface in inventory {
-        if let Some(data) = networks.get(interface.name.as_ref()) {
+        if let Some(data) = networks.get(std::ffi::OsStr::new(interface.name.as_ref())) {
             samples.insert(
                 interface.name.clone(),
                 RawCounterSample {

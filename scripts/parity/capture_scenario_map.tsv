@@ -1,0 +1,784 @@
+capture_name	end	scenario_token	variant_axis	row_kind	page	window_size	skin	note
+cpu-gnome-light	gpui		gnome-light	variant	performance	1180x780	gnome-light	page baseline (performance)
+cpu-wide-short	gpui		short+wide	variant	performance	1920x540	gnome-light	page baseline (performance)
+eyeforest-theme	gpui		theme	variant	performance	1180x780	gnome-eyeforest	page baseline (performance)
+cpu-windows-dark	gpui		windows-dark	variant	performance	1180x780	windows-dark	page baseline (performance)
+cpu-macos-light	gpui		macos-light	variant	performance	1180x780	macos-light	page baseline (performance)
+cpu-kde-dark	gpui		kde-dark	variant	performance	1180x780	kde-dark	page baseline (performance)
+processes	gpui		none	page-baseline	apps	1180x780	windows-dark	page baseline (apps)
+users	gpui		none	page-baseline	users	1180x780	gnome-light	page baseline (users)
+users-compact	gpui		compact	variant	users	720x480	gnome-light	page baseline (users)
+containers	gpui		none	page-baseline	containers	1180x780	gnome-light	page baseline (containers)
+containers-compact	gpui		compact	variant	containers	720x480	gnome-light	page baseline (containers)
+services-compact	gpui		compact	variant	services	720x480	gnome-light	page baseline (services)
+startup-compact	gpui		compact	variant	startup	720x480	gnome-light	page baseline (startup)
+app-history-compact	gpui		compact	variant	app-history	720x480	gnome-light	page baseline (app-history)
+app-history	gpui		none	page-baseline	app-history	1180x780	gnome-light	page baseline (app-history)
+application-history-replay-compact	gpui	application-history-replay	compact	parity	app-history	720x480	gnome-light	token from scenario column
+application-history-replay	gpui	application-history-replay	none	parity	app-history	1180x780	gnome-light	token from scenario column
+apps-group-expanded	gpui	apps-group-expanded	none	parity	apps	1180x780	gnome-light	token from scenario column
+apps-group-expanded-wide	gpui	apps-group-expanded	wide	parity	apps	1920x1080	gnome-light	token from scenario column
+apps-group-expanded-compact	gpui	apps-group-expanded	compact	parity	apps	720x480	gnome-light	token from scenario column
+apps-container-group	gpui	apps-group-expanded	none	parity	apps	1180x780	gnome-light	sub-surface of parent scene
+apps-container-group-compact	gpui	apps-group-expanded	compact	parity	apps	720x480	gnome-light	sub-surface of parent scene
+performance-chart-detached	gpui	history-replay	none	parity	performance	1180x780	gnome-light	sub-surface of parent scene
+performance-chart-detached-compact	gpui	history-replay	compact	parity	performance	720x480	gnome-light	sub-surface of parent scene
+tooltip-overlay	gpui	tooltip-overlay	none	parity	apps	1180x780	gnome-light	token from scenario column
+tooltip-overlay-compact	gpui	tooltip-overlay	compact	parity	apps	720x480	gnome-light	token from scenario column
+feedback-overlay	gpui	feedback-overlay	none	parity	performance	1180x780	gnome-light	token from scenario column
+feedback-overlay-compact	gpui	feedback-overlay	compact	parity	performance	720x480	gnome-light	token from scenario column
+apps-identity-matrix	gpui	apps-identity-matrix	none	parity	apps	1180x780	gnome-light	token from scenario column
+apps-identity-matrix-compact	gpui	apps-identity-matrix	compact	parity	apps	720x480	gnome-light	token from scenario column
+keyboard-focus	gpui	keyboard-focus	none	parity	apps	1180x780	gnome-light	token from scenario column
+keyboard-focus-compact	gpui	keyboard-focus	compact	parity	apps	720x480	gnome-light	token from scenario column
+vertical-nav-apps	gpui	vertical-nav	none	parity	apps	1180x780	gnome-light	token from scenario column
+vertical-nav-apps-compact	gpui	vertical-nav	compact	parity	apps	720x480	gnome-light	token from scenario column
+vertical-nav-performance	gpui	vertical-nav	none	parity	performance	1180x780	gnome-light	token from scenario column
+vertical-nav-performance-compact	gpui	vertical-nav	compact	parity	performance	720x480	gnome-light	token from scenario column
+settings-switch-focus	gpui	settings-switch-focus	none	parity	performance	1180x780	gnome-light	token from scenario column
+settings-zero-gray	gpui	settings-zero-gray	none	parity	performance	1180x780	gnome-light	token from scenario column
+settings-permission-center	gpui	settings-permission-center	none	parity	performance	1180x780	gnome-light	token from scenario column
+settings-permission-center-compact	gpui	settings-permission-center	compact	parity	performance	720x480	gnome-light	token from scenario column
+apps-zero-gray	gpui	apps-zero-gray	none	parity	apps	1180x780	gnome-light	token from scenario column
+apps-search-highlight	gpui	apps-search-highlight	none	parity	apps	1180x780	gnome-light	token from scenario column
+services-search-highlight	gpui	services-search-highlight	none	parity	services	1180x780	gnome-light	token from scenario column
+sidebar-hidden	gpui	sidebar-hidden	none	parity	performance	1180x780	gnome-light	token from scenario column
+sidebar-edit	gpui	sidebar-edit	none	parity	performance	1180x780	gnome-light	token from scenario column
+telemetry-paused	gpui	telemetry-paused	none	parity	performance	1180x780	gnome-light	token from scenario column
+services	gpui		none	page-baseline	services	1180x780	gnome-light	page baseline (services)
+system	gpui		none	page-baseline	system	1180x780	gnome-light	page baseline (system)
+system-hardware	gpui	system-hardware	none	parity	system	1180x780	gnome-light	token from scenario column
+system-hardware-compact	gpui	system-hardware	compact	parity	system	720x480	gnome-light	token from scenario column
+system-npu	gpui	system-npu	none	parity	system	1180x780	gnome-light	token from scenario column
+system-npu-compact	gpui	system-npu	compact	parity	system	720x480	gnome-light	token from scenario column
+memory	gpui		none	page-baseline	performance	1180x780	gnome-light	page baseline (performance)
+network	gpui		none	page-baseline	performance	1180x780	gnome-light	page baseline (performance)
+battery-performance	gpui	battery-fan-performance	none	parity	performance	1180x780	gnome-light	token from scenario column
+battery-live-performance	gpui	battery-live-performance	none	parity	performance	1180x780	gnome-light	token from scenario column
+fan-performance	gpui	battery-fan-performance	none	parity	performance	1180x780	gnome-light	token from scenario column
+partition-disk-usage	gpui	partition-disk-usage	none	parity	performance	1180x780	gnome-light	token from scenario column
+partition-disk-usage-compact	gpui	partition-disk-usage	compact	parity	performance	720x480	gnome-light	token from scenario column
+partition-live-usage	gpui	partition-live-usage	none	parity	performance	1180x780	gnome-light	token from scenario column
+partition-live-usage-compact	gpui	partition-live-usage	compact	parity	performance	720x480	gnome-light	token from scenario column
+gpu	gpui	gpu-engine-inventory	none	parity	performance	1180x780	gnome-light	token from scenario column
+settings	gpui		none	page-baseline	performance	1180x780	gnome-light	page baseline (performance)
+disk-smart-missing-tool	gpui	smart-missing-tool	none	parity	performance	1180x780	gnome-light	token from scenario column
+process-force-kill-confirmation	gpui	process-force-kill	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-selection	gpui	process-selection	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-context-menu	gpui	process-context-menu	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-context-menu-compact	gpui	process-context-menu	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-memory-pss-swap	gpui	process-memory-pss-swap	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-memory-pss-swap-compact	gpui	process-memory-pss-swap	compact	parity	apps	720x480	gnome-light	token from scenario column
+device-disconnected	gpui	device-hotplug	none	parity	performance	1180x780	gnome-light	token from scenario column
+disk-smart-permission	gpui	smart-permission	none	parity	performance	1180x780	gnome-light	token from scenario column
+disk-smart-wear-critical	gpui	smart-wear-critical	none	parity	performance	1180x1000	gnome-light	token from scenario column
+intel-gpu-telemetry	gpui	intel-gpu-telemetry	none	parity	performance	1180x780	gnome-light	token from scenario column
+process-properties-performance	gpui	process-properties-performance	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-network-details	gpui	process-network-details	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-gpu-details	gpui	process-gpu-details	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-resource-limits	gpui	process-resource-limits	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-isolation	gpui	process-isolation	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-tree-confirmation	gpui	process-tree-confirm	none	parity	apps	1180x780	gnome-light	token from scenario column
+process-batch-confirm	gpui	process-batch-confirm	none	parity	apps	1180x780	gnome-light	token from scenario column
+users-session-confirmation	gpui	users-session-confirmation	none	parity	users	1180x780	gnome-light	token from scenario column
+users-session-confirmation-compact	gpui	users-session-confirmation	compact	parity	users	720x480	gnome-light	token from scenario column
+service-details-logs	gpui	service-details-logs	none	parity	services	1180x780	gnome-light	token from scenario column
+startup-impact	gpui	startup-impact	none	parity	startup	1180x780	gnome-light	token from scenario column
+startup-failure-evidence	gpui	startup-failure-evidence	none	parity	startup	1180x780	gnome-light	token from scenario column
+startup-failure-evidence-compact	gpui	startup-failure-evidence	compact	parity	startup	720x480	gnome-light	token from scenario column
+startup-failure-evidence-short	gpui	startup-failure-evidence	short	parity	startup	1920x540	gnome-light	token from scenario column
+startup-boot-markers	gpui	startup-boot-markers	none	parity	startup	1180x780	gnome-light	token from scenario column
+active-alert	gpui	active-alert	none	parity	performance	1180x780	gnome-light	token from scenario column
+system-dashboard	gpui	system-dashboard	none	parity	system	1180x780	gnome-light	token from scenario column
+history-60m	gpui	history-60m	none	parity	system	1180x780	gnome-light	token from scenario column
+alert-rules-manager	gpui	alert-rules-manager	none	parity	system	1180x780	gnome-light	token from scenario column
+event-center	gpui	event-center	none	parity	system	1180x780	gnome-light	token from scenario column
+saved-view-presets	gpui	saved-view-presets	none	parity	apps	1180x780	gnome-light	token from scenario column
+diagnostic-preview	gpui	diagnostic-preview	none	parity	system	1180x780	gnome-light	token from scenario column
+diagnostic-failure	gpui	diagnostic-failure	none	parity	system	1180x780	gnome-light	token from scenario column
+diagnostic-preview-compact	gpui	diagnostic-preview	compact	parity	system	720x480	gnome-light	token from scenario column
+diagnostic-failure-compact	gpui	diagnostic-failure	compact	parity	system	720x480	gnome-light	token from scenario column
+storage-health	gpui	storage-health	none	parity	system	1180x780	gnome-light	token from scenario column
+smart-self-test-confirm	gpui	smart-self-test-confirm	none	parity	system	1180x780	gnome-light	token from scenario column
+sensor-center	gpui	sensor-center	none	parity	system	1180x780	gnome-light	token from scenario column
+compact-performance	gpui		compact	variant	performance	720x480	gnome-light	page baseline (performance)
+memory-compact	gpui		compact	variant	performance	720x480	gnome-light	page baseline (performance)
+disk-compact	gpui		compact	variant	performance	720x480	gnome-light	page baseline (performance)
+network-compact	gpui		compact	variant	performance	720x480	gnome-light	page baseline (performance)
+gpu-compact	gpui	gpu-engine-inventory	compact	parity	performance	720x480	gnome-light	token from scenario column
+battery-compact	gpui	battery-fan-performance	compact	parity	performance	720x480	gnome-light	token from scenario column
+fan-compact	gpui	battery-fan-performance	compact	parity	performance	720x480	gnome-light	token from scenario column
+sidebar-hidden-compact	gpui	sidebar-hidden	compact	parity	performance	720x480	gnome-light	token from scenario column
+telemetry-paused-compact	gpui	telemetry-paused	compact	parity	performance	720x480	gnome-light	token from scenario column
+system-about	gpui	system-about	none	parity	system	1180x780	gnome-light	token from scenario column
+system-about-compact	gpui	system-about	compact	parity	system	720x480	gnome-light	token from scenario column
+about	gpui	about	none	parity	system	1180x780	gnome-light	token from scenario column
+about-compact	gpui	about	compact	parity	system	720x480	gnome-light	token from scenario column
+first-run	gpui	first-run	none	parity	system	1180x780	gnome-light	token from scenario column
+first-run-compact	gpui	first-run	compact	parity	system	720x480	gnome-light	token from scenario column
+compact-processes	gpui		compact	variant	apps	720x480	gnome-light	page baseline (apps)
+compact-settings	gpui		compact	variant	performance	720x480	gnome-light	page baseline (performance)
+settings-windows-dark	gpui		windows-dark	variant	performance	1180x780	windows-dark	page baseline (performance)
+history-replay	gpui	history-replay	none	parity	performance	1180x780	gnome-light	token from scenario column
+history-replay-compact	gpui	history-replay	compact	parity	performance	720x480	gnome-light	token from scenario column
+perf-cpu-compact	gpui		compact	variant	performance	720x760	gnome-light	page baseline (performance)
+perf-memory-compact	gpui		compact	variant	performance	720x760	gnome-light	page baseline (performance)
+perf-disk-compact	gpui		compact	variant	performance	720x760	gnome-light	page baseline (performance)
+perf-nic-compact	gpui		compact	variant	performance	720x760	gnome-light	page baseline (performance)
+perf-nic-wide	gpui		wide	variant	performance	1920x1080	gnome-light	page baseline (performance)
+perf-cpu-tall	gpui		tall	variant	performance	1180x960	gnome-light	page baseline (performance)
+perf-memory-tall	gpui		tall	variant	performance	1180x1200	gnome-light	page baseline (performance)
+perf-memory-narrow	gpui		narrow	variant	performance	720x1000	gnome-light	page baseline (performance)
+perf-cpu-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+perf-memory-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+perf-nic-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+perf-gpu-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+perf-battery-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+perf-fan-normal	gpui		normal	variant	performance	1280x720	gnome-light	page baseline (performance)
+system-dashboard-compact	gpui	system-dashboard	compact	parity	system	720x480	gnome-light	token from scenario column
+history-60m-compact	gpui	history-60m	compact	parity	system	720x480	gnome-light	token from scenario column
+process-properties-performance-compact	gpui	process-properties-performance	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-network-details-compact	gpui	process-network-details	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-gpu-details-compact	gpui	process-gpu-details	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-resource-limits-compact	gpui	process-resource-limits	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-isolation-compact	gpui	process-isolation	compact	parity	apps	720x480	gnome-light	token from scenario column
+process-tree-confirmation-compact	gpui	process-tree-confirm	compact	parity	apps	720x480	gnome-light	token from scenario column
+applications	iced		none	baseline	applications	1180x780	gnome-dark	page/device applications
+cpu	iced		none	baseline	cpu	1180x780	gnome-dark	page/device cpu
+memory	iced		none	baseline	memory	1180x780	gnome-dark	page/device memory
+disk	iced		none	baseline	disk	1180x780	gnome-dark	page/device disk
+network	iced		none	baseline	network	1180x780	gnome-dark	page/device network
+gpu	iced		none	baseline	gpu	1180x780	gnome-dark	page/device gpu
+gpu-zh	iced		zh	variant	gpu	1180x780	gnome-dark	page/device gpu
+npu	iced		none	baseline	npu	1180x780	gnome-dark	page/device npu
+battery	iced		none	baseline	battery	1180x780	gnome-dark	page/device battery
+fan	iced		none	baseline	fan	1180x780	gnome-dark	page/device fan
+service-details	iced		none	baseline	service-details	1180x780	gnome-dark	page/device service-details
+health-modal	iced		none	baseline	health	1180x780	gnome-dark	no parity token
+cpu-compact	iced		compact	variant	cpu	720x480	gnome-dark	page/device cpu
+cpu-facts	iced		none	baseline	cpu-facts	1180x780	gnome-dark	page/device cpu-facts
+cpu-facts-compact	iced		compact	variant	cpu-facts	720x480	gnome-dark	page/device cpu-facts
+applications-compact	iced		compact	variant	applications	720x480	gnome-dark	page/device applications
+services	iced		none	baseline	services	1180x780	gnome-dark	page/device services
+services-compact	iced		compact	variant	services	720x480	gnome-dark	page/device services
+startup	iced		none	baseline	startup	1180x780	gnome-dark	page/device startup
+startup-compact	iced		compact	variant	startup	720x480	gnome-dark	page/device startup
+users	iced		none	baseline	users	1180x780	gnome-dark	page/device users
+users-compact	iced		compact	variant	users	720x480	gnome-dark	page/device users
+system	iced		none	baseline	system	1180x780	gnome-dark	page/device system
+system-compact	iced		compact	variant	system	720x480	gnome-dark	page/device system
+app-history	iced		none	baseline	app-history	1180x780	gnome-dark	page/device app-history
+app-history-compact	iced		compact	variant	app-history	720x480	gnome-dark	page/device app-history
+memory-compact	iced		compact	variant	memory	720x480	gnome-dark	page/device memory
+disk-compact	iced		compact	variant	disk	720x480	gnome-dark	page/device disk
+network-compact	iced		compact	variant	network	720x480	gnome-dark	page/device network
+gpu-compact	iced		compact	variant	gpu	720x480	gnome-dark	page/device gpu
+gpu-zh-compact	iced		compact+zh	variant	gpu	720x480	gnome-dark	page/device gpu
+npu-compact	iced		compact	variant	npu	720x480	gnome-dark	page/device npu
+battery-compact	iced		compact	variant	battery	720x480	gnome-dark	page/device battery
+fan-compact	iced		compact	variant	fan	720x480	gnome-dark	page/device fan
+service-details-compact	iced		compact	variant	service-details	720x480	gnome-dark	page/device service-details
+applications-zh	iced		zh	variant	applications	1180x780	gnome-dark	page/device applications
+cpu-zh	iced		zh	variant	cpu	1180x780	gnome-dark	page/device cpu
+services-zh	iced		zh	variant	services	1180x780	gnome-dark	page/device services
+cpu-light	iced		light	variant	cpu	1180x780	gnome-light	page/device cpu
+about	iced	about	none	parity	about	1180x780	gnome-dark	token from name
+about-compact	iced	about	compact	parity	about	720x480	gnome-dark	token from name
+settings	iced		none	baseline	settings	1180x780	gnome-dark	page/device settings
+settings-compact	iced		compact	variant	settings	720x480	gnome-dark	page/device settings
+containers	iced		none	baseline	containers	1180x780	gnome-dark	page/device containers
+containers-compact	iced		compact	variant	containers	720x480	gnome-dark	page/device containers
+alerts	iced		none	baseline	alerts	1180x780	gnome-dark	page/device alerts
+alerts-compact	iced		compact	variant	alerts	720x480	gnome-dark	page/device alerts
+first-run	iced	first-run	none	parity	first-run	1180x780	gnome-dark	token from name
+first-run-compact	iced	first-run	compact	parity	first-run	720x480	gnome-dark	token from name
+process-details	iced		none	baseline	process-details	1180x780	gnome-dark	page/device process-details
+process-details-compact	iced		compact	variant	process-details	720x480	gnome-dark	page/device process-details
+process-context-menu	iced	process-context-menu	none	parity	process-context-menu	1180x780	gnome-dark	token from name
+process-context-menu-compact	iced	process-context-menu	compact	parity	process-context-menu	720x480	gnome-dark	token from name
+process-properties-performance	iced	process-properties-performance	none	parity	process-properties-performance	1180x780	gnome-dark	token from name
+process-properties-performance-compact	iced	process-properties-performance	compact	parity	process-properties-performance	720x480	gnome-dark	token from name
+process-insights	iced		none	baseline	process-insights	1180x780	gnome-dark	page/device process-insights
+process-insights-compact	iced		compact	variant	process-insights	720x480	gnome-dark	page/device process-insights
+process-affinity	iced		none	baseline	process-affinity	1180x780	gnome-dark	page/device process-affinity
+process-affinity-compact	iced		compact	variant	process-affinity	720x480	gnome-dark	page/device process-affinity
+process-command	iced		none	baseline	process-command	1180x780	gnome-dark	page/device process-command
+process-command-compact	iced		compact	variant	process-command	720x480	gnome-dark	page/device process-command
+process-end-confirm	iced		none	baseline	process-end-confirm	1180x780	gnome-dark	page/device process-end-confirm
+process-end-confirm-compact	iced		compact	variant	process-end-confirm	720x480	gnome-dark	page/device process-end-confirm
+apps-search-highlight	iced	apps-search-highlight	none	parity	apps-search-highlight	1180x780	gnome-dark	token from name
+apps-search-highlight-compact	iced	apps-search-highlight	compact	parity	apps-search-highlight	720x480	gnome-dark	token from name
+services-search-highlight	iced	services-search-highlight	none	parity	services-search-highlight	1180x780	gnome-dark	token from name
+services-search-highlight-compact	iced	services-search-highlight	compact	parity	services-search-highlight	720x480	gnome-dark	token from name
+run-task	iced		none	baseline	run-task	1180x780	gnome-dark	page/device run-task
+run-task-compact	iced		compact	variant	run-task	720x480	gnome-dark	page/device run-task
+disk-smart	iced		none	baseline	disk-smart	1180x780	gnome-dark	page/device disk-smart
+disk-smart-compact	iced		compact	variant	disk-smart	720x480	gnome-dark	page/device disk-smart
+service-details-logs	iced	service-details-logs	none	parity	service-details-logs	1180x780	gnome-dark	token from name
+service-details-logs-compact	iced	service-details-logs	compact	parity	service-details-logs	720x480	gnome-dark	token from name
+cpu-windows-dark	iced		windows-dark	variant	cpu	1180x780	windows-dark	page/device cpu
+cpu-macos-light	iced		macos-light	variant	cpu	1180x780	macos-light	page/device cpu
+cpu-kde-dark	iced		kde-dark	variant	cpu	1180x780	kde-dark	page/device cpu
+cpu-eyeforest	iced		eyeforest	variant	cpu	1180x780	gnome-eyeforest	page/device cpu
+applications-light	iced		light	variant	applications	1180x780	gnome-light	page/device applications
+applications-windows-dark	iced		windows-dark	variant	applications	1180x780	windows-dark	page/device applications
+applications-macos-light	iced		macos-light	variant	applications	1180x780	macos-light	page/device applications
+applications-kde-dark	iced		kde-dark	variant	applications	1180x780	kde-dark	page/device applications
+services-light	iced		light	variant	services	1180x780	gnome-light	page/device services
+startup-light	iced		light	variant	startup	1180x780	gnome-light	page/device startup
+users-light	iced		light	variant	users	1180x780	gnome-light	page/device users
+system-light	iced		light	variant	system	1180x780	gnome-light	page/device system
+app-history-light	iced		light	variant	app-history	1180x780	gnome-light	page/device app-history
+settings-light	iced		light	variant	settings	1180x780	gnome-light	page/device settings
+about-light	iced	about	light	parity	about	1180x780	gnome-light	token from name
+containers-light	iced		light	variant	containers	1180x780	gnome-light	page/device containers
+alerts-light	iced		light	variant	alerts	1180x780	gnome-light	page/device alerts
+memory-light	iced		light	variant	memory	1180x780	gnome-light	page/device memory
+disk-light	iced		light	variant	disk	1180x780	gnome-light	page/device disk
+network-light	iced		light	variant	network	1180x780	gnome-light	page/device network
+gpu-light	iced		light	variant	gpu	1180x780	gnome-light	page/device gpu
+battery-light	iced		light	variant	battery	1180x780	gnome-light	page/device battery
+startup-zh	iced		zh	variant	startup	1180x780	gnome-dark	page/device startup
+users-zh	iced		zh	variant	users	1180x780	gnome-dark	page/device users
+system-zh	iced		zh	variant	system	1180x780	gnome-dark	page/device system
+settings-zh	iced		zh	variant	settings	1180x780	gnome-dark	page/device settings
+app-history-zh	iced		zh	variant	app-history	1180x780	gnome-dark	page/device app-history
+process-force-kill	iced	process-force-kill	none	parity	process-force-kill	1180x780	gnome-dark	token from name
+process-force-kill-compact	iced	process-force-kill	compact	parity	process-force-kill	720x480	gnome-dark	token from name
+process-tree-confirm	iced	process-tree-confirm	none	parity	process-tree-confirm	1180x780	gnome-dark	token from name
+process-tree-confirm-compact	iced	process-tree-confirm	compact	parity	process-tree-confirm	720x480	gnome-dark	token from name
+process-batch-confirm	iced	process-batch-confirm	none	parity	process-batch-confirm	1180x780	gnome-dark	token from name
+process-batch-confirm-compact	iced	process-batch-confirm	compact	parity	process-batch-confirm	720x480	gnome-dark	token from name
+users-session-confirmation	iced	users-session-confirmation	none	parity	users-session-confirmation	1180x780	gnome-dark	token from name
+users-session-confirmation-compact	iced	users-session-confirmation	compact	parity	users-session-confirmation	720x480	gnome-dark	token from name
+smart-self-test-confirm	iced	smart-self-test-confirm	none	parity	smart-self-test-confirm	1180x780	gnome-dark	token from name
+smart-self-test-confirm-compact	iced	smart-self-test-confirm	compact	parity	smart-self-test-confirm	720x480	gnome-dark	token from name
+process-memory-pss-swap	iced	process-memory-pss-swap	none	parity	process-memory-pss-swap	1180x780	gnome-dark	token from name
+process-memory-pss-swap-compact	iced	process-memory-pss-swap	compact	parity	process-memory-pss-swap	720x480	gnome-dark	token from name
+process-network-details	iced	process-network-details	none	parity	process-network-details	1180x780	gnome-dark	token from name
+process-network-details-compact	iced	process-network-details	compact	parity	process-network-details	720x480	gnome-dark	token from name
+process-gpu-details	iced	process-gpu-details	none	parity	process-gpu-details	1180x780	gnome-dark	token from name
+process-gpu-details-compact	iced	process-gpu-details	compact	parity	process-gpu-details	720x480	gnome-dark	token from name
+process-resource-limits	iced	process-resource-limits	none	parity	process-resource-limits	1180x780	gnome-dark	token from name
+process-resource-limits-compact	iced	process-resource-limits	compact	parity	process-resource-limits	720x480	gnome-dark	token from name
+process-isolation	iced	process-isolation	none	parity	process-isolation	1180x780	gnome-dark	token from name
+process-isolation-compact	iced	process-isolation	compact	parity	process-isolation	720x480	gnome-dark	token from name
+system-about	iced	system-about	none	parity	system-about	1180x780	gnome-dark	token from name
+system-about-compact	iced	system-about	compact	parity	system-about	720x480	gnome-dark	token from name
+system-dashboard	iced	system-dashboard	none	parity	system-dashboard	1180x780	gnome-dark	token from name
+system-dashboard-compact	iced	system-dashboard	compact	parity	system-dashboard	720x480	gnome-dark	token from name
+system-hardware	iced	system-hardware	none	parity	system-hardware	1180x780	gnome-dark	token from name
+system-hardware-compact	iced	system-hardware	compact	parity	system-hardware	720x480	gnome-dark	token from name
+sensor-center	iced	sensor-center	none	parity	sensor-center	1180x780	gnome-dark	token from name
+sensor-center-compact	iced	sensor-center	compact	parity	sensor-center	720x480	gnome-dark	token from name
+active-alert	iced	active-alert	none	parity	active-alert	1180x780	gnome-dark	token from name
+active-alert-compact	iced	active-alert	compact	parity	active-alert	720x480	gnome-dark	token from name
+alert-rules-manager	iced	alert-rules-manager	none	parity	alert-rules-manager	1180x780	gnome-dark	token from name
+alert-rules-manager-compact	iced	alert-rules-manager	compact	parity	alert-rules-manager	720x480	gnome-dark	token from name
+startup-impact	iced	startup-impact	none	parity	startup-impact	1180x780	gnome-dark	token from name
+startup-impact-compact	iced	startup-impact	compact	parity	startup-impact	720x480	gnome-dark	token from name
+startup-failure-evidence	iced	startup-failure-evidence	none	parity	startup-failure-evidence	1180x780	gnome-dark	token from name
+startup-failure-evidence-compact	iced	startup-failure-evidence	compact	parity	startup-failure-evidence	720x480	gnome-dark	token from name
+startup-boot-markers	iced	startup-boot-markers	none	parity	startup-boot-markers	1180x780	gnome-dark	token from name
+startup-boot-markers-compact	iced	startup-boot-markers	compact	parity	startup-boot-markers	720x480	gnome-dark	token from name
+telemetry-paused	iced	telemetry-paused	none	parity	telemetry-paused	1180x780	gnome-dark	token from name
+telemetry-paused-compact	iced	telemetry-paused	compact	parity	telemetry-paused	720x480	gnome-dark	token from name
+apps-group-expanded	iced	apps-group-expanded	none	parity	apps-group-expanded	1180x780	gnome-dark	token from name
+apps-group-expanded-compact	iced	apps-group-expanded	compact	parity	apps-group-expanded	720x480	gnome-dark	token from name
+apps-container-group	iced	apps-group-expanded	none	parity	apps-container-group	1180x780	gnome-dark	sub-surface of parent scene
+apps-container-group-compact	iced	apps-group-expanded	compact	parity	apps-container-group	720x480	gnome-dark	sub-surface of parent scene
+sidebar-hidden	iced	sidebar-hidden	none	parity	sidebar-hidden	1180x780	gnome-dark	token from name
+sidebar-hidden-compact	iced	sidebar-hidden	compact	parity	sidebar-hidden	720x480	gnome-dark	token from name
+diagnostic-preview	iced	diagnostic-preview	none	parity	diagnostic-preview	1180x780	gnome-dark	token from name
+diagnostic-preview-compact	iced	diagnostic-preview	compact	parity	diagnostic-preview	720x480	gnome-dark	token from name
+diagnostic-failure	iced	diagnostic-failure	none	parity	diagnostic-failure	1180x780	gnome-dark	token from name
+diagnostic-failure-compact	iced	diagnostic-failure	compact	parity	diagnostic-failure	720x480	gnome-dark	token from name
+smart-missing-tool	iced	smart-missing-tool	none	parity	smart-missing-tool	1180x780	gnome-dark	token from name
+smart-missing-tool-compact	iced	smart-missing-tool	compact	parity	smart-missing-tool	720x480	gnome-dark	token from name
+smart-permission	iced	smart-permission	none	parity	smart-permission	1180x780	gnome-dark	token from name
+smart-wear-critical	iced	smart-wear-critical	none	parity	smart-wear-critical	1180x780	gnome-dark	token from name
+smart-permission-compact	iced	smart-permission	compact	parity	smart-permission	720x480	gnome-dark	token from name
+partition-disk-usage	iced	partition-disk-usage	none	parity	partition-disk-usage	1180x780	gnome-dark	token from name
+partition-disk-usage-compact	iced	partition-disk-usage	compact	parity	partition-disk-usage	720x480	gnome-dark	token from name
+partition-live-usage	iced	partition-live-usage	none	parity	partition-live-usage	1180x780	gnome-dark	token from name
+partition-live-usage-compact	iced	partition-live-usage	compact	parity	partition-live-usage	720x480	gnome-dark	token from name
+gpu-engine-inventory	iced	gpu-engine-inventory	none	parity	gpu-engine-inventory	1180x780	gnome-dark	token from name
+gpu-engine-inventory-compact	iced	gpu-engine-inventory	compact	parity	gpu-engine-inventory	720x480	gnome-dark	token from name
+intel-gpu-telemetry	iced	intel-gpu-telemetry	none	parity	intel-gpu-telemetry	1180x780	gnome-dark	token from name
+intel-gpu-telemetry-compact	iced	intel-gpu-telemetry	compact	parity	intel-gpu-telemetry	720x480	gnome-dark	token from name
+apps-zero-gray	iced	apps-zero-gray	none	parity	apps-zero-gray	1180x780	gnome-dark	token from name
+apps-zero-gray-compact	iced	apps-zero-gray	compact	parity	apps-zero-gray	720x480	gnome-dark	token from name
+settings-zero-gray	iced	settings-zero-gray	none	parity	settings-zero-gray	1180x780	gnome-dark	token from name
+settings-zero-gray-compact	iced	settings-zero-gray	compact	parity	settings-zero-gray	720x480	gnome-dark	token from name
+settings-switch-focus	iced	settings-switch-focus	none	parity	settings-switch-focus	1180x780	gnome-dark	token from name
+settings-switch-focus-compact	iced	settings-switch-focus	compact	parity	settings-switch-focus	720x480	gnome-dark	token from name
+apps-identity-matrix	iced	apps-identity-matrix	none	parity	apps-identity-matrix	1180x780	gnome-dark	token from name
+apps-identity-matrix-compact	iced	apps-identity-matrix	compact	parity	apps-identity-matrix	720x480	gnome-dark	token from name
+history-replay	iced	history-replay	none	parity	history-replay	1180x780	gnome-dark	token from name
+history-replay-compact	iced	history-replay	compact	parity	history-replay	720x480	gnome-dark	token from name
+history-60m	iced	history-60m	none	parity	history-60m	1180x780	gnome-dark	token from name
+history-60m-compact	iced	history-60m	compact	parity	history-60m	720x480	gnome-dark	token from name
+application-history-replay	iced	application-history-replay	none	parity	application-history-replay	1180x780	gnome-dark	token from name
+application-history-replay-compact	iced	application-history-replay	compact	parity	application-history-replay	720x480	gnome-dark	token from name
+battery-fan-performance	iced	battery-fan-performance	none	parity	battery-fan-performance	1180x780	gnome-dark	token from name
+battery-fan-performance-compact	iced	battery-fan-performance	compact	parity	battery-fan-performance	720x480	gnome-dark	token from name
+battery-live-performance	iced	battery-live-performance	none	parity	battery-live-performance	1180x780	gnome-dark	token from name
+battery-live-performance-compact	iced	battery-live-performance	compact	parity	battery-live-performance	720x480	gnome-dark	token from name
+device-hotplug	iced	device-hotplug	none	parity	device-hotplug	1180x780	gnome-dark	token from name
+device-hotplug-compact	iced	device-hotplug	compact	parity	device-hotplug	720x480	gnome-dark	token from name
+sidebar-edit	iced	sidebar-edit	none	parity	sidebar-edit	1180x780	gnome-dark	token from name
+sidebar-edit-compact	iced	sidebar-edit	compact	parity	sidebar-edit	720x480	gnome-dark	token from name
+settings-permission-center	iced	settings-permission-center	none	parity	settings-permission-center	1180x780	gnome-dark	token from name
+settings-permission-center-compact	iced	settings-permission-center	compact	parity	settings-permission-center	720x480	gnome-dark	token from name
+saved-view-presets	iced	saved-view-presets	none	parity	saved-view-presets	1180x780	gnome-dark	token from name
+saved-view-presets-compact	iced	saved-view-presets	compact	parity	saved-view-presets	720x480	gnome-dark	token from name
+keyboard-focus	iced	keyboard-focus	none	parity	keyboard-focus	1180x780	gnome-dark	token from name
+keyboard-focus-compact	iced	keyboard-focus	compact	parity	keyboard-focus	720x480	gnome-dark	token from name
+vertical-nav	iced	vertical-nav	none	parity	vertical-nav	1180x780	gnome-dark	token from name
+vertical-nav-compact	iced	vertical-nav	compact	parity	vertical-nav	720x480	gnome-dark	token from name
+event-center	iced	event-center	none	parity	event-center	1180x780	gnome-dark	token from name
+event-center-compact	iced	event-center	compact	parity	event-center	720x480	gnome-dark	token from name
+system-npu	iced	system-npu	none	parity	system-npu	1180x780	gnome-dark	token from name
+system-npu-compact	iced	system-npu	compact	parity	system-npu	720x480	gnome-dark	token from name
+process-selection	iced	process-selection	none	parity	process-selection	1180x780	gnome-dark	token from name
+process-selection-compact	iced	process-selection	compact	parity	process-selection	720x480	gnome-dark	token from name
+storage-health	iced	storage-health	none	parity	storage-health	1180x780	gnome-dark	token from name
+storage-health-compact	iced	storage-health	compact	parity	storage-health	720x480	gnome-dark	token from name
+tooltip-overlay	iced	tooltip-overlay	none	parity	tooltip-overlay	1180x780	gnome-dark	token from name
+tooltip-overlay-compact	iced	tooltip-overlay	compact	parity	tooltip-overlay	720x480	gnome-dark	token from name
+feedback-overlay	iced	feedback-overlay	none	parity	feedback-overlay	1180x780	gnome-dark	token from name
+feedback-overlay-compact	iced	feedback-overlay	compact	parity	feedback-overlay	720x480	gnome-dark	token from name
+applications	bevy		none	baseline	applications	1180x780	gnome-light	page/device applications
+applications-card-lane	bevy		none	baseline	applications-card-lane	1180x780	gnome-light	page/device applications-card-lane
+applications-card-lane-optical-menu	bevy		none	baseline	applications-card-lane-optical-menu	1180x780	gnome-light	page/device applications-card-lane-optical-menu
+applications-card-lane-optical-menu-compact	bevy		compact	variant	applications-card-lane-optical-menu	720x480	gnome-light	page/device applications-card-lane-optical-menu
+applications-card-lane-details-wide	bevy		wide	variant	applications-card-lane-details-wide	1280x800	gnome-light	page/device applications-card-lane-details
+applications-card-lane-details-compact	bevy		compact	variant	applications-card-lane-details-compact	720x480	gnome-light	page/device applications-card-lane-details
+performance	bevy		none	baseline	performance	1180x780	gnome-light	page/device performance
+services	bevy		none	baseline	services	1180x780	gnome-light	page/device services
+service-logs	bevy		none	baseline	service-logs	1180x780	gnome-light	page/device service-logs
+keyboard-help	bevy		none	baseline	keyboard-help	1180x780	gnome-light	page/device keyboard-help
+system	bevy		none	baseline	system	1180x780	gnome-light	page/device system
+startup	bevy		none	baseline	startup	1180x780	gnome-light	page/device startup
+startup-status-enabled	bevy		none	baseline	startup-status-enabled	1180x780	gnome-light	page/device startup-status-enabled
+users	bevy		none	baseline	users	1180x780	gnome-light	page/device users
+alerts	bevy		none	baseline	alerts	1180x780	gnome-light	page/device alerts
+settings	bevy		none	baseline	settings	1180x780	gnome-light	page/device settings
+app-history	bevy		none	baseline	app-history	1180x780	gnome-light	page/device app-history
+containers	bevy		none	baseline	containers	1180x780	gnome-light	page/device containers
+applications-compact	bevy		compact	variant	applications	720x480	gnome-light	page/device applications
+performance-compact	bevy		compact	variant	performance	720x480	gnome-light	page/device performance
+services-compact	bevy		compact	variant	services	720x480	gnome-light	page/device services
+service-logs-compact	bevy		compact	variant	services	720x480	gnome-light	no parity token
+keyboard-help-compact	bevy		compact	variant	keyboard-help	720x480	gnome-light	page/device keyboard-help
+system-compact	bevy		compact	variant	system	720x480	gnome-light	page/device system
+startup-compact	bevy		compact	variant	startup	720x480	gnome-light	page/device startup
+startup-status-enabled-compact	bevy		compact	variant	startup-status-enabled	720x480	gnome-light	page/device startup-status-enabled
+users-compact	bevy		compact	variant	users	720x480	gnome-light	page/device users
+alerts-compact	bevy		compact	variant	alerts	720x480	gnome-light	page/device alerts
+settings-compact	bevy		compact	variant	settings	720x480	gnome-light	page/device settings
+app-history-compact	bevy		compact	variant	app-history	720x480	gnome-light	page/device app-history
+containers-compact	bevy		compact	variant	containers	720x480	gnome-light	page/device containers
+performance-dark	bevy		dark	variant	performance	1180x780	gnome-dark	page/device performance
+perf-memory	bevy		none	baseline	perf-memory	1180x780	gnome-light	no parity token
+perf-memory-compact	bevy		compact	variant	perf-memory	720x480	gnome-light	no parity token
+perf-disk	bevy		none	baseline	perf-disk	1180x780	gnome-light	no parity token
+perf-disk-compact	bevy		compact	variant	perf-disk	720x480	gnome-light	no parity token
+perf-network	bevy		none	baseline	perf-network	1180x780	gnome-light	no parity token
+perf-network-compact	bevy		compact	variant	perf-network	720x480	gnome-light	no parity token
+perf-gpu	bevy		none	baseline	perf-gpu	1180x780	gnome-light	no parity token
+perf-gpu-compact	bevy		compact	variant	perf-gpu	720x480	gnome-light	no parity token
+perf-battery	bevy		none	baseline	perf-battery	1180x780	gnome-light	no parity token
+perf-battery-compact	bevy		compact	variant	perf-battery	720x480	gnome-light	no parity token
+perf-cpu-normal	bevy		normal	variant	performance	1280x720	gnome-light	no parity token
+perf-memory-normal	bevy		normal	variant	perf-memory	1280x720	gnome-light	no parity token
+perf-disk-normal	bevy		normal	variant	perf-disk	1280x720	gnome-light	no parity token
+perf-network-normal	bevy		normal	variant	perf-network	1280x720	gnome-light	no parity token
+perf-gpu-normal	bevy		normal	variant	perf-gpu	1280x720	gnome-light	no parity token
+perf-battery-normal	bevy		normal	variant	perf-battery	1280x720	gnome-light	no parity token
+applications-dark	bevy		dark	variant	applications	1180x780	gnome-dark	page/device applications
+applications-card-lane-dark	bevy		dark	variant	applications-card-lane	1180x780	gnome-dark	page/device applications-card-lane
+applications-compact-dark	bevy		compact+dark	variant	applications	720x480	gnome-dark	page/device applications
+services-dark	bevy		dark	variant	services	1180x780	gnome-dark	page/device services
+services-compact-dark	bevy		compact+dark	variant	services	720x480	gnome-dark	page/device services
+system-dark	bevy		dark	variant	system	1180x780	gnome-dark	page/device system
+system-compact-dark	bevy		compact+dark	variant	system	720x480	gnome-dark	page/device system
+startup-dark	bevy		dark	variant	startup	1180x780	gnome-dark	page/device startup
+startup-compact-dark	bevy		compact+dark	variant	startup	720x480	gnome-dark	page/device startup
+users-dark	bevy		dark	variant	users	1180x780	gnome-dark	page/device users
+users-compact-dark	bevy		compact+dark	variant	users	720x480	gnome-dark	page/device users
+alerts-dark	bevy		dark	variant	alerts	1180x780	gnome-dark	page/device alerts
+alerts-compact-dark	bevy		compact+dark	variant	alerts	720x480	gnome-dark	page/device alerts
+settings-dark	bevy		dark	variant	settings	1180x780	gnome-dark	page/device settings
+settings-compact-dark	bevy		compact+dark	variant	settings	720x480	gnome-dark	page/device settings
+app-history-dark	bevy		dark	variant	app-history	1180x780	gnome-dark	page/device app-history
+app-history-compact-dark	bevy		compact+dark	variant	app-history	720x480	gnome-dark	page/device app-history
+containers-dark	bevy		dark	variant	containers	1180x780	gnome-dark	page/device containers
+containers-compact-dark	bevy		compact+dark	variant	containers	720x480	gnome-dark	page/device containers
+service-logs-dark	bevy		dark	variant	service-logs	1180x780	gnome-dark	page/device service-logs
+service-logs-compact-dark	bevy		compact+dark	variant	service-logs	720x480	gnome-dark	page/device service-logs
+performance-compact-dark	bevy		compact+dark	variant	performance	720x480	gnome-dark	page/device performance
+perf-memory-dark	bevy		dark	variant	perf-memory	1180x780	gnome-dark	no parity token
+perf-disk-dark	bevy		dark	variant	perf-disk	1180x780	gnome-dark	no parity token
+perf-network-dark	bevy		dark	variant	perf-network	1180x780	gnome-dark	no parity token
+perf-gpu-dark	bevy		dark	variant	perf-gpu	1180x780	gnome-dark	no parity token
+perf-battery-dark	bevy		dark	variant	perf-battery	1180x780	gnome-dark	no parity token
+cpu-windows-dark	bevy		windows-dark	variant	performance	1180x780	windows-dark	no parity token
+cpu-macos-light	bevy		macos-light	variant	performance	1180x780	macos-light	no parity token
+cpu-kde-dark	bevy		kde-dark	variant	performance	1180x780	kde-dark	no parity token
+cpu-eyeforest	bevy		eyeforest	variant	performance	1180x780	gnome-eyeforest	no parity token
+applications-windows-dark	bevy		windows-dark	variant	applications	1180x780	windows-dark	page/device applications
+applications-macos-light	bevy		macos-light	variant	applications	1180x780	macos-light	page/device applications
+applications-kde-dark	bevy		kde-dark	variant	applications	1180x780	kde-dark	page/device applications
+applications-eyeforest	bevy		eyeforest	variant	applications	1180x780	gnome-eyeforest	page/device applications
+services-windows-dark	bevy		windows-dark	variant	services	1180x780	windows-dark	page/device services
+services-macos-light	bevy		macos-light	variant	services	1180x780	macos-light	page/device services
+services-kde-dark	bevy		kde-dark	variant	services	1180x780	kde-dark	page/device services
+system-windows-dark	bevy		windows-dark	variant	system	1180x780	windows-dark	page/device system
+system-macos-light	bevy		macos-light	variant	system	1180x780	macos-light	page/device system
+system-kde-dark	bevy		kde-dark	variant	system	1180x780	kde-dark	page/device system
+startup-windows-dark	bevy		windows-dark	variant	startup	1180x780	windows-dark	page/device startup
+startup-macos-light	bevy		macos-light	variant	startup	1180x780	macos-light	page/device startup
+users-windows-dark	bevy		windows-dark	variant	users	1180x780	windows-dark	page/device users
+users-macos-light	bevy		macos-light	variant	users	1180x780	macos-light	page/device users
+perf-cpu	bevy		none	baseline	performance	1180x780	gnome-light	no parity token
+perf-memory-compact-dark	bevy		compact+dark	variant	perf-memory	720x480	gnome-dark	no parity token
+perf-disk-compact-dark	bevy		compact+dark	variant	perf-disk	720x480	gnome-dark	no parity token
+perf-network-compact-dark	bevy		compact+dark	variant	perf-network	720x480	gnome-dark	no parity token
+perf-gpu-compact-dark	bevy		compact+dark	variant	perf-gpu	720x480	gnome-dark	no parity token
+perf-battery-compact-dark	bevy		compact+dark	variant	perf-battery	720x480	gnome-dark	no parity token
+performance-wide	bevy		wide	variant	performance	1180x780	gnome-light	page/device performance
+perf-cpu-compact	bevy		compact	variant	performance	720x480	gnome-light	no parity token
+perf-cpu-dark	bevy		dark	variant	performance	1180x780	gnome-dark	no parity token
+perf-cpu-tall	bevy		tall	variant	performance	1280x800	gnome-light	no parity token
+perf-cpu-compact-dark	bevy		compact+dark	variant	performance	720x480	gnome-dark	no parity token
+settings-windows-dark	bevy		windows-dark	variant	settings	1180x780	windows-dark	page/device settings
+settings-macos-light	bevy		macos-light	variant	settings	1180x780	macos-light	page/device settings
+settings-kde-dark	bevy		kde-dark	variant	settings	1180x780	kde-dark	page/device settings
+alerts-windows-dark	bevy		windows-dark	variant	alerts	1180x780	windows-dark	page/device alerts
+containers-windows-dark	bevy		windows-dark	variant	containers	1180x780	windows-dark	page/device containers
+process-force-kill	bevy	process-force-kill	none	parity	process-force-kill	1180x780	gnome-light	token from name
+process-force-kill-compact	bevy	process-force-kill	compact	parity	process-force-kill	720x480	gnome-light	token from name
+process-tree-confirm	bevy	process-tree-confirm	none	parity	process-tree-confirm	1180x780	gnome-light	token from name
+process-tree-confirm-compact	bevy	process-tree-confirm	compact	parity	process-tree-confirm	720x480	gnome-light	token from name
+process-batch-confirm	bevy	process-batch-confirm	none	parity	process-batch-confirm	1180x780	gnome-light	token from name
+process-batch-confirm-compact	bevy	process-batch-confirm	compact	parity	process-batch-confirm	720x480	gnome-light	token from name
+users-session-confirmation	bevy	users-session-confirmation	none	parity	users-session-confirmation	1180x780	gnome-light	token from name
+users-session-confirmation-compact	bevy	users-session-confirmation	compact	parity	users-session-confirmation	720x480	gnome-light	token from name
+smart-self-test-confirm	bevy	smart-self-test-confirm	none	parity	smart-self-test-confirm	1180x780	gnome-light	token from name
+smart-self-test-confirm-compact	bevy	smart-self-test-confirm	compact	parity	smart-self-test-confirm	720x480	gnome-light	token from name
+process-properties-performance	bevy	process-properties-performance	none	parity	process-properties-performance	1180x780	gnome-light	token from name
+process-properties-performance-compact	bevy	process-properties-performance	compact	parity	process-properties-performance	720x480	gnome-light	token from name
+process-memory-pss-swap	bevy	process-memory-pss-swap	none	parity	process-memory-pss-swap	1180x780	gnome-light	token from name
+process-memory-pss-swap-compact	bevy	process-memory-pss-swap	compact	parity	process-memory-pss-swap	720x480	gnome-light	token from name
+process-network-details	bevy	process-network-details	none	parity	process-network-details	1180x780	gnome-light	token from name
+process-network-details-compact	bevy	process-network-details	compact	parity	process-network-details	720x480	gnome-light	token from name
+process-gpu-details	bevy	process-gpu-details	none	parity	process-gpu-details	1180x780	gnome-light	token from name
+process-gpu-details-compact	bevy	process-gpu-details	compact	parity	process-gpu-details	720x480	gnome-light	token from name
+process-resource-limits	bevy	process-resource-limits	none	parity	process-resource-limits	1180x780	gnome-light	token from name
+process-resource-limits-compact	bevy	process-resource-limits	compact	parity	process-resource-limits	720x480	gnome-light	token from name
+process-isolation	bevy	process-isolation	none	parity	process-isolation	1180x780	gnome-light	token from name
+process-isolation-compact	bevy	process-isolation	compact	parity	process-isolation	720x480	gnome-light	token from name
+startup-impact	bevy	startup-impact	none	parity	startup-impact	1180x780	gnome-light	token from name
+startup-impact-compact	bevy	startup-impact	compact	parity	startup-impact	720x480	gnome-light	token from name
+startup-failure-evidence	bevy	startup-failure-evidence	none	parity	startup-failure-evidence	1180x780	gnome-light	token from name
+startup-failure-evidence-compact	bevy	startup-failure-evidence	compact	parity	startup-failure-evidence	720x480	gnome-light	token from name
+startup-boot-markers	bevy	startup-boot-markers	none	parity	startup-boot-markers	1180x780	gnome-light	token from name
+startup-boot-markers-compact	bevy	startup-boot-markers	compact	parity	startup-boot-markers	720x480	gnome-light	token from name
+services-search-highlight	bevy	services-search-highlight	none	parity	services-search-highlight	1180x780	gnome-light	token from name
+services-search-highlight-compact	bevy	services-search-highlight	compact	parity	services-search-highlight	720x480	gnome-light	token from name
+apps-search-highlight	bevy	apps-search-highlight	none	parity	apps-search-highlight	1180x780	gnome-light	token from name
+apps-search-highlight-compact	bevy	apps-search-highlight	compact	parity	apps-search-highlight	720x480	gnome-light	token from name
+apps-group-expanded	bevy	apps-group-expanded	none	parity	apps-group-expanded	1180x780	gnome-light	token from name
+apps-group-expanded-compact	bevy	apps-group-expanded	compact	parity	apps-group-expanded	720x480	gnome-light	token from name
+apps-container-group	bevy	apps-group-expanded	none	parity	apps-container-group	1180x780	gnome-light	sub-surface of parent scene
+apps-container-group-compact	bevy	apps-group-expanded	compact	parity	apps-container-group	720x480	gnome-light	sub-surface of parent scene
+telemetry-paused	bevy	telemetry-paused	none	parity	telemetry-paused	1180x780	gnome-light	token from name
+telemetry-paused-compact	bevy	telemetry-paused	compact	parity	telemetry-paused	720x480	gnome-light	token from name
+sidebar-hidden	bevy	sidebar-hidden	none	parity	sidebar-hidden	1180x780	gnome-light	token from name
+sidebar-hidden-compact	bevy	sidebar-hidden	compact	parity	sidebar-hidden	720x480	gnome-light	token from name
+about	bevy	about	none	parity	about	1180x780	gnome-light	token from name
+about-compact	bevy	about	compact	parity	about	720x480	gnome-light	token from name
+system-about	bevy	system-about	none	parity	system-about	1180x780	gnome-light	token from name
+system-about-compact	bevy	system-about	compact	parity	system-about	720x480	gnome-light	token from name
+system-dashboard	bevy	system-dashboard	none	parity	system-dashboard	1180x780	gnome-light	token from name
+system-dashboard-compact	bevy	system-dashboard	compact	parity	system-dashboard	720x480	gnome-light	token from name
+system-hardware	bevy	system-hardware	none	parity	system-hardware	1180x780	gnome-light	token from name
+system-hardware-compact	bevy	system-hardware	compact	parity	system-hardware	720x480	gnome-light	token from name
+system-npu	bevy	system-npu	none	parity	system-npu	1180x780	gnome-light	token from name
+system-npu-compact	bevy	system-npu	compact	parity	system-npu	720x480	gnome-light	token from name
+sensor-center	bevy	sensor-center	none	parity	sensor-center	1180x780	gnome-light	token from name
+sensor-center-compact	bevy	sensor-center	compact	parity	sensor-center	720x480	gnome-light	token from name
+storage-health	bevy	storage-health	none	parity	storage-health	1180x780	gnome-light	token from name
+storage-health-compact	bevy	storage-health	compact	parity	storage-health	720x480	gnome-light	token from name
+active-alert	bevy	active-alert	none	parity	active-alert	1180x780	gnome-light	token from name
+active-alert-compact	bevy	active-alert	compact	parity	active-alert	720x480	gnome-light	token from name
+alert-rules-manager	bevy	alert-rules-manager	none	parity	alert-rules-manager	1180x780	gnome-light	token from name
+alert-rules-manager-compact	bevy	alert-rules-manager	compact	parity	alert-rules-manager	720x480	gnome-light	token from name
+smart-missing-tool	bevy	smart-missing-tool	none	parity	smart-missing-tool	1180x780	gnome-light	token from name
+smart-missing-tool-compact	bevy	smart-missing-tool	compact	parity	smart-missing-tool	720x480	gnome-light	token from name
+smart-permission	bevy	smart-permission	none	parity	smart-permission	1180x780	gnome-light	token from name
+smart-wear-critical	bevy	smart-wear-critical	none	parity	smart-wear-critical	1180x780	gnome-light	token from name
+smart-permission-compact	bevy	smart-permission	compact	parity	smart-permission	720x480	gnome-light	token from name
+partition-disk-usage	bevy	partition-disk-usage	none	parity	partition-disk-usage	1180x780	gnome-light	token from name
+partition-disk-usage-compact	bevy	partition-disk-usage	compact	parity	partition-disk-usage	720x480	gnome-light	token from name
+partition-live-usage	bevy	partition-live-usage	none	parity	partition-live-usage	1180x780	gnome-light	token from name
+partition-live-usage-compact	bevy	partition-live-usage	compact	parity	partition-live-usage	720x480	gnome-light	token from name
+gpu-engine-inventory	bevy	gpu-engine-inventory	none	parity	gpu-engine-inventory	1180x780	gnome-light	token from name
+gpu-engine-inventory-compact	bevy	gpu-engine-inventory	compact	parity	gpu-engine-inventory	720x480	gnome-light	token from name
+intel-gpu-telemetry	bevy	intel-gpu-telemetry	none	parity	intel-gpu-telemetry	1180x780	gnome-light	token from name
+intel-gpu-telemetry-compact	bevy	intel-gpu-telemetry	compact	parity	intel-gpu-telemetry	720x480	gnome-light	token from name
+history-replay	bevy	history-replay	none	parity	history-replay	1180x780	gnome-light	token from name
+history-replay-compact	bevy	history-replay	compact	parity	history-replay	720x480	gnome-light	token from name
+history-60m	bevy	history-60m	none	parity	history-60m	1180x780	gnome-light	token from name
+history-60m-compact	bevy	history-60m	compact	parity	history-60m	720x480	gnome-light	token from name
+application-history-replay	bevy	application-history-replay	none	parity	application-history-replay	1180x780	gnome-light	token from name
+application-history-replay-compact	bevy	application-history-replay	compact	parity	application-history-replay	720x480	gnome-light	token from name
+battery-fan-performance	bevy	battery-fan-performance	none	parity	battery-fan-performance	1180x780	gnome-light	token from name
+battery-fan-performance-compact	bevy	battery-fan-performance	compact	parity	battery-fan-performance	720x480	gnome-light	token from name
+fan-performance	bevy		none	baseline	fan-performance	1180x780	gnome-light	page/device fan-performance
+fan-performance-compact	bevy		compact	variant	fan-performance	720x480	gnome-light	page/device fan-performance
+battery-live-performance	bevy	battery-live-performance	none	parity	battery-live-performance	1180x780	gnome-light	token from name
+battery-live-performance-compact	bevy	battery-live-performance	compact	parity	battery-live-performance	720x480	gnome-light	token from name
+device-hotplug	bevy	device-hotplug	none	parity	device-hotplug	1180x780	gnome-light	token from name
+device-hotplug-compact	bevy	device-hotplug	compact	parity	device-hotplug	720x480	gnome-light	token from name
+sidebar-edit	bevy	sidebar-edit	none	parity	sidebar-edit	1180x780	gnome-light	token from name
+sidebar-edit-compact	bevy	sidebar-edit	compact	parity	sidebar-edit	720x480	gnome-light	token from name
+settings-permission-center	bevy	settings-permission-center	none	parity	settings-permission-center	1180x780	gnome-light	token from name
+settings-permission-center-compact	bevy	settings-permission-center	compact	parity	settings-permission-center	720x480	gnome-light	token from name
+saved-view-presets	bevy	saved-view-presets	none	parity	saved-view-presets	1180x780	gnome-light	token from name
+saved-view-presets-compact	bevy	saved-view-presets	compact	parity	saved-view-presets	720x480	gnome-light	token from name
+apps-identity-matrix	bevy	apps-identity-matrix	none	parity	apps-identity-matrix	1180x780	gnome-light	token from name
+apps-identity-matrix-compact	bevy	apps-identity-matrix	compact	parity	apps-identity-matrix	720x480	gnome-light	token from name
+apps-zero-gray	bevy	apps-zero-gray	none	parity	apps-zero-gray	1180x780	gnome-light	token from name
+apps-zero-gray-compact	bevy	apps-zero-gray	compact	parity	apps-zero-gray	720x480	gnome-light	token from name
+keyboard-focus	bevy	keyboard-focus	none	parity	keyboard-focus	1180x780	gnome-light	token from name
+keyboard-focus-compact	bevy	keyboard-focus	compact	parity	keyboard-focus	720x480	gnome-light	token from name
+vertical-nav	bevy	vertical-nav	none	parity	vertical-nav	1180x780	gnome-light	token from name
+vertical-nav-compact	bevy	vertical-nav	compact	parity	vertical-nav	720x480	gnome-light	token from name
+event-center	bevy	event-center	none	parity	event-center	1180x780	gnome-light	token from name
+event-center-compact	bevy	event-center	compact	parity	event-center	720x480	gnome-light	token from name
+first-run	bevy	first-run	none	parity	first-run	1180x780	gnome-light	token from name
+first-run-compact	bevy	first-run	compact	parity	first-run	720x480	gnome-light	token from name
+diagnostic-preview	bevy	diagnostic-preview	none	parity	diagnostic-preview	1180x780	gnome-light	token from name
+diagnostic-preview-compact	bevy	diagnostic-preview	compact	parity	diagnostic-preview	720x480	gnome-light	token from name
+diagnostic-failure	bevy	diagnostic-failure	none	parity	diagnostic-failure	1180x780	gnome-light	token from name
+diagnostic-failure-compact	bevy	diagnostic-failure	compact	parity	diagnostic-failure	720x480	gnome-light	token from name
+process-selection	bevy	process-selection	none	parity	process-selection	1180x780	gnome-light	token from name
+process-selection-compact	bevy	process-selection	compact	parity	process-selection	720x480	gnome-light	token from name
+process-context-menu	bevy	process-context-menu	none	parity	process-context-menu	1180x780	gnome-light	token from name
+process-context-menu-compact	bevy	process-context-menu	compact	parity	process-context-menu	720x480	gnome-light	token from name
+tooltip-overlay	bevy	tooltip-overlay	none	parity	tooltip-overlay	1180x780	gnome-light	token from name
+tooltip-overlay-compact	bevy	tooltip-overlay	compact	parity	tooltip-overlay	720x480	gnome-light	token from name
+service-details-logs	bevy	service-details-logs	none	parity	service-logs	1180x780	gnome-light	token from name
+service-details-logs-compact	bevy	service-details-logs	compact	parity	service-logs	720x480	gnome-light	token from name
+settings-switch-focus	bevy	settings-switch-focus	none	parity	settings-switch-focus	1180x780	gnome-light	token from name
+settings-switch-focus-compact	bevy	settings-switch-focus	compact	parity	settings-switch-focus	720x480	gnome-light	token from name
+settings-zero-gray	bevy	settings-zero-gray	none	parity	settings-zero-gray	1180x780	gnome-light	token from name
+settings-zero-gray-compact	bevy	settings-zero-gray	compact	parity	settings-zero-gray	720x480	gnome-light	token from name
+feedback-overlay	bevy	feedback-overlay	none	parity	feedback-overlay	1180x780	gnome-light	token from name
+feedback-overlay-compact	bevy	feedback-overlay	compact	parity	feedback-overlay	720x480	gnome-light	token from name
+applications	tui		none	baseline	applications	120x36	gnome-dark	page/device applications
+applications-compact	tui		compact	variant	applications	54x16	gnome-dark	page/device applications
+cpu	tui		none	baseline	performance	120x36	gnome-dark	page/device cpu
+cpu-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device cpu
+cpu-light	tui		light	variant	performance	120x36	gnome-light	page/device cpu
+memory	tui		none	baseline	performance	120x36	gnome-dark	page/device memory
+memory-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device memory
+disk	tui		none	baseline	performance	120x36	gnome-dark	page/device disk
+disk-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device disk
+network	tui		none	baseline	performance	120x36	gnome-dark	page/device network
+network-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device network
+gpu	tui		none	baseline	performance	120x36	gnome-dark	page/device gpu
+gpu-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device gpu
+battery	tui		none	baseline	performance	120x36	gnome-dark	page/device battery
+battery-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device battery
+fan	tui		none	baseline	performance	120x36	gnome-dark	page/device fan
+fan-compact	tui		compact	variant	performance	54x16	gnome-dark	page/device fan
+services	tui		none	baseline	services	120x36	gnome-dark	page/device services
+services-compact	tui		compact	variant	services	54x16	gnome-dark	page/device services
+system	tui		none	baseline	system	120x36	gnome-dark	page/device system
+system-compact	tui		compact	variant	system	54x16	gnome-dark	page/device system
+startup	tui		none	baseline	startup	120x36	gnome-dark	page/device startup
+startup-compact	tui		compact	variant	startup	54x16	gnome-dark	page/device startup
+users	tui		none	baseline	users	120x36	gnome-dark	page/device users
+users-compact	tui		compact	variant	users	54x16	gnome-dark	page/device users
+users-session-confirmation	tui	users-session-confirmation	none	parity	users	120x36	gnome-dark	token from name
+users-session-confirmation-compact	tui	users-session-confirmation	compact	parity	users	80x24	gnome-dark	token from name
+app-history	tui		none	baseline	app-history	120x36	gnome-dark	page/device app-history
+app-history-compact	tui		compact	variant	app-history	54x16	gnome-dark	page/device app-history
+applications-light	tui		light	variant	applications	120x36	gnome-light	page/device applications
+applications-compact-light	tui		compact+light	variant	applications	54x16	gnome-light	page/device applications
+cpu-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device cpu
+memory-light	tui		light	variant	performance	120x36	gnome-light	page/device memory
+memory-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device memory
+disk-light	tui		light	variant	performance	120x36	gnome-light	page/device disk
+disk-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device disk
+network-light	tui		light	variant	performance	120x36	gnome-light	page/device network
+network-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device network
+gpu-light	tui		light	variant	performance	120x36	gnome-light	page/device gpu
+gpu-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device gpu
+battery-light	tui		light	variant	performance	120x36	gnome-light	page/device battery
+battery-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device battery
+fan-light	tui		light	variant	performance	120x36	gnome-light	page/device fan
+fan-compact-light	tui		compact+light	variant	performance	54x16	gnome-light	page/device fan
+services-light	tui		light	variant	services	120x36	gnome-light	page/device services
+services-compact-light	tui		compact+light	variant	services	54x16	gnome-light	page/device services
+system-light	tui		light	variant	system	120x36	gnome-light	page/device system
+system-compact-light	tui		compact+light	variant	system	54x16	gnome-light	page/device system
+startup-light	tui		light	variant	startup	120x36	gnome-light	page/device startup
+startup-compact-light	tui		compact+light	variant	startup	54x16	gnome-light	page/device startup
+users-light	tui		light	variant	users	120x36	gnome-light	page/device users
+users-compact-light	tui		compact+light	variant	users	54x16	gnome-light	page/device users
+app-history-light	tui		light	variant	app-history	120x36	gnome-light	page/device app-history
+app-history-compact-light	tui		compact+light	variant	app-history	54x16	gnome-light	page/device app-history
+cpu-windows-dark	tui		windows-dark	variant	performance	120x36	windows-dark	page/device cpu
+cpu-macos-light	tui		macos-light	variant	performance	120x36	macos-light	page/device cpu
+cpu-kde-dark	tui		kde-dark	variant	performance	120x36	kde-dark	page/device cpu
+cpu-eyeforest	tui		eyeforest	variant	performance	120x36	gnome-eyeforest	page/device cpu
+applications-windows-dark	tui		windows-dark	variant	applications	120x36	windows-dark	page/device applications
+applications-macos-light	tui		macos-light	variant	applications	120x36	macos-light	page/device applications
+applications-kde-dark	tui		kde-dark	variant	applications	120x36	kde-dark	page/device applications
+applications-eyeforest	tui		eyeforest	variant	applications	120x36	gnome-eyeforest	page/device applications
+services-windows-dark	tui		windows-dark	variant	services	120x36	windows-dark	page/device services
+services-macos-light	tui		macos-light	variant	services	120x36	macos-light	page/device services
+services-kde-dark	tui		kde-dark	variant	services	120x36	kde-dark	page/device services
+system-windows-dark	tui		windows-dark	variant	system	120x36	windows-dark	page/device system
+system-macos-light	tui		macos-light	variant	system	120x36	macos-light	page/device system
+system-kde-dark	tui		kde-dark	variant	system	120x36	kde-dark	page/device system
+startup-windows-dark	tui		windows-dark	variant	startup	120x36	windows-dark	page/device startup
+startup-macos-light	tui		macos-light	variant	startup	120x36	macos-light	page/device startup
+users-windows-dark	tui		windows-dark	variant	users	120x36	windows-dark	page/device users
+users-macos-light	tui		macos-light	variant	users	120x36	macos-light	page/device users
+cpu-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device cpu
+applications-80x24	tui		compact	variant	applications	80x24	gnome-dark	page/device applications
+services-80x24	tui		compact	variant	services	80x24	gnome-dark	page/device services
+system-80x24	tui		compact	variant	system	80x24	gnome-dark	page/device system
+startup-80x24	tui		compact	variant	startup	80x24	gnome-dark	page/device startup
+users-80x24	tui		compact	variant	users	80x24	gnome-dark	page/device users
+app-history-80x24	tui		compact	variant	app-history	80x24	gnome-dark	page/device app-history
+memory-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device memory
+disk-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device disk
+network-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device network
+gpu-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device gpu
+battery-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device battery
+fan-80x24	tui		compact	variant	performance	80x24	gnome-dark	page/device fan
+cpu-wide	tui		wide	variant	performance	160x45	gnome-dark	page/device cpu
+applications-wide	tui		wide	variant	applications	160x45	gnome-dark	page/device applications
+process-force-kill	tui	process-force-kill	none	parity	applications	120x36	gnome-dark	token from name
+process-force-kill-compact	tui	process-force-kill	compact	parity	applications	54x16	gnome-dark	token from name
+process-tree-confirm	tui	process-tree-confirm	none	parity	applications	120x36	gnome-dark	token from name
+process-tree-confirm-compact	tui	process-tree-confirm	compact	parity	applications	54x16	gnome-dark	token from name
+process-batch-confirm	tui	process-batch-confirm	none	parity	applications	120x36	gnome-dark	token from name
+process-batch-confirm-compact	tui	process-batch-confirm	compact	parity	applications	54x16	gnome-dark	token from name
+smart-self-test-confirm	tui	smart-self-test-confirm	none	parity	performance	120x36	gnome-dark	token from name
+smart-self-test-confirm-compact	tui	smart-self-test-confirm	compact	parity	performance	54x16	gnome-dark	token from name
+process-properties-performance	tui	process-properties-performance	none	parity	applications	120x36	gnome-dark	token from name
+process-properties-performance-compact	tui	process-properties-performance	compact	parity	applications	54x16	gnome-dark	token from name
+process-memory-pss-swap	tui	process-memory-pss-swap	none	parity	applications	120x36	gnome-dark	token from name
+process-memory-pss-swap-compact	tui	process-memory-pss-swap	compact	parity	applications	54x16	gnome-dark	token from name
+process-network-details	tui	process-network-details	none	parity	applications	120x36	gnome-dark	token from name
+process-network-details-compact	tui	process-network-details	compact	parity	applications	54x16	gnome-dark	token from name
+process-gpu-details	tui	process-gpu-details	none	parity	applications	120x36	gnome-dark	token from name
+process-gpu-details-compact	tui	process-gpu-details	compact	parity	applications	54x16	gnome-dark	token from name
+process-resource-limits	tui	process-resource-limits	none	parity	applications	120x36	gnome-dark	token from name
+process-resource-limits-compact	tui	process-resource-limits	compact	parity	applications	54x16	gnome-dark	token from name
+process-isolation	tui	process-isolation	none	parity	applications	120x36	gnome-dark	token from name
+process-isolation-compact	tui	process-isolation	compact	parity	applications	54x16	gnome-dark	token from name
+about	tui	about	none	parity	performance	120x36	gnome-dark	token from name
+about-compact	tui	about	compact	parity	performance	54x16	gnome-dark	token from name
+system-about	tui	system-about	none	parity	performance	120x36	gnome-dark	token from name
+system-about-compact	tui	system-about	compact	parity	performance	54x16	gnome-dark	token from name
+system-hardware	tui	system-hardware	none	parity	system	120x36	gnome-dark	token from name
+system-hardware-compact	tui	system-hardware	compact	parity	system	54x16	gnome-dark	token from name
+storage-health	tui	storage-health	none	parity	performance	120x36	gnome-dark	token from name
+storage-health-compact	tui	storage-health	compact	parity	performance	54x16	gnome-dark	token from name
+sensor-center	tui	sensor-center	none	parity	performance	120x36	gnome-dark	token from name
+sensor-center-compact	tui	sensor-center	compact	parity	performance	54x16	gnome-dark	token from name
+system-dashboard	tui	system-dashboard	none	parity	system	120x36	gnome-dark	token from name
+system-dashboard-compact	tui	system-dashboard	compact	parity	system	54x16	gnome-dark	token from name
+active-alert	tui	active-alert	none	parity	performance	120x36	gnome-dark	token from name
+active-alert-compact	tui	active-alert	compact	parity	performance	54x16	gnome-dark	token from name
+alert-rules-manager	tui	alert-rules-manager	none	parity	performance	120x36	gnome-dark	token from name
+alert-rules-manager-compact	tui	alert-rules-manager	compact	parity	performance	54x16	gnome-dark	token from name
+startup-impact	tui	startup-impact	none	parity	startup	120x36	gnome-dark	token from name
+startup-impact-compact	tui	startup-impact	compact	parity	startup	54x16	gnome-dark	token from name
+startup-failure-evidence	tui	startup-failure-evidence	none	parity	startup	120x36	gnome-dark	token from name
+startup-failure-evidence-compact	tui	startup-failure-evidence	compact	parity	startup	54x16	gnome-dark	token from name
+startup-boot-markers	tui	startup-boot-markers	none	parity	startup	120x36	gnome-dark	token from name
+startup-boot-markers-compact	tui	startup-boot-markers	compact	parity	startup	54x16	gnome-dark	token from name
+services-search-highlight	tui	services-search-highlight	none	parity	services	120x36	gnome-dark	token from name
+services-search-highlight-compact	tui	services-search-highlight	compact	parity	services	54x16	gnome-dark	token from name
+apps-search-highlight	tui	apps-search-highlight	none	parity	applications	120x36	gnome-dark	token from name
+apps-search-highlight-compact	tui	apps-search-highlight	compact	parity	applications	54x16	gnome-dark	token from name
+apps-group-expanded	tui	apps-group-expanded	none	parity	applications	120x36	gnome-dark	token from name
+apps-group-expanded-compact	tui	apps-group-expanded	compact	parity	applications	54x16	gnome-dark	token from name
+apps-container-group	tui	apps-group-expanded	none	parity	applications	120x36	gnome-dark	sub-surface of parent scene
+apps-container-group-compact	tui	apps-group-expanded	compact	parity	applications	54x16	gnome-dark	sub-surface of parent scene
+telemetry-paused	tui	telemetry-paused	none	parity	performance	120x36	gnome-dark	token from name
+telemetry-paused-compact	tui	telemetry-paused	compact	parity	performance	54x16	gnome-dark	token from name
+service-details-logs	tui	service-details-logs	none	parity	services	120x36	gnome-dark	token from name
+service-details-logs-compact	tui	service-details-logs	compact	parity	services	54x16	gnome-dark	token from name
+diagnostic-preview	tui	diagnostic-preview	none	parity	performance	120x36	gnome-dark	token from name
+diagnostic-preview-compact	tui	diagnostic-preview	compact	parity	performance	54x16	gnome-dark	token from name
+diagnostic-failure	tui	diagnostic-failure	none	parity	performance	120x36	gnome-dark	token from name
+diagnostic-failure-compact	tui	diagnostic-failure	compact	parity	performance	54x16	gnome-dark	token from name
+smart-missing-tool	tui	smart-missing-tool	none	parity	performance	120x36	gnome-dark	token from name
+smart-missing-tool-compact	tui	smart-missing-tool	compact	parity	performance	54x16	gnome-dark	token from name
+smart-permission	tui	smart-permission	none	parity	performance	120x36	gnome-dark	token from name
+smart-wear-critical	tui	smart-wear-critical	none	parity	performance	120x48	gnome-dark	token from name
+smart-permission-compact	tui	smart-permission	compact	parity	performance	54x16	gnome-dark	token from name
+partition-disk-usage	tui	partition-disk-usage	none	parity	performance	120x36	gnome-dark	token from name
+partition-disk-usage-compact	tui	partition-disk-usage	compact	parity	performance	54x16	gnome-dark	token from name
+partition-live-usage	tui	partition-live-usage	none	parity	performance	120x36	gnome-dark	token from name
+partition-live-usage-compact	tui	partition-live-usage	compact	parity	performance	54x16	gnome-dark	token from name
+gpu-engine-inventory	tui	gpu-engine-inventory	none	parity	performance	120x36	gnome-dark	token from name
+gpu-engine-inventory-compact	tui	gpu-engine-inventory	compact	parity	performance	54x16	gnome-dark	token from name
+intel-gpu-telemetry	tui	intel-gpu-telemetry	none	parity	performance	120x36	gnome-dark	token from name
+intel-gpu-telemetry-compact	tui	intel-gpu-telemetry	compact	parity	performance	54x16	gnome-dark	token from name
+apps-zero-gray	tui	apps-zero-gray	none	parity	applications	120x36	gnome-dark	token from name
+apps-zero-gray-compact	tui	apps-zero-gray	compact	parity	applications	54x16	gnome-dark	token from name
+apps-empty	tui		none	baseline	applications	120x36	gnome-dark	no parity token
+apps-empty-compact	tui		compact	variant	applications	54x16	gnome-dark	no parity token
+settings-zero-gray	tui	settings-zero-gray	none	parity	performance	120x36	gnome-dark	token from name
+settings-zero-gray-compact	tui	settings-zero-gray	compact	parity	performance	54x16	gnome-dark	token from name
+settings-switch-focus	tui	settings-switch-focus	none	parity	performance	120x36	gnome-dark	token from name
+settings-switch-focus-compact	tui	settings-switch-focus	compact	parity	performance	54x16	gnome-dark	token from name
+apps-identity-matrix	tui	apps-identity-matrix	none	parity	applications	120x36	gnome-dark	token from name
+apps-identity-matrix-compact	tui	apps-identity-matrix	compact	parity	applications	54x16	gnome-dark	token from name
+history-replay	tui	history-replay	none	parity	performance	120x36	gnome-dark	token from name
+history-replay-compact	tui	history-replay	compact	parity	performance	54x16	gnome-dark	token from name
+history-60m	tui	history-60m	none	parity	system	120x36	gnome-dark	token from name
+history-60m-compact	tui	history-60m	compact	parity	system	54x16	gnome-dark	token from name
+application-history-replay	tui	application-history-replay	none	parity	app-history	120x36	gnome-dark	token from name
+application-history-replay-compact	tui	application-history-replay	compact	parity	app-history	54x16	gnome-dark	token from name
+battery-fan-performance	tui	battery-fan-performance	none	parity	performance	120x36	gnome-dark	token from name
+battery-fan-performance-compact	tui	battery-fan-performance	compact	parity	performance	54x16	gnome-dark	token from name
+battery-live-performance	tui	battery-live-performance	none	parity	performance	120x36	gnome-dark	token from name
+battery-live-performance-compact	tui	battery-live-performance	compact	parity	performance	54x16	gnome-dark	token from name
+device-hotplug	tui	device-hotplug	none	parity	performance	120x36	gnome-dark	token from name
+device-hotplug-compact	tui	device-hotplug	compact	parity	performance	54x16	gnome-dark	token from name
+sidebar-edit	tui	sidebar-edit	none	parity	performance	120x36	gnome-dark	token from name
+sidebar-edit-compact	tui	sidebar-edit	compact	parity	performance	54x16	gnome-dark	token from name
+settings-permission-center	tui	settings-permission-center	none	parity	performance	120x36	gnome-dark	token from name
+settings-permission-center-compact	tui	settings-permission-center	compact	parity	performance	54x16	gnome-dark	token from name
+saved-view-presets	tui	saved-view-presets	none	parity	performance	120x36	gnome-dark	token from name
+saved-view-presets-compact	tui	saved-view-presets	compact	parity	performance	54x16	gnome-dark	token from name
+keyboard-focus	tui	keyboard-focus	none	parity	applications	120x36	gnome-dark	token from name
+keyboard-focus-compact	tui	keyboard-focus	compact	parity	applications	54x16	gnome-dark	token from name
+vertical-nav	tui	vertical-nav	none	parity	applications	120x36	gnome-dark	token from name
+vertical-nav-compact	tui	vertical-nav	compact	parity	applications	54x16	gnome-dark	token from name
+event-center	tui	event-center	none	parity	performance	120x36	gnome-dark	token from name
+event-center-compact	tui	event-center	compact	parity	performance	54x16	gnome-dark	token from name
+health-review-events	tui		none	baseline	performance	120x36	gnome-dark	no parity token
+health-review-events-compact	tui		compact	variant	performance	54x16	gnome-dark	no parity token
+first-run	tui	first-run	none	parity	performance	120x36	gnome-dark	token from name
+first-run-compact	tui	first-run	compact	parity	performance	54x16	gnome-dark	token from name
+system-npu	tui	system-npu	none	parity	system	120x36	gnome-dark	token from name
+system-npu-compact	tui	system-npu	compact	parity	system	54x16	gnome-dark	token from name
+process-selection	tui	process-selection	none	parity	applications	120x36	gnome-dark	token from name
+process-selection-compact	tui	process-selection	compact	parity	applications	54x16	gnome-dark	token from name
+process-context-menu	tui	process-context-menu	none	parity	applications	120x36	gnome-dark	token from name
+process-context-menu-compact	tui	process-context-menu	compact	parity	applications	80x24	gnome-dark	token from name
+feedback-overlay	tui	feedback-overlay	none	parity	applications	120x36	gnome-dark	token from name
+feedback-overlay-compact	tui	feedback-overlay	compact	parity	applications	80x24	gnome-dark	token from name

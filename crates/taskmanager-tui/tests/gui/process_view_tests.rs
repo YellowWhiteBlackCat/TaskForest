@@ -297,12 +297,15 @@ fn row_digest(row: &ProcessRow<'_>) -> String {
         ProcessRow::Group {
             name,
             label,
+            container_badge,
             depth,
             count,
             aggregate,
             expanded,
             row_key,
-        } => format!("G|{name}|{label}|{depth}|{count}|{aggregate:?}|{expanded}|{row_key:?}"),
+        } => format!(
+            "G|{name}|{label}|{container_badge:?}|{depth}|{count}|{aggregate:?}|{expanded}|{row_key:?}"
+        ),
         ProcessRow::TreeNode {
             process,
             depth,

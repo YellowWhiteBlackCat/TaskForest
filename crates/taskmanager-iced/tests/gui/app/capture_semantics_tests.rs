@@ -251,3 +251,49 @@ fn tooltip_overlay_capture_mounts_the_real_partial_cpu_aggregate_surface() {
     );
     let _ = std::fs::remove_dir_all(directory);
 }
+
+#[test]
+fn container_group_capture_seeds_two_expanded_runtime_badges() {
+    let mut app = IcedApp::demo();
+    apply_capture_target(&mut app, "apps-container-group");
+    assert_eq!(app.shell.page(), AppPage::Applications);
+    let rows = app.projected_rows();
+    let containers: Vec<_> = rows
+        .rows()
+        .iter()
+        .filter_map(|row| match row {
+            crate::ui::process_projection::ProjectedRow::GroupHeader {
+                container_badge: Some(badge),
+                expanded: true,
+                member_count,
+                ..
+            } => Some((badge.as_str(), *member_count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        containers.len(),
+        2,
+        "both observed runtimes must be present"
+    );
+    assert!(
+        containers
+            .iter()
+            .any(|(badge, count)| *badge == "Docker" && *count == 2)
+    );
+    assert!(
+        containers
+            .iter()
+            .any(|(badge, count)| *badge == "Podman" && *count == 2)
+    );
+    assert!(
+        rows.rows()
+            .iter()
+            .filter(|row| matches!(
+                row,
+                crate::ui::process_projection::ProjectedRow::Tree { .. }
+            ))
+            .count()
+            >= 4
+    );
+}

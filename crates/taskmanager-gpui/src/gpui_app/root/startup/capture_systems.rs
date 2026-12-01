@@ -25,9 +25,11 @@ use taskmanager_shell::fixture::smbios_memory::seed_direct_memory_inventory;
 
 use super::super::capture::session_control_fixture;
 use super::super::{CaptureProcessAction, RootView, SelectedDevice, TopPage, WindowSurfaceKind};
+use taskforest_core::core::process::ContainerRuntime;
 
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::process_category_projection::category_expansion_key;
+use taskmanager_shell::container_expansion_key;
 
 pub(super) fn apply_platform_batch(
     view: &mut RootView,
@@ -150,6 +152,48 @@ fn apply_process_page_capture(view: &mut RootView, cx: &mut Context<RootView>) {
             && rows.iter().all(|row| !row.has_children || !row.collapsed);
         view.capture_evidence
             .mark_apps_group_expanded_ready(expanded);
+    }
+    if view.capture_evidence.apps_container_group_requested() {
+        view.page = TopPage::Apps;
+        view.set_process_query("");
+        view.processes_state.expanded_apps.clear();
+        for runtime in [ContainerRuntime::Docker, ContainerRuntime::Podman] {
+            let id = match runtime {
+                ContainerRuntime::Docker => {
+                    "9f2c1d4e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d"
+                }
+                ContainerRuntime::Podman => {
+                    "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+                }
+                _ => continue,
+            };
+            let metadata = taskforest_core::core::process::ContainerMetadata::new(runtime, id);
+            view.processes_state
+                .expanded_apps
+                .insert(container_expansion_key(&metadata));
+        }
+        let (rows, _, _) = view.processes_projection();
+        let buckets: Vec<_> = rows
+            .iter()
+            .filter(|row| row.container_badge.is_some())
+            .collect();
+        let ready = buckets.len() == 2
+            && buckets.iter().all(|row| !row.collapsed)
+            && rows
+                .iter()
+                .filter(|row| row.container_badge.is_none() && row.process_identity.is_some())
+                .count()
+                >= 4;
+        view.capture_evidence.mark_apps_container_group_ready(ready);
+    }
+    if view.capture_evidence.performance_chart_detached_requested() {
+        view.page = TopPage::Performance;
+        view.selected = SelectedDevice::Cpu;
+        view.detach_performance_chart(cx);
+        let detached =
+            view.detached_chart.session().is_some() && view.detached_chart_window.is_some();
+        view.capture_evidence
+            .mark_performance_chart_detached_ready(detached);
     }
     if view.capture_evidence.apps_identity_matrix_requested() {
         view.set_process_query("");
