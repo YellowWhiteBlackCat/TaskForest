@@ -154,7 +154,7 @@ jobs:
             -p taskmanager-gpui \
             -p taskmanager-iced \
             -p taskmanager-bevy-ui \
-            -p taskmanager-daemon \
+            -p taskforest-daemon \
             -p taskmanager-setup-helper \
             -p taskmanager-privilege-helper \
             -p taskmanager-net-launcher \
