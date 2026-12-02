@@ -376,7 +376,7 @@ fi
 # ---------------------------------------------------------------------------
 # Command-line probe — the tool's subcommand and flags differ per release.
 # ---------------------------------------------------------------------------
-help_text="$(cargo semver-checks --help 2>&1 || true)"
+help_text="$(CARGO_TERM_COLOR=never cargo semver-checks --help 2>&1 || true)"
 if [[ -z "$help_text" ]]; then
     fail "cannot read the output of 'cargo semver-checks --help'; the tool is unusable."
     exit 1
@@ -384,7 +384,7 @@ fi
 
 subcommand=""
 for candidate in check-release check diff-files; do
-    candidate_help="$(cargo semver-checks "$candidate" --help 2>&1 || true)"
+    candidate_help="$(CARGO_TERM_COLOR=never cargo semver-checks "$candidate" --help 2>&1 || true)"
     if [[ -n "$candidate_help" ]] && grep -q -- '--baseline-rev' <<<"$candidate_help"; then
         subcommand="$candidate"
         break
@@ -405,7 +405,7 @@ fi
 
 combined_help="$help_text"
 if [[ -n "$subcommand" ]]; then
-    combined_help="$combined_help"$'\n'"$(cargo semver-checks "$subcommand" --help 2>&1 || true)"
+    combined_help="$combined_help"$'\n'"$candidate_help"
 fi
 
 supports_locked=0
