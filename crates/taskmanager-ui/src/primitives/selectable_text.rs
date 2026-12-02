@@ -362,14 +362,6 @@ struct SelectableTextElement {
     focus_handle: FocusHandle,
 }
 
-impl IntoElement for SelectableTextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for SelectableTextElement {
     type RequestLayoutState = ();
     type PrepaintState = Hitbox;

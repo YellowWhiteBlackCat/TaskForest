@@ -40,7 +40,7 @@ use crate::window::WindowPalette;
 
 // ---- fixtures -----------------------------------------------------------
 
-fn process(pid: u32, name: &str, status: &str) -> ProcessItem {
+pub(super) fn process(pid: u32, name: &str, status: &str) -> ProcessItem {
     let mut item = ProcessItem::new(pid, name);
     item.status = status.to_owned();
     item.apply_scalar_observations(ProcessScalarObservations {
@@ -159,6 +159,7 @@ fn measured_app_at_scale(width: u32, height: u32, scale_factor: f32) -> App {
         TransformPlugin,
         TextPlugin,
         UiPlugin,
+        bevy::ui_widgets::UiWidgetsPlugins,
     ));
     app.init_resource::<Assets<TextureAtlasLayout>>();
     let size = UVec2::new(
@@ -193,7 +194,7 @@ fn measured_app_at_scale(width: u32, height: u32, scale_factor: f32) -> App {
     app
 }
 
-fn measured_process_app(width: u32, height: u32, items: Vec<ProcessItem>) -> App {
+pub(super) fn measured_process_app(width: u32, height: u32, items: Vec<ProcessItem>) -> App {
     let mut app = measured_app(width, height);
     seed_measured_process_app(&mut app, items);
     app
@@ -358,7 +359,7 @@ fn a_wide_measured_card_never_exceeds_the_shared_cap_or_the_right_edge() {
 fn a_720x480_lane_keeps_one_complete_selected_focus_card() {
     use bevy::ui::UiGlobalTransform;
 
-    let items: Vec<ProcessItem> = (0..24)
+    let items: Vec<ProcessItem> = (100..124)
         .map(|pid| process(pid, "compact-process", "Running"))
         .collect();
     let mut app = measured_process_app(720, 480, items);

@@ -45,7 +45,7 @@ const MENU_WIDTH_REM: f32 = 13.75;
 /// off the top edge. A viewport-relative cap keeps the card inside every
 /// supported window size (the compact 720x480 matrix included) and makes the
 /// overflow reachable by scrolling instead of unreachable.
-const MENU_BODY_MAX_HEIGHT_VH: f32 = 45.0;
+const MENU_BODY_MAX_HEIGHT_VH: f32 = 41.0;
 
 /// One menu entry. `enabled == false` renders a dimmed, non-activatable row
 /// (honest unavailable state — never hidden, never faked as clickable).

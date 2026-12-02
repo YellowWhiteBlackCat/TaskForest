@@ -2,12 +2,11 @@
 name = "taskforest-core"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Platform-neutral domain models, policies, and shared services for TaskForest"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskforest-core"
 keywords = ["system-monitor", "process-tree", "telemetry", "metrics", "smart"]
 categories = ["os", "development-tools::profiling", "data-structures"]
@@ -21,7 +20,7 @@ path = "tests/headless.rs"
 [dependencies]
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
-sha2 = "0.10"
+sha2 = "0.11"
 
 [dev-dependencies]
 # Integration-harness fixtures (tests/headless). Deliberately NOT reachable

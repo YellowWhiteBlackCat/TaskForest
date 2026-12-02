@@ -4,7 +4,7 @@ use super::{
     BoundedHistory, CorrelatedMetricHistory, CorrelatedMetricSample, CorrelatedTelemetryStamp,
     lock_unpoisoned,
 };
-use ringbuf::traits::{Consumer, Observer};
+use ringbuf::traits::Observer;
 use std::sync::{Arc, Mutex};
 
 impl<T> CorrelatedMetricHistory<T> {
@@ -76,7 +76,7 @@ impl<T> CorrelatedMetricHistory<T> {
     #[must_use]
     pub fn latest_completion_ms(&self) -> Option<u64> {
         let _commit = lock_unpoisoned(&self.inner.commit_gate);
-        let buffer = self
+        let mut buffer = self
             .inner
             .buffer
             .lock()
@@ -94,7 +94,7 @@ impl<T> CorrelatedMetricHistory<T> {
     #[must_use]
     pub fn watermark(&self) -> (usize, Option<u64>) {
         let _commit = lock_unpoisoned(&self.inner.commit_gate);
-        let buffer = self
+        let mut buffer = self
             .inner
             .buffer
             .lock()

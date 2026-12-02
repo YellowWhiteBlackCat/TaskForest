@@ -11,7 +11,8 @@ use taskforest_core::core::source::SourceStatus;
 
 use super::provenance::SourceFailures;
 
-const SYSINFO_MOUNTS_PROVIDER: ProviderId = ProviderId::borrowed("linux.storage.sysinfo.mounts");
+pub(crate) const SYSINFO_MOUNTS_PROVIDER: ProviderId =
+    ProviderId::borrowed("linux.storage.sysinfo.mounts");
 
 #[derive(Debug, Clone)]
 pub(super) struct MountedDiskFact {
@@ -38,8 +39,9 @@ impl Deref for MountedDiskFactsObservation {
 
 pub(super) fn mounted_disk_facts(disks: &Disks) -> MountedDiskFactsObservation {
     let mut failures = SourceFailures::default();
-    let mut facts = Vec::with_capacity(disks.list().len());
-    for disk in disks.list() {
+    // sysinfo 0.40 removed `Disks::list`; `Disks` now derefs to `[Disk]`.
+    let mut facts = Vec::with_capacity(disks.len());
+    for disk in disks.iter() {
         let device_path = PathBuf::from(disk.name());
         let canonical_name = match fs::canonicalize(&device_path) {
             Ok(path) => path

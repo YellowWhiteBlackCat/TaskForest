@@ -1,16 +1,20 @@
 //! Typed state machine for detaching one Performance chart into its own window.
 //!
-//! This module owns the *decision* and lifecycle of a detached chart request.
-//! It does not create GPUI windows, query the compositor, or claim a Wayland
-//! protocol is available. The pinned GPUI snapshot exposes no public API for
-//! creating a second, compositor-owned floating chart surface from this
-//! frontend, so [`DetachedChartWindowState::capability`] is
-//! [`ChartWindowCapability::Unavailable`] on every platform until a real
-//! window-opening adapter is wired. A UI caller must refuse a detach request
-//! before a window is ever requested; hosting a chart inside another window is
-//! never silently substituted for a genuinely detached chart.
+//! This module owns the *decision* and lifecycle of a detached chart request,
+//! not the window adapter itself. The adapter lives in
+//! `crate::gpui_app::detached_chart` and is the only caller allowed to grant
+//! a session: it opens a real GPUI window through `App::open_window` and hands
+//! the resulting handle to [`DetachedChartWindowState::grant`]. A UI caller can
+//! never mark a chart detached without that handle, so the state can never
+//! claim a window that does not exist.
+//!
+//! The capability is build-scoped, not host-scoped: GPUI 0.3.15 exposes
+//! multi-window primitives on every supported platform, so the adapter is
+//! compiled in and reports [`ChartWindowCapability::Available`].
 
 use std::fmt;
+
+use gpui::WindowId;
 
 /// A frozen Performance chart identity for one detach session.
 ///
@@ -58,6 +62,13 @@ pub enum DetachedChartWindowError {
     CapabilityUnavailable,
     /// The close did not name the chart that owns the active detach session.
     NotDetached,
+    /// The window that closed does not own the active detach session.
+    ForeignWindow,
+    /// The capability's simultaneous-window budget is already spent.
+    WindowLimitReached,
+    /// A detach request reached the state machine without a real window; the
+    /// adapter must open one and call [`DetachedChartWindowState::grant`].
+    AdapterRequired,
 }
 
 impl fmt::Display for DetachedChartWindowError {
@@ -67,6 +78,15 @@ impl fmt::Display for DetachedChartWindowError {
                 formatter.write_str("detached chart windows are unavailable on this host")
             }
             Self::NotDetached => formatter.write_str("that chart is not detached"),
+            Self::ForeignWindow => {
+                formatter.write_str("that window does not own the detached chart")
+            }
+            Self::WindowLimitReached => {
+                formatter.write_str("the detached chart window limit is already reached")
+            }
+            Self::AdapterRequired => {
+                formatter.write_str("detaching a chart requires the window adapter")
+            }
         }
     }
 }
@@ -116,14 +136,17 @@ impl ChartWindowDetachMode {
 
 /// Honest, build-scoped capability of the detached-chart-window adapter.
 ///
-/// There is deliberately no `Available` variant in this slice: adding one
-/// requires a real composition adapter that can open and close a second
-/// window and prove its protocol role. Until then, every detach attempt fails
-/// closed without changing state.
+/// `Available` is reported only because the adapter in
+/// `gpui_app::detached_chart` is compiled in and opens a real second window.
+/// `Unavailable` remains for builds that deliberately omit the adapter; every
+/// detach attempt then fails closed without changing state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartWindowCapability {
     /// No second-window adapter is wired in this build.
     Unavailable { reason: &'static str },
+    /// A real second-window adapter is wired in; at most `max_windows`
+    /// detached chart windows may exist at once.
+    Available { max_windows: u8 },
 }
 
 impl ChartWindowCapability {
@@ -131,8 +154,21 @@ impl ChartWindowCapability {
     /// variables, host snapshots, or a simulated success.
     #[must_use]
     pub const fn current() -> Self {
-        Self::Unavailable {
-            reason: "the pinned GPUI snapshot has no detached chart window adapter",
+        Self::Available { max_windows: 1 }
+    }
+
+    /// Whether this build can open a detached chart window.
+    #[must_use]
+    pub const fn is_available(self) -> bool {
+        matches!(self, Self::Available { .. })
+    }
+
+    /// The maximum number of simultaneous detached windows.
+    #[must_use]
+    pub const fn max_windows(self) -> u8 {
+        match self {
+            Self::Available { max_windows } => max_windows,
+            Self::Unavailable { .. } => 0,
         }
     }
 
@@ -141,6 +177,7 @@ impl ChartWindowCapability {
     pub const fn reason(self) -> &'static str {
         match self {
             Self::Unavailable { reason } => reason,
+            Self::Available { .. } => "detached chart windows are available",
         }
     }
 }
@@ -164,12 +201,41 @@ pub enum DetachedChartWindowCommand {
 
 /// Pure, window-local authority for detached chart requests.
 ///
-/// `None` means the chart is embedded. `Some` records only a *granted*
-/// request; because the current capability is unavailable, production state
-/// cannot leave `None` through [`Self::apply`].
+/// `None` means the chart is embedded. `Some` records a *granted* request with
+/// the real window that hosts it; only the adapter's
+/// [`Self::grant`] can produce that pair, so a caller cannot fabricate a
+/// detached state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DetachedChartWindowState {
-    detached: Option<(DetachedChartKey, ChartWindowDetachMode)>,
+    detached: Option<DetachedChartSession>,
+}
+
+/// One granted detach session: the chart, its host mode, and the real window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetachedChartSession {
+    key: DetachedChartKey,
+    mode: ChartWindowDetachMode,
+    window: WindowId,
+}
+
+impl DetachedChartSession {
+    /// The chart this session detached.
+    #[must_use]
+    pub fn key(&self) -> &DetachedChartKey {
+        &self.key
+    }
+
+    /// The host mode the adapter granted.
+    #[must_use]
+    pub fn mode(&self) -> ChartWindowDetachMode {
+        self.mode
+    }
+
+    /// The real window hosting the detached chart.
+    #[must_use]
+    pub fn window(&self) -> WindowId {
+        self.window
+    }
 }
 
 impl DetachedChartWindowState {
@@ -188,7 +254,15 @@ impl DetachedChartWindowState {
     /// The currently detached chart, if a real adapter granted one.
     #[must_use]
     pub fn detached(&self) -> Option<(&DetachedChartKey, ChartWindowDetachMode)> {
-        self.detached.as_ref().map(|(key, mode)| (key, *mode))
+        self.detached
+            .as_ref()
+            .map(|session| (&session.key, session.mode))
+    }
+
+    /// The granted session, including its real window identity.
+    #[must_use]
+    pub fn session(&self) -> Option<&DetachedChartSession> {
+        self.detached.as_ref()
     }
 
     /// Whether one chart owns an active detach session.
@@ -197,24 +271,70 @@ impl DetachedChartWindowState {
         self.detached.is_some()
     }
 
-    /// Apply one typed command. On an unavailable adapter, every detach is
-    /// refused without mutating state; a reattach with no session is also a
-    /// typed refusal. This is idempotent: replaying the same refused command
-    /// produces the same error and the same state.
+    /// Grant a session after the adapter has opened a real window.
+    ///
+    /// Only the adapter calls this; it is the single transition that lets the
+    /// state leave `None` for a detach mode.
+    pub fn grant(
+        &mut self,
+        key: DetachedChartKey,
+        mode: ChartWindowDetachMode,
+        window: WindowId,
+    ) -> Result<(), DetachedChartWindowError> {
+        if !self.capability().is_available() {
+            return Err(DetachedChartWindowError::CapabilityUnavailable);
+        }
+        if mode == ChartWindowDetachMode::Embedded {
+            return Err(DetachedChartWindowError::NotDetached);
+        }
+        if self.detached.is_some() {
+            return Err(DetachedChartWindowError::WindowLimitReached);
+        }
+        self.detached = Some(DetachedChartSession { key, mode, window });
+        Ok(())
+    }
+
+    /// Release the session owned by `window`, returning the chart to the page.
+    ///
+    /// A window that does not own the session is a typed refusal, so closing
+    /// an unrelated window cannot silently reattach the chart.
+    pub fn release_window(
+        &mut self,
+        window: WindowId,
+    ) -> Result<ChartWindowDetachMode, DetachedChartWindowError> {
+        let Some(session) = self.detached.as_ref() else {
+            return Err(DetachedChartWindowError::NotDetached);
+        };
+        if session.window != window {
+            return Err(DetachedChartWindowError::ForeignWindow);
+        }
+        self.detached = None;
+        Ok(ChartWindowDetachMode::Embedded)
+    }
+
+    /// Apply one typed command that does not carry a window.
+    ///
+    /// A `Detach` command can only be *requested* here; it never mutates state
+    /// because only the adapter's [`Self::grant`] may produce a session. A
+    /// `Reattach` releases the named chart when it owns the session.
     pub fn apply(
         &mut self,
         command: DetachedChartWindowCommand,
     ) -> Result<ChartWindowDetachMode, DetachedChartWindowError> {
         match command {
             DetachedChartWindowCommand::Detach { key, mode } => {
-                let ChartWindowCapability::Unavailable { .. } = self.capability();
                 if mode == ChartWindowDetachMode::Embedded {
                     return self.reattach(&key);
+                }
+                if !self.capability().is_available() {
+                    return Err(DetachedChartWindowError::CapabilityUnavailable);
                 }
                 if self.detached.is_some() {
                     return self.reattach(&key);
                 }
-                Err(DetachedChartWindowError::CapabilityUnavailable)
+                // The adapter owns window creation; a bare command cannot grant
+                // a session without the real window handle.
+                Err(DetachedChartWindowError::AdapterRequired)
             }
             DetachedChartWindowCommand::Reattach { key } => self.reattach(&key),
         }
@@ -224,10 +344,10 @@ impl DetachedChartWindowState {
         &mut self,
         key: &DetachedChartKey,
     ) -> Result<ChartWindowDetachMode, DetachedChartWindowError> {
-        let Some((active, _)) = self.detached.as_ref() else {
+        let Some(session) = self.detached.as_ref() else {
             return Err(DetachedChartWindowError::NotDetached);
         };
-        if active != key {
+        if session.key != *key {
             return Err(DetachedChartWindowError::NotDetached);
         }
         self.detached = None;

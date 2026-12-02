@@ -62,9 +62,9 @@ pub(crate) use marker::emit_resolution_marker;
 use marker::{emit_marker, emit_theme_marker};
 use process_fixtures::{
     prepare_apps_group_expanded, prepare_apps_identity_matrix, prepare_apps_search_highlight,
-    prepare_apps_zero_gray, prepare_diagnostic_process, prepare_process_batch,
-    prepare_process_properties, prepare_process_tree, prepare_startup_boot_markers,
-    prepare_startup_failure_evidence, prepare_startup_impact,
+    prepare_apps_zero_gray, prepare_container_groups, prepare_diagnostic_process,
+    prepare_process_batch, prepare_process_properties, prepare_process_tree,
+    prepare_startup_boot_markers, prepare_startup_failure_evidence, prepare_startup_impact,
 };
 pub use scenarios::CaptureScenario;
 pub(crate) use session_control::session_control_fixture;
@@ -270,6 +270,10 @@ impl CaptureEvidence {
             prepare_apps_group_expanded(processes);
             return None;
         }
+        if self.scenario == Some(CaptureScenario::AppsContainerGroup) && self.scenario_ready() {
+            prepare_container_groups(processes);
+            return None;
+        }
         if self.scenario == Some(CaptureScenario::AppsIdentityMatrix) && self.scenario_ready() {
             prepare_apps_identity_matrix(processes);
             return None;
@@ -328,6 +332,11 @@ impl CaptureEvidence {
 
         if self.scenario == Some(CaptureScenario::AppsGroupExpanded) {
             prepare_apps_group_expanded(processes);
+            return None;
+        }
+
+        if self.scenario == Some(CaptureScenario::AppsContainerGroup) {
+            prepare_container_groups(processes);
             return None;
         }
 

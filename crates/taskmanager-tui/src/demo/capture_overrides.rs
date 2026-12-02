@@ -70,6 +70,7 @@ pub(super) fn apply_capture_overrides(app: &mut TuiApp) {
                 | "process-isolation"
                 | "apps-search-highlight"
                 | "apps-group-expanded"
+                | "apps-container-group"
                 | "apps-zero-gray"
                 | "apps-empty"
                 | "apps-identity-matrix"
@@ -523,6 +524,7 @@ pub(crate) fn apply_capture_scene_override(app: &mut TuiApp, scene: &str) {
             app.shell.query = "zed".into();
         }
         "apps-group-expanded" => capture::prepare_expanded_tree(app),
+        "apps-container-group" => capture::prepare_container_groups(app),
         "keyboard-help" | "keyboard-help-end" => {
             capture::prepare_help(app, scene == "keyboard-help-end")
         }

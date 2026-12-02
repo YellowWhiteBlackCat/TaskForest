@@ -345,7 +345,7 @@ fn query_disk_device_info_windows(drive: &str) -> Result<WindowsDiskDeviceInfo, 
         WindowsDiskMediaType::Ssd
     } else if seek_ok.is_ok() && seek_bytes as usize == size_of::<DEVICE_SEEK_PENALTY_DESCRIPTOR>()
     {
-        if seek_desc.IncursSeekPenalty {
+        if seek_desc.IncursSeekPenalty != 0 {
             WindowsDiskMediaType::Hdd
         } else {
             WindowsDiskMediaType::Ssd

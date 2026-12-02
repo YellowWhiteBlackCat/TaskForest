@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-process-control-helper"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Privileged helper: one identity-checked process-control operation per native authorization"
 publish = false
@@ -12,7 +12,7 @@ publish = false
 # provider-native /proc start token immediately before the syscall.
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", features = ["process", "signal"] }
+nix = { version = "0.32", features = ["process", "signal"] }
 rustix = { version = "1", features = ["process", "thread"] }
 
 # Race-free signal targets: the audited pidfd seam (ADR-025 boundary crate).

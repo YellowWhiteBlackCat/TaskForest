@@ -215,7 +215,14 @@ fn unsupported_smart_enrichment_never_hides_a_discovered_disk() {
     fs::write(device.join("size"), "100").expect("write capacity");
     let mut state = DiskCollectionState::new();
 
-    let snapshot = collect_storage_domain(&Disks::new(), &root, &mut state, 2, Instant::now(), 100);
+    let snapshot = collect_storage_domain(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &root,
+        &mut state,
+        2,
+        Instant::now(),
+        100,
+    );
 
     assert!(snapshot.discovery_is_authoritative());
     assert_eq!(snapshot.discovery().outcome, SourceOutcome::Available);

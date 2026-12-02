@@ -39,6 +39,7 @@ TaskForest-<UI>-<版本>-<平台>.<格式>
 ```
 
 - `<UI>`：发行包前端的单字母后缀（GPUI 为 `G`；Iced 为 `I`；TUI 为 `T`；Bevy 为 `B`）；
+  共享数据包为 `Common`，可选守护进程服务包为 `Daemon`；
 - `<版本>`：完整 Cargo 版本；预发布后缀统一连写为 `rcN`（如 `0.1.0-rc5`，不带点），
   与 git tag（`v0.1.0-rc5`）逐字一致；
 - `<平台>`：统一为 `x64` / `arm64`，与 DEB `Architecture`（`amd64`/`arm64`）和

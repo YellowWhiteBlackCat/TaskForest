@@ -45,7 +45,7 @@ jobs:
       RUSTFLAGS: -D warnings -A linker_messages
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: clippy
       - uses: taiki-e/install-action@nextest
@@ -118,7 +118,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: clippy
       - uses: taiki-e/install-action@nextest
@@ -192,7 +192,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9
         with:

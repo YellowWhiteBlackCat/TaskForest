@@ -17,8 +17,8 @@ edition = "2021"
 publish = false
 
 [dependencies]
-icns = "0.4"
-png = "0.17"
+icns = "0.5"
+png = "0.18"
 
 # Empty workspace table: this tool is intentionally a standalone root, NOT a
 # member of the repo workspace, so ordinary build/test commands at the repo

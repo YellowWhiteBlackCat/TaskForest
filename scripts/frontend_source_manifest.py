@@ -51,6 +51,7 @@ FRONTEND_SCRIPTS = {
     ),
     "tui": (
         "scripts/capture-tui.sh",
+        "scripts/capture-tui-matrix.sh",
         "scripts/capture_tui_scenarios.tsv",
         "scripts/capture_tui_terminal_env.sh",
         "scripts/capture_tui_terminal_profiles.py",
@@ -61,6 +62,7 @@ FRONTEND_SCRIPTS = {
         "scripts/capture_publish.py",
         "scripts/capture-reclaim.sh",
         "scripts/validate_tui_evidence.py",
+        "scripts/tui_matrix_receipt.py",
         "scripts/validate_tui_health_review_events.py",
         "scripts/validate_tui_apps_empty.py",
         "scripts/validate_capture_evidence.py",
@@ -92,6 +94,7 @@ FRONTEND_SCRIPTS = {
         "scripts/validate_capture_evidence.py",
         "scripts/validate_tui_evidence.py",
         "scripts/accept-bevy-interactions.sh",
+        "scripts/quality/bevy_frame_performance.py",
     ),
 }
 ROOT_FILES = (
@@ -286,9 +289,6 @@ def source_paths(root: Path, frontend: str) -> list[Path]:
         build_script = package_root / "build.rs"
         if build_script.is_file():
             paths.add(build_script)
-    patch_root = root / "patches" / "proc-macro-error2"
-    if patch_root.is_dir():
-        paths.update(path for path in patch_root.rglob("*") if path.is_file())
     for relative in FRONTEND_SCRIPTS[frontend]:
         path = root / relative
         if path.is_file():
@@ -377,6 +377,7 @@ def self_test() -> int:
     assert FRONTEND_PACKAGES["bevy"] == "taskmanager-bevy-ui"
     assert "src/gpui_app" not in " ".join(FRONTEND_SCRIPTS["tui"])
     assert "scripts/capture-tui.sh" in FRONTEND_SCRIPTS["tui"]
+    assert "scripts/tui_matrix_receipt.py" in FRONTEND_SCRIPTS["tui"]
     assert "scripts/capture-niri.sh" not in FRONTEND_SCRIPTS["tui"]
     assert "scripts/capture-bevy.sh" in FRONTEND_SCRIPTS["bevy"]
     assert dependency_applies_to_host({"target": None})

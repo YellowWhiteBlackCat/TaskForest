@@ -100,10 +100,7 @@ pub(super) fn initialize_capture_state(
     // Scenarios that anchor a real table row or its context menu need the
     // DENSE presentation: the default Cards mode owns a different row root,
     // so a capture that waits for `ProcessRowsRoot` would never paint.
-    if matches!(
-        capture_scenario_target(),
-        Some("process-context-menu" | "process-selection" | "process-force-kill")
-    ) {
+    if capture_requires_dense_process_rows(capture_scenario_target()) {
         *state.process_view_mode = ProcessViewMode::Dense;
     }
     track.shell = shell;
@@ -155,3 +152,19 @@ pub(super) fn initialize_capture_state(
         commands.trigger(WindowSurfaceCommand::SidebarDevices);
     }
 }
+
+/// Scenarios that anchor a real table row, its context menu, or its calibrated
+/// zero-value cell need the Dense presentation; the default Cards lane has a
+/// different root and no scroll state for the table readiness to observe.
+fn capture_requires_dense_process_rows(target: Option<&str>) -> bool {
+    matches!(
+        target,
+        Some(
+            "process-context-menu" | "process-selection" | "process-force-kill" | "apps-zero-gray"
+        )
+    )
+}
+
+#[cfg(test)]
+#[path = "../../tests/headless/capture_state.rs"]
+mod tests;

@@ -163,9 +163,9 @@ fn startup_relevant_task(
 
     // SAFETY: valid registered-task interface; each call is a synchronous
     // property read whose result is an owned value.
-    let task_path = unsafe { task.Path() }.map_err(com_failure)?.to_string();
+    let task_path = String::from_utf16_lossy(&unsafe { task.Path() }.map_err(com_failure)?);
     // SAFETY: same.
-    let name = unsafe { task.Name() }.map_err(com_failure)?.to_string();
+    let name = String::from_utf16_lossy(&unsafe { task.Name() }.map_err(com_failure)?);
     // SAFETY: same.
     let enabled = unsafe { task.Enabled() }.map_err(com_failure)? != VARIANT_FALSE;
     // SAFETY: same; Definition returns the stored definition.

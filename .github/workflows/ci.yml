@@ -58,7 +58,7 @@
 #     pushes, dispatches, and tags still build the shipping profile
 #     (packaging.yml release artifacts always use the manifest profile).
 #
-# Toolchain policy: all workflows pin the repository's 1.99.1 toolchain.
+# Toolchain policy: all workflows pin the repository's 1.100.0 toolchain.
 # `Cargo.toml::rust-version` remains the compatibility floor and must
 # not be used as a stale CI pin.
 #
@@ -110,7 +110,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: rustfmt
       - name: Fast local-equivalent gates
@@ -141,7 +141,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: clippy
       - uses: taiki-e/install-action@sccache
@@ -202,7 +202,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       - uses: taiki-e/install-action@nextest
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9
@@ -239,7 +239,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9
         with:
@@ -294,13 +294,13 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       # The gate's default flow generates BOTH rustdoc JSON sides itself with
       # `cargo rustdoc --locked` (scripts/quality/semver-api-gate.sh), so each
       # side is pinned by its own tree's lockfile rather than resolved by the
       # tool in a placeholder workspace. Emitting rustdoc JSON is an unstable
       # rustdoc feature only nightly exposes; this install does not change the
-      # job's default (pinned 1.99.1) toolchain — the script selects nightly
+      # job's default (pinned 1.100.0) toolchain — the script selects nightly
       # through SEMVER_RUSTDOC_TOOLCHAIN.
       - name: Install the nightly toolchain for rustdoc JSON
         run: rustup toolchain install nightly --profile minimal
@@ -356,7 +356,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev mold
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.100.0
       - uses: taiki-e/install-action@nextest
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9

@@ -1277,6 +1277,8 @@
   "settings.quiet_hours": "静默时段",
   "perf.replay.toggle": "历史",
   "perf.replay.back_to_live": "返回实时",
+  "perf.chart.detach": "在独立窗口打开图表",
+  "perf.chart.reattach": "将图表放回页面",
   "perf.replay.title": "历史回放",
   "perf.replay.subtitle": "已持久化遥测的只读视图",
   "perf.replay.window.1h": "1 小时",

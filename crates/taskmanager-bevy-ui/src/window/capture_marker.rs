@@ -23,8 +23,10 @@ use crate::pages::processes::{
     ProcessDetailsContainer, ProcessPageRoot, ProcessRowsRoot, ProcessScrollState,
 };
 use crate::pages::startup::{StartupRowMarker, status_filter::StartupStatusFilterState};
-use crate::pages::system::dashboard::SystemDashboardCurve;
-use crate::pages::system::dashboard::SystemDashboardState;
+use crate::pages::system::dashboard::{
+    SystemDashboardCard, SystemDashboardCurve, SystemDashboardState, capture_ready, card_painted,
+    presented,
+};
 use crate::pages::system::{MemoryInventoryAnchor, SystemBody};
 use crate::widgets::chart::CurveMeasurement;
 use crate::widgets::table::ZeroValueCell;
@@ -141,6 +143,7 @@ pub(super) struct CaptureAccess<'w, 's> {
             &'static ComputedNode,
         ),
     >,
+    dashboard_cards: Query<'w, 's, &'static ComputedNode, With<SystemDashboardCard>>,
     pub(super) chain_cameras: Query<'w, 's, &'static Camera, With<BackdropChainCamera>>,
     cores: CoreGridCaptureAccess<'w, 's>,
     replay: Query<
@@ -170,7 +173,9 @@ pub(super) fn emit_capture_marker(mut access: CaptureAccess) {
     // The card chrome mounts on the frame the page arrives, while the grid
     // body learns its open height on a later frame: a frame admitted in
     // between is a card header above an empty grid.
-    if route == Page::Performance && !super::capture_marker_cores::core_grid_ready(&access.cores) {
+    if super::capture_marker_cores::should_gate(route, *access.performance)
+        && !super::capture_marker_cores::core_grid_ready(&access.cores)
+    {
         return;
     }
     if let Some(target) = capture_perf_device_target(&access.track.shell) {
@@ -563,8 +568,20 @@ pub(super) fn emit_capture_marker(mut access: CaptureAccess) {
             return;
         }
         Some("system-dashboard" | "history-60m")
-            if !crate::pages::system::dashboard::presented(&access.dashboard) =>
+            if !capture_ready(
+                presented(access.dashboard.iter()),
+                access.dashboard_cards.iter().any(card_painted),
+                super::capture_marker_interactive::has_all_texts(
+                    &access.text,
+                    &["dashboard.resize"],
+                ),
+            ) =>
         {
+            // A compact body may legitimately admit no metric card at all.
+            // In that state the dashboard paint pass renders its resize
+            // notice; capturing the card-only state would leave the compact
+            // row permanently "not ready" even though the product painted
+            // the valid degraded frame.
             return;
         }
         Some("system-hardware") => {

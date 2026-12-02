@@ -46,20 +46,25 @@ impl SensorProvider for WinSensorProvider {
         let acpi_failed = acpi.is_err();
         let mut thermal_zones = acpi.unwrap_or_default();
         let mut used_component_fallback = false;
+        let mut component_fallback_failed = false;
         if thermal_zones.is_empty() {
             used_component_fallback = true;
-            let components = sysinfo::Components::new_with_refreshed_list();
-            for c in components.iter() {
-                if let Some(temp) = c.temperature()
-                    && temp > 0.0
-                    && temp < 120.0
-                {
-                    thermal_zones.push(WindowsThermalZoneReading {
-                        name: c.label().to_string(),
-                        temperature_c: temp,
-                        critical_trip_point_c: c.critical(),
-                    });
+            match sysinfo::Components::new_with_refreshed_list() {
+                Ok(components) => {
+                    for c in components.iter() {
+                        if let Some(temp) = c.temperature()
+                            && temp > 0.0
+                            && temp < 120.0
+                        {
+                            thermal_zones.push(WindowsThermalZoneReading {
+                                name: c.label().to_string(),
+                                temperature_c: temp,
+                                critical_trip_point_c: c.critical(),
+                            });
+                        }
+                    }
                 }
+                Err(_) => component_fallback_failed = true,
             }
         }
 
@@ -106,6 +111,7 @@ impl SensorProvider for WinSensorProvider {
         let failure = acpi_failed
             .then_some(FailureKind::TemporarilyUnavailable)
             .or_else(|| (rejected_readings > 0).then_some(FailureKind::ProviderFault))
+            .or_else(|| component_fallback_failed.then_some(FailureKind::TemporarilyUnavailable))
             .or_else(|| {
                 (used_component_fallback || ambiguous_identities > 0)
                     .then_some(FailureKind::Unsupported)

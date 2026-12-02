@@ -318,12 +318,15 @@ fn canonical_row_digest(row: &crate::process_view::ProcessRow<'_>) -> String {
         ProcessRow::Group {
             name,
             label,
+            container_badge,
             depth,
             count,
             aggregate,
             expanded,
             row_key,
-        } => format!("G|{name}|{label}|{depth}|{count}|{aggregate:?}|{expanded}|{row_key:?}"),
+        } => format!(
+            "G|{name}|{label}|{container_badge:?}|{depth}|{count}|{aggregate:?}|{expanded}|{row_key:?}"
+        ),
         ProcessRow::TreeNode {
             process,
             depth,
@@ -504,4 +507,44 @@ fn anchor_survives_group_toggles_through_the_cached_projection() {
     let rows = app.process_rows_snapshot();
     assert!(rows.iter().any(|row| matches!(row,
         crate::process_view::ProcessRow::TreeNode { process, .. } if process.pid == 2)));
+}
+
+#[test]
+fn container_group_capture_scene_seeds_two_expanded_runtime_badges() {
+    let mut app = crate::demo_app();
+    crate::demo::capture_overrides::apply_capture_scene_override(&mut app, "apps-container-group");
+    let rows = app.process_rows_snapshot();
+    let containers: Vec<_> = rows
+        .iter()
+        .filter_map(|row| match row {
+            crate::process_view::ProcessRow::Group {
+                container_badge: Some(badge),
+                expanded: true,
+                count,
+                ..
+            } => Some((badge.as_str(), *count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        containers.len(),
+        2,
+        "both observed runtimes must be present"
+    );
+    assert!(
+        containers
+            .iter()
+            .any(|(badge, count)| *badge == "Docker" && *count == 2)
+    );
+    assert!(
+        containers
+            .iter()
+            .any(|(badge, count)| *badge == "Podman" && *count == 2)
+    );
+    assert!(
+        rows.iter()
+            .filter(|row| matches!(row, crate::process_view::ProcessRow::TreeNode { .. }))
+            .count()
+            >= 4
+    );
 }

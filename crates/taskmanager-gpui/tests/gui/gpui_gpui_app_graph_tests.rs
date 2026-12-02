@@ -9,13 +9,13 @@
 // `system_view::tests`). Keeping this scope minimal resolves `#[test]` to
 // the std built-in.
 use super::cache::GraphPresentationCache;
+use super::geometry::catmull_rom_controls;
 use super::hover::sample_index_at_cursor_x;
 use super::slide::{slide_progress_value, slide_timing_for};
 use super::{
     GraphOpts, GraphSampleState, GraphSettings, MAX_GRAPH_DATA_POINTS, MIN_GRAPH_DATA_POINTS,
-    SMOOTH_TENSION, catmull_rom_controls, compute_column_count, finite_sample_runs,
-    graph_sample_state, graph_slide_spacing, latest_finite_sample, latest_samples_rc, sample_x,
-    sample_x_slide,
+    SMOOTH_TENSION, compute_column_count, finite_sample_runs, graph_sample_state,
+    graph_slide_spacing, latest_finite_sample, latest_samples_rc, sample_x, sample_x_slide,
 };
 use gpui::{Bounds, ElementId, Pixels, ease_in_out, point, px, size};
 use std::rc::Rc;

@@ -131,3 +131,32 @@ material on the target glass surface before it accepts a frame.
 Check the shared workspace resolution keeps `bevy_app`/`bevy_ecs` at one 0.20
 version across this crate and `taskmanager-platform-runtime`
 (`cargo tree -p taskmanager-bevy-ui -d`).
+
+## Frame performance evidence
+
+Visual capture is not a performance benchmark: `scripts/capture-bevy.sh`
+defaults to the debug profile, and the private KWin/Niri host may present
+through a software compositor. A release performance receipt must opt in
+explicitly:
+
+```bash
+TM_BEVY_CAPTURE_PROFILE=release \
+TM_BEVY_CAPTURE_FRAME_TIMING=1 \
+TM_BEVY_CAPTURE_FRAME_TIMING_ROW=perf-cpu-normal \
+TM_BEVY_CAPTURE_REQUIRE_FRAME_PERFORMANCE=1 \
+TM_BEVY_CAPTURE_HARDWARE_WESL=1 \
+TM_BEVY_CAPTURE_HARDWARE_COMPOSITOR=1 \
+TM_BEVY_CAPTURE_SCENARIOS=perf-cpu-normal \
+bash scripts/capture-bevy.sh
+```
+
+The harness waits for the requested number of post-warmup frames (default
+120), writes `frame-performance.json`, and binds it to the run UUID, source
+manifest, binary SHA-256, build profile, hardware-WESL flag and hardware
+compositor flag. Frame timing is scoped to the named matrix row (default
+`perf-cpu-normal`), so a full visual matrix does not pay the sampling cost
+on every row.
+`scripts/quality/bevy_frame_performance.py --require-pass` fails closed on
+insufficient samples, interval/execution budget violations, any stutter, or
+missing provenance, including a non-hardware compositor. A hardware adapter
+log alone is not a performance pass.

@@ -1,13 +1,12 @@
 [package]
 name = "taskmanager-platform-linux"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Worker-backed Linux application-port adapters for TaskForest"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-platform-linux"
 
 [features]
@@ -25,34 +24,42 @@ test-support = []
 [dependencies]
 bitflags = "2.13"
 crossbeam-channel = "0.5"
-nix = { version = "0.31", features = ["process", "signal", "user", "resource", "net", "fs", "feature", "poll"] }
-nvml-wrapper = { version = "0.12", optional = true }
+nix = { version = "0.32", features = ["process", "signal", "user", "resource", "net", "fs", "feature", "poll"] }
+nvml-wrapper = { version = "0.13", optional = true }
 # Pure-Rust StatusNotifierItem tray (ADR-0NN). `blocking` + `async-io`:
 # ksni requires exactly one executor feature; `async-io` matches the repo's
 # existing zbus default (async-io + blocking-api) and keeps tokio out of the
 # tree entirely — avoiding the zbus#526 mixed-executor panic hazard documented
 # in the ksni README. No GTK, no libappindicator, no extra executor thread.
-ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 rustix = { version = "1", features = ["process", "thread"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sysinfo = "0.39"
+# Keep the upstream default feature set off: 0.40's `gpu` default pulls an
+# unused adapter inventory path, and this crate queries GPUs natively.
+# `system` covers CPU/memory/process facts, `disk` the mount enrichment, and
+# `network` the per-interface counters.
+sysinfo = { version = "0.40", default-features = false, features = [
+    "disk",
+    "network",
+    "system",
+] }
 zbus = { version = "5.19", features = ["blocking-api"] }
-taskmanager-application = { path = "../taskmanager-application", version = "0.5.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.6.0" }
 taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
 # Per-feature escalation seam (ADR-023): consulted at the Intel PMU denial point
 # to type a perf_event_open EACCES as RequiresEscalation(IntelPmu) rather than a
 # bare PermissionDenied. Pure safe-Rust leaf, no transitive capability grant.
-taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.5.1" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.5.1" }
-taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.5.1" }
-taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.5.1" }
-taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.5.1" }
+taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.6.0" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.6.0" }
+taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.0" }
+taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.0" }
+taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.6.0" }
 # ONE authority for SMBIOS record parsing (ADR-023 C1): this unprivileged
 # raw-DMI probe and the pkexec-escalated `taskmanager-smbios-helper` decode
 # Memory Device records through the same pure parser so the two readers can
 # never drift on offsets or sentinel semantics. Pure safe-Rust leaf.
-taskmanager-smbios-tables = { path = "../taskmanager-smbios-tables", version = "0.5.1" }
+taskmanager-smbios-tables = { path = "../taskmanager-smbios-tables", version = "0.6.0" }
 tracing = "0.1"
 zhuge-ui-core.workspace = true
 
@@ -66,8 +73,8 @@ zhuge-ui-core.workspace = true
 # NOTE: target tables absorb every bare line that follows — keep this last in
 # the dependency layout.
 [target.'cfg(target_os = "linux")'.dependencies]
-taskmanager-afpacket = { path = "../taskmanager-afpacket", version = "0.5.1" }
-taskmanager-perf-ioctl = { path = "../taskmanager-perf-ioctl", version = "0.5.1" }
+taskmanager-afpacket = { path = "../taskmanager-afpacket", version = "0.6.0" }
+taskmanager-perf-ioctl = { path = "../taskmanager-perf-ioctl", version = "0.6.0" }
 wayland-backend = { version = "0.3", features = ["dlopen"] }
 wayland-client = { version = "0.31", features = ["dlopen"] }
 wayland-scanner = "0.31"
@@ -78,7 +85,7 @@ wayland-scanner = "0.31"
 raw-cpuid = "11.6"
 
 [dev-dependencies]
-proptest = "1.11.0"
+proptest = "1.12.0"
 taskmanager-platform-conformance = { path = "../taskmanager-platform-conformance" }
 taskmanager-test-support = { path = "../taskmanager-test-support" }
 

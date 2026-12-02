@@ -117,6 +117,13 @@ fi
 RUNS=0
 FAILED=0
 MATCHED=0
+MATRIX_RUN_ID="${TM_TUI_MATRIX_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+MATRIX_ROOT="$REPO/target/tui-evidence/matrices/$MATRIX_RUN_ID"
+ROWS="$MATRIX_ROOT/rows.tsv"
+if [ "$LIST" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
+  mkdir -p "$MATRIX_ROOT"
+  printf 'name\trun_uuid\trun_root\tsource_manifest_sha256\tbinary_sha256\n' >"$ROWS"
+fi
 while IFS=$'\t' read -r name page device columns lines skin; do
   [ "$name" = "name" ] && continue
   [ -z "$name" ] && continue
@@ -174,11 +181,32 @@ while IFS=$'\t' read -r name page device columns lines skin; do
     if ! grep -Fxq "matrix_row=$name" "$metadata"; then
       printf 'matrix capture %s: latest receipt does not name the row\n' "$name" >&2
       FAILED=$((FAILED + 1))
+      continue
     fi
     if [ -n "$scene" ] && ! grep -Fxq "scene=$scene" "$metadata"; then
       printf 'matrix capture %s: latest receipt does not name scene %s\n' "$name" "$scene" >&2
       FAILED=$((FAILED + 1))
+      continue
     fi
+    latest_root="$(readlink -f "$REPO/target/tui-evidence/latest" 2>/dev/null || true)"
+    case "$latest_root" in
+      "$REPO"/target/tui-evidence/runs/*) ;;
+      *)
+        printf 'matrix capture %s: latest pointer does not resolve to a run\n' "$name" >&2
+        FAILED=$((FAILED + 1))
+        continue
+        ;;
+    esac
+    source_hash="$(awk -F= '$1 == "source_manifest_sha256" { print $2; exit }' "$metadata")"
+    binary_hash="$(awk -F= '$1 == "binary_sha256" { print $2; exit }' "$metadata")"
+    if [ -z "$source_hash" ] || [ -z "$binary_hash" ]; then
+      printf 'matrix capture %s: latest receipt lacks provenance hashes\n' "$name" >&2
+      FAILED=$((FAILED + 1))
+      continue
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' \
+      "$name" "$(basename "$latest_root")" "${latest_root#"$REPO/"}" \
+      "$source_hash" "$binary_hash" >>"$ROWS"
   else
     printf 'matrix capture %s: FAILED\n' "$name" >&2
     FAILED=$((FAILED + 1))
@@ -195,4 +223,24 @@ if [ "$LIST" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 printf 'TUI matrix capture: %s run(s), %s failure(s)\n' "$RUNS" "$FAILED"
-[ "$FAILED" -eq 0 ]
+if [ "$FAILED" -ne 0 ]; then
+  exit 1
+fi
+
+SCOPE=full-matrix
+if [ "${#SELECTED[@]}" -gt 0 ]; then
+  SCOPE=targeted
+fi
+PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 "$REPO/scripts/tui_matrix_receipt.py" \
+  --repo-root "$REPO" \
+  --matrix "$MATRIX" \
+  --rows "$ROWS" \
+  --output "$MATRIX_ROOT/tui-matrix-receipt.json" \
+  --scope "$SCOPE"
+if [ "$SCOPE" = full-matrix ]; then
+  ln -sfn "matrices/$MATRIX_RUN_ID" "$REPO/target/tui-evidence/matrix-latest"
+else
+  printf 'targeted TUI matrix accepted locally; durable matrix-latest unchanged: %s\n' \
+    "$MATRIX_ROOT/tui-matrix-receipt.json"
+fi
+printf 'TUI matrix receipt: %s\n' "$MATRIX_ROOT/tui-matrix-receipt.json"

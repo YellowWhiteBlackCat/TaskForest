@@ -82,19 +82,18 @@ fn format_keeps_cold_start_gap_honest() {
 /// Minimal root view that renders one card frame, so the gpu_engines card
 /// can be exercised through the same window-draw path the rest of the
 /// process-insights tests use.
+/// Rebuilds the card on every render (see the environment tests for why).
 struct EngineCardView {
-    card: Div,
+    snapshot: ProcessTelemetrySnapshot,
 }
 impl Render for EngineCardView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        std::mem::replace(&mut self.card, div())
+        gpu_engines_card(&Theme::dark(), &self.snapshot.gpu, &labels(), 480.0)
     }
 }
 
 fn draw_frame(cx: &mut TestAppContext, snapshot: ProcessTelemetrySnapshot) {
-    let theme = Theme::dark();
-    let card = gpu_engines_card(&theme, &snapshot.gpu, &labels(), 480.0);
-    let window = cx.add_window(|_w, _cx| EngineCardView { card });
+    let window = cx.add_window(move |_w, _cx| EngineCardView { snapshot });
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
 }

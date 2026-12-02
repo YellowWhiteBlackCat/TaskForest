@@ -90,7 +90,7 @@ impl GraphPresentationCache {
         samples: &Rc<[f32]>,
         bounds: Bounds<Pixels>,
         color: Rgba,
-    ) -> Vec<Path<Pixels>> {
+    ) -> Vec<Path> {
         scene_cache::sparkline_paths(self.scenes_mut(), samples, bounds, color)
     }
 

@@ -175,6 +175,7 @@ def validate_markers(
             "process-force-kill", "process-tree-confirm", "process-batch-confirm",
             "process-memory-pss-swap", "process-network-details", "process-gpu-details",
             "process-resource-limits", "process-isolation", "apps-group-expanded",
+            "apps-container-group", "apps-container-group-compact",
             "apps-zero-gray", "apps-identity-matrix", "tooltip-overlay",
             "feedback-overlay",
             "keyboard-focus", "vertical-nav",

@@ -255,7 +255,7 @@ fn usage_group_gates_phantom_slots_into_typed_gaps() {
 
 #[test]
 fn cpu_observation_always_carries_all_granular_sources() {
-    let system = System::new_all();
+    let system = System::new_all().expect("sysinfo CPU fixture");
     let mut previous_rapl = None;
     let observation = collect_cpu(
         &system,
@@ -292,7 +292,7 @@ fn cpu_observation_always_carries_all_granular_sources() {
 
 #[test]
 fn memory_observation_always_carries_all_granular_sources() {
-    let system = System::new_all();
+    let system = System::new_all().expect("sysinfo memory fixture");
     let mut previous_used = None;
     let mut previous_swap_activity = None;
     let first_at = Instant::now();

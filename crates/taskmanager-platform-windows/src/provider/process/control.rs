@@ -133,28 +133,32 @@ pub(crate) fn finish_with_escalation(
 /// mechanisms are not interchangeable.
 pub struct WinProcessControlProvider {
     #[cfg(not(windows))]
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
 }
 
 impl WinProcessControlProvider {
     pub fn new() -> Self {
         Self {
             #[cfg(not(windows))]
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
         }
     }
 
     #[cfg(not(windows))]
-    fn refresh_for_control(&mut self) {
-        self.system
-            .refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    fn refresh_for_control(&mut self) -> Result<(), ProviderFailure> {
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        Ok(())
     }
 
     #[cfg(windows)]
-    fn refresh_for_control(&mut self) {
+    fn refresh_for_control(&mut self) -> Result<(), ProviderFailure> {
         // `terminate_process_exact` opens the target itself, re-reads the
         // kernel creation time on that owned handle, and only then terminates
         // it. A preceding full sysinfo scan adds latency but no safety.
+        Ok(())
     }
 
     /// Terminate the exact frozen process from the CURRENT snapshot. The
@@ -180,11 +184,10 @@ impl WinProcessControlProvider {
             let Some(expected) = target.authoritative_start_token() else {
                 return Err(ProviderFailure::IdentityChanged);
             };
-            let Some(process) = self
-                .system
-                .processes()
-                .get(&sysinfo::Pid::from_u32(target.pid))
-            else {
+            let Some(system) = self.system.as_ref() else {
+                return Err(ProviderFailure::TemporarilyUnavailable);
+            };
+            let Some(process) = system.processes().get(&sysinfo::Pid::from_u32(target.pid)) else {
                 return Err(ProviderFailure::IdentityChanged);
             };
             if process.start_time() != expected {
@@ -270,7 +273,7 @@ impl WinProcessControlProvider {
 
 impl ProcessControlProvider for WinProcessControlProvider {
     fn end_task(&mut self, target: FrozenProcessIdentity) -> Result<(), ProviderFailure> {
-        self.refresh_for_control();
+        self.refresh_for_control()?;
         self.kill_process_from_snapshot(&target)
     }
 
@@ -282,7 +285,7 @@ impl ProcessControlProvider for WinProcessControlProvider {
         // its own handle, so a batch does not pay a redundant full process
         // enumeration. The non-Windows cross-target fallback keeps its
         // sysinfo snapshot through `refresh_for_control`.
-        self.refresh_for_control();
+        self.refresh_for_control()?;
         let mut results = Vec::new();
         let targets = intent.targets.clone();
         for target in targets {
@@ -338,13 +341,13 @@ impl ProcessControlProvider for WinProcessControlProvider {
     ) -> Result<(), ProviderFailure> {
         match signal {
             ProcessSignal::Terminate | ProcessSignal::Kill => {
-                self.refresh_for_control();
+                self.refresh_for_control()?;
                 self.kill_process_from_snapshot(target)
             }
             // POSIX job-control stop/continue map onto the audited per-thread
             // suspend/resume boundary on Windows.
             ProcessSignal::Stop | ProcessSignal::Continue => {
-                self.refresh_for_control();
+                self.refresh_for_control()?;
                 self.set_threads_suspended_from_snapshot(target, signal == ProcessSignal::Stop)
             }
             ProcessSignal::Hangup

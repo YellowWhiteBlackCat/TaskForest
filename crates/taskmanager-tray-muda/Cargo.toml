@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-tray-muda"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Shared muda/tray-icon bridge for the Windows and macOS tray adapters"
 publish = false
@@ -18,7 +18,7 @@ taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
-tray-icon = { version = "0.24", default-features = false }
+tray-icon = { version = "0.27", default-features = false }
 
 [lib]
 name = "taskmanager_tray_muda"

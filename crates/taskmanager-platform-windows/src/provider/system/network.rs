@@ -35,7 +35,7 @@ use taskmanager_windows_api::enumerate_network_adapters;
 /// periodic refresh must not request Windows location consent. Link type and
 /// capacity still come from the non-location IP Helper metadata query.
 pub struct WinNetworkTelemetryProvider {
-    networks: sysinfo::Networks,
+    networks: Option<sysinfo::Networks>,
     rate_counters: HashMap<String, (CumulativeCounter, CumulativeCounter)>,
     rate_started_at: Instant,
     lifecycles: DeviceLifecycleRegistry,
@@ -44,7 +44,7 @@ pub struct WinNetworkTelemetryProvider {
 impl WinNetworkTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            networks: sysinfo::Networks::new_with_refreshed_list(),
+            networks: sysinfo::Networks::new_with_refreshed_list().ok(),
             rate_counters: HashMap::new(),
             rate_started_at: Instant::now(),
             lifecycles: DeviceLifecycleRegistry::new(DEFAULT_DEVICE_ABSENCE_RETENTION_MS),
@@ -57,7 +57,10 @@ impl NetworkTelemetryProvider for WinNetworkTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<NetworkTelemetryObservation, ProviderFailure> {
-        self.networks.refresh(true);
+        let Some(networks) = self.networks.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        networks.refresh(true);
         self.lifecycles.begin_refresh();
         let (adapter_facts, adapter_failure) = match enumerate_network_adapters() {
             Ok(adapters) => (
@@ -75,8 +78,8 @@ impl NetworkTelemetryProvider for WinNetworkTelemetryProvider {
         let counter_at_ms =
             u64::try_from(self.rate_started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
         let mut metrics = Vec::new();
-        for (name, data) in &self.networks {
-            let name = name.clone();
+        for (name, data) in networks.iter() {
+            let name = name.to_string_lossy().into_owned();
             if is_loopback(&name) || is_intermediate_filter(&name) {
                 continue;
             }

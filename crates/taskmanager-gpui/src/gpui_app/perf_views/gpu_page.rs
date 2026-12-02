@@ -70,6 +70,7 @@ pub(crate) struct GpuRenderState<'a> {
     pub(crate) performance: PerformanceSettings,
     pub(crate) budget: PerformancePageBudget,
     pub(crate) graph_cache: GraphCacheHandle,
+    pub(crate) title_action: Option<AnyElement>,
 }
 
 struct GpuEngineMiniGridProps<'a> {
@@ -304,6 +305,7 @@ pub(crate) fn render_gpu(
         theme,
         title,
         subtitle,
+        title_action: gpu_state.title_action,
         vital_line: gpu_vram_vital_line(vram_data.as_ref(), gpu_state.performance.units),
         header_extra: None,
         headline,

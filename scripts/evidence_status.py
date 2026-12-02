@@ -16,7 +16,9 @@ one `evidence-index.tsv` shape so a reader never has to learn four layouts.
 Usage:
     python3 scripts/evidence_status.py
     python3 scripts/evidence_status.py --frontend bevy --require-fresh
+    python3 scripts/evidence_status.py --frontend tui --require-fresh
     python3 scripts/evidence_status.py --frontend gpui --json
+    python3 scripts/evidence_status.py --self-test
 """
 
 from __future__ import annotations
@@ -33,6 +35,11 @@ from pathlib import Path
 
 from capture_publish import EVIDENCE_ROOTS
 from frontend_source_manifest import write_manifest
+from tui_matrix_receipt import (
+    ReceiptError,
+    read_matrix,
+    validate_full_matrix_receipt,
+)
 
 INDEX_NAME = "evidence-index.tsv"
 REFERENCE_DIRNAME = "reference"
@@ -102,10 +109,28 @@ class RunStatus:
     changed_sample: list[str] = field(default_factory=list)
     validation: str = "absent"
     frames: list[Frame] = field(default_factory=list)
+    row_freshness: str = ""
+    matrix: MatrixStatus | None = None
 
     @property
     def current(self) -> bool:
         return self.freshness == "CURRENT"
+
+
+@dataclass
+class MatrixStatus:
+    """The durable full-matrix state behind a TUI `matrix-latest` pointer."""
+
+    receipt_path: str = ""
+    run_uuid: str = ""
+    scope: str = ""
+    matrix_rows: int = 0
+    captured_rows: int = 0
+    recorded_digest: str = ""
+    binary_digest: str = ""
+    binary_hashes: int = 0
+    freshness: str = "UNANCHORED"
+    errors: list[str] = field(default_factory=list)
 
 
 def evidence_root(
@@ -369,15 +394,101 @@ def status_of(
     result.live_digest = live_digest(repo, frontend)
     if not result.recorded_digest:
         result.freshness = "UNANCHORED"
-        return result
-    if result.recorded_digest == result.live_digest:
+    elif result.recorded_digest == result.live_digest:
         result.freshness = "CURRENT"
-        return result
-    result.freshness = "STALE"
-    changed = changed_paths(run_root, repo, frontend)
-    result.changed_files = len(changed)
-    result.changed_sample = changed[:12]
+    else:
+        result.freshness = "STALE"
+        changed = changed_paths(run_root, repo, frontend)
+        result.changed_files = len(changed)
+        result.changed_sample = changed[:12]
+    if frontend == "tui" and run_uuid is None and root_name is None:
+        result.row_freshness = result.freshness
+        result.matrix = matrix_status(repo, result.live_digest)
+        result.freshness = result.matrix.freshness
     return result
+
+
+def matrix_status(
+    repo: Path,
+    live_source_sha256: str,
+    root_name: str | None = None,
+) -> MatrixStatus:
+    """Validate the durable TUI matrix instead of trusting its row latest."""
+    root = evidence_root(repo, "tui", root_name)
+    pointer = root / "matrix-latest"
+    result = MatrixStatus()
+    if not pointer.is_symlink() or not pointer.resolve().is_dir():
+        result.errors.append("matrix-latest is missing or does not resolve to a directory")
+        return result
+    matrix_root = pointer.resolve()
+    try:
+        matrix_root.relative_to((root / "matrices").resolve())
+    except ValueError:
+        result.errors.append("matrix-latest escapes the TUI matrices root")
+        result.freshness = "STALE"
+        return result
+    result.run_uuid = matrix_root.name
+    receipt_path = matrix_root / "tui-matrix-receipt.json"
+    try:
+        result.receipt_path = receipt_path.relative_to(repo).as_posix()
+    except ValueError:
+        result.receipt_path = str(receipt_path)
+    if not receipt_path.is_file():
+        result.errors.append("matrix receipt is missing")
+        return result
+    try:
+        payload = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        result.freshness = "STALE"
+        result.errors.append(f"matrix receipt is unreadable: {error}")
+        return result
+    if not isinstance(payload, dict):
+        result.freshness = "STALE"
+        result.errors.append("matrix receipt is not an object")
+        return result
+    result.scope = str(payload.get("scope", ""))
+    result.matrix_rows = receipt_count(payload, "matrix_rows")
+    result.captured_rows = receipt_count(payload, "captured_rows")
+    rows = payload.get("rows")
+    if isinstance(rows, list):
+        sources = {
+            str(row.get("source_manifest_sha256", ""))
+            for row in rows
+            if isinstance(row, dict)
+        }
+        binaries = {
+            str(row.get("binary_sha256", ""))
+            for row in rows
+            if isinstance(row, dict)
+        }
+        result.binary_hashes = len(binaries - {""})
+        result.recorded_digest = next(iter(sources - {""}), "") if len(sources) == 1 else ""
+        if len(binaries - {""}) == 1:
+            result.binary_digest = next(iter(binaries - {""}))
+    try:
+        matrix_path = repo / "scripts" / "capture_tui_scenarios.tsv"
+        matrix_names = read_matrix(matrix_path)
+        source, binary = validate_full_matrix_receipt(
+            payload, matrix_names, live_source_sha256
+        )
+    except (OSError, ReceiptError, ValueError) as error:
+        result.freshness = "STALE"
+        result.errors.append(str(error))
+        return result
+    result.recorded_digest = source
+    result.binary_digest = binary
+    result.freshness = "CURRENT"
+    return result
+
+
+def receipt_count(payload: dict[str, object], key: str) -> int:
+    """Read a non-negative receipt count without failing on malformed JSON."""
+    value = payload.get(key)
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return max(value, 0)
+    return 0
 
 
 def reference_status(
@@ -424,12 +535,30 @@ def format_report(result: RunStatus, reference: dict[str, str] | None) -> str:
         f"  live_source={result.live_digest or 'none'}",
         f"  freshness={result.freshness}",
     ]
+    if result.row_freshness:
+        lines.append(f"  row_freshness={result.row_freshness}")
     if result.freshness == "STALE":
         lines.append(f"  changed_files={result.changed_files}")
         for name in result.changed_sample:
             lines.append(f"    changed: {name}")
         if result.changed_files > len(result.changed_sample):
             lines.append(f"    ... {result.changed_files - len(result.changed_sample)} more")
+    if result.matrix is not None:
+        matrix = result.matrix
+        lines.extend(
+            [
+                f"  matrix={matrix.run_uuid or 'absent'}",
+                f"  matrix_receipt={matrix.receipt_path or 'none'}",
+                f"  matrix_scope={matrix.scope or 'none'}",
+                f"  matrix_rows={matrix.captured_rows}/{matrix.matrix_rows}",
+                f"  matrix_recorded_source={matrix.recorded_digest or 'none'}",
+                f"  matrix_binary={matrix.binary_digest or 'none'}",
+                f"  matrix_binary_hashes={matrix.binary_hashes}",
+                f"  matrix_freshness={matrix.freshness}",
+            ]
+        )
+        for error in matrix.errors:
+            lines.append(f"    matrix_error: {error}")
     lines.append(f"  frames={len(result.frames)}  index={result.run_root}/{INDEX_NAME}")
     if reference is None:
         lines.append("  reference=absent")
@@ -457,7 +586,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--require-fresh", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
 
     repo = args.repo_root.resolve()
     frontends = sorted(EVIDENCE_ROOTS) if args.frontend == "all" else [args.frontend]
@@ -484,11 +616,28 @@ def main(argv: list[str] | None = None) -> int:
                             "selected_by": report.selected_by,
                             "captured_at": report.captured_at,
                             "freshness": report.freshness,
+                            "row_freshness": report.row_freshness,
                             "recorded_source": report.recorded_digest,
                             "live_source": report.live_digest,
                             "changed_files": report.changed_files,
                             "validation": report.validation,
                             "frames": len(report.frames),
+                            "matrix": (
+                                None
+                                if report.matrix is None
+                                else {
+                                    "run_uuid": report.matrix.run_uuid,
+                                    "receipt": report.matrix.receipt_path,
+                                    "scope": report.matrix.scope,
+                                    "matrix_rows": report.matrix.matrix_rows,
+                                    "captured_rows": report.matrix.captured_rows,
+                                    "recorded_source": report.matrix.recorded_digest,
+                                    "binary_sha256": report.matrix.binary_digest,
+                                    "binary_hashes": report.matrix.binary_hashes,
+                                    "freshness": report.matrix.freshness,
+                                    "errors": report.matrix.errors,
+                                }
+                            ),
                         }
                         for report in reports
                     ],
@@ -508,6 +657,109 @@ def main(argv: list[str] | None = None) -> int:
     for failure in failures:
         print(f"evidence status: FAIL: {failure}", file=sys.stderr)
     return 2 if failures else 0
+
+
+def self_test() -> int:
+    """Prove a fresh row latest cannot mask a missing or stale full matrix."""
+    import unittest.mock
+
+    matrix_names = [f"row-{index:03d}" for index in range(204)]
+    live_source = "current-source"
+    old_source = "old-source"
+
+    def receipt(rows: list[dict[str, object]]) -> dict[str, object]:
+        return {
+            "schema_version": 2,
+            "kind": "tui-matrix-receipt",
+            "status": "pass",
+            "scope": "full-matrix",
+            "matrix_rows": len(matrix_names),
+            "captured_rows": len(rows),
+            "source_manifest_sha256": rows[0]["source_manifest_sha256"],
+            "binary_sha256": rows[0]["binary_sha256"],
+            "rows": rows,
+        }
+
+    def rows(source: str, binary: str = "binary-a") -> list[dict[str, object]]:
+        return [
+            {
+                "name": name,
+                "source_manifest_sha256": source,
+                "binary_sha256": binary,
+            }
+            for name in matrix_names
+        ]
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="evidence-status-") as value:
+            repo = Path(value)
+            scripts = repo / "scripts"
+            scripts.mkdir()
+            (scripts / "capture_tui_scenarios.tsv").write_text(
+                "name\tpage\tdevice\n"
+                + "".join(f"{name}\tperformance\tcpu\n" for name in matrix_names),
+                encoding="utf-8",
+            )
+            root = repo / "target" / "tui-evidence"
+            run = root / "runs" / "row-run"
+            run.mkdir(parents=True)
+            (run / "tui-capture-metadata.txt").write_text(
+                "run_uuid=row-run\n"
+                f"source_manifest_sha256={live_source}\n"
+                "captured_at=2026-12-02T00:00:00Z\n",
+                encoding="utf-8",
+            )
+            (root / "latest").symlink_to(run)
+
+            matrix = root / "matrices" / "stale-matrix"
+            matrix.mkdir(parents=True)
+            receipt_path = matrix / "tui-matrix-receipt.json"
+            receipt_path.write_text(
+                json.dumps(receipt(rows(old_source))), encoding="utf-8"
+            )
+            (root / "matrix-latest").symlink_to(matrix)
+            with unittest.mock.patch.object(
+                sys.modules[__name__], "live_digest", return_value=live_source
+            ):
+                stale = status_of(repo, "tui")
+            if stale.row_freshness != "CURRENT" or stale.freshness != "STALE":
+                raise AssertionError(
+                    "a fresh row latest must not mask a stale full matrix"
+                )
+
+            receipt_path.write_text(
+                json.dumps(receipt(rows(live_source))), encoding="utf-8"
+            )
+            with unittest.mock.patch.object(
+                sys.modules[__name__], "live_digest", return_value=live_source
+            ):
+                current = status_of(repo, "tui")
+            if current.row_freshness != "CURRENT" or current.freshness != "CURRENT":
+                raise AssertionError("a current 204-row matrix must remain current")
+
+            receipt_path.write_text(
+                json.dumps(
+                    {
+                        **receipt(rows(live_source)),
+                        "captured_rows": 1,
+                        "rows": rows(live_source)[:1],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with unittest.mock.patch.object(
+                sys.modules[__name__], "live_digest", return_value=live_source
+            ):
+                single = status_of(repo, "tui")
+            if single.row_freshness != "CURRENT" or single.freshness != "STALE":
+                raise AssertionError(
+                    "a single row receipt must not masquerade as the 204-row matrix"
+                )
+    except (AssertionError, OSError, ReceiptError) as error:
+        print(f"evidence_status.py self-test: FAIL: {error}", file=sys.stderr)
+        return 1
+    print("evidence_status.py self-test: PASS")
+    return 0
 
 
 if __name__ == "__main__":

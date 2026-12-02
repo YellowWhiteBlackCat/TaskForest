@@ -60,10 +60,11 @@ use taskmanager_theme::tokens;
 // public surface for Performance pages: cpu_view composes through the same
 // root as every device page, so no sibling module can hand-roll a parallel
 // page shell.
+pub(crate) use layout::render_chart;
+use layout::stats_panel;
 pub(crate) use layout::{
     ChartSpec, DualLanes, HEADLINE_COMPANION_FLOOR, HeadlineSurface, PerfPageProps, perf_page,
 };
-use layout::{render_chart, stats_panel};
 use memory_composition::{
     MEMORY_DETAIL_COMPACT_MIN_HEIGHT, MEMORY_DETAIL_FULL_MIN_HEIGHT, MemoryDetailMode,
     composition_block,
@@ -308,6 +309,7 @@ pub(crate) struct MemoryViewProps<'a> {
     pub(crate) graph_cache: GraphCacheHandle,
     pub(crate) memory_history: &'a mut MemoryHistoryCache,
     pub(crate) budget: PerformancePageBudget,
+    pub(crate) title_action: Option<gpui::AnyElement>,
 }
 
 pub(crate) fn render_memory(props: MemoryViewProps<'_>) -> Div {
@@ -320,6 +322,7 @@ pub(crate) fn render_memory(props: MemoryViewProps<'_>) -> Div {
         graph_cache,
         memory_history,
         budget,
+        title_action,
     } = props;
     let units = performance.units;
     let m = &snap.memory;
@@ -404,6 +407,7 @@ pub(crate) fn render_memory(props: MemoryViewProps<'_>) -> Div {
         theme,
         title: i18n::t("common.memory").into(),
         subtitle: format!("{} {}", i18n::t("mem.total"), memory_stats.total_readout),
+        title_action,
         vital_line: None,
         header_extra: None,
         headline: HeadlineSurface::Charts(charts),
@@ -434,6 +438,7 @@ pub(crate) struct DiskViewProps<'a> {
     pub hover_slot: &'a Rc<RefCell<Option<GraphHover>>>,
     pub graph_cache: GraphCacheHandle,
     pub budget: PerformancePageBudget,
+    pub title_action: Option<gpui::AnyElement>,
 }
 
 fn disk_partition_panel_floor(disk: &DiskMetrics) -> f32 {
@@ -484,6 +489,7 @@ pub(crate) fn render_disk(props: DiskViewProps<'_>, cx: &mut Context<RootView>) 
         hover_slot,
         graph_cache,
         budget,
+        title_action,
     } = props;
     let units = performance.units;
     let Some(d) = snap.disks.get(i) else {
@@ -577,6 +583,7 @@ pub(crate) fn render_disk(props: DiskViewProps<'_>, cx: &mut Context<RootView>) 
         } else {
             d.model.clone()
         },
+        title_action,
         subtitle: format!(
             "{} · {} · {}",
             d.name.trim_start_matches("/dev/"),
@@ -636,6 +643,7 @@ pub(crate) struct NetworkViewProps<'a> {
     pub(crate) hover_slot: &'a Rc<RefCell<Option<GraphHover>>>,
     pub(crate) graph_cache: GraphCacheHandle,
     pub(crate) budget: PerformancePageBudget,
+    pub(crate) title_action: Option<gpui::AnyElement>,
 }
 
 pub(crate) fn render_network(props: NetworkViewProps<'_>) -> Div {
@@ -648,6 +656,7 @@ pub(crate) fn render_network(props: NetworkViewProps<'_>) -> Div {
         hover_slot,
         graph_cache,
         budget,
+        title_action,
     } = props;
     let units = performance.units;
     let Some(n) = snap.networks.get(i) else {
@@ -685,6 +694,7 @@ pub(crate) fn render_network(props: NetworkViewProps<'_>) -> Div {
         theme,
         title,
         subtitle: n.ipv4_addr.as_deref().unwrap_or_default().to_owned(),
+        title_action,
         vital_line: Some(network_stats::vital_line(n)),
         header_extra: None,
         headline: HeadlineSurface::Charts(vec![

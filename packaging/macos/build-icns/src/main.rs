@@ -28,7 +28,10 @@ fn decode_rgba(path: &PathBuf) -> (u32, u32, Vec<u8>) {
     let mut reader = decoder
         .read_info()
         .unwrap_or_else(|e| panic!("png read_info {}: {}", path.display(), e));
-    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let output_size = reader
+        .output_buffer_size()
+        .unwrap_or_else(|| panic!("png output buffer size unknown: {}", path.display()));
+    let mut buf = vec![0u8; output_size];
     let info = reader
         .next_frame(&mut buf)
         .unwrap_or_else(|e| panic!("png decode {}: {}", path.display(), e));

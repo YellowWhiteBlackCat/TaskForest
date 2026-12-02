@@ -33,13 +33,13 @@ const PACKAGE_COUNT_PROVIDER: ProviderId =
     ProviderId::borrowed("windows.hardware.packages.registry");
 
 pub struct WinHardwareInventoryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
 }
 
 impl WinHardwareInventoryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
         }
     }
 }
@@ -52,17 +52,20 @@ impl Default for WinHardwareInventoryProvider {
 
 impl HardwareInventoryProvider for WinHardwareInventoryProvider {
     fn refresh(&mut self) -> Result<CompositeSourceSnapshot<HardwareInfo>, ProviderFailure> {
-        self.system.refresh_cpu_all();
-        self.system.refresh_memory();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_cpu_all();
+        system.refresh_memory();
 
         let host = HostIdentity {
-            os_name: sysinfo::System::long_os_version(),
-            os_version: sysinfo::System::os_version(),
-            hostname: sysinfo::System::host_name(),
+            os_name: sysinfo::System::long_os_version().ok(),
+            os_version: sysinfo::System::os_version().ok(),
+            hostname: sysinfo::System::host_name().ok(),
             ..HostIdentity::default()
         };
         let kernel = KernelInfo {
-            version: sysinfo::System::kernel_version(),
+            version: sysinfo::System::kernel_version().ok(),
             // Windows build, loaded-module count, and command line need a
             // dedicated safe native provider and are intentionally absent.
             build: None,
@@ -70,8 +73,7 @@ impl HardwareInventoryProvider for WinHardwareInventoryProvider {
             command_line: None,
             compiler: None,
         };
-        let cpu_brand = self
-            .system
+        let cpu_brand = system
             .cpus()
             .first()
             .map(|cpu| cpu.brand().trim().to_string())
@@ -105,13 +107,13 @@ impl HardwareInventoryProvider for WinHardwareInventoryProvider {
             .unwrap_or_default();
         let topology = ComputeTopology {
             cpu_brand,
-            logical_cpu_count: Some(self.system.cpus().len()),
+            logical_cpu_count: Some(system.cpus().len()),
             socket_count: native_topology
                 .as_ref()
                 .and_then(|facts| facts.socket_count),
             core_breakdown: core_breakdown.unwrap_or_default(),
             cpu_types,
-            total_memory_mb: Some(self.system.total_memory() / 1024),
+            total_memory_mb: Some(system.total_memory() / 1024),
             base_frequency_mhz,
             instruction_features: super::cpu_info::detected_instruction_features(),
             cpu_identity: CpuIdentity::default(),

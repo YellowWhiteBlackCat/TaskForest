@@ -23,6 +23,18 @@ unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
 
+# Cargo 1.100 reports `unused_dependencies`, but it only counts usages that
+# compile for the **current** target. This workspace ships one manifest set for
+# Linux, Windows and macOS, so a dependency used exclusively behind
+# `#[cfg(target_os = "...")]` (e.g. `raw-cpuid` on Windows,
+# `taskmanager-tray-muda` on macOS) looks unused on every other host. The
+# lint therefore produces false positives here, and `.cargo/config.toml`'s
+# `build.warnings = "deny"` would turn them into build failures. The rule is
+# switched off at the workspace level rather than per crate because the same
+# target-gating applies to any future host-specific dependency.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
 # The root package is `taskmanager-gates` (ADR-051): the cross-crate
 # conformance host. It ships no binary and no public API — the four frontend
 # products (`taskforest-g`, `taskforest-i`, `taskmanager-tui`, `taskforest-b`)
@@ -33,16 +45,15 @@ unused_must_use = "deny"
 # unification live here because the workspace root lives here.
 [package]
 name = "taskmanager-gates"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 authors = ["TaskForest contributors"]
 description = "Cross-crate conformance gate host for the TaskForest workspace (no binary)"
 readme = "README.md"
 license = "Apache-2.0"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 publish = false
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 # The `tests/gui.rs` suite's product target is declared by
 # `taskmanager-gpui` (ADR-051); this host registers only its own suites.
 autotests = false
@@ -73,10 +84,9 @@ crossbeam-channel = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tracing = "0.1"
-chrono = "0.4"
 proc-macro2 = "1.0"
 quote = "1.0"
-syn = { version = "2.0", features = ["full", "visit"] }
+syn = { version = "3.0", features = ["full", "visit"] }
 taskforest-core = { path = "crates/taskforest-core" }
 taskmanager-application = { path = "crates/taskmanager-application" }
 taskmanager-app-host = { path = "crates/taskmanager-app-host" }
@@ -89,8 +99,11 @@ taskmanager-theme = { path = "crates/taskmanager-theme" }
 # the token crate owns contrast; the theme crate only projects it).
 zhuge-ui-tokens = { workspace = true }
 taskmanager-accessibility-linux = { path = "crates/taskmanager-accessibility-linux" }
-accesskit = "0.24.1"
-accesskit_consumer = "0.38" 
+# The parity ledger's oracle consumes `taskmanager-accessibility-linux`'s
+# 0.25 TreeUpdate, so these must match that crate. Bevy's own a11y edge stays
+# on 0.24 (see taskmanager-bevy-ui); Cargo keeps the majors side by side.
+accesskit = "0.25.2"
+accesskit_consumer = "0.39"
 taskmanager-assets = { path = "crates/taskmanager-assets" }
 # Integration tests construct the platform runtime through the composition
 # edge (ADR-009 reverse dependency firewall) instead of naming an OS crate,
@@ -119,10 +132,6 @@ strip = "debuginfo"
 [patch.crates-io]
 # Linux system clipboard must retain the strict Wayland dependency closure.
 bevy_clipboard = { path = "./patches/bevy_clipboard" }
-# Vendored GPUI Kit 0.8.1 manifest-only patch: remove Linux x11 from both
-# platform feature selectors so every GPUI backend path stays Wayland-only.
-# All GPUI Kit and GPUI sources remain upstream unchanged.
-gpui-kit = { path = "./patches/gpui-kit" }
 # Vendored cryoglyph 0.1.0 compatibility patch: its public API is unchanged,
 # but its glyph cache uses the fixed lru 0.18.2 panic-safety implementation.
 cryoglyph = { path = "./patches/cryoglyph" }
@@ -131,7 +140,12 @@ cryoglyph = { path = "./patches/cryoglyph" }
 
 # Keep TaskForest's existing `gpui::` imports while using GPUI Kit's pinned,
 # version-matched GPUI snapshot. The Kit component and asset layers are off.
-gpui = { package = "gpui-kit", version = "0.8.1", default-features = false }
+# GPUI Kit 0.12.0 made `gpui` optional behind the `gpui-pre` feature, so a
+# `default-features = false` consumer must request it explicitly or the
+# `gpui::` types do not exist. `x11` is only reachable through the crate's
+# `default` feature (upstream 0.12.0), so this configuration stays Wayland-only
+# with no vendored manifest patch.
+gpui = { package = "gpui-kit", version = "0.12.0", default-features = false, features = ["gpui-pre"] }
 
 # Shared UI packages from crates.io. Product builds resolve these exact
 # published releases through Cargo.lock registry checksums.

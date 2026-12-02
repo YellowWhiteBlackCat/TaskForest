@@ -10,12 +10,12 @@ use std::time::Instant;
 use sysinfo::Disks;
 use taskforest_core::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceId, DeviceLifecycleRegistry, DeviceRefreshOutcome,
-    DiskMetrics, StorageTelemetryObservation,
+    DiskMetrics, FailureKind, SourceOutcome, SourceStatus, StorageTelemetryObservation,
 };
 
 use super::{
     LinuxSystemDomainCollector, ProviderStateTracker, SourceQuality, device_quality,
-    lifecycle_snapshot,
+    lifecycle_snapshot, sysinfo_failure,
 };
 use crate::engine::collector::DiskCollectionState;
 use crate::engine::collector::disks::{DiskScalarState, collect_storage_domain};
@@ -27,7 +27,9 @@ use crate::engine::storage_target::{
 /// Storage-only collector owning discovery, SMART, rates, lifecycle, and
 /// generation-bound command-target publication.
 pub(crate) struct LinuxStorageTelemetryCollector {
-    disks: Disks,
+    /// `None` when sysinfo could not open its OS handles at construction.
+    disks: Option<Disks>,
+    construction_failure: Option<FailureKind>,
     sysfs_root: PathBuf,
     tick: u32,
     state: DiskCollectionState,
@@ -45,8 +47,13 @@ impl LinuxStorageTelemetryCollector {
     }
 
     fn with_sysfs_root(sysfs_root: PathBuf) -> Self {
+        let (disks, construction_failure) = match Disks::new() {
+            Ok(disks) => (Some(disks), None),
+            Err(error) => (None, Some(sysinfo_failure(&error))),
+        };
         Self {
-            disks: Disks::new(),
+            disks,
+            construction_failure,
             sysfs_root,
             tick: 0,
             state: DiskCollectionState::new(),
@@ -130,10 +137,25 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
     type Observation = StorageTelemetryObservation;
 
     fn observe(&mut self, now: Instant, now_ms: u64) -> Self::Observation {
-        self.disks.refresh(true);
+        let Some(disks) = self.disks.as_mut() else {
+            let failure = self
+                .construction_failure
+                .unwrap_or(FailureKind::ProviderFault);
+            return StorageTelemetryObservation::unavailable(
+                failure,
+                vec![SourceStatus {
+                    provider: crate::engine::collector::disks::SYSINFO_MOUNTS_PROVIDER,
+                    outcome: SourceOutcome::Unavailable(failure),
+                    item_count: 0,
+                }],
+                Vec::new(),
+                lifecycle_snapshot(&self.lifecycles),
+            );
+        };
+        disks.refresh(true);
         self.tick = self.tick.wrapping_add(1);
         let snapshot = collect_storage_domain(
-            &self.disks,
+            disks,
             Path::new(&self.sysfs_root),
             &mut self.state,
             self.tick,

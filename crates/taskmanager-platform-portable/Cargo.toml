@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-platform-portable"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Portable safe-I/O provider implementations shared by TaskForest native adapters"
 publish = false
@@ -12,13 +12,13 @@ publish = false
 # Upstream hard-pinned nix ^0.19 (RUSTSEC-2021-0119 getgrouplist OOB write)
 # and can never move; the fork's Linux path uses no nix at all and its
 # *BSD targets ride the patched nix ~0.31 line instead.
-starship-battery = "0.11"
+starship-battery = "0.12"
 taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }
 taskmanager-platform-provider = { path = "../taskmanager-platform-provider" }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", features = ["fs", "process", "signal"] }
+nix = { version = "0.32", features = ["fs", "process", "signal"] }
 
 [dev-dependencies]
 taskmanager-platform-conformance = { path = "../taskmanager-platform-conformance" }

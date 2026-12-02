@@ -1,13 +1,12 @@
 [package]
 name = "taskmanager-platform-windows"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Windows application-port adapter composition for TaskForest"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-platform-windows"
 
 # Safety policy (2026-08-02): every provider is implemented ONLY through
@@ -24,46 +23,55 @@ default = ["hardware-all"]
 hardware-all = []
 
 [dependencies]
-taskmanager-application = { path = "../taskmanager-application", version = "0.5.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.6.0" }
 taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
-taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.5.1" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.5.1" }
-taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.5.1" }
-taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.5.1" }
-taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.5.1" }
-taskmanager-tray-muda = { path = "../taskmanager-tray-muda", version = "0.5.1" }
-taskmanager-windows-api = { path = "../taskmanager-windows-api", version = "0.5.1" }
+taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.6.0" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.6.0" }
+taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.0" }
+taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.0" }
+taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.6.0" }
+taskmanager-tray-muda = { path = "../taskmanager-tray-muda", version = "0.6.0" }
+taskmanager-windows-api = { path = "../taskmanager-windows-api", version = "0.6.0" }
 
 # Safe cross-platform telemetry: CPU/memory/process/network/disk (Windows
 # backend reads GetSystemTimes / SystemProcessInformation / GetIfTable2 /
 # GetDiskFreeSpaceEx behind a safe API). Reused version with platform-linux.
-sysinfo = "0.39"
+# Keep the upstream default feature set off: 0.40's `gpu` default pulls an
+# unused adapter inventory path, and this crate queries GPUs natively.
+sysinfo = { version = "0.40", default-features = false, features = [
+    "component",
+    "disk",
+    "network",
+    "system",
+] }
 # Safe CPUID reader for static processor base/max frequency facts. The crate
 # owns the architecture-specific intrinsic boundary; this adapter only uses
 # its typed iterator/accessors.
 raw-cpuid = "11.6"
 # Safe NVIDIA telemetry: dynamically loads libnvidia-ml.dll (same crate the
 # Linux adapter uses for NVML; safe public API).
-nvml-wrapper = "0.12"
+nvml-wrapper = "0.13"
 # Safe URL/open integration (uses the platform shell).
-open = "5"
+open = "5.4"
 [target.'cfg(windows)'.dependencies]
 # Safe Windows service manager (SCM) wrapper: inventory + start/stop/restart.
 # Enable/disable uses the minimal taskmanager-windows-api start-mode seam so
 # existing binary paths and launch arguments are never reconstructed.
-windows-service = "0.8"
+windows-service = "0.8.1"
 # Safe registry wrapper (Microsoft's own crate): startup Run keys + theme.
 # Windows-only crate; empty elsewhere.
-windows-registry = "0.6"
+windows-registry = "0.101"
 # Safe pure-Rust SMBIOS table parser (DMTF standard tables for BIOS/Motherboard/Memory DIMMs).
-smbios-lib = "0.9"
-# Safe native Windows desktop notification (Toast) wrapper.
-notify-rust = "4.18"
+smbios-lib = "0.9.4"
+# Safe native Windows desktop notification (Toast) wrapper. Default features
+# pull the Linux zbus backend, which is unused here and would drag zbus 6.x
+# into the resolution graph; the Windows path is `tauri-winrt-notification`.
+notify-rust = { version = "4.19", default-features = false }
 # Safe native Windows tray icon + context menu (Shell_NotifyIcon + Win32
 # menu behind a safe public API; ADR-0NN). Keep upstream default features off:
 # the Windows product does not need tray-icon's Linux GTK/libappindicator path.
-tray-icon = { version = "0.24", default-features = false }
-windows-capture = "1.5.0"
+tray-icon = { version = "0.27", default-features = false }
+windows-capture = "2.0.1"
 
 [dev-dependencies]
 taskmanager-platform-conformance = { path = "../taskmanager-platform-conformance" }

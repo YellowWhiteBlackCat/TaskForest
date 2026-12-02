@@ -465,7 +465,11 @@ fn missing_sysfs_and_mount_facts_cannot_manufacture_device_rows() {
 fn device_source_snapshot_keeps_sysfs_as_the_only_discovery_authority() {
     let fixture = BlockFixture::new("device-source");
     fixture.device("future0", 100);
-    let snapshot = collect_storage_inventory(&Disks::new(), &fixture.root, 91);
+    let snapshot = collect_storage_inventory(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &fixture.root,
+        91,
+    );
 
     assert!(snapshot.discovery_is_authoritative());
     assert_eq!(snapshot.discovery().provider, SYSFS_BLOCK_PROVIDER);
@@ -501,7 +505,11 @@ fn partial_sysfs_discovery_retains_rows_but_cannot_confirm_absence() {
     fs::write(orphan_partition.join("partition"), "1")
         .expect("write unresolvable partition marker");
 
-    let snapshot = collect_storage_inventory(&Disks::new(), &fixture.root, 92);
+    let snapshot = collect_storage_inventory(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &fixture.root,
+        92,
+    );
 
     assert_eq!(snapshot.value.len(), 1);
     assert_eq!(
@@ -520,7 +528,11 @@ fn metadata_failure_does_not_block_authoritative_absence_confirmation() {
     let fixture = BlockFixture::new("metadata-partial");
     fixture.device_without_size("future0");
 
-    let snapshot = collect_storage_inventory(&Disks::new(), &fixture.root, 93);
+    let snapshot = collect_storage_inventory(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &fixture.root,
+        93,
+    );
 
     assert_eq!(snapshot.discovery().outcome, SourceOutcome::Available);
     assert_eq!(
@@ -541,7 +553,11 @@ fn metadata_outage_reuses_same_kernel_paths_last_stable_identity() {
     fs::write(device.join("wwid"), "eui.stable\n").expect("write stable identity");
     let mut identity_cache = HashMap::new();
 
-    let mut initial = collect_storage_inventory(&Disks::new(), &fixture.root, 94);
+    let mut initial = collect_storage_inventory(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &fixture.root,
+        94,
+    );
     reconcile_storage_snapshot_identity(&mut initial, &mut identity_cache);
     assert_eq!(initial.value[0].device_id, "disk:wwid:eui.stable");
     assert_eq!(
@@ -551,7 +567,11 @@ fn metadata_outage_reuses_same_kernel_paths_last_stable_identity() {
 
     fs::remove_file(device.join("wwid")).expect("remove identity metadata");
     fs::write(device.join("removable"), "malformed").expect("make metadata refresh partial");
-    let mut degraded = collect_storage_inventory(&Disks::new(), &fixture.root, 95);
+    let mut degraded = collect_storage_inventory(
+        &Disks::new().expect("sysinfo disk fixture"),
+        &fixture.root,
+        95,
+    );
     assert_eq!(
         degraded.enrichments[0].outcome,
         SourceOutcome::Partial(FailureKind::ProviderFault)

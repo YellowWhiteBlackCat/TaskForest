@@ -34,14 +34,14 @@ upstream API passes the P0 gate without vendor, fork or local patches.
 `src/detached_chart_window.rs` owns the typed contract for splitting one
 Performance chart into its own window: a frozen `DetachedChartKey`, one
 `ChartWindowDetachMode` (embedded, separate window, or layer-shell surface),
-and a pure `DetachedChartWindowState` command lifecycle. The pinned GPUI
-snapshot has no public adapter that opens and closes a second, compositor-owned
-chart window, so `ChartWindowCapability::current()` honestly reports
-`Unavailable`; every detach command fails closed without mutating state and no
-layer-shell negotiation is inferred. The separate normal-window and
-layer-shell modes are request vocabulary only, not implemented OS
-capabilities. A future adapter must add a verified `Available` capability and
-pass the window lifecycle gates before any UI action can grant a detach.
+and a pure `DetachedChartWindowState` command lifecycle.
+`src/gpui_app/detached_chart.rs` is the only adapter: it opens a real GPUI
+window with `App::open_window`, reads the same `LiveGraphHistory` authority as
+the main window, and grants the resulting `WindowId` to the state machine.
+`ChartWindowCapability::current()` therefore reports `Available { max_windows:
+1 }` for this build. Closing the chart window (or the main window) releases the
+session; a failed open leaves the embedded state untouched. `LayerShellSurface`
+remains request vocabulary only — it is not a negotiated chart protocol.
 
 `taskforest-g --demo` uses shared deterministic fixtures and bounded in-memory
 history. It does not load user configuration, persist history, spawn a tray or

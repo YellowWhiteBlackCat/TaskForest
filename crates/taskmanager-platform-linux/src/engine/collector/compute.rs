@@ -16,7 +16,7 @@ use taskforest_core::core::metrics::{
 use nix::unistd::{SysconfVar, sysconf};
 
 pub(crate) mod cpu_sources;
-mod memory_sources;
+pub(crate) mod memory_sources;
 
 // Pure zram mm_stat parser seam for the fuzz workspace; reachable only
 // through the gated re-export chain up to the crate root (same pattern as
@@ -359,14 +359,18 @@ pub(super) fn collect_cpu(
 ) -> CompositeSourceSnapshot<CpuMetrics> {
     let cpus = sys.cpus();
     let global_usage = sys.global_cpu_usage();
-    let core_usages: Vec<f32> = cpus.iter().map(|cpu| cpu.cpu_usage()).collect();
+    let core_usages: Vec<f32> = cpus.iter().map(|cpu| cpu.usage()).collect();
     let brand = cpus
         .first()
         .map(|cpu| cpu.brand().trim())
         .filter(|brand| !brand.is_empty())
         .map(str::to_string);
 
-    let physical_core_count = sysinfo::System::physical_core_count().filter(|count| *count > 0);
+    // sysinfo 0.40 reports topology failure as a typed error instead of `None`;
+    // an unavailable count stays absent rather than becoming a zero.
+    let physical_core_count = System::physical_core_count()
+        .ok()
+        .filter(|count| *count > 0);
     let sysinfo_status = cpu_sources::sysinfo_status(cpus.len(), physical_core_count.is_some());
     let cpufreq = observe_cpufreq(cpus.len());
     let power_limits = observe_power_limits();

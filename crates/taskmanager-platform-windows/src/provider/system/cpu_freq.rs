@@ -26,7 +26,7 @@ use taskmanager_windows_api::query_cpu_dynamic_frequencies;
 /// Windows wrappers). Temperature and power stay typed unavailable until a safe
 /// native provider is available.
 pub struct WinCpuTelemetryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     advertised_max_mhz: Option<u64>,
     topology: Option<WindowsProcessorTopology>,
     /// Instant of the baseline sysinfo sample taken at construction. Usage is
@@ -41,8 +41,10 @@ impl WinCpuTelemetryProvider {
     pub fn new() -> Self {
         let (_, advertised_max_mhz) = super::cpu_info::advertised_frequencies_mhz();
         let topology = processor_topology().ok();
-        let mut system = sysinfo::System::new();
-        system.refresh_cpu_all();
+        let system = sysinfo::System::new().ok().map(|mut system| {
+            system.refresh_cpu_all();
+            system
+        });
         Self {
             system,
             advertised_max_mhz,
@@ -60,12 +62,15 @@ impl CpuTelemetryProvider for WinCpuTelemetryProvider {
         let usage_ready = self
             .primed_at
             .is_some_and(|primed| primed.elapsed() >= sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
-        self.system.refresh_cpu_all();
-        let cpus = self.system.cpus();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_cpu_all();
+        let cpus = system.cpus();
         if cpus.is_empty() {
             return Err(ProviderFailure::TemporarilyUnavailable);
         }
-        let core_usages: Vec<f32> = cpus.iter().map(sysinfo::Cpu::cpu_usage).collect();
+        let core_usages: Vec<f32> = cpus.iter().map(sysinfo::Cpu::usage).collect();
         let brand = cpus
             .first()
             .map(|cpu| cpu.brand().trim().to_string())
@@ -113,7 +118,7 @@ impl CpuTelemetryProvider for WinCpuTelemetryProvider {
                     .core_breakdown
                     .map(|b| b.total_physical_cores as usize)
             })
-            .or_else(sysinfo::System::physical_core_count);
+            .or_else(|| sysinfo::System::physical_core_count().ok());
 
         let active_policy = active_power_scheme_name().ok();
         // The effective power overlay (performance power slider) is the
@@ -144,12 +149,15 @@ impl CpuTelemetryProvider for WinCpuTelemetryProvider {
             }
         });
         if thermal_temp.is_none() {
-            let components = sysinfo::Components::new_with_refreshed_list();
-            let temps: Vec<f32> = components
-                .iter()
-                .filter_map(sysinfo::Component::temperature)
-                .filter(|&t| t > 0.0 && t < 120.0)
-                .collect();
+            let temps: Vec<f32> = sysinfo::Components::new_with_refreshed_list()
+                .map(|components| {
+                    components
+                        .iter()
+                        .filter_map(sysinfo::Component::temperature)
+                        .filter(|&t| t > 0.0 && t < 120.0)
+                        .collect()
+                })
+                .unwrap_or_default();
             if !temps.is_empty() {
                 thermal_temp = Some(temps.iter().sum::<f32>() / temps.len() as f32);
             }

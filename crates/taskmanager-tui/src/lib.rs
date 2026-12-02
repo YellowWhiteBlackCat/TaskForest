@@ -42,6 +42,7 @@ pub mod presentation_binding;
 mod process_view;
 mod runtime;
 mod saved_views;
+mod scene_decisions;
 mod selection;
 mod selectors;
 pub(crate) mod service_log;
@@ -58,7 +59,7 @@ mod window_capture;
 pub use crate::{
     bindings::binding_declaration, capabilities::capability_declaration,
     feature_coverage::feature_coverage_declaration, functional::functional_declaration,
-    preferences::AppliedPrefs,
+    preferences::AppliedPrefs, scene_decisions::scene_decisions,
 };
 pub use crate::{demo::demo_app, menus::BatchMenuTarget};
 pub use command_palette::{CommandPalette, CommandPaletteRow, PaletteLocalAction};

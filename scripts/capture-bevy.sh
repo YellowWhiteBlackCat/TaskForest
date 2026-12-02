@@ -61,7 +61,7 @@ case "$CAPTURE_NIRI_BACKGROUND" in
 esac
 # The nested Niri (and the virtual KWin framebuffer hosting it) is bounded by a
 # wall-clock `timeout`. The default fits the prior smaller matrix, but the full
-# Bevy matrix is ~204 scenarios and can exceed it on a software-rendering host;
+# Bevy matrix is 230 scenarios and can exceed it on a software-rendering host;
 # the bound stays overridable so a complete single-invocation run is possible
 # without editing the script.
 CAPTURE_NIRI_LIFETIME="${TM_CAPTURE_NIRI_LIFETIME:-20m}"
@@ -92,14 +92,82 @@ case "$CAPTURE_HARDWARE_WESL" in
     0 | 1) ;;
     *) die 'TM_BEVY_CAPTURE_HARDWARE_WESL must be 0 or 1' ;;
 esac
+CAPTURE_HARDWARE_COMPOSITOR="${TM_BEVY_CAPTURE_HARDWARE_COMPOSITOR:-0}"
+case "$CAPTURE_HARDWARE_COMPOSITOR" in
+    0 | 1) ;;
+    *) die 'TM_BEVY_CAPTURE_HARDWARE_COMPOSITOR must be 0 or 1' ;;
+esac
+CAPTURE_FRAME_TIMING="${TM_BEVY_CAPTURE_FRAME_TIMING:-0}"
+case "$CAPTURE_FRAME_TIMING" in
+    0 | 1) ;;
+    *) die 'TM_BEVY_CAPTURE_FRAME_TIMING must be 0 or 1' ;;
+esac
+CAPTURE_FRAME_TIMING_ROW="${TM_BEVY_CAPTURE_FRAME_TIMING_ROW:-perf-cpu-normal}"
+[ -n "$CAPTURE_FRAME_TIMING_ROW" ] \
+    || die 'TM_BEVY_CAPTURE_FRAME_TIMING_ROW must name one capture matrix row'
+CAPTURE_CONTINUOUS_FRAME_TIMING="${TM_BEVY_CAPTURE_CONTINUOUS_FRAME_TIMING:-0}"
+case "$CAPTURE_CONTINUOUS_FRAME_TIMING" in
+    0 | 1) ;;
+    *) die 'TM_BEVY_CAPTURE_CONTINUOUS_FRAME_TIMING must be 0 or 1' ;;
+esac
+if [ "$CAPTURE_FRAME_TIMING" -eq 1 ] \
+    && [ -z "${TM_BEVY_CAPTURE_CONTINUOUS_FRAME_TIMING+x}" ]; then
+    CAPTURE_CONTINUOUS_FRAME_TIMING=1
+fi
+CAPTURE_REQUIRE_FRAME_PERFORMANCE="${TM_BEVY_CAPTURE_REQUIRE_FRAME_PERFORMANCE:-0}"
+case "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" in
+    0 | 1) ;;
+    *) die 'TM_BEVY_CAPTURE_REQUIRE_FRAME_PERFORMANCE must be 0 or 1' ;;
+esac
+CAPTURE_PROFILE="${TM_BEVY_CAPTURE_PROFILE:-debug}"
+case "$CAPTURE_PROFILE" in
+    debug | release) ;;
+    *) die 'TM_BEVY_CAPTURE_PROFILE must be debug or release' ;;
+esac
+FRAME_TIMING_BUDGET_MS="${TM_FRAME_TIMING_BUDGET_MS:-16}"
+FRAME_TIMING_MIN_SAMPLES="${TM_FRAME_TIMING_MIN_SAMPLES:-120}"
+case "$FRAME_TIMING_BUDGET_MS" in
+    ''|*[!0-9.]*) die "TM_FRAME_TIMING_BUDGET_MS must be a positive number" ;;
+esac
+case "$FRAME_TIMING_MIN_SAMPLES" in
+    ''|*[!0-9]*) die "TM_FRAME_TIMING_MIN_SAMPLES must be a positive integer" ;;
+esac
+if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ] && [ "$CAPTURE_PROFILE" != release ]; then
+    die 'required frame performance evidence must use TM_BEVY_CAPTURE_PROFILE=release'
+fi
+if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ] && [ "$CAPTURE_FRAME_TIMING" -ne 1 ]; then
+    die 'required frame performance evidence must set TM_BEVY_CAPTURE_FRAME_TIMING=1'
+fi
+if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ] && [ "$CAPTURE_HARDWARE_WESL" -ne 1 ]; then
+    die 'required frame performance evidence must set TM_BEVY_CAPTURE_HARDWARE_WESL=1'
+fi
+if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ] && [ "$CAPTURE_HARDWARE_COMPOSITOR" -ne 1 ]; then
+    die 'required frame performance evidence must set TM_BEVY_CAPTURE_HARDWARE_COMPOSITOR=1'
+fi
+if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ] && [ "$CAPTURE_CONTINUOUS_FRAME_TIMING" -ne 1 ]; then
+    die 'required frame performance evidence must use continuous timing'
+fi
+[ "$FRAME_TIMING_MIN_SAMPLES" -gt 0 ] \
+    || die "TM_FRAME_TIMING_MIN_SAMPLES must be a positive integer"
+FRAME_TIMING_WAIT_SECONDS="${TM_BEVY_CAPTURE_FRAME_WAIT_SECONDS:-45}"
+case "$FRAME_TIMING_WAIT_SECONDS" in
+    ''|*[!0-9]*) die "TM_BEVY_CAPTURE_FRAME_WAIT_SECONDS must be a positive integer" ;;
+esac
+[ "$FRAME_TIMING_WAIT_SECONDS" -gt 0 ] \
+    || die "TM_BEVY_CAPTURE_FRAME_WAIT_SECONDS must be a positive integer"
 if [ "$CAPTURE_HARDWARE_WESL" -eq 1 ]; then
     GPU_RECEIPT="$REPO/target/optical-gpu-evidence/receipt.json"
     [ -s "$GPU_RECEIPT" ] || die 'hardware WESL capture requires a fresh optical GPU receipt'
-    jq -e '.verdict == "PROVEN" and .fresnel_rim_proven == true' "$GPU_RECEIPT" >/dev/null \
-        || die 'hardware WESL capture requires PROVEN fresnel_rim_proven=true'
+    timeout --kill-after=2s 30s python3 "$REPO/scripts/quality/bevy_optical_capability_guard.py" \
+        --repo-root "$REPO" --require-fresh \
+        || die 'hardware WESL capture requires a fresh PROVEN optical GPU receipt'
 fi
 HOST_XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
 HOST_WAYLAND_DISPLAY="$WAYLAND_DISPLAY"
+HOST_GL_ENV=(LIBGL_ALWAYS_SOFTWARE=1)
+if [ "$CAPTURE_HARDWARE_COMPOSITOR" -eq 1 ]; then
+    HOST_GL_ENV=()
+fi
 
 git status --short >"$RUN_DIR/git-status.txt"
 git diff --binary HEAD >"$RUN_DIR/worktree.diff"
@@ -113,10 +181,13 @@ LOCK_ARGS=(--locked)
 if [[ -n "${TM_CARGO_LOCK+x}" && -z "$TM_CARGO_LOCK" ]]; then
     LOCK_ARGS=()
 fi
+BUILD_ARGS=(build "${LOCK_ARGS[@]}" -p taskmanager-bevy-ui --bin taskforest-b)
+if [ "$CAPTURE_PROFILE" = release ]; then
+    BUILD_ARGS+=(--release)
+fi
 timeout --kill-after=10s 20m python3 scripts/capture_build.py \
-    --repo-root "$REPO" --source "$REPO/target/debug/taskforest-b" \
-    --destination "$APP" -- cargo build "${LOCK_ARGS[@]}" \
-    -p taskmanager-bevy-ui --bin taskforest-b
+    --repo-root "$REPO" --source "$REPO/target/$CAPTURE_PROFILE/taskforest-b" \
+    --destination "$APP" -- cargo "${BUILD_ARGS[@]}"
 BINARY_SHA256="$(sha256sum "$APP" | cut -d' ' -f1)"
 SOURCE_MANIFEST_SHA256="$(sha256sum "$SOURCE_MANIFEST" | cut -d' ' -f1)"
 
@@ -212,7 +283,7 @@ start_capture_host() {
     XDG_RUNTIME_DIR="$KWIN_RUNTIME" XDG_CONFIG_HOME="$KWIN_ROOT/config" \
         XDG_DATA_HOME="$KWIN_ROOT/data" XDG_CACHE_HOME="$KWIN_ROOT/cache" \
         XDG_STATE_HOME="$KWIN_ROOT/state" WAYLAND_DISPLAY= DISPLAY= \
-        LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=wayland \
+        env "${HOST_GL_ENV[@]}" QT_QPA_PLATFORM=wayland \
         setsid timeout --foreground --kill-after=10s "$CAPTURE_NIRI_LIFETIME" \
         kwin_wayland --virtual --socket="$KWIN_SOCKET" --width=1920 --height=1080 \
         --scale=1 --no-global-shortcuts --no-lockscreen \
@@ -242,7 +313,7 @@ start_capture_host
 XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$RUNTIME_DIR/config" \
     XDG_DATA_HOME="$RUNTIME_DIR/data" XDG_CACHE_HOME="$RUNTIME_DIR/cache" \
     XDG_STATE_HOME="$RUNTIME_DIR/state" WAYLAND_DISPLAY="$NIRI_PARENT_WAYLAND" \
-    LIBGL_ALWAYS_SOFTWARE=1 RUST_LOG=niri=info setsid timeout --foreground --kill-after=10s "$CAPTURE_NIRI_LIFETIME" \
+    env "${HOST_GL_ENV[@]}" RUST_LOG=niri=info setsid timeout --foreground --kill-after=10s "$CAPTURE_NIRI_LIFETIME" \
     niri --config "$CONF" >"$RUN_DIR/niri.log" 2>&1 &
 NIRI_PID=$!
 NIRI_PGID="$(process_group "$NIRI_PID")"
@@ -282,6 +353,11 @@ else
 fi
 COUNT="$(awk -F '\t' 'NR > 1 && $1 != "" { n++ } END { print n + 0 }' "$FILTERED")"
 [ "$COUNT" -gt 0 ] || die 'capture matrix selection is empty'
+if [ "$CAPTURE_FRAME_TIMING" -eq 1 ] \
+    && ! awk -F '\t' -v row="$CAPTURE_FRAME_TIMING_ROW" \
+        'NR > 1 && $1 == row { found=1 } END { exit !found }' "$FILTERED"; then
+    die "frame timing row is not in the capture selection: $CAPTURE_FRAME_TIMING_ROW"
+fi
 CANONICAL_COUNT="$(awk -F '\t' 'NR > 1 && $1 != "" { n++ } END { print n + 0 }' "$MATRIX")"
 if [ "$PUBLISH_CAPTURE" -eq 1 ] && [ "$COUNT" -ne "$CANONICAL_COUNT" ]; then
     printf 'refusing to publish incomplete matrix: captured=%s canonical=%s; evidence retained at %s\n' \
@@ -347,9 +423,17 @@ printf 'scenario\tskin\tappearance\tcontrol\n' >"$APPEARANCE_RECEIPT"
 
 capture_one() {
     local name="$1" page="$2" window_size="$3" skin="$4"
+    local timing_enabled=0 timing_continuous=0
+    if [ "$CAPTURE_FRAME_TIMING" -eq 1 ] && [ "$name" = "$CAPTURE_FRAME_TIMING_ROW" ]; then
+        timing_enabled=1
+        timing_continuous="$CAPTURE_CONTINUOUS_FRAME_TIMING"
+    fi
     local scenario_dir="$RUN_DIR/$name" log="$RUN_DIR/$name/app.log"
     local markers="$scenario_dir/markers.log" windows="$scenario_dir/windows.json"
     local action="$scenario_dir/action.log" image="$scenario_dir/image.png"
+    local timing_sink="$scenario_dir/frame-timing.jsonl"
+    local timing_snapshot="$scenario_dir/frame-timing-pre-capture.jsonl"
+    local timing_receipt="$scenario_dir/frame-performance.json"
     mkdir -p "$scenario_dir"
     local width=0 height=0 bytes=0 hash=- status=failed app_pid="" window_id=""
     local rendered=unknown control=unknown
@@ -367,12 +451,20 @@ capture_one() {
     if [ "$CAPTURE_HARDWARE_WESL" -eq 1 ]; then
         CAPTURE_GL_ENV=(WGPU_BACKEND="${WGPU_BACKEND:-vulkan}")
     fi
+    local -a timing_env=()
+    if [ "$timing_enabled" -eq 1 ]; then
+        timing_env=(
+            TM_FRAME_TIMING_SINK="$timing_sink"
+            TM_FRAME_TIMING_BUDGET_MS="$FRAME_TIMING_BUDGET_MS"
+        )
+    fi
     XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$RUNTIME_DIR/config" \
         XDG_DATA_HOME="$RUNTIME_DIR/data" XDG_CACHE_HOME="$RUNTIME_DIR/cache" \
         XDG_STATE_HOME="$RUNTIME_DIR/state" WAYLAND_DISPLAY="$SOCK" \
         TM_BEVY_CAPTURE_PAGE="$page" TM_BEVY_WINDOW_SIZE="$window_size" \
         TM_SKIN="$skin" \
-        env "${CAPTURE_GL_ENV[@]}" setsid "$APP" --demo >"$log" 2>&1 &
+        TM_BEVY_CAPTURE_CONTINUOUS_FRAME_TIMING="$timing_continuous" \
+        env "${CAPTURE_GL_ENV[@]}" "${timing_env[@]}" setsid "$APP" --demo >"$log" 2>&1 &
     app_pid=$!
     for _ in $(seq 1 300); do
         if grep -q "BEVY_CAPTURE_MARKER event=frame_ready mode=demo page=$page" "$log" 2>/dev/null \
@@ -391,6 +483,66 @@ capture_one() {
         return 1
     fi
     sleep "${TM_BEVY_CAPTURE_SETTLE_SECONDS:-0.5}"
+    if [ "$timing_enabled" -eq 1 ]; then
+        local warmup_lines
+        local sample_deadline=$((SECONDS + FRAME_TIMING_WAIT_SECONDS))
+        local samples=0
+        warmup_lines="$(wc -l <"$timing_sink" 2>/dev/null || printf '0')"
+        while :; do
+            samples=0
+            [ -s "$timing_sink" ] && samples="$(wc -l <"$timing_sink")"
+            if [ $((samples - warmup_lines)) -ge "$FRAME_TIMING_MIN_SAMPLES" ]; then
+                break
+            fi
+            if [ "$SECONDS" -ge "$sample_deadline" ] || ! kill -0 "$app_pid" 2>/dev/null; then
+                break
+            fi
+            sleep 0.25
+        done
+        if [ ! -s "$timing_sink" ]; then
+            printf '  FAIL %-22s (frame timing sink is empty)\n' "$name" >&2
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+            return 1
+        fi
+        if [ $((samples - warmup_lines)) -lt "$FRAME_TIMING_MIN_SAMPLES" ]; then
+            printf '  FAIL %-22s (frame timing produced %s post-warmup samples in %ss; need %s)\n' \
+                "$name" "$((samples - warmup_lines))" "$FRAME_TIMING_WAIT_SECONDS" \
+                "$FRAME_TIMING_MIN_SAMPLES" >&2
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+            return 1
+        fi
+        local stutter_offset=0
+        if [ "$warmup_lines" -gt 0 ]; then
+            stutter_offset="$(sed -n "${warmup_lines}p" "$timing_sink" \
+                | jq -r '.stutter_count // 0' 2>/dev/null || printf '0')"
+        fi
+        awk -v start="$warmup_lines" -v count="$FRAME_TIMING_MIN_SAMPLES" \
+            'NR > start && NR <= start + count' "$timing_sink" >"$timing_snapshot"
+        local performance_args=()
+        if [ "$CAPTURE_REQUIRE_FRAME_PERFORMANCE" -eq 1 ]; then
+            performance_args=(--require-pass)
+        fi
+        if ! timeout --kill-after=2s 20s python3 \
+            "$REPO/scripts/quality/bevy_frame_performance.py" \
+            --sink "$timing_snapshot" --output "$timing_receipt" \
+            --minimum-samples "$FRAME_TIMING_MIN_SAMPLES" \
+            --budget-ms "$FRAME_TIMING_BUDGET_MS" \
+            --run-uuid "$RUN_ID" \
+            --source-manifest "$SOURCE_MANIFEST" \
+            --binary-sha256 "$BINARY_SHA256" \
+            --build-profile "$CAPTURE_PROFILE" \
+            --hardware-wesl "$CAPTURE_HARDWARE_WESL" \
+            --hardware-compositor "$CAPTURE_HARDWARE_COMPOSITOR" \
+            --stutter-count-offset "$stutter_offset" \
+            "${performance_args[@]}" >>"$action" 2>&1; then
+            printf '  FAIL %-22s (frame performance receipt)\n' "$name" >&2
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+            return 1
+        fi
+    fi
     window_id=""
     for _ in $(seq 1 60); do
         NIRI_SOCKET="$IPC" timeout 3s niri msg -j windows >"$windows" 2>/dev/null || true
@@ -509,6 +661,7 @@ CAPTURED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf 'rust=%s\n' "$(cat "$RUN_DIR/rust.txt")"
     printf 'binary=%s\n' "${APP#"$REPO/"}"
     printf 'binary_sha256=%s\n' "$BINARY_SHA256"
+    printf 'binary_profile=%s\n' "$CAPTURE_PROFILE"
     printf 'app_id=%s\n' "$APP_ID"
     printf 'capture_backend=niri-screenshot-window-wayland\n'
     if [ "$CAPTURE_NIRI_BACKGROUND" -eq 1 ]; then
@@ -528,7 +681,16 @@ CAPTURED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf 'appearance_control=%s\n' "$APPEARANCE_CONTROL"
     printf 'appearance_mechanism=bevy-demo-theme-honors-tm-skin-light-reference-default\n'
     printf 'appearance_receipt=%s\n' "${APPEARANCE_RECEIPT#"$REPO/"}"
+    printf 'frame_timing=%s\n' "$CAPTURE_FRAME_TIMING"
+    printf 'frame_timing_row=%s\n' "$CAPTURE_FRAME_TIMING_ROW"
+    printf 'frame_timing_continuous=%s\n' "$CAPTURE_CONTINUOUS_FRAME_TIMING"
+    printf 'frame_timing_scope=pre-capture-steady-state,%s\n' "$CAPTURE_FRAME_TIMING_ROW"
+    printf 'frame_timing_budget_ms=%s\n' "$FRAME_TIMING_BUDGET_MS"
+    printf 'frame_timing_minimum_samples=%s\n' "$FRAME_TIMING_MIN_SAMPLES"
+    printf 'frame_timing_require_pass=%s\n' "$CAPTURE_REQUIRE_FRAME_PERFORMANCE"
+    printf 'frame_timing_wait_seconds=%s\n' "$FRAME_TIMING_WAIT_SECONDS"
     printf 'hardware_wesl_capture=%s\n' "$CAPTURE_HARDWARE_WESL"
+    printf 'hardware_compositor=%s\n' "$CAPTURE_HARDWARE_COMPOSITOR"
     printf 'optical_evidence_scope=target/\n'
     printf 'command=bash scripts/capture-bevy.sh\n'
 } >"$RUN_DIR/metadata.txt"

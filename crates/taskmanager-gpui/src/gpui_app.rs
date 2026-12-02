@@ -10,6 +10,7 @@ pub mod chrome;
 pub mod containers_view;
 pub mod cpu_view;
 pub mod dashboard;
+pub(crate) mod detached_chart;
 pub mod elements;
 pub mod feature_coverage;
 pub mod first_run;

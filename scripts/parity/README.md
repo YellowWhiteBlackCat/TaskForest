@@ -4,17 +4,25 @@ This directory carries the P4 "evidence closure" pilot: a single committed
 declaration manifest plus a resolver that checks every declared behavior anchor
 against real test discovery.
 
+**Current 0.6.0 count (authoritative):** 59 audited scenes, 234 behavior-test
+anchors, zero capture-only anchors, and two explicit absent cells (TUI
+`sidebar-hidden` / `tooltip-overlay`). The older run ids, row counts, image
+hashes, and per-run notes later in this file are historical pilot receipts;
+they describe the tree that produced them, not the current source tree.
+
 - `cross_frontend_manifest.tsv` — the declaration list. One row per
   `(subject_kind, subject_id, frontend)`.
-- `scene_registry.tsv` — the 56 audited scenes in audit order, one evidence
+- `scene_registry.tsv` — the 59 audited scenes in audit order, one evidence
   anchor per frontend: `test:<nextest name>` (resolved against that
   frontend's live discovery) or `capture:<scenario>` (resolved against its
   capture matrix), with `-` only for `Unsupported`/`Pending` cells.
   `scripts/quality/scene_registry_guard.py` enforces the exact scene
   set/order and resolves every anchor against the owning frontend; the
-  current registry carries 219 behavior-test anchors and two explicit
-  absent cells (TUI `sidebar-hidden` and `tooltip-overlay`, both
-  owner-declared Unsupported scenes).
+  current registry carries 234 behavior-test anchors, zero capture-only
+  scene anchors, and two explicit absent cells (TUI `sidebar-hidden` and
+  `tooltip-overlay`, both owner-declared Unsupported scenes). Capture
+  matrices remain the visual evidence source, but they no longer stand in
+  for a missing behavior anchor where the owning scene has one.
 - `feature_evidence.tsv` — the P5 feature-level evidence table (G2 closure).
   One row per `(feature_id, frontend)`: the hand-declared nextest anchor that
   backs that shape's delivery claim, or an explicit `pending` gap. It is the
@@ -120,9 +128,9 @@ roadmap item can hide behind "not registered".
 | `feature` | the adopting `FeatureId` id on an adopted row, `-` otherwise |
 | `reason` | `-` on an adopted row; the public non-delivery reason on an unsupported row |
 
-Current census: **75 adopted + 150 unsupported = 225**, five adopted slots per
-area. The ten Wave 3/4 deliveries are among the adopted slots, not extra; the
-earlier 159 count subtracted them twice. One typed feature,
+Current census: **225 adopted + 0 unsupported = 225**, fifteen adopted slots
+per area. The ten Wave 3/4 deliveries are among the adopted slots, not extra;
+the earlier 159 count subtracted them twice. One typed feature,
 `memory.process-swap-charge`, is deliberately outside the census (it is an
 additional per-process scalar, not a blueprint slot). The private blueprint
 titles and mechanisms stay in `.private/`; the public ledger uses slot identity,
@@ -692,6 +700,15 @@ icon-asset identity anchor the other frontends declare under MC-03, is mapped;
 proves the icon entity is a bitmap with no text glyph, and it remains a
 render-mechanic anchor, not an interaction requirement).
 
+### Historical pilot evidence (superseded; not current matrix)
+
+> The `197 anchored` / `26 unmapped` counts, run ids, dates, image hashes, and
+> row-level notes in this subsection are a frozen historical record of the
+> 2026-09 pilot. They are not current 0.6.0 evidence and must not be cited as a
+> fresh matrix. The current authority is the 59-scene / 234-behavior / 0
+> capture-only / 2 explicit-absent contract above, together with the live
+> `latest` (and TUI `matrix-latest`) receipts.
+
 Evidence and verification (`cargo nextest list` discovery, never source
 scanning): the resolver reports `bevy 8/8 (unmapped cells: 26)` with
 `matrix 197 anchored / 0 dangling`, and the `parity-evidence` stage runs
@@ -848,7 +865,7 @@ Known S4/S5 residuals (owner decisions, not silently papered over):
   stay routed while they remain compatibility assets, so the new wiring can
   never be weaker than the assets it is replacing.
 
-### S5 status and remaining steps (W23-B; D6 phases 1-2 and phase 6 delivered 2026-09-23)
+### S5 status and remaining steps (historical pilot record; superseded)
 
 Delivered: (S5-1) the unified driver is committed and the GPUI/Bevy interaction
 stages of `local-gates.sh` run it; (S4) the unified matrix is the resolver's

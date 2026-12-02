@@ -104,6 +104,7 @@ pub mod capture;
 pub mod chrome;
 mod clipboard;
 pub(crate) mod daemon_stream;
+mod detached_chart_actions;
 mod device_selection;
 pub mod diagnostic_bundle;
 mod dialog_scroll_state;
@@ -175,6 +176,10 @@ pub use responsive::*;
 pub(crate) use startup::init_demo;
 use startup::page_token;
 pub use startup::{StartupEnvironment, StartupRuntime, init};
+
+#[cfg(test)]
+#[path = "../../tests/gui/gpui_gpui_app_root_detached_chart_tests.rs"]
+mod detached_chart_tests;
 use system_telemetry::SystemHistoryIngestionDiagnostic;
 use taskforest_core::core::config::DeviceVisibilityPreferences;
 pub(crate) use tooltip::ProcessHistories;
@@ -353,6 +358,18 @@ pub struct RootView {
     /// Canvas closures clone this handle, but no process-global graph state is
     /// retained between windows.
     pub(crate) graph_cache: graph::GraphCacheHandle,
+    /// The detached-chart decision state machine and the real window it owns.
+    ///
+    /// The state machine is the single authority for "is a chart detached";
+    /// `detached_chart_window` is the adapter handle used only to close that
+    /// window. Both are window-local, so a second main window never inherits
+    /// another window's detach session.
+    pub(crate) detached_chart: crate::detached_chart_window::DetachedChartWindowState,
+    pub(crate) detached_chart_window: Option<detached_chart_actions::DetachedChartWindowHandle>,
+    /// Fires when any window closes; only the detached chart's own window
+    /// releases its session.
+    pub(crate) detached_chart_close_subscription:
+        Option<detached_chart_actions::DetachedChartCloseSubscription>,
     /// Cached per-core CPU utilization projection for the CPU page, invalidated
     /// on every accepted CPU-domain telemetry outcome (see `CpuHistoryCache`).
     pub(crate) cpu_core_history: CpuHistoryCache,
@@ -792,6 +809,9 @@ impl RootView {
             motion_token: MOTION_NORMAL.to_string(),
             projection_caches: projection_caches::GpuiProjectionCaches::default(),
             graph_cache: graph::new_graph_cache(),
+            detached_chart: crate::detached_chart_window::DetachedChartWindowState::new(),
+            detached_chart_window: None,
+            detached_chart_close_subscription: None,
             system_history_ingestion_diagnostics: Vec::new(),
             telemetry_refresh_policy,
             tray_controller: None,

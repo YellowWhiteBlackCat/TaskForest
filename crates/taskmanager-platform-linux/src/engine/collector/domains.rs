@@ -29,6 +29,25 @@ pub(crate) use network::LinuxNetworkTelemetryCollector;
 pub(crate) use storage::LinuxStorageTelemetryCollector;
 use taskforest_core::DeviceLifecycleRegistry;
 
+/// Map a sysinfo 0.40 constructor or query failure into the shared typed
+/// failure vocabulary.
+///
+/// Construction failure means the OS source could not be opened at all. The
+/// owning domain publishes that as an unavailable source; it never panics and
+/// never substitutes a zero-valued sample for a missing handle.
+pub(super) fn sysinfo_failure(error: &sysinfo::Error) -> FailureKind {
+    match error {
+        sysinfo::Error::Unsupported => FailureKind::Unsupported,
+        sysinfo::Error::Io(error) => match error.kind() {
+            std::io::ErrorKind::NotFound => FailureKind::Unsupported,
+            std::io::ErrorKind::PermissionDenied => FailureKind::PermissionDenied,
+            std::io::ErrorKind::TimedOut => FailureKind::TimedOut,
+            _ => FailureKind::ProviderFault,
+        },
+        sysinfo::Error::Other(_) => FailureKind::ProviderFault,
+    }
+}
+
 /// Uniform synchronous boundary used by the six independent provider lanes.
 ///
 /// Wall-clock milliseconds are supplied by the lane so fixture tests and

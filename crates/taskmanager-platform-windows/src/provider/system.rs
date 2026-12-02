@@ -135,8 +135,10 @@ impl HostTelemetryProvider for WinHostTelemetryProvider {
         let mut processes = ScalarObservation::unavailable(FailureKind::TemporarilyUnavailable);
         let mut threads = ScalarObservation::unavailable(FailureKind::Unsupported);
         let mut sources = Vec::new();
-        let uptime_secs = sysinfo::System::uptime();
-        let uptime = if uptime_secs < u64::MAX {
+        let uptime = if let Some(uptime_secs) = sysinfo::System::uptime()
+            .ok()
+            .filter(|secs| *secs < u64::MAX)
+        {
             sources.push(available_source(HOST_TELEMETRY_PROVIDER, 1));
             ScalarObservation::available(uptime_secs, observed_at_ms)
         } else {
@@ -193,7 +195,7 @@ impl HostTelemetryProvider for WinHostTelemetryProvider {
 
 /// Memory telemetry from `sysinfo` (GlobalMemoryStatusEx behind a safe API).
 pub struct WinMemoryTelemetryProvider {
-    system: sysinfo::System,
+    system: Option<sysinfo::System>,
     /// Previous (used_bytes, observed_at_ms) for the pressure-rate delta.
     prev_used: Option<(u64, u64)>,
 }
@@ -201,7 +203,7 @@ pub struct WinMemoryTelemetryProvider {
 impl WinMemoryTelemetryProvider {
     pub fn new() -> Self {
         Self {
-            system: sysinfo::System::new(),
+            system: sysinfo::System::new().ok(),
             prev_used: None,
         }
     }
@@ -239,15 +241,18 @@ impl MemoryTelemetryProvider for WinMemoryTelemetryProvider {
         &mut self,
         observed_at_ms: u64,
     ) -> Result<MemoryTelemetryObservation, ProviderFailure> {
-        self.system.refresh_memory();
-        let total = self.system.total_memory();
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_memory();
+        let total = system.total_memory();
         if total == 0 {
             return Err(ProviderFailure::TemporarilyUnavailable);
         }
-        let available = self.system.available_memory();
+        let available = system.available_memory();
         let used = total - available.min(total);
-        let swap_total = self.system.total_swap();
-        let swap_used = self.system.used_swap();
+        let swap_total = system.total_swap();
+        let swap_used = system.used_swap();
 
         let perf_info = system_performance().ok();
         let smbios_facts = self::smbios_info::query_memory_hardware_info();

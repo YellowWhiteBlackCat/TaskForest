@@ -1,13 +1,12 @@
 [package]
 name = "taskmanager-platform-macos"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "macOS application-port adapter composition for TaskForest"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-platform-macos"
 
 # Safety policy (2026-08-02, ADR-019): every provider is implemented ONLY
@@ -28,22 +27,30 @@ hardware-all = []
 test-support = []
 
 [dependencies]
-taskmanager-application = { path = "../taskmanager-application", version = "0.5.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.6.0" }
 taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.5.1" }
-taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.5.1" }
-taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.5.1" }
-taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.5.1" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.6.0" }
+taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.0" }
+taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.0" }
+taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.6.0" }
 # Shared spec -> muda menu bridge (also used by the Windows adapter).
-taskmanager-tray-muda = { path = "../taskmanager-tray-muda", version = "0.5.1" }
+taskmanager-tray-muda = { path = "../taskmanager-tray-muda", version = "0.6.0" }
 
 # Safe cross-platform telemetry (CPU/memory/process/network/disk/components
 # behind safe APIs). Reused version with platform-linux/platform-windows.
-sysinfo = "0.39"
+# Keep the upstream default feature set off: 0.40's `gpu` default pulls an
+# unused adapter inventory path, and this crate queries GPUs natively.
+sysinfo = { version = "0.40", default-features = false, features = [
+    "component",
+    "disk",
+    "network",
+    "system",
+    "user",
+] }
 # Safe URL/open integration (uses the platform shell).
-open = "5"
+open = "5.4"
 # Safe plist parsing/serialization (LaunchAgents/LaunchDaemons + diskutil).
-plist = "1.10"
+plist = "1.10.5"
 # JSON parsing for `system_profiler -json` / `smartctl -j` output.
 serde_json = "1.0"
 
@@ -51,7 +58,7 @@ serde_json = "1.0"
 # public API; ADR-0NN). Keep upstream default features off: macOS does not
 # need tray-icon's Linux GTK/libappindicator path.
 [target.'cfg(target_os = "macos")'.dependencies]
-tray-icon = { version = "0.24", default-features = false }
+tray-icon = { version = "0.27", default-features = false }
 # Main-thread detection for the tray spawn guard: `muda`/`tray-icon` assert the
 # application main thread, and `objc2::MainThreadMarker::new()` is the safe
 # check that turns a wrong-thread spawn into a typed `TrayFailure::WrongThread`

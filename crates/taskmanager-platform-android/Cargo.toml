@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-platform-android"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Feature-gated standalone Android platform provider seam for TaskForest"
 publish = false

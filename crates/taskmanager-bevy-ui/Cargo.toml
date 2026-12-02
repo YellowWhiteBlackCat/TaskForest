@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-bevy-ui"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Bevy UI fourth frontend for the TaskForest native system monitor"
 readme = "README.md"
@@ -141,7 +141,11 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 
 [dev-dependencies]
 taskmanager-test-support = { path = "../taskmanager-test-support" }
-accesskit_consumer = "0.38"
+# The oracle follows the accessibility-linux mapper's 0.25 TreeUpdate. Bevy's
+# own a11y edge stays on accesskit 0.24 (bevy_a11y), so the alias below names
+# the oracle's Role type explicitly instead of relying on the 0.24 import.
+accesskit_consumer = "0.39"
+accesskit_025 = { package = "accesskit", version = "0.25.2" }
 taskmanager-accessibility-linux = { path = "../taskmanager-accessibility-linux" }
 # Headless seam tests inject fake event ports through the application
 # re-exports; the app-host test-support feature marks the dev-only edge (the

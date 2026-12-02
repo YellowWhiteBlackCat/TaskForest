@@ -80,6 +80,197 @@ fn cpu_facts_capture_ready(app: &IcedApp) -> bool {
 }
 
 impl IcedApp {
+    fn capture_data_ready(&mut self) -> bool {
+        match self.capture.data_target {
+            CaptureDataTarget::General => true,
+            CaptureDataTarget::Focus => self.capture.focus_presented,
+            CaptureDataTarget::SessionControlConfirmation => {
+                self.shell.page() == AppPage::Users && self.shell.pending_session().is_some()
+            }
+            CaptureDataTarget::ProcessContextMenu => {
+                self.shell.page() == AppPage::Applications && self.process_menu_identity().is_some()
+            }
+            CaptureDataTarget::FeedbackOverlay => {
+                self.shell.page() == AppPage::Applications && self.shell.feedback_notice().is_some()
+            }
+            CaptureDataTarget::CpuFacts => {
+                self.shell.page() == AppPage::Performance
+                    && self.performance.selected_device == PerfDevice::Cpu
+                    && cpu_facts_capture_ready(self)
+            }
+            CaptureDataTarget::ApplicationsAggregate | CaptureDataTarget::TooltipOverlay => {
+                self.shell.page() == AppPage::Applications
+                    && self.projected_rows().rows().iter().any(|row| {
+                        matches!(
+                            row,
+                            ProjectedRow::GroupHeader { metrics, .. }
+                                if matches!(
+                                    metrics.cpu().availability(),
+                                    ScalarAvailability::Partial(_)
+                                )
+                                    && metrics.cpu().current_member_count() + 1
+                                        == metrics.cpu().member_count()
+                                    && matches!(
+                                        metrics.memory().availability(),
+                                        ScalarAvailability::Partial(_)
+                                    )
+                                    && metrics.memory().current_member_count() + 1
+                                        == metrics.memory().member_count()
+                        )
+                    })
+            }
+            CaptureDataTarget::ApplicationsContainerGroup => self.container_group_capture_ready(),
+            CaptureDataTarget::VerticalNavigation => {
+                self.nav_orientation == NavOrientation::Vertical
+                    && self.shell.page() == AppPage::Applications
+            }
+            CaptureDataTarget::SavedViews => {
+                self.local_surface_kind() == Some(LocalSurfaceKind::SavedViews)
+                    && self.saved_views.iter().any(|preset| preset.is_user_saved())
+            }
+            CaptureDataTarget::SidebarEditor => {
+                self.local_surface_kind() == Some(LocalSurfaceKind::SidebarEditor)
+                    && self
+                        .sidebar_entries()
+                        .iter()
+                        .any(|entry| entry.key == "memory")
+            }
+            CaptureDataTarget::Health => {
+                self.system_section == SystemPageSection::Health
+                    && self.shell.page() == AppPage::System
+                    && self
+                        .shell
+                        .projection()
+                        .storage_health_projection()
+                        .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 3)
+                    && self
+                        .shell
+                        .projection()
+                        .sensors
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.readings.len() == 4)
+            }
+            CaptureDataTarget::StartupFailure => {
+                self.shell.page() == AppPage::Startup
+                    && self
+                        .shell
+                        .projection()
+                        .startup_boot_evidence
+                        .as_ref()
+                        .is_some_and(|evidence| {
+                            evidence.failed_units.len() >= 3 && evidence.critical_chain.len() >= 2
+                        })
+            }
+            CaptureDataTarget::ActiveAlerts => {
+                self.alerts_page_open()
+                    && !self
+                        .shell
+                        .projection()
+                        .alert_center
+                        .active_alerts()
+                        .is_empty()
+            }
+            CaptureDataTarget::AlertRules => {
+                self.alerts_page_open() && !self.alerts_rules().is_empty()
+            }
+            CaptureDataTarget::Battery => self
+                .shell
+                .projection()
+                .power_supplies
+                .as_ref()
+                .is_some_and(|power| {
+                    power.batteries.first().is_some_and(|battery| {
+                        self.cached_battery_series(&battery.id).len() >= 2
+                            && self.cached_battery_power_series(&battery.id).len() >= 2
+                    })
+                }),
+            CaptureDataTarget::Smart(scenario) => {
+                self.local_surface_kind() == Some(LocalSurfaceKind::DiskSmart)
+                    && self
+                        .shell
+                        .projection()
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| {
+                            snapshot.disks.first().is_some_and(|disk| {
+                                effective_smart_status(disk)
+                                    == if scenario == "smart-missing-tool" {
+                                        DeviceStatus::MissingTool
+                                    } else {
+                                        DeviceStatus::PermissionDenied
+                                    }
+                            })
+                        })
+            }
+            CaptureDataTarget::SystemDashboard => {
+                self.shell.page() == AppPage::System
+                    && self
+                        .shell
+                        .system_timeline_series(self.system_dashboard_window)
+                        .covered_ms
+                        >= self.system_dashboard_window.minutes() * 60_000
+            }
+            CaptureDataTarget::MemoryInventory => {
+                self.shell.page() == AppPage::System
+                    && matches!(
+                        self.shell.smbios_memory_state(),
+                        SmbiosMemoryState::Ready(_)
+                    )
+            }
+            CaptureDataTarget::ProcessProperties(scenario) => {
+                process_properties_capture_data_ready(&self.shell, scenario)
+                    && (scenario != "process-properties-performance"
+                        || self.process_perf_history().is_some_and(|history| {
+                            history
+                                .cpu_samples()
+                                .iter()
+                                .filter(|value| value.is_finite())
+                                .count()
+                                >= 2
+                        }))
+            }
+            CaptureDataTarget::PerformanceHistory => {
+                self.history_runtime.is_open() && !self.history_runtime.rows().is_empty()
+            }
+            CaptureDataTarget::ApplicationHistory => {
+                !self.application_history_projection().rows.is_empty()
+            }
+        }
+    }
+
+    fn container_group_capture_ready(&self) -> bool {
+        if self.shell.page() != AppPage::Applications {
+            return false;
+        }
+        let rows = self.projected_rows();
+        let containers: Vec<_> = rows
+            .rows()
+            .iter()
+            .filter_map(|row| match row {
+                ProjectedRow::GroupHeader {
+                    container_badge: Some(badge),
+                    expanded: true,
+                    member_count,
+                    ..
+                } => Some((badge.as_str(), *member_count)),
+                _ => None,
+            })
+            .collect();
+        containers.len() == 2
+            && containers
+                .iter()
+                .any(|(badge, count)| *badge == "Docker" && *count == 2)
+            && containers
+                .iter()
+                .any(|(badge, count)| *badge == "Podman" && *count == 2)
+            && rows
+                .rows()
+                .iter()
+                .filter(|row| matches!(row, ProjectedRow::Tree { .. }))
+                .count()
+                >= 4
+    }
+
     /// Apply a window-local message. Any returned task joins the common finish
     /// envelope; a real quit is recorded in the shell and projected to the
     /// single close task by that finish system.
@@ -142,153 +333,7 @@ impl IcedApp {
                     ));
                 }
                 let history_presented = if self.capture.data_target != CaptureDataTarget::General {
-                    let ready = if self.capture.data_target == CaptureDataTarget::Focus {
-                        self.capture.focus_presented
-                    } else if self.capture.data_target
-                        == CaptureDataTarget::SessionControlConfirmation
-                    {
-                        self.shell.page() == AppPage::Users
-                            && self.shell.pending_session().is_some()
-                    } else if self.capture.data_target == CaptureDataTarget::ProcessContextMenu {
-                        self.shell.page() == AppPage::Applications
-                            && self.process_menu_identity().is_some()
-                    } else if self.capture.data_target == CaptureDataTarget::FeedbackOverlay {
-                        self.shell.page() == AppPage::Applications
-                            && self.shell.feedback_notice().is_some()
-                    } else if self.capture.data_target == CaptureDataTarget::CpuFacts {
-                        self.shell.page() == AppPage::Performance
-                            && self.performance.selected_device == PerfDevice::Cpu
-                            && cpu_facts_capture_ready(self)
-                    } else if matches!(
-                        self.capture.data_target,
-                        CaptureDataTarget::ApplicationsAggregate
-                            | CaptureDataTarget::TooltipOverlay
-                    ) {
-                        self.shell.page() == AppPage::Applications
-                            && self.projected_rows().rows().iter().any(|row| {
-                                matches!(
-                                    row,
-                                    ProjectedRow::GroupHeader { metrics, .. }
-                                        if matches!(
-                                            metrics.cpu().availability(),
-                                            ScalarAvailability::Partial(_)
-                                        )
-                                            && metrics.cpu().current_member_count() + 1
-                                                == metrics.cpu().member_count()
-                                            && matches!(
-                                                metrics.memory().availability(),
-                                                ScalarAvailability::Partial(_)
-                                            )
-                                            && metrics.memory().current_member_count() + 1
-                                                == metrics.memory().member_count()
-                                )
-                            })
-                    } else if self.capture.data_target == CaptureDataTarget::VerticalNavigation {
-                        self.nav_orientation == NavOrientation::Vertical
-                            && self.shell.page() == AppPage::Applications
-                    } else if self.capture.data_target == CaptureDataTarget::SavedViews {
-                        self.local_surface_kind() == Some(LocalSurfaceKind::SavedViews)
-                            && self.saved_views.iter().any(|preset| preset.is_user_saved())
-                    } else if self.capture.data_target == CaptureDataTarget::SidebarEditor {
-                        self.local_surface_kind() == Some(LocalSurfaceKind::SidebarEditor)
-                            && self
-                                .sidebar_entries()
-                                .iter()
-                                .any(|entry| entry.key == "memory")
-                    } else if self.capture.data_target == CaptureDataTarget::Health {
-                        self.system_section == SystemPageSection::Health
-                            && self.shell.page() == AppPage::System
-                            && self
-                                .shell
-                                .projection()
-                                .storage_health_projection()
-                                .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 3)
-                            && self
-                                .shell
-                                .projection()
-                                .sensors
-                                .as_ref()
-                                .is_some_and(|snapshot| snapshot.readings.len() == 4)
-                    } else if self.capture.data_target == CaptureDataTarget::StartupFailure {
-                        self.shell.page() == AppPage::Startup
-                            && self
-                                .shell
-                                .projection()
-                                .startup_boot_evidence
-                                .as_ref()
-                                .is_some_and(|evidence| {
-                                    evidence.failed_units.len() >= 3
-                                        && evidence.critical_chain.len() >= 2
-                                })
-                    } else if self.capture.data_target == CaptureDataTarget::ActiveAlerts {
-                        self.alerts_page_open()
-                            && !self
-                                .shell
-                                .projection()
-                                .alert_center
-                                .active_alerts()
-                                .is_empty()
-                    } else if self.capture.data_target == CaptureDataTarget::AlertRules {
-                        self.alerts_page_open() && !self.alerts_rules().is_empty()
-                    } else if self.capture.data_target == CaptureDataTarget::Battery {
-                        self.shell
-                            .projection()
-                            .power_supplies
-                            .as_ref()
-                            .is_some_and(|power| {
-                                power.batteries.first().is_some_and(|battery| {
-                                    self.cached_battery_series(&battery.id).len() >= 2
-                                        && self.cached_battery_power_series(&battery.id).len() >= 2
-                                })
-                            })
-                    } else if let CaptureDataTarget::Smart(scenario) = self.capture.data_target {
-                        self.local_surface_kind() == Some(LocalSurfaceKind::DiskSmart)
-                            && self
-                                .shell
-                                .projection()
-                                .snapshot
-                                .as_ref()
-                                .is_some_and(|snapshot| {
-                                    snapshot.disks.first().is_some_and(|disk| {
-                                        effective_smart_status(disk)
-                                            == if scenario == "smart-missing-tool" {
-                                                DeviceStatus::MissingTool
-                                            } else {
-                                                DeviceStatus::PermissionDenied
-                                            }
-                                    })
-                                })
-                    } else if self.capture.data_target == CaptureDataTarget::SystemDashboard {
-                        self.shell.page() == AppPage::System
-                            && self
-                                .shell
-                                .system_timeline_series(self.system_dashboard_window)
-                                .covered_ms
-                                >= self.system_dashboard_window.minutes() * 60_000
-                    } else if self.capture.data_target == CaptureDataTarget::MemoryInventory {
-                        self.shell.page() == AppPage::System
-                            && matches!(
-                                self.shell.smbios_memory_state(),
-                                SmbiosMemoryState::Ready(_)
-                            )
-                    } else if let CaptureDataTarget::ProcessProperties(scenario) =
-                        self.capture.data_target
-                    {
-                        process_properties_capture_data_ready(&self.shell, scenario)
-                            && (scenario != "process-properties-performance"
-                                || self.process_perf_history().is_some_and(|history| {
-                                    history
-                                        .cpu_samples()
-                                        .iter()
-                                        .filter(|value| value.is_finite())
-                                        .count()
-                                        >= 2
-                                }))
-                    } else if self.shell.page() == AppPage::AppHistory {
-                        !self.application_history_projection().rows.is_empty()
-                    } else {
-                        self.history_runtime.is_open() && !self.history_runtime.rows().is_empty()
-                    };
+                    let ready = self.capture_data_ready();
                     if ready {
                         match self.capture.presentation_frame {
                             CapturePresentationFrame::WaitingForData => {

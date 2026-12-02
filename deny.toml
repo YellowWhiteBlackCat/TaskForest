@@ -28,16 +28,20 @@ yanked = "deny"
 # a real finding later and warns `advisory-not-detected` today. Revisit on each
 # gpui bump.
 #
-# Intentionally empty. RUSTSEC-2026-0183 / RUSTSEC-2026-0184 (unsound git2
-# Remote::list() and BlameHunk::blame_buffer paths, patched in git2 >= 0.21.0)
-# match nothing here: git2 0.20.4 stays in Cargo.lock only through gpui_util's
-# [dev-dependencies] and its optional `test-support` dependency, which gpui
-# enables from its own [dev-dependencies]. The checked graph (CI's
-# cargo-deny-action and scripts/quality/local-gates.sh both run the default
-# `cargo deny check`) excludes dev-dependencies: `cargo deny list` contains no
-# git2 and `cargo tree -e normal,build --all-features -i git2` prints nothing.
-# If a future gpui bump promotes git2 to a production dependency, let the gate
-# fail on < 0.21.0 and fix it with a gpui/git2 bump, not a re-added ignore.
+# RUSTSEC-2026-0183 / RUSTSEC-2026-0184 (unsound git2 Remote::list() and
+# BlameHunk::blame_buffer paths, patched in git2 >= 0.21.0) match nothing here:
+# git2 0.20.4 stays in Cargo.lock only through gpui_util's [dev-dependencies]
+# and its optional `test-support` dependency, which gpui enables from its own
+# [dev-dependencies]. The checked graph excludes dev-dependencies, so those
+# entries stay out of this list.
+#
+# Intentionally empty. `chrono 0.4.45` is present in Cargo.lock and is
+# reachable from the product `gpui-pre 0.3.15` / `gpui-pre-scheduler 0.3.15`
+# upstream clock; it is not a TaskForest direct dependency. The current
+# `cargo deny check advisories` result is green, so no ignore is needed.
+# TaskForest's own capture timestamp uses `time 0.3.55`. If a future chrono
+# advisory applies, fix the upstream path or document a scoped exception;
+# do not suppress it by claiming chrono is outside the graph.
 ignore = []
 
 # licenses: reject any license expression not explicitly approved below. The

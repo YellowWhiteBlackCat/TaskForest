@@ -222,18 +222,13 @@ const WINDOWS_API_ONLY_CONTROL_LANES: &[&str] = &[
 /// outcome on this host: the always-pending set everywhere, plus the
 /// Windows-API-only lanes whose non-Windows fallback is that typed failure.
 fn expects_typed_unsupported(capability: &str) -> bool {
-    if PENDING_CAPABILITIES.contains(&capability) {
-        return true;
-    }
+    let always_pending = PENDING_CAPABILITIES.contains(&capability);
     #[cfg(not(windows))]
-    {
-        WINDOWS_API_ONLY_INSIGHT_LANES.contains(&capability)
-            || WINDOWS_API_ONLY_CONTROL_LANES.contains(&capability)
-    }
+    let windows_api_only = WINDOWS_API_ONLY_INSIGHT_LANES.contains(&capability)
+        || WINDOWS_API_ONLY_CONTROL_LANES.contains(&capability);
     #[cfg(windows)]
-    {
-        false
-    }
+    let windows_api_only = false;
+    always_pending || windows_api_only
 }
 
 /// Safe-crate capabilities: submissions must be accepted and complete either

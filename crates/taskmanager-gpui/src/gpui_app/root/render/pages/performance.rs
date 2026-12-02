@@ -3,14 +3,16 @@
 //! Renders the live/replay device view and the sidebar or device-strip
 //! navigation for the active width class, from the frame-local render context.
 
-use gpui::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use gpui::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, Window, div, px};
 use taskforest_contract::CapabilityId;
 use taskmanager_application::i18n;
 use taskmanager_theme::tokens;
 use taskmanager_ui::layout::PageFrame;
 use taskmanager_ui::theme_binding::font_size;
 use taskmanager_ui::theme_binding::hsla;
-use taskmanager_ui_contract::presentation::vocabulary::DeviceNavigationPresentation;
+use taskmanager_ui_contract::presentation::vocabulary::{
+    DeviceNavigationPresentation, ULTRA_COMPACT_CONTENT_WIDTH,
+};
 
 use super::{PageRenderContext, RootView, SelectedDevice};
 use crate::gpui_app::root::{cpu_view, elements, perf_views, responsive, sidebar};
@@ -22,6 +24,7 @@ impl RootView {
     /// and the sidebar/device-strip navigation for the active width class.
     pub(super) fn render_performance_page(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
         context: PageRenderContext<'_>,
     ) -> Div {
@@ -76,6 +79,42 @@ impl RootView {
             );
             crate::gpui_app::root::capture::emit_resolution_marker(Some(scenario), &resolution);
         }
+        // The detach affordance belongs to the page title, not a second
+        // toolbar row. An action-only detach row used to charge 30px against
+        // the chart budget, which dropped the readable header band at the
+        // minimum window and hid the CPU matrix at a normal 1280x720 frame.
+        let detach_title_action = (!self.history_replay_visible()
+            && performance_layout.workspace_width >= ULTRA_COMPACT_CONTENT_WIDTH
+            && (self.detached_chart.is_detached() || self.can_detach_performance_chart()))
+        .then(|| {
+            let ent = cx.entity();
+            let detached = self.detached_chart.is_detached();
+            div()
+                .debug_selector(|| "tm-perf-title-action".to_string())
+                .flex_none()
+                .child(elements::tool_btn(
+                    t,
+                    "tm-detached-chart-toggle",
+                    i18n::t(if detached {
+                        "perf.chart.reattach"
+                    } else {
+                        "perf.chart.detach"
+                    }),
+                    true,
+                    false,
+                    move |_win: &mut gpui::Window, cx: &mut gpui::App| {
+                        ent.update(cx, |view, cx| {
+                            if view.detached_chart.is_detached() {
+                                view.reattach_performance_chart(cx);
+                            } else {
+                                view.detach_performance_chart(cx);
+                            }
+                        });
+                    },
+                    move |_hovered: &bool, _win: &mut gpui::Window, _cx: &mut gpui::App| {},
+                ))
+                .into_any_element()
+        });
         let main = if self.history_replay_visible() {
             // Read-only persisted review: the recorded
             // series replace the live graphs while the panel is open.
@@ -102,6 +141,7 @@ impl RootView {
                         graph_settings: performance.graph,
                         graph_cache: graph_cache.clone(),
                         layout: performance_layout,
+                        title_action: detach_title_action,
                         units: self.display_units(),
                         package_power: cpu_view::PackagePowerInputs {
                             state: self.shell.rapl_power_state(),
@@ -118,6 +158,7 @@ impl RootView {
                         details_scroll: &self.cpu_details_scroll,
                     },
                     &mut self.cpu_core_history,
+                    window,
                 ),
                 SelectedDevice::Memory => perf_views::render_memory(perf_views::MemoryViewProps {
                     theme: t,
@@ -128,6 +169,7 @@ impl RootView {
                     graph_cache: graph_cache.clone(),
                     memory_history: &mut self.memory_history,
                     budget: performance_layout,
+                    title_action: detach_title_action,
                 }),
                 SelectedDevice::Disk(i) => perf_views::render_disk(
                     perf_views::DiskViewProps {
@@ -140,6 +182,7 @@ impl RootView {
                         hover_slot: &self.graph_hover,
                         graph_cache: graph_cache.clone(),
                         budget: performance_layout,
+                        title_action: detach_title_action,
                     },
                     cx,
                 ),
@@ -153,6 +196,7 @@ impl RootView {
                         hover_slot: &self.graph_hover,
                         graph_cache: graph_cache.clone(),
                         budget: performance_layout,
+                        title_action: detach_title_action,
                     })
                 }
                 SelectedDevice::Gpu(i) => {
@@ -172,6 +216,7 @@ impl RootView {
                             performance,
                             budget: performance_layout,
                             graph_cache: graph_cache.clone(),
+                            title_action: detach_title_action,
                         },
                         &self.graph_hover,
                     )
@@ -186,6 +231,7 @@ impl RootView {
                         hover_slot: &self.graph_hover,
                         graph_cache: graph_cache.clone(),
                         budget: performance_layout,
+                        title_action: detach_title_action,
                     })
                 }
                 SelectedDevice::Fan(i) => perf_views::render_fan(perf_views::FanViewProps {
@@ -197,6 +243,7 @@ impl RootView {
                     hover_slot: &self.graph_hover,
                     graph_cache: graph_cache.clone(),
                     budget: performance_layout,
+                    title_action: detach_title_action,
                 }),
             }
             .into_any_element()
@@ -250,21 +297,22 @@ impl RootView {
                 .min_h(px(0.0))
                 .flex()
                 .flex_col()
-                // The replay entry renders BEFORE the graphs: block
+                // The control row renders BEFORE the graphs: block
                 // layout gives the device view the remaining height,
-                // so the toggle can never be pushed out of view.
-                .children(replay_toggle.map(|button| {
+                // so the controls can never be pushed out of view.
+                .children(replay_entry_visible.then(|| {
                     div()
                         .id("tm-replay-entry")
-                        .h(px(30.0))
+                        .h(px(PERFORMANCE_REPLAY_ENTRY_HEIGHT))
                         .w_full()
                         .flex()
                         .flex_row()
                         .justify_end()
+                        .items_center()
                         // The button keeps its intrinsic width: a
                         // squeezed toolbar control reads as a bare
                         // "…" box. Text slots yield; controls don't.
-                        .child(div().flex_none().child(button))
+                        .child(div().flex_none().children(replay_toggle))
                 }))
                 .child(
                     div()

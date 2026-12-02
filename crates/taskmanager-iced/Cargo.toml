@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-iced"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Iced desktop frontend product (taskforest-i) for the TaskForest native system monitor (ADR-027/028)"
 readme = "README.md"
@@ -47,7 +47,7 @@ iced = { version = "0.14.0", default-features = false, features = [
     "linux-theme-detection",
     "wayland",
 ] }
-fontdb = { version = "0.23", default-features = true }
+fontdb = { version = "0.24", default-features = true }
 # Byte↔grapheme conversion for the selectable-text selection span (the same
 # crate iced's paragraph layer uses for caret positions).
 unicode-segmentation = "1.13"
@@ -58,8 +58,8 @@ serde_json = "1.0"
 # naga 27.0.3 (iced's wgpu chain) upstream bug: its error formatting falls
 # back to a String writer when its `termcolor` feature is off, which does not
 # compile once codespan-reporting's `termcolor` feature is unified on by
-# gpui's naga 25 (the workspace builds both chains). Pinning the feature here
-# selects naga's correct NoColor path. See the naga source
+# the GPUI naga 30 chain (the workspace builds both naga 27 and 30). Pinning
+# the feature here selects naga's correct NoColor path. See the naga source
 # (src/error.rs DiagnosticBuffer cfg_if).
 naga = { version = "=27.0.3", default-features = false, features = ["termcolor"] }
 taskforest-core = { path = "../taskforest-core" }
@@ -101,7 +101,7 @@ nvidia = ["taskmanager-app-host/nvidia"]
 # Windows-only real-window evidence uses the safe Windows.Graphics.Capture
 # wrapper; the Git Bash runner invokes this product binary as a helper for the
 # marker-identified Iced process and never captures a desktop or Linux frame.
-windows-capture = "1.5.0"
+windows-capture = "2.0.1"
 windows = { version = "0.58.0", default-features = false, features = [
     "Win32_Graphics_Direct3D12",
     "Win32_Graphics_Dxgi_Common",
@@ -109,8 +109,10 @@ windows = { version = "0.58.0", default-features = false, features = [
 
 [dev-dependencies]
 taskmanager-platform-conformance = { path = "../taskmanager-platform-conformance" }
-accesskit = "0.24.1"
-accesskit_consumer = "0.38"
+# Must match taskmanager-accessibility-linux's 0.25 TreeUpdate, which these
+# oracle tests feed into accesskit_consumer.
+accesskit = "0.25.2"
+accesskit_consumer = "0.39"
 taskmanager-test-support = { path = "../taskmanager-test-support" }
 # Test fixtures read the live-graph read model directly; production sources
 # consume the shell's trend projections instead (frontend firewall).

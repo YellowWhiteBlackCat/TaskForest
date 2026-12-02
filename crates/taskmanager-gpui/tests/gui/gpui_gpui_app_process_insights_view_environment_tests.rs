@@ -35,21 +35,28 @@ fn populated_environment() -> ProcessEnvironment {
     }
 }
 
+/// Minimal root view that rebuilds the card on every render: GPUI 0.3.15 may
+/// draw once during window creation, so a card built outside the render
+/// closure would be consumed before the assertion draw.
 struct EnvironmentCardView {
-    card: Div,
+    snapshot: ProcessTelemetrySnapshot,
 }
 
 impl Render for EnvironmentCardView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        std::mem::replace(&mut self.card, div())
+        environment_card(
+            &Theme::dark(),
+            &self.snapshot.environment,
+            &labels(),
+            480.0,
+            0,
+        )
     }
 }
 
 fn draw_frame(cx: &mut TestAppContext, snapshot: ProcessTelemetrySnapshot) {
     cx.update(init);
-    let theme = Theme::dark();
-    let card = environment_card(&theme, &snapshot.environment, &labels(), 480.0, 0);
-    let window = cx.add_window(|_w, _cx| EnvironmentCardView { card });
+    let window = cx.add_window(move |_w, _cx| EnvironmentCardView { snapshot });
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
 }

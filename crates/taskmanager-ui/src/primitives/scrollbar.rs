@@ -270,14 +270,6 @@ impl RenderOnce for Scrollbar {
     }
 }
 
-impl IntoElement for ScrollbarElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 fn refresh_window(window: &mut Window) {
     window.refresh();
 }

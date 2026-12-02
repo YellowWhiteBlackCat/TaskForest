@@ -2,7 +2,7 @@
 
 前端平权的判定标准是能力与场景的 1:1 全射。GPUI 作为基准发布表面，其拥有的全部 59 个专用交互场景均属于产品必须作答的业务契约。任何一端缺失对应入口或像素实证，都属于未平权状态：owner 已登记的存异标 `AcceptedDifference`，场景子句被明确拒绝的标 `Partial` / `Unsupported`，其余标 `Pending`。
 
-本表只判定 **场景级语义**：入口、状态机、行为测试、截图矩阵与当前截图。组件级差异（Tooltip、TextInput、ModalOverlay 等）由 `crates/taskmanager-ui-contract/src/capabilities.rs` 与四端 `src/capabilities.rs` 的声明拥有；产品意图级差异由四端 `src/functional.rs` 的 CORE-04 声明拥有。本表只在场景主路径受这些差异影响时引用 owner 声明，不复制第二套词汇。
+本表只判定 **场景级语义**：入口、状态机、行为测试、截图矩阵与当前截图。组件级差异（Tooltip、TextInput、ModalOverlay 等）由 `crates/taskmanager-ui-contract/src/capabilities.rs` 与四端 `src/capabilities.rs` 的声明拥有；产品意图级差异由四端 `src/functional.rs` 的 CORE-04 声明拥有；不映射到上述两类 token 的场景级差异由该端 typed scene-decision 表拥有（TUI 为 `crates/taskmanager-tui/src/scene_decisions.rs`）。本表只在场景主路径受这些差异影响时引用 owner 声明，不复制第二套词汇。
 
 ## 状态词汇
 
@@ -86,8 +86,8 @@
 - `[S]` TUI 没有桌面侧栏，使用资源选择器代替；`ToggleSidebar` 是 deliberately unbound（`crates/taskmanager-tui/src/bindings.rs:25`；`crates/taskmanager-tui/src/ui/help.rs:33`）。
 - `[T]` TUI 没有 hover surface，提示走 footer/status line（`crates/taskmanager-tui/src/capabilities.rs:32`）。
 - `[F]` TUI 的 `FocusVisible` 为 `Divergent`：cursor row 是唯一焦点指示，没有 pointer/keyboard modality ring（`crates/taskmanager-tui/src/capabilities.rs`）。
-- `[V]` TUI 的 vertical nav 是 header-line 模式，不是带图标的垂直导轨（`crates/taskmanager-tui/src/ui/header.rs:44`）。
-- `[E]` TUI 的 sidebar edit 是模态编辑器，不是内联列编辑（`crates/taskmanager-tui/src/ui/sidebar_editor.rs`）。
+- `[V]` TUI 的 `vertical-nav` owner 决策为固定十列 icon-and-label vertical rail，以 F7 切换，不复刻桌面端可折叠的 icon-only rail（`crates/taskmanager-tui/src/scene_decisions.rs`；`crates/taskmanager-tui/src/ui/frame_plan.rs:426`；`crates/taskmanager-tui/src/ui/navigation.rs:24`）。
+- `[E]` TUI 的 `sidebar-edit` owner 决策为有界模态设备编辑器，编辑同一组可见性能设备，不提供内联 sidebar 控件（`crates/taskmanager-tui/src/scene_decisions.rs`；`crates/taskmanager-tui/src/ui/sidebar_editor.rs:13`）。
 - `[O]` TUI 使用 `footer.activity-line`；Bevy 在无 footer 的 Performance 路由以 shell notice 投影非模态玻璃 Toast，其他路由保留 activity footer 且不挂第二张卡；Iced 的 `TransientFeedback` owner 决策为 `Local { route: "root.toast" }`，其非模态 Card-glass Toast 与 GPUI 的场景语义对齐。Bevy 的其余路由差异仍保留为存异。四端的反馈严重度现共用一条状态语义：`FeedbackSeverity::status_kind()` 投影到共享 `StatusKind`，墨色由 `StatusColors::resolve` 解析，字形由 `taskmanager_icons::status_icon` 唯一决定（终端端为 `presentation::status_marker` 文本形式），任何前端都不再自写严重度→墨色或严重度→图标表。
 - `[D]` `DiagnosticBundle` 为 `AcceptedDifference`：Iced 提供 clipboard report，TUI 提供 plain-text report，GPUI 提供 preview/write bundle（四端 `src/functional.rs`）。
 
@@ -107,4 +107,4 @@
 
 1. **绝对基准**：本表 59 个场景 Token 属于硬性全集，任何针对 GPUI 场景的扩充必须同步在此登记。
 2. **状态推进**：每一端新增场景时，必须同时满足代码状态机接线、单测断言、场景矩阵收录、真实 Wayland 截图生成四项，才允许将状态升级为 `Aligned`；`AcceptedDifference` 必须引用 owner 声明，`Partial` / `Unsupported` 必须引用拒绝理由，`Pending` 不计入完成。
-3. **闭环守护**：`scripts/quality/visual_capture_coverage.py` 校验本表 Token、状态词汇、runner 覆盖与截图矩阵行（`Unsupported`/`Pending` 不要求截图行）；`scripts/parity/scene_registry.tsv` 为 59 个场景各绑定四端证据（当前 228 个行为测试锚点与 6 个截图锚点，TUI `sidebar-hidden` 与 `tooltip-overlay` 为显式缺席），`scene_registry_guard.py` 对 live nextest discovery 与截图矩阵校验集合、顺序与悬空锚点；`parity-evidence` 再校验四端交互矩阵 197 个锚点与 8/8 需求覆盖。逐场景行为锚点的语义贴合仍由 owner 审查，门禁负责存在性、归属与悬空校验。
+3. **闭环守护**：`scripts/quality/visual_capture_coverage.py` 校验本表 Token、状态词汇、runner 覆盖与截图矩阵行（`Unsupported`/`Pending` 不要求截图行）；`scripts/parity/scene_registry.tsv` 为 59 个场景各绑定四端证据（当前 234 个行为测试锚点、0 个截图专用锚点，TUI `sidebar-hidden` 与 `tooltip-overlay` 为显式缺席；截图矩阵仍是视觉证据，但不再代替已有行为锚点），`scene_registry_guard.py` 对 live nextest discovery 与截图矩阵校验集合、顺序与悬空锚点；`parity-evidence` 再校验四端交互矩阵 197 个锚点与 8/8 需求覆盖。逐场景行为锚点的语义贴合仍由 owner 审查，门禁负责存在性、归属与悬空校验。

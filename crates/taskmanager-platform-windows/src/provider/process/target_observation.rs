@@ -17,13 +17,13 @@ use taskmanager_windows_api::{WindowsIntegrityLevel, process_isolation};
 /// Per-process resources from `sysinfo`: current memory usage is real; job
 /// limits/membership have no safe wrapper yet and stay empty.
 pub struct WinProcessResourcesProvider {
-    system: System,
+    system: Option<System>,
 }
 
 impl WinProcessResourcesProvider {
     pub fn new() -> Self {
         Self {
-            system: System::new(),
+            system: System::new().ok(),
         }
     }
 }
@@ -36,10 +36,11 @@ impl ProcessResourcesProvider for WinProcessResourcesProvider {
     ) -> Result<ProcessInsightSnapshot<ProcessResourceSnapshot>, ProviderFailure> {
         let expected = validate_process_target(target)?;
         let pid = Pid::from_u32(target.pid);
-        self.system
-            .refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-        let memory_usage_bytes = self
-            .system
+        let Some(system) = self.system.as_mut() else {
+            return Err(ProviderFailure::TemporarilyUnavailable);
+        };
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        let memory_usage_bytes = system
             .processes()
             .get(&pid)
             .ok_or(ProviderFailure::IdentityChanged)

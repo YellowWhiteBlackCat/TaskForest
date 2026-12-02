@@ -91,7 +91,7 @@ impl RootView {
             list_page_budget,
         };
         match self.page {
-            TopPage::Performance => self.render_performance_page(cx, context),
+            TopPage::Performance => self.render_performance_page(window, cx, context),
             TopPage::Apps => self.render_apps_page(window, cx, context),
             TopPage::Services => {
                 self.render_services_page(window, cx, context, source_retry_button.clone())

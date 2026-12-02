@@ -141,6 +141,8 @@ telemetry-paused	telemetry-paused	1180x780	gnome-dark
 telemetry-paused-compact	telemetry-paused	720x480	gnome-dark
 apps-group-expanded	apps-group-expanded	1180x780	gnome-dark
 apps-group-expanded-compact	apps-group-expanded	720x480	gnome-dark
+apps-container-group	apps-container-group	1180x780	gnome-dark
+apps-container-group-compact	apps-container-group	720x480	gnome-dark
 sidebar-hidden	sidebar-hidden	1180x780	gnome-dark
 sidebar-hidden-compact	sidebar-hidden	720x480	gnome-dark
 diagnostic-preview	diagnostic-preview	1180x780	gnome-dark

@@ -15,27 +15,26 @@ fn labels() -> ProcessInsightsLabels {
     ProcessInsightsLabels::capture_fixture()
 }
 
+/// Rebuilds the card on every render (see the environment tests for why).
 struct ResourceCardView {
-    card: Div,
+    resources: ProcessResourceSnapshot,
 }
 
 impl Render for ResourceCardView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        std::mem::replace(&mut self.card, div())
+        resource_card(
+            &Theme::dark(),
+            project_process_resources(&self.resources),
+            &labels(),
+            480.0,
+            UnitPreferences::default(),
+        )
     }
 }
 
 fn draw_resource_frame(cx: &mut TestAppContext, resources: ProcessResourceSnapshot) {
     cx.update(init);
-    let theme = Theme::dark();
-    let card = resource_card(
-        &theme,
-        project_process_resources(&resources),
-        &labels(),
-        480.0,
-        UnitPreferences::default(),
-    );
-    let window = cx.add_window(|_w, _cx| ResourceCardView { card });
+    let window = cx.add_window(move |_w, _cx| ResourceCardView { resources });
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
 }

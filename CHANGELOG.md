@@ -6,6 +6,43 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.6.0] — 2026-12-01
+
+> 本次为**破坏性次版本**：最低 Rust 版本提升，`taskforest-core` 与
+> `taskmanager-ui-contract` 两个发布库跨 minor 破坏步，桌面端底层工具包换代。
+
+### 变更
+
+- **最低 Rust 版本（MSRV）提升到 1.100.0**：全 workspace 的 `rust-version` 与
+  `rust-toolchain.toml` 同步。下游若仍使用 1.99.x 将无法解析依赖，需先升级工具链。
+- **发布库跨 minor 步**：`taskforest-core` 与 `taskmanager-ui-contract` 升到 0.6.0。
+  本轮没有删除或重命名公开项；语义版本步进用于对齐 MSRV 与依赖面换代，下游按
+  `0.6` 重新解析即可。
+- **桌面端工具包升级**：GPUI 前端迁移到 GPUI Kit 0.12.0（Wayland-only，不含 X11
+  后端）；GPUI / Iced 的 `accesskit` 语义桥升级到 0.25 族，Bevy 侧因引擎版本
+  固定仍使用 0.24 族。系统遥测、Windows 窗口捕获、托盘与通知依赖同步升级到各自
+  平台可用的配套最新稳定版；`zbus` 5.19 与 `windows` 0.62.2 是
+  `accesskit_unix` / `windows-capture` 的硬约束，不强行跨族。
+- **会话族事实下沉**：图形 / 控制台 / 远程 / 未知四类登录会话改由
+  `taskforest-core::core::session::SessionFamilyFact` 统一分类，Linux、Windows
+  平台 provider 填充该事实，Bevy 前端不再保留本地分类逻辑。未观测的会话明确作答
+  `Unavailable`，不猜测。
+- **GPUI 分离式图表窗口**：Performance 图表可由真实 `App::open_window` 打开为
+  同进程第二窗口，复用主窗口的权威历史；关闭副窗或主窗都会释放会话。
+
+### 修复
+
+- **Linux 可选守护进程包进入发布校验**：`taskforest-daemon` 的 amd64/arm64 DEB 与
+  x86_64/aarch64 RPM 现在进入发布附件、每架构 sha256 清单和 32 项产物精确计数；
+  缺少 daemon 二进制时打包直接失败，不再生成只有 systemd 单元的降级包。
+- **Bevy 紧凑窗口菜单裁切**：720×480 焦点卡的 13 项操作菜单改为优先向下方展开，
+  并收紧菜单滚动区高度；完整卡片保持在窗口内。
+- **Bevy 硬件光学 capture 判据**：第二层 chain 相机只在菜单与真实光学卡相交时
+  要求激活；菜单位于卡片旁边时不再等待一个不会被 nesting resolver 激活的相机。
+- **容器分组捕获与 Iced marker 路由**：补齐 GPUI / Iced / TUI / Bevy 的
+  `apps-container-group` 标准与紧凑截图；Iced 将容器场景正确绑定到
+  `applications` 页面 marker。
+
 ## [0.5.1] — 2026-10-30
 
 ### 修复与适配

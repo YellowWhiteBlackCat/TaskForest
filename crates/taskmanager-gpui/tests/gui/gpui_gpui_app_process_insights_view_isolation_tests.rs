@@ -5,7 +5,7 @@ use gpui::{AppContext, Context, IntoElement, Render, TestAppContext, Window};
 use taskforest_core::core::device_state::DeviceState;
 use taskforest_core::core::process_telemetry::{
     IsolationKind, LinuxNamespaceAudit, LinuxNamespaceKind, NamespaceAuditEntry,
-    NamespaceAuditStatus, ProcessCapabilities, ProcessIsolation, ProcessTelemetrySnapshot,
+    NamespaceAuditStatus, ProcessCapabilities, ProcessIsolation,
 };
 use taskmanager_ui::init;
 
@@ -13,25 +13,20 @@ fn labels() -> ProcessInsightsLabels {
     ProcessInsightsLabels::capture_fixture()
 }
 
+/// Rebuilds the card on every render (see the environment tests for why).
 struct IsolationCardView {
-    card: Div,
+    isolation: ProcessIsolation,
 }
 
 impl Render for IsolationCardView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        std::mem::replace(&mut self.card, div())
+        isolation_card(&Theme::dark(), &self.isolation, &labels(), 480.0)
     }
 }
 
 fn draw_isolation_frame(cx: &mut TestAppContext, isolation: ProcessIsolation) {
     cx.update(init);
-    let theme = Theme::dark();
-    let snapshot = ProcessTelemetrySnapshot {
-        isolation,
-        ..ProcessTelemetrySnapshot::default()
-    };
-    let card = isolation_card(&theme, &snapshot.isolation, &labels(), 480.0);
-    let window = cx.add_window(|_w, _cx| IsolationCardView { card });
+    let window = cx.add_window(move |_w, _cx| IsolationCardView { isolation });
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
 }

@@ -20,7 +20,7 @@
 //! * A full node list is emitted on every update. `accesskit` diffs internally,
 //!   so this is the simple, correct path and matches the accesskit_winit model.
 
-use accesskit::{Action, Live, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+use accesskit::{Action, Live, Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
 use taskmanager_ui_contract::SemanticState;
 use taskmanager_ui_contract::{
     SemanticAction, SemanticLiveRegion, SemanticNode, SemanticNodeId, SemanticRole,
@@ -226,7 +226,7 @@ pub fn focused_node_id(snapshot: &SemanticSnapshot) -> NodeId {
 
 /// Translate a complete [`SemanticSnapshot`] into an accesskit [`TreeUpdate`].
 ///
-/// The returned update always carries the full node set and a [`Tree`] header,
+/// The returned update always carries the full node set and a [`TreeInfo`] header,
 /// so it is valid both as the initial publication and as a subsequent refresh.
 #[must_use]
 pub fn snapshot_to_tree_update(snapshot: &SemanticSnapshot) -> TreeUpdate {
@@ -236,7 +236,7 @@ pub fn snapshot_to_tree_update(snapshot: &SemanticSnapshot) -> TreeUpdate {
         .collect();
 
     let root_id = stable_node_id(snapshot.root());
-    let mut tree = Tree::new(root_id);
+    let mut tree = TreeInfo::new(root_id);
     tree.toolkit_name = Some(String::from("gpui"));
     tree.toolkit_version = Some(String::from("0.2.2"));
 

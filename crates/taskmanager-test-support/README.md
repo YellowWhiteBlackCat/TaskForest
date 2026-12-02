@@ -12,6 +12,14 @@ must not; every consumer depends on this crate only through dev-dependencies.
 `src/setup_script.rs` supplies an injected, quiet application client with recorded typed
 setup submissions. It performs no host observation or native action.
 
+`src/keyboard.rs` owns the toolkit-neutral keyboard/focus parity vocabulary:
+the portable key script (`TestKey`), the semantic `FocusStop`/`FocusPolicy`
+stops, and the comparable `ProcessFlowFacts` identity tuple. Each frontend's
+cross-frontend keyboard test maps its own real state into these facts, so the
+four ends assert the same semantic landing instead of comparing pixels or
+toolkit handles. The terminal `FocusPolicy::TUI` records the owner-declared
+`AcceptedDifference[F]` cursor-row focus indicator; tests never flatten it.
+
 ## Boundary
 
 Schema-v1 field names, sentinel hydration, OS I/O, and source-text assertions
@@ -39,6 +47,7 @@ src/memory.rs  metrics.rs  process.rs
 src/setup_script.rs  unix_socket.rs quiet setup submission and unix socket test helpers
 src/desktop_appearance.rs       responding appearance port and submission recorder
 src/smbios_memory.rs            responding memory-inventory port and recorded request identity
+src/keyboard.rs                 toolkit-neutral keyboard/focus parity vocabulary
 ```
 
 Consumed only through dev-dependencies; never a product dependency.

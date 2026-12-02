@@ -39,7 +39,8 @@ fi
 if [[ -z "$version" ]]; then
     version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml" | head -n1)
     if [[ -z "$version" ]]; then
-        version="0.2.3"
+        echo "build-deb-daemon: unable to infer version from Cargo.toml" >&2
+        exit 1
     fi
 fi
 deb_version=${version//'-'/'~'}
@@ -51,6 +52,12 @@ if [[ -z "$deb_arch" ]]; then
         *) deb_arch="amd64" ;;
     esac
 fi
+
+case "$deb_arch" in
+    amd64|x64|x86_64) deb_arch="amd64" ;;
+    arm64|aarch64) deb_arch="arm64" ;;
+    *) echo "build-deb-daemon: unsupported Debian architecture '$deb_arch'" >&2; exit 1 ;;
+esac
 
 arch_label="x64"
 [[ "$deb_arch" == "arm64" ]] && arch_label="arm64"
@@ -67,11 +74,14 @@ mkdir -p "$work/usr/lib/systemd/system"
 mkdir -p "$work/usr/lib/systemd/user"
 mkdir -p "$work/DEBIAN"
 
-# Install daemon binary if present
-if [[ -f "$repo/target/release/taskforest-daemon" ]]; then
-    cp "$repo/target/release/taskforest-daemon" "$work/usr/bin/taskforest-daemon"
-    chmod 755 "$work/usr/bin/taskforest-daemon"
-fi
+# The release package must never silently degrade to a service-unit-only
+# payload when the daemon binary is missing.
+daemon_bin="$repo/target/release/taskforest-daemon"
+[[ -f "$daemon_bin" ]] || {
+    echo "build-deb-daemon: release binary not found: $daemon_bin" >&2
+    exit 1
+}
+install -Dm755 "$daemon_bin" "$work/usr/bin/taskforest-daemon"
 
 # Install service files
 cp "$repo/packaging/daemon/taskforest-daemon.service" "$work/usr/lib/systemd/system/taskforest-daemon.service"
@@ -97,3 +107,6 @@ dpkg-deb --build --root-owner-group "$work" "$output" >/dev/null 2>&1 || {
     echo "2.0" > "$repo/.tmp/debian-binary"
     ar rcs "$output" "$repo/.tmp/debian-binary" "$repo/.tmp/control.tar.gz" "$repo/.tmp/data.tar.gz"
 }
+
+[[ -s "$output" ]] || { echo "build-deb-daemon: package was not produced: $output" >&2; exit 1; }
+echo "build-deb-daemon: $(basename "$output") ready ($(du -h "$output" | cut -f1))"

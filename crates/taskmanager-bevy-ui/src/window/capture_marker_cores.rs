@@ -1,5 +1,7 @@
 //! Capture readiness for the Performance page's per-core grid reveal.
 
+use crate::app::Page;
+use crate::pages::history::control::PerformancePresentation;
 use crate::pages::performance::scene::sidebar::cores::{CoreGridContent, CoreGridReveal};
 use crate::pages::performance::{DeviceCategoryKind, DeviceViewCategory};
 use crate::widgets::layout_budget::PerformanceLowerBand;
@@ -50,3 +52,13 @@ pub(super) fn core_grid_ready(access: &CoreGridCaptureAccess<'_, '_>) -> bool {
         })
     })
 }
+
+/// The live Performance page owns the grid gate; history replay has its own
+/// chart readiness and must not be held behind a grid that is not mounted.
+pub(super) fn should_gate(route: Page, presentation: PerformancePresentation) -> bool {
+    route == Page::Performance && presentation != PerformancePresentation::Replay
+}
+
+#[cfg(test)]
+#[path = "../../tests/headless/capture_marker_cores.rs"]
+mod tests;

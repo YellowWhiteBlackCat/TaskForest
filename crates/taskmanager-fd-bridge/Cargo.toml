@@ -1,13 +1,12 @@
 [package]
 name = "taskmanager-fd-bridge"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Audited SCM_RIGHTS fd-passing boundary crate — the third unsafe trust root for TaskForest (AF_PACKET launcher → unprivileged app)"
 readme = "README.md"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
-homepage = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-fd-bridge"
 
 # The THIRD crate in the workspace permitted to contain `unsafe` (ADR-022 +
@@ -19,7 +18,7 @@ documentation = "https://docs.rs/taskmanager-fd-bridge"
 # architecture test enforces the contract on every change. Mirrors
 # taskmanager-perf-ioctl / taskmanager-afpacket discipline exactly.
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
 [features]

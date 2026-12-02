@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-escalation"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 description = "Per-feature privilege-escalation seam for TaskForest — the honest unprivileged default gate"
 publish = false

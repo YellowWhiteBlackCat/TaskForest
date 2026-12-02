@@ -9,6 +9,7 @@ mod scalars;
 mod sysfs;
 
 pub(super) use domain::collect_storage_domain;
+pub(crate) use mounts::SYSINFO_MOUNTS_PROVIDER;
 pub(super) use scalars::DiskScalarState;
 
 #[cfg(test)]

@@ -261,10 +261,10 @@ fn smt_topology_maps_physical_core_temp_to_sibling_logical_cores() {
         TemperatureProvenance::PhysicalSiblingShared
     );
     // Every logical index 8..=15 carries its parent physical core's reading.
-    for logical in 8..=15usize {
+    for (logical, reading) in observation.per_core_c.iter().enumerate().skip(8).take(8) {
         let expected_physical = (logical / 2) as u32;
         let expected_c = 40.0 + expected_physical as f32;
-        let reading = observation.per_core_c[logical].expect("logical core has a reading");
+        let reading = reading.expect("logical core has a reading");
         assert_eq!(reading.temperature_c, expected_c);
     }
     // Topology present and every logical core mapped = Available (the SMT

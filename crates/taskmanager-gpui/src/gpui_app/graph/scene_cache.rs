@@ -677,7 +677,7 @@ struct SparkSceneKey {
 struct SparkSceneEntry {
     samples: Rc<[f32]>,
     key: SparkSceneKey,
-    paths: Vec<Path<Pixels>>,
+    paths: Vec<Path>,
 }
 
 impl StoresSamples for SparkSceneEntry {
@@ -699,7 +699,7 @@ pub(super) fn sparkline_paths(
     samples: &Rc<[f32]>,
     bounds: Bounds<Pixels>,
     color: Rgba,
-) -> Vec<Path<Pixels>> {
+) -> Vec<Path> {
     let key = SparkSceneKey {
         samples_addr: Rc::as_ptr(samples).addr(),
         samples_len: samples.len(),
@@ -734,7 +734,7 @@ fn build_sparkline_paths(
     samples: &[f32],
     bounds: Bounds<Pixels>,
     samples_per_pixel: usize,
-) -> Vec<Path<Pixels>> {
+) -> Vec<Path> {
     let o = bounds.origin;
     let bw = f32::from(bounds.size.width).max(1.0);
     let bh = f32::from(bounds.size.height).max(1.0);

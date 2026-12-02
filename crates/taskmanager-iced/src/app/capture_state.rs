@@ -40,10 +40,11 @@ pub(super) use super::capture_fixtures::{capture_device_from_name, capture_page_
 use super::{
     AlertsMessage, FocusTarget, IcedApp, LocalSurface, Message, PerfDevice, SettingsChange,
 };
-use taskmanager_shell::app_tree_expansion_key_for_identity;
 use taskmanager_shell::fixture::process_tree::{
-    seed_shell_process_tree, seed_shell_process_tree_with_partial_aggregate,
+    seed_shell_container_groups, seed_shell_process_tree,
+    seed_shell_process_tree_with_partial_aggregate,
 };
+use taskmanager_shell::{app_tree_expansion_key_for_identity, container_expansion_key};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum CapturePresentationFrame {
@@ -58,6 +59,7 @@ pub(super) enum CaptureDataTarget {
     #[default]
     General,
     ApplicationsAggregate,
+    ApplicationsContainerGroup,
     TooltipOverlay,
     FeedbackOverlay,
     PerformanceHistory,
@@ -112,6 +114,7 @@ impl CaptureState {
 pub(super) fn apply_capture_target(app: &mut IcedApp, target: &str) {
     app.capture.data_target = match target {
         "apps-group-expanded" => CaptureDataTarget::ApplicationsAggregate,
+        "apps-container-group" => CaptureDataTarget::ApplicationsContainerGroup,
         "tooltip-overlay" => CaptureDataTarget::TooltipOverlay,
         "feedback-overlay" => CaptureDataTarget::FeedbackOverlay,
         "history-replay" => CaptureDataTarget::PerformanceHistory,
@@ -253,18 +256,86 @@ fn apply_capture_surface_and_process(app: &mut IcedApp, target: &str) -> bool {
                 DiagnosticBundleErrorKind::Unavailable,
             )),
         ));
-    } else if target == "process-details" {
+    } else if apply_capture_process_surface(app, target) {
+    } else if target == "apps-search-highlight" {
+        app.shell.application.active_page = AppPage::Applications;
+        app.shell.query = "zed".into();
+    } else if target == "apps-group-expanded" || target == "tooltip-overlay" {
+        app.shell.application.active_page = AppPage::Applications;
+        if let Some(root) = seed_shell_process_tree_with_partial_aggregate(&mut app.shell) {
+            app.shell.clear_process_selection();
+            let _ = app.update(Message::ExpandAllProcessTree);
+            let _ = app.update(Message::ToggleGroupExpansion {
+                name: app_tree_expansion_key_for_identity(root),
+                row_key: None,
+            });
+        }
+    } else if target == "apps-container-group" {
+        app.shell.application.active_page = AppPage::Applications;
+        if seed_shell_container_groups(&mut app.shell).is_some() {
+            app.shell.clear_process_selection();
+            let _ = app.update(Message::ExpandAllProcessTree);
+            let container_keys: Vec<String> = app
+                .shell
+                .projection()
+                .processes_slice()
+                .iter()
+                .filter_map(|process| process.current_container_metadata())
+                .map(container_expansion_key)
+                .collect();
+            for key in container_keys {
+                if !app.process_presentation.expanded_groups.contains(&key) {
+                    let _ = app.update(Message::ToggleGroupExpansion {
+                        name: key,
+                        row_key: None,
+                    });
+                }
+            }
+        }
+    } else if target == "apps-zero-gray" {
+        app.shell.application.active_page = AppPage::Applications;
+        app.configuration.preferences_mut().gray_zero_values = true;
+        app.shell.query = "work".into();
+    } else if target == "apps-identity-matrix" {
+        app.shell.application.active_page = AppPage::Applications;
+        if let Some(processes) = app.shell.projection().processes.as_ref() {
+            let mut procs = (**processes).clone();
+            seed_capture_identity_matrix(&mut procs);
+            seed_projection_fact(&mut app.shell, ProjectionSeedFact::Processes(Some(procs)));
+        }
+    } else if target == "saved-view-presets" {
+        app.shell.application.active_page = AppPage::Applications;
+        let _ = app.update(Message::OpenSavedViews);
+        let _ = app.update(Message::SaveCurrentProcessView);
+    } else if target == "keyboard-focus" || target == "vertical-nav" {
+        app.shell.application.active_page = AppPage::Applications;
+        if target == "vertical-nav" {
+            let _ = app.update(Message::ToggleNavigation);
+        }
+        if target == "keyboard-focus" {
+            app.capture.focus_target = Some(FocusTarget::PageTab(AppPage::Applications));
+        }
+    } else {
+        return false;
+    }
+    true
+}
+
+fn apply_capture_process_surface(app: &mut IcedApp, target: &str) -> bool {
+    if target == "process-details" {
         app.shell.application.active_page = AppPage::Applications;
         seed_capture_process_details(app, ProcessDetailsSection::Overview);
     } else if target == "process-properties-performance" {
         app.shell.application.active_page = AppPage::Applications;
         seed_capture_process_details(app, ProcessDetailsSection::Performance);
-    } else if target == "process-insights"
-        || target == "process-network-details"
-        || target == "process-gpu-details"
-        || target == "process-resource-limits"
-        || target == "process-isolation"
-    {
+    } else if matches!(
+        target,
+        "process-insights"
+            | "process-network-details"
+            | "process-gpu-details"
+            | "process-resource-limits"
+            | "process-isolation"
+    ) {
         app.shell.application.active_page = AppPage::Applications;
         seed_capture_process_details(app, ProcessDetailsSection::Insights);
         app.process_presentation.insights_facet = match target {
@@ -336,42 +407,6 @@ fn apply_capture_surface_and_process(app: &mut IcedApp, target: &str) -> bool {
                 .reduce(InteractionEvent::ArmConfirmation(
                     PendingConfirmation::ProcessBatch(intent),
                 ));
-        }
-    } else if target == "apps-search-highlight" {
-        app.shell.application.active_page = AppPage::Applications;
-        app.shell.query = "zed".into();
-    } else if target == "apps-group-expanded" || target == "tooltip-overlay" {
-        app.shell.application.active_page = AppPage::Applications;
-        if let Some(root) = seed_shell_process_tree_with_partial_aggregate(&mut app.shell) {
-            app.shell.clear_process_selection();
-            let _ = app.update(Message::ExpandAllProcessTree);
-            let _ = app.update(Message::ToggleGroupExpansion {
-                name: app_tree_expansion_key_for_identity(root),
-                row_key: None,
-            });
-        }
-    } else if target == "apps-zero-gray" {
-        app.shell.application.active_page = AppPage::Applications;
-        app.configuration.preferences_mut().gray_zero_values = true;
-        app.shell.query = "work".into();
-    } else if target == "apps-identity-matrix" {
-        app.shell.application.active_page = AppPage::Applications;
-        if let Some(processes) = app.shell.projection().processes.as_ref() {
-            let mut procs = (**processes).clone();
-            seed_capture_identity_matrix(&mut procs);
-            seed_projection_fact(&mut app.shell, ProjectionSeedFact::Processes(Some(procs)));
-        }
-    } else if target == "saved-view-presets" {
-        app.shell.application.active_page = AppPage::Applications;
-        let _ = app.update(Message::OpenSavedViews);
-        let _ = app.update(Message::SaveCurrentProcessView);
-    } else if target == "keyboard-focus" || target == "vertical-nav" {
-        app.shell.application.active_page = AppPage::Applications;
-        if target == "vertical-nav" {
-            let _ = app.update(Message::ToggleNavigation);
-        }
-        if target == "keyboard-focus" {
-            app.capture.focus_target = Some(FocusTarget::PageTab(AppPage::Applications));
         }
     } else {
         return false;

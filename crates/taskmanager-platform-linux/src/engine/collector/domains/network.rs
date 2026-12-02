@@ -8,12 +8,13 @@ use std::time::Instant;
 use sysinfo::Networks;
 use taskforest_core::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceLifecycleRegistry, DeviceRefreshOutcome,
-    NetworkMetrics, NetworkTelemetryObservation,
+    FailureKind, NetworkMetrics, NetworkTelemetryObservation, ProviderId, SourceOutcome,
+    SourceStatus,
 };
 
 use super::{
     LinuxSystemDomainCollector, ProviderStateTracker, SourceQuality, device_quality,
-    lifecycle_snapshot,
+    lifecycle_snapshot, sysinfo_failure,
 };
 use crate::engine::collector::lifecycle::reconcile_discovered_devices;
 use crate::engine::collector::network::{
@@ -26,7 +27,9 @@ type NetworkDomainCollector =
 /// Network-only collector owning adapter counters, rate baselines, metadata,
 /// and lifecycle. It never refreshes CPU, memory, storage, SMART, or GPU state.
 pub(crate) struct LinuxNetworkTelemetryCollector {
-    networks: Networks,
+    /// `None` when sysinfo could not open its OS handles at construction.
+    networks: Option<Networks>,
+    construction_failure: Option<FailureKind>,
     state: NetworkCollectionState,
     lifecycles: DeviceLifecycleRegistry,
     provider_states: ProviderStateTracker,
@@ -41,8 +44,13 @@ impl LinuxNetworkTelemetryCollector {
     }
 
     fn with_domain_collector(collect_domain: NetworkDomainCollector) -> Self {
+        let (networks, construction_failure) = match Networks::new() {
+            Ok(networks) => (Some(networks), None),
+            Err(error) => (None, Some(sysinfo_failure(&error))),
+        };
         Self {
-            networks: Networks::new(),
+            networks,
+            construction_failure,
             state: NetworkCollectionState::default(),
             lifecycles: DeviceLifecycleRegistry::new(DEFAULT_DEVICE_ABSENCE_RETENTION_MS),
             provider_states: ProviderStateTracker::default(),
@@ -66,8 +74,25 @@ impl LinuxSystemDomainCollector for LinuxNetworkTelemetryCollector {
     type Observation = NetworkTelemetryObservation;
 
     fn observe(&mut self, now: Instant, now_ms: u64) -> Self::Observation {
-        self.networks.refresh(true);
-        let snapshot = (self.collect_domain)(&self.networks, &mut self.state, now, now_ms);
+        let Some(networks) = self.networks.as_mut() else {
+            let failure = self
+                .construction_failure
+                .unwrap_or(FailureKind::ProviderFault);
+            return NetworkTelemetryObservation::unavailable(
+                failure,
+                vec![SourceStatus {
+                    provider: ProviderId::borrowed(
+                        crate::engine::collector::network::SYSINFO_COUNTER_PROVIDER,
+                    ),
+                    outcome: SourceOutcome::Unavailable(failure),
+                    item_count: 0,
+                }],
+                Vec::new(),
+                lifecycle_snapshot(&self.lifecycles),
+            );
+        };
+        networks.refresh(true);
+        let snapshot = (self.collect_domain)(networks, &mut self.state, now, now_ms);
         let discovery = snapshot.discovery().clone();
         let discovered_devices = snapshot.discovered_devices().to_vec();
         let refresh = DeviceRefreshOutcome::from_discovery_outcome(discovery.outcome);

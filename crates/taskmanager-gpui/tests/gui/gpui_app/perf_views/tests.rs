@@ -392,6 +392,12 @@ async fn network_page_keeps_shared_main_graph_readable_in_compact_view(cx: &mut 
     let graph = vcx
         .debug_bounds("tm-graph:main-graph")
         .expect("network page must paint the shared main graph");
+    let viewport = vcx
+        .debug_bounds("tm-perf-main-viewport")
+        .expect("network page must expose its fixed main viewport");
+    let card = vcx
+        .debug_bounds("tm-perf-chart-card:main-graph")
+        .expect("network page must paint the shared headline card");
     assert!(
         vcx.debug_bounds("tm-perf-left-scrollbar").is_none(),
         "the network main column is a fixed viewport and must not mount a scrollbar"
@@ -401,15 +407,47 @@ async fn network_page_keeps_shared_main_graph_readable_in_compact_view(cx: &mut 
         "the network statistics column must remain a fixed non-scrolling rail"
     );
     assert!(
-        graph.size.height >= px(220.0),
-        "compact network graph must consume the available detail height: {graph:?}"
+        card.size.height >= px(180.0),
+        "compact network headline must hold the shared tier floor: {card:?}"
     );
     assert!(
-        f32::from(graph.origin.x) >= -0.5
-            && f32::from(graph.origin.x + graph.size.width) <= 720.5
-            && f32::from(graph.origin.y) >= -0.5
-            && f32::from(graph.origin.y + graph.size.height) <= 480.5,
-        "compact network graph must remain inside the viewport: {graph:?}"
+        graph.size.width > px(0.0) && graph.size.height > px(0.0),
+        "compact network graph must paint a non-zero canvas: {graph:?}"
+    );
+    assert!(
+        graph.left() >= card.left() - px(0.5)
+            && graph.right() <= card.right() + px(0.5)
+            && graph.top() >= card.top() - px(0.5)
+            && graph.bottom() <= card.bottom() + px(0.5),
+        "compact network graph must remain inside its headline card: graph={graph:?}, card={card:?}"
+    );
+    assert!(
+        card.bottom() <= viewport.bottom() - px(8.0),
+        "compact network headline must retain the shared bottom safety band: card={card:?}, viewport={viewport:?}"
+    );
+
+    // The same width with a taller viewport must grow the headline rather than
+    // pinning the old compact canvas height and leaving a blank lower half.
+    cx.simulate_window_resize(win.into(), size(px(720.0), px(600.0)));
+    draw(cx, win);
+    let tall_graph = vcx
+        .debug_bounds("tm-graph:main-graph")
+        .expect("720x600 network page must keep the shared main graph");
+    let tall_card = vcx
+        .debug_bounds("tm-perf-chart-card:main-graph")
+        .expect("720x600 network page must keep the shared headline card");
+    let tall_viewport = vcx
+        .debug_bounds("tm-perf-main-viewport")
+        .expect("720x600 network page must expose its fixed main viewport");
+    assert!(
+        tall_graph.size.height > graph.size.height
+            && tall_card.size.height > card.size.height
+            && tall_card.size.height >= px(180.0),
+        "the same-width taller viewport must grow the network headline: compact_card={card:?}, tall_card={tall_card:?}, compact_graph={graph:?}, tall_graph={tall_graph:?}"
+    );
+    assert!(
+        tall_card.bottom() <= tall_viewport.bottom() - px(8.0),
+        "the taller network headline must retain the shared bottom safety band: card={tall_card:?}, viewport={tall_viewport:?}"
     );
 
     // A sparse page must continue to use newly available height instead of

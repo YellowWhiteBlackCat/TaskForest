@@ -643,7 +643,8 @@ capture_one() {
   system-hardware|system-dashboard|history-60m|sensor-center|storage-health) page=system ;;
   service-details|service-details-logs|services-search-highlight) page=services ;;
   process-selection|saved-view-presets) page=applications ;;
-  process-details|process-properties-performance|process-insights|process-command|process-affinity|process-end-confirm|process-force-kill|process-tree-confirm|process-batch-confirm|apps-search-highlight|process-memory-pss-swap|process-network-details|process-gpu-details|process-resource-limits|process-isolation|apps-group-expanded|apps-zero-gray|apps-identity-matrix|tooltip-overlay|keyboard-focus|vertical-nav) page=applications ;;
+  apps-container-group) page=applications ;;
+process-details|process-properties-performance|process-insights|process-command|process-affinity|process-end-confirm|process-force-kill|process-tree-confirm|process-batch-confirm|apps-search-highlight|process-memory-pss-swap|process-network-details|process-gpu-details|process-resource-limits|process-isolation|apps-group-expanded|apps-container-group|apps-zero-gray|apps-identity-matrix|tooltip-overlay|keyboard-focus|vertical-nav) page=applications ;;
   startup-impact|startup-failure-evidence|startup-boot-markers) page=startup ;;
   about|settings|containers|alerts|first-run|run-task|disk-smart|smart-self-test-confirm|system-about|active-alert|alert-rules-manager|telemetry-paused|sidebar-hidden|diagnostic-preview|diagnostic-failure|smart-missing-tool|smart-permission|partition-disk-usage|partition-live-usage|gpu-engine-inventory|intel-gpu-telemetry|settings-zero-gray|settings-switch-focus|history-replay|battery-fan-performance|battery-live-performance|device-hotplug|sidebar-edit|settings-permission-center|event-center) page=performance ;;
   esac
@@ -874,7 +875,7 @@ APPEARANCE_CONTROL="$(awk -F '\t' '
   printf 'appearance_receipt=%s\n' "${APPEARANCE_RECEIPT#"$REPO/"}"
 } >>"$METADATA"
 
-# The current canonical matrix has 198 images. visual_content_receipt fully
+# The current canonical matrix has 205 images. visual_content_receipt fully
 # decodes each PNG in Python, so the old 120-second budget sized for the former
 # 31-image matrix could reject a complete capture. Keep validation finite while
 # leaving headroom under the supervisor's 30-minute run bound.
@@ -890,4 +891,11 @@ PYTHONDONTWRITEBYTECODE=1 timeout 900s python3 scripts/validate_iced_matrix.py \
   --binary "$APP" \
   --current-worktree
 
+if [ "$CAPTURE_SCOPE" = full-matrix ]; then
+  PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 scripts/capture_publish.py \
+    --repo-root "$REPO" --frontend iced --run-root "$RUN_DIR" --run-uuid "$RUN_ID"
+else
+  printf 'targeted Iced capture accepted locally; durable matrix unchanged. Evidence: %s\n' \
+    "$RUN_DIR"
+fi
 printf 'ICED sequential matrix: PASS -> %s\n' "$RUN_DIR"

@@ -39,7 +39,10 @@ pub(crate) struct EscalationReadouts {
 // genuinely shares its formats.
 pub(super) use details_panel::{cpu_identity_rows, heterogeneous_core_rows, sockets_row};
 
-use gpui::{Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle, Styled, div, px};
+use gpui::{
+    AbsoluteLength, AnyElement, DefiniteLength, Div, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, ScrollHandle, Styled, TextStyle, Window, div, px,
+};
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_telemetry_store::TelemetryStore;
 
@@ -48,6 +51,7 @@ use crate::gpui_app::graph::{GraphCacheHandle, GraphHover};
 use crate::gpui_app::perf_views::{
     ChartSpec, HEADLINE_COMPANION_FLOOR, HeadlineSurface, PerfPageProps, perf_page,
 };
+use crate::gpui_app::theme::ui_font_with_fallback;
 pub(crate) use per_core::CpuHistoryCache;
 pub(crate) use per_core::per_core_cell_label;
 use stats::CpuLiveStats;
@@ -113,6 +117,7 @@ pub(crate) struct CpuViewProps<'a> {
     pub graph_settings: crate::gpui_app::graph::GraphSettings,
     pub graph_cache: GraphCacheHandle,
     pub layout: PerformancePageBudget,
+    pub title_action: Option<AnyElement>,
     /// Presentation unit preferences for the details panel spec list.
     pub units: UnitPreferences,
     /// Shared package-power request session + lane capability for the
@@ -127,7 +132,11 @@ pub(crate) struct CpuViewProps<'a> {
     pub details_scroll: &'a ScrollHandle,
 }
 
-pub(crate) fn render_cpu(props: CpuViewProps<'_>, core_history: &mut CpuHistoryCache) -> Div {
+pub(crate) fn render_cpu(
+    props: CpuViewProps<'_>,
+    core_history: &mut CpuHistoryCache,
+    window: &Window,
+) -> Div {
     let CpuViewProps {
         theme,
         snap,
@@ -137,6 +146,7 @@ pub(crate) fn render_cpu(props: CpuViewProps<'_>, core_history: &mut CpuHistoryC
         graph_settings,
         graph_cache,
         layout,
+        title_action,
         units,
         package_power,
         msr_readouts,
@@ -169,7 +179,9 @@ pub(crate) fn render_cpu(props: CpuViewProps<'_>, core_history: &mut CpuHistoryC
     // headline ceiling. This makes a 1280x720 frame shrink the big graph
     // smoothly enough to retain the small-core matrix, while a truly short
     // frame still drops the whole matrix before any row can clip.
-    let matrix_headline_height = cpu_matrix_headline_height(layout, matrix_min_height);
+    let readout_band = CpuReadoutBand::new(window, theme, &stats, layout.main_width);
+    let matrix_headline_height =
+        cpu_matrix_headline_height(layout, readout_band.height, matrix_min_height);
     let below =
         if layout.chart_inventory.includes_extended_charts() && matrix_headline_height.is_some() {
             Some(
@@ -203,8 +215,9 @@ pub(crate) fn render_cpu(props: CpuViewProps<'_>, core_history: &mut CpuHistoryC
         theme,
         title: i18n::t("common.cpu").to_owned(),
         subtitle: cpu_brand(cpu),
+        title_action,
         vital_line: None,
-        header_extra: Some(readout_band(theme, &stats).into_any_element()),
+        header_extra: Some(readout_band.render(theme).into_any_element()),
         headline: HeadlineSurface::Charts(vec![headline]),
         below,
         stats: details_panel::render_pinned(
@@ -224,16 +237,220 @@ pub(crate) fn render_cpu(props: CpuViewProps<'_>, core_history: &mut CpuHistoryC
     })
 }
 
-/// Fixed vertical chrome above the chart area: the title row, readout band,
-/// their shared gaps, the headline section's non-card chrome, and the shared
-/// page padding/gap safety accounted for by the fixed viewport. This is the
-/// measured footprint of `perf_page`, not a full headline reservation: the
-/// headline itself is allocated continuously below.
-const CPU_VERTICAL_CHROME: f32 = 124.0;
+/// The measured single-line title row.
+const CPU_TITLE_ROW_HEIGHT: f32 = 48.0;
 /// The headline card's ceiling while the per-core matrix is visible.
 const HEADLINE_CAP_WITH_MATRIX: f32 = 200.0;
+
+struct CpuReadoutItem {
+    label: String,
+    value: String,
+    primary: bool,
+    width: f32,
+}
+
+/// The typed readout band: the exact row partition the renderer paints and the
+/// vertical footprint the matrix allocator charges. Row widths and line
+/// heights come from the same text styles the readout elements use, so the
+/// fit check cannot drift from the painted header.
+struct CpuReadoutBand {
+    rows: Vec<Vec<CpuReadoutItem>>,
+    row_height: f32,
+    line_height: DefiniteLength,
+    height: f32,
+}
+
+impl CpuReadoutBand {
+    fn new(window: &Window, theme: &Theme, stats: &CpuLiveStats, available_width: f32) -> Self {
+        let label_style = readout_text_style(
+            window,
+            theme,
+            font_size(tokens::FONT_13),
+            font_weight(tokens::FONT_WEIGHT_BOLD),
+        );
+        let primary_value_style = readout_text_style(
+            window,
+            theme,
+            font_size(tokens::FONT_20),
+            font_weight(tokens::FONT_WEIGHT_EXTRA_BOLD),
+        );
+        let secondary_value_style = readout_text_style(
+            window,
+            theme,
+            font_size(tokens::FONT_18),
+            font_weight(tokens::FONT_WEIGHT_EXTRA_BOLD),
+        );
+        let mut items = Vec::with_capacity(4);
+        push_readout_item(
+            &mut items,
+            window,
+            &label_style,
+            &primary_value_style,
+            i18n::t("common.utilization"),
+            &stats.utilization_readout,
+            true,
+        );
+        if let Some(value) = &stats.frequency_readout {
+            push_readout_item(
+                &mut items,
+                window,
+                &label_style,
+                &secondary_value_style,
+                i18n::t("cpu.frequency"),
+                value,
+                false,
+            );
+        }
+        if let Some(value) = &stats.temperature_readout {
+            push_readout_item(
+                &mut items,
+                window,
+                &label_style,
+                &secondary_value_style,
+                i18n::t("common.temperature"),
+                value,
+                false,
+            );
+        }
+        if let Some(value) = &stats.power_readout {
+            push_readout_item(
+                &mut items,
+                window,
+                &label_style,
+                &secondary_value_style,
+                i18n::t("common.power"),
+                value,
+                false,
+            );
+        }
+
+        let mut rows: Vec<Vec<CpuReadoutItem>> = Vec::with_capacity(items.len());
+        let mut row = Vec::with_capacity(items.len());
+        let mut row_width = 0.0;
+        for item in items {
+            let next_gap = if row.is_empty() {
+                0.0
+            } else {
+                tokens::SPACE_16.0
+            };
+            if !row.is_empty() && row_width + next_gap + item.width > available_width.max(0.0) {
+                rows.push(std::mem::take(&mut row));
+                row_width = 0.0;
+            }
+            if !row.is_empty() {
+                row_width += tokens::SPACE_16.0;
+            }
+            row_width += item.width;
+            row.push(item);
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+
+        let row_height = f32::from(
+            primary_value_style
+                .line_height_in_pixels(window.rem_size())
+                .max(secondary_value_style.line_height_in_pixels(window.rem_size()))
+                .max(label_style.line_height_in_pixels(window.rem_size())),
+        )
+        .max(1.0);
+        let height = row_height * rows.len() as f32
+            + tokens::SPACE_16.0 * rows.len().saturating_sub(1) as f32;
+        Self {
+            rows,
+            row_height,
+            line_height: primary_value_style.line_height,
+            height,
+        }
+    }
+
+    fn render(&self, theme: &Theme) -> Div {
+        let mut band = div()
+            .debug_selector(|| "tm-cpu-readouts".to_string())
+            .flex()
+            .flex_col()
+            .gap(definite_length(tokens::SPACE_16))
+            .w_full()
+            .min_w(px(0.0));
+        for row in &self.rows {
+            let mut row_element = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .h(px(self.row_height))
+                .gap(definite_length(tokens::SPACE_16))
+                .w_full()
+                .min_w(px(0.0))
+                .line_height(self.line_height);
+            for item in row {
+                row_element = row_element.child(readout(theme, item, self.line_height));
+            }
+            band = band.child(row_element);
+        }
+        band
+    }
+}
+
+fn readout_text_style(
+    window: &Window,
+    theme: &Theme,
+    size: AbsoluteLength,
+    weight: FontWeight,
+) -> TextStyle {
+    let font = ui_font_with_fallback(theme);
+    let mut style = window.text_style();
+    style.font_family = font.family;
+    style.font_features = font.features;
+    style.font_fallbacks = font.fallbacks;
+    style.font_size = size;
+    style.font_weight = weight;
+    style
+}
+
+fn measured_readout_text(window: &Window, style: &TextStyle, text: &str) -> f32 {
+    let run = style.to_run(text.len());
+    let layout = window.text_system().layout_line(
+        text,
+        style.font_size.to_pixels(window.rem_size()),
+        &[run],
+        None,
+    );
+    f32::from(layout.width)
+}
+
+fn push_readout_item(
+    items: &mut Vec<CpuReadoutItem>,
+    window: &Window,
+    label_style: &TextStyle,
+    value_style: &TextStyle,
+    label: &str,
+    value: &str,
+    primary: bool,
+) {
+    let width = measured_readout_text(window, label_style, label)
+        + tokens::SPACE_6.0
+        + measured_readout_text(window, value_style, value);
+    items.push(CpuReadoutItem {
+        label: label.to_owned(),
+        value: value.to_owned(),
+        primary,
+        width,
+    });
+}
+
+/// The complete non-chart footprint above and below the headline + matrix
+/// pair: title row, the real readout-band row count, the three shared
+/// `perf_page` gaps, and the viewport's own bottom safety inset. The tile
+/// allocator must never use a smaller estimate than the rows `readout_band`
+/// paints, or `overflow_hidden` will turn a whole-group admission into a
+/// clipped tail.
+fn cpu_non_chart_footprint(readout_band_height: f32) -> f32 {
+    CPU_TITLE_ROW_HEIGHT + readout_band_height + 3.0 * tokens::SPACE_10.0 + tokens::SPACE_12.0
+}
+
 fn cpu_matrix_headline_height(
     layout: PerformancePageBudget,
+    readout_band_height: f32,
     matrix_min_height: f32,
 ) -> Option<f32> {
     if layout.chart_inventory != PerformanceChartInventory::Full {
@@ -242,7 +459,12 @@ fn cpu_matrix_headline_height(
     if layout.content_height <= 0.0 {
         return Some(HEADLINE_CAP_WITH_MATRIX);
     }
-    let available = layout.content_height - CPU_VERTICAL_CHROME - matrix_min_height;
+    let available =
+        layout.content_height - cpu_non_chart_footprint(readout_band_height) - matrix_min_height;
+    matrix_headline_height_from_available(available)
+}
+
+pub(crate) fn matrix_headline_height_from_available(available: f32) -> Option<f32> {
     (available >= HEADLINE_COMPANION_FLOOR).then(|| available.min(HEADLINE_CAP_WITH_MATRIX))
 }
 
@@ -254,79 +476,29 @@ fn cpu_brand(cpu: &CpuMetrics) -> String {
         .map_or_else(formatting::missing_value, str::to_string)
 }
 
-/// The header band under the title row: the always-visible big-number
-/// readouts (utilization, frequency, temperature, power). No separate
-/// caption row — a full-width row for a caption starved the chart area, and
-/// the readouts' own labels already say what they measure.
-fn readout_band(theme: &Theme, stats: &CpuLiveStats) -> Div {
-    div().flex().flex_col().child(readouts(theme, stats))
-}
-
-fn readouts(theme: &Theme, stats: &CpuLiveStats) -> Div {
-    let mut strip = div()
-        .debug_selector(|| "tm-cpu-readouts".to_string())
-        .flex()
-        .flex_wrap()
-        // Center, not baseline: gpui's baseline alignment through nested
-        // divs is unreliable with mixed font sizes, and the drifted label
-        // row was visibly uneven (labels sit one line-height low).
-        .items_center()
-        .gap(definite_length(tokens::SPACE_16))
-        .child(readout(
-            theme,
-            i18n::t("common.utilization"),
-            stats.utilization_readout.clone(),
-            true,
-        ));
-    if let Some(frequency) = &stats.frequency_readout {
-        strip = strip.child(readout(
-            theme,
-            i18n::t("cpu.frequency"),
-            frequency.clone(),
-            false,
-        ));
-    }
-    if let Some(temperature) = &stats.temperature_readout {
-        strip = strip.child(readout(
-            theme,
-            i18n::t("common.temperature"),
-            temperature.clone(),
-            false,
-        ));
-    }
-    if let Some(power) = &stats.power_readout {
-        strip = strip.child(readout(
-            theme,
-            i18n::t("common.power"),
-            power.clone(),
-            false,
-        ));
-    }
-    strip
-}
-
-fn readout(theme: &Theme, label: &str, value: String, primary: bool) -> Div {
+fn readout(theme: &Theme, item: &CpuReadoutItem, line_height: DefiniteLength) -> Div {
     div()
         .flex()
         .items_center()
         .gap(definite_length(tokens::SPACE_6))
+        .line_height(line_height)
         .child(
             div()
                 .text_size(font_size(tokens::FONT_13))
                 .font_weight(font_weight(tokens::FONT_WEIGHT_BOLD))
-                .text_color(hsla(if primary { theme.fg } else { theme.fg_dim }))
-                .child(label.to_owned()),
+                .text_color(hsla(if item.primary { theme.fg } else { theme.fg_dim }))
+                .child(item.label.clone()),
         )
         .child(
             div()
-                .text_size(font_size(if primary {
+                .text_size(font_size(if item.primary {
                     tokens::FONT_20
                 } else {
                     tokens::FONT_18
                 }))
                 .font_weight(font_weight(tokens::FONT_WEIGHT_EXTRA_BOLD))
                 .text_color(hsla(theme.fg))
-                .child(value),
+                .child(item.value.clone()),
         )
 }
 

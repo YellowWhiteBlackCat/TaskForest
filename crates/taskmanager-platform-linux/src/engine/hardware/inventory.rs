@@ -113,6 +113,12 @@ fn required_source_outcome(
     }
 }
 
+/// Admit a sysinfo identity string only when it is non-empty. A failed static
+/// query stays an honest absence; it is never rendered as a blank success.
+fn non_empty_sysinfo(value: Result<String, sysinfo::Error>) -> Option<String> {
+    value.ok().filter(|value| !value.trim().is_empty())
+}
+
 #[derive(Debug, Clone)]
 struct InventoryPaths {
     proc_root: PathBuf,
@@ -228,10 +234,10 @@ impl SystemProbe {
             .or_else(|| std::env::var("LANG").ok().and_then(normalize_optional_text));
 
         Self {
-            os_name: System::name().filter(|value| !value.trim().is_empty()),
-            os_version: System::os_version().filter(|value| !value.trim().is_empty()),
-            kernel_version: System::kernel_version().filter(|value| !value.trim().is_empty()),
-            hostname: System::host_name().filter(|value| !value.trim().is_empty()),
+            os_name: non_empty_sysinfo(System::name()),
+            os_version: non_empty_sysinfo(System::os_version()),
+            kernel_version: non_empty_sysinfo(System::kernel_version()),
+            hostname: non_empty_sysinfo(System::host_name()),
             shell,
             terminal,
             terminal_version,
@@ -539,8 +545,13 @@ pub struct HardwareInventoryCollector {
 impl HardwareInventoryCollector {
     #[must_use]
     pub fn refresh(&mut self) -> CompositeSourceSnapshot<HardwareInfo> {
-        let system = System::new_all();
-        let probe = SystemProbe::capture(&system);
+        // sysinfo 0.40 construction is fallible. A failed handle means the
+        // static probe contributes no facts; each source still reports its own
+        // typed outcome instead of panicking or fabricating host values.
+        let system = System::new_all().ok();
+        let probe = system
+            .as_ref()
+            .map_or_else(SystemProbe::default, SystemProbe::capture);
         let context = InventoryContext {
             system: &probe,
             paths: &self.paths,

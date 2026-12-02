@@ -11,6 +11,7 @@ use taskforest_core::{
 };
 
 pub mod desktop_appearance;
+pub mod keyboard;
 mod memory;
 mod metrics;
 mod process;

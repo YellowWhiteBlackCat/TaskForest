@@ -300,6 +300,41 @@ impl CaptureEvidence {
         }
     }
 
+    /// Strict Apps evidence for the container hierarchy: the fixture injects
+    /// two typed container buckets (Docker and Podman) plus one host process.
+    /// Readiness requires the shared fold to expose both expanded bucket
+    /// headers with their members, so the frame proves the real projection.
+    pub fn apps_container_group_requested(&self) -> bool {
+        self.is_enabled()
+            && self.scenario == Some(CaptureScenario::AppsContainerGroup)
+            && self.telemetry_ready()
+            && self.ui_data_ready()
+            && !self.scenario_ready()
+    }
+
+    pub fn mark_apps_container_group_ready(&mut self, ready: bool) {
+        if self.apps_container_group_requested() && ready {
+            self.mark_scenario_ready();
+        }
+    }
+
+    /// Strict detached-chart evidence: only the real adapter may grant the
+    /// second window, and readiness is the granted session plus a live
+    /// `WindowId`, never a painted placeholder.
+    pub fn performance_chart_detached_requested(&self) -> bool {
+        self.is_enabled()
+            && self.scenario == Some(CaptureScenario::PerformanceChartDetached)
+            && self.telemetry_ready()
+            && self.ui_data_ready()
+            && !self.scenario_ready()
+    }
+
+    pub fn mark_performance_chart_detached_ready(&mut self, detached: bool) {
+        if self.performance_chart_detached_requested() && detached {
+            self.mark_scenario_ready();
+        }
+    }
+
     /// Strict tooltip evidence: the floating hint is a real Card-tier glass
     /// surface, but the live pointer path needs a hover that no deterministic
     /// capture can guarantee (a synthetic move may land between rows, and the
@@ -385,6 +420,7 @@ impl CaptureEvidence {
                         CaptureScenario::AppsSearchHighlight
                             | CaptureScenario::AppsZeroGray
                             | CaptureScenario::AppsGroupExpanded
+                            | CaptureScenario::AppsContainerGroup
                             | CaptureScenario::AppsIdentityMatrix
                             | CaptureScenario::ProcessMemoryPssSwap
                             | CaptureScenario::ProcessTreeConfirm
