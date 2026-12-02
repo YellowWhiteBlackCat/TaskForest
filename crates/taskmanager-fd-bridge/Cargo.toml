@@ -18,7 +18,7 @@ documentation = "https://docs.rs/taskmanager-fd-bridge"
 # architecture test enforces the contract on every change. Mirrors
 # taskmanager-perf-ioctl / taskmanager-afpacket discipline exactly.
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
 [features]

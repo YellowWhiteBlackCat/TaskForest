@@ -14,7 +14,7 @@ documentation = "https://docs.rs/taskmanager-perf-ioctl"
 # comment, no RawFd/raw pointer crosses the public API, and the workspace
 # architecture test enforces the contract on every change.
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
 [lib]
