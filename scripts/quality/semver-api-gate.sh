@@ -79,6 +79,16 @@
 
 set -euo pipefail
 
+# Help output may be colorized by the ambient terminal policy. Strip SGR/erase
+# sequences before probing flags so a colored `--help` cannot hide a
+# capability and silently downgrade the lockfile-pinned rustdoc flow.
+semver_help_has_flag() {
+    local help="$1" flag="$2"
+    printf '%s\n' "$help" |
+        sed -E $'s/\x1b\\[[0-9;]*[mK]//g' |
+        grep -qE "^[[:space:]]+${flag}([[:space:]]|,|$)"
+}
+
 if [[ "${1:-}" == "--self-test" ]]; then
     eval "$(sed -n '/^semver_failure_levels()/,/^}/p' "${BASH_SOURCE[0]}")"
     scratch="$(mktemp -d)"
@@ -93,8 +103,18 @@ if [[ "${1:-}" == "--self-test" ]]; then
         echo "FAIL a minor-only summary was treated as planned major"
     [[ -z "$(semver_failure_levels "$scratch/mixed")" ]] && pass=$((pass + 1)) ||
         echo "FAIL a mixed summary was treated as planned major"
-    echo "semver major bump classifier self-test: PASS ($pass cases)"
-    [[ "$pass" -eq 3 ]]
+    colored=$'\e[1m  --current-rustdoc\e[0m  PATH\n\e[1m  --baseline-rustdoc\e[0m  PATH'
+    semver_help_has_flag "$colored" --current-rustdoc && pass=$((pass + 1)) ||
+        echo "FAIL colored --current-rustdoc was not detected"
+    semver_help_has_flag "$colored" --baseline-rustdoc && pass=$((pass + 1)) ||
+        echo "FAIL colored --baseline-rustdoc was not detected"
+    plain=$'  --current-rustdoc  PATH\n  --baseline-rustdoc  PATH'
+    semver_help_has_flag "$plain" --current-rustdoc && pass=$((pass + 1)) ||
+        echo "FAIL plain --current-rustdoc was not detected"
+    semver_help_has_flag "$plain" --baseline-rustdoc && pass=$((pass + 1)) ||
+        echo "FAIL plain --baseline-rustdoc was not detected"
+    echo "semver classifier + plain/colored help probe self-test: PASS ($pass cases)"
+    [[ "$pass" -eq 7 ]]
     exit $?
 fi
 
@@ -409,11 +429,11 @@ if [[ -n "$subcommand" ]]; then
 fi
 
 supports_locked=0
-if grep -qE '^[[:space:]]+--locked([[:space:]]|,|$)' <<<"$combined_help"; then
+if semver_help_has_flag "$combined_help" --locked; then
     supports_locked=1
 fi
 supports_ignore=0
-if grep -qE '^[[:space:]]+--ignore([[:space:]]|,|$)' <<<"$combined_help"; then
+if semver_help_has_flag "$combined_help" --ignore; then
     supports_ignore=1
 fi
 
@@ -429,10 +449,10 @@ fi
 # nightly toolchain and stays optional.
 supports_current_rustdoc=0
 supports_baseline_rustdoc=0
-if grep -qE '^[[:space:]]+--current-rustdoc([[:space:]]|,|$)' <<<"$combined_help"; then
+if semver_help_has_flag "$combined_help" --current-rustdoc; then
     supports_current_rustdoc=1
 fi
-if grep -qE '^[[:space:]]+--baseline-rustdoc([[:space:]]|,|$)' <<<"$combined_help"; then
+if semver_help_has_flag "$combined_help" --baseline-rustdoc; then
     supports_baseline_rustdoc=1
 fi
 rustdoc_toolchain="${SEMVER_RUSTDOC_TOOLCHAIN:-nightly}"
@@ -719,7 +739,7 @@ for crate_name in "${publishable_crates[@]}"; do
             levels="$(semver_failure_levels "$log_dir/$crate_name.log")"
             if [[ "$planned_major" -eq 1 && "$used_rustdoc" -eq 1 && "$levels" == "major" ]]; then
                 verdict="PASS"
-                detail="planned major bump: only major API removals ($detail); publish 0.6.0 before claiming a clean baseline"
+                detail="planned major bump: only major API removals ($detail); publish the new version before claiming a clean baseline"
                 planned_breaks=$((planned_breaks + 1))
             fi
             bump="$(grep -m1 -E 'semver requires new' "$log_dir/$crate_name.log" 2>/dev/null || true)"

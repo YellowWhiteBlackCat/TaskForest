@@ -249,9 +249,8 @@ fn every_session_row_wears_the_glyph_of_its_own_terminal_family() {
         "the two dedicated session glyphs are distinct"
     );
 
-    // A remote session is reached over the network: it wears the transport
-    // plate, never a terminal or a monitor — the contract owns no dedicated
-    // remote-session glyph yet (merge-owner TODO: `IconId::Remote`).
+    // A remote session is reached over the network: it wears the contract's
+    // dedicated remote-session glyph, never a terminal or a monitor.
     let remote_row = session_row(&mut app, "4");
     let remote = plates_under(&mut app, remote_row);
     assert_eq!(

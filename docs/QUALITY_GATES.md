@@ -152,7 +152,7 @@ runtime/config/data/cache/state、Niri socket、D-Bus session 与 receipt 绑定
 和 detached watchdog 管理完整进程树。失败、取消或父进程消失都必须留下可审计 receipt 并回收 runtime；`latest` 只能由
 通过独立 validator 的完整 run 在 `flock` 下以原子 pointer 发布。并发隔离由 `scripts/test_capture_isolation.py` 证明：
 A/B 同时运行、窗口互不可见、单独终止 A 不得影响 B，主机 D-Bus/Wayland/KWin 状态不变，最终两个 run 都无进程和
-runtime 残留。正式 0.6.0 本地收口必须以 `TM_CAPTURE_ISOLATION_GATE=1 bash scripts/quality/local-gates.sh standard`
+runtime 残留。每次正式发布本地收口必须以 `TM_CAPTURE_ISOLATION_GATE=1 bash scripts/quality/local-gates.sh standard`
 重跑；CI/Rehearsal 若提供真实 Wayland/KWin runner，则同样强制该变量，普通无图形 runner 只能报告环境性 SKIP，
 不能把它记为隔离 PASS。
 

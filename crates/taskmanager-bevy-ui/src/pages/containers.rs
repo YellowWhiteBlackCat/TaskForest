@@ -189,8 +189,8 @@ impl ContainerRuntime {
     /// glyphs (`IconId::Docker` / `IconId::Podman`), so the runtime column
     /// wears the runtime's OWN mark, never a neighbour's. The families
     /// without a dedicated registry plate carry the neutral information
-    /// plate — a dedicated brand glyph for each of them is a merge-owner
-    /// TODO.
+    /// plate; their dedicated glyphs are tracked by `CORE-62`, not by a
+    /// frontend-local TODO.
     pub(crate) fn icon(self) -> IconId {
         match self {
             ContainerRuntime::Docker => IconId::Docker,

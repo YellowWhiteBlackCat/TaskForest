@@ -4,7 +4,7 @@ This directory carries the P4 "evidence closure" pilot: a single committed
 declaration manifest plus a resolver that checks every declared behavior anchor
 against real test discovery.
 
-**Current 0.6.0 count (authoritative):** 59 audited scenes, 234 behavior-test
+**Current 0.6.1 count (authoritative):** 59 audited scenes, 234 behavior-test
 anchors, zero capture-only anchors, and two explicit absent cells (TUI
 `sidebar-hidden` / `tooltip-overlay`). The older run ids, row counts, image
 hashes, and per-run notes later in this file are historical pilot receipts;
@@ -704,7 +704,7 @@ render-mechanic anchor, not an interaction requirement).
 
 > The `197 anchored` / `26 unmapped` counts, run ids, dates, image hashes, and
 > row-level notes in this subsection are a frozen historical record of the
-> 2026-09 pilot. They are not current 0.6.0 evidence and must not be cited as a
+> 2026-09 pilot. They are not current 0.6.x evidence and must not be cited as a
 > fresh matrix. The current authority is the 59-scene / 234-behavior / 0
 > capture-only / 2 explicit-absent contract above, together with the live
 > `latest` (and TUI `matrix-latest`) receipts.

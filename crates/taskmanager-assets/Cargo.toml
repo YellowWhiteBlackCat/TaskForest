@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-assets"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -9,7 +9,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
+taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
 
 [dev-dependencies]
 usvg = "0.50"
