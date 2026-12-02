@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-telemetry-store"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -11,7 +11,7 @@ documentation = "https://docs.rs/taskmanager-telemetry-store"
 
 [dependencies]
 ringbuf = "0.6"
-taskforest-core = { path = "../taskforest-core", version = "0.6.0" }
+taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
 
 [dev-dependencies]
 taskmanager-test-support = { path = "../taskmanager-test-support" }
