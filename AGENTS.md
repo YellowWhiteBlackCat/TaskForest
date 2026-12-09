@@ -13,9 +13,9 @@ the lower document layers.
   checks, and links that crate's `docs/` charters; root `docs/` keeps only
   cross-crate charters.
 - `adr/` records current irreversible decisions.
-- History, plans, scores, TODOs, dated receipts, host snapshots, and real captures are
-  private material. They belong only in ignored `.private/` storage and must never be
-  committed to the public repository.
+- The TODO ledger and product roadmap are public in `todo/` and `plans/` (their sole authority;
+  redact keys, accounts, and host-specific absolute paths before publication). Scores, dated
+  receipts, host snapshots, and real captures remain private in ignored `.private/` storage.
 
 ## Mission and architecture
 
@@ -75,4 +75,4 @@ the lower document layers.
   scoped `cfg_attr(...)` form with a reason (bare `#[allow]`/`#[expect]` is a census violation).
   Public API changes to publishable crates must pass the `semver-checks` gate against its recorded
   baseline (QUALITY_GATES.md § 2).
-- Keep commits focused. Never publish `.private/`, generated host receipts, or live captures.
+- Keep commits focused. Never publish `.private/` material (the public `todo/` ledger and `plans/` roadmap excepted), generated host receipts, or live captures.
