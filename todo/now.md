@@ -1,0 +1,72 @@
+# 现在佛：当前主攻实现及直接前置
+
+> 当前发布基线：`v0.6.1`（`e47df0ca`，2026-12-02 已发布；根 `Cargo.toml` 与 45 个成员
+> crate 统一为 `0.6.1`）。
+> 当前窗口：`0.6.2` 补丁窗口；`0.7.0` / `0.8.0` / `0.9.0` / `1.0.0` 条目只住
+> [future.md](future.md)。
+> 每条 task 的 header 必须同时登记 `[version: ...]`、`[kind: ...]`、`[target: ...]`；
+> 规则见 [README.md](README.md)。待验证收口读 [past.md](past.md)。
+> 0.6.1 窗口的五条（`BUG-0601`/`DOC-0601`/`INFRA-0601`/`DEP-0602`/`REL-0614`）已办结并
+> 迁入 [archive.md](archive.md)。
+
+## 0.6.2 补丁窗口
+
+### BUG-0602 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：遥测清单四处 Windows 单元格与已交付能力目录相反
+- 波次：0.6.2 文档真值回归
+- **背景**：`docs/TELEMETRY_MANIFEST.md` 是全仓唯一的跨平台数据源权威清单，但其中四个
+  Windows 单元格仍写着“待接入 / `Unsupported`”，而 Windows provider 的能力目录与
+  ADR-031 审计边界已经交付对应能力。清单因此低于真实交付面，公开文档与代码互相矛盾。
+- **四处已定位的漂移**（行号以当前文件为准，修复时按符号复核）：
+  1. 第 35 行「显示器静态硬件详情」Windows 列写“原生静态显示 provider 待接入，缺失保持
+     `Unsupported`”；实际 `taskmanager-windows-api::enumerate_display_monitors`
+     （`EnumDisplayDevicesW` + 缓存注册表 EDID）已接入
+     `crates/taskmanager-platform-windows/src/provider/system/hardware_inventory.rs` 的
+     `collect_displays()`，并与 `taskmanager-platform-portable::parse_edid` 共同产出
+     `DisplayInfo`。
+  2. 第 122 行「进程打开文件详情清单 (`open_files`)」Windows 列写“注册为 Pending
+     `Unsupported`（`NtQuerySystemInformation` 框架过大）”；实际
+     `taskmanager-windows-api::query_process_open_files` 走 ADR-018 路线 B
+     （`SystemHandleInformation` + `NtDuplicateObject` + `NtQueryObject`），
+     `WinProcessOpenFilesProvider` 已注册并带 creation-token 前后复核，
+     `CapabilityId::PROCESS_INSIGHTS_OPEN_FILES` 为 `Present`。
+  3. 第 134 行「挂起 / 恢复进程」Windows 列写“保持 typed `Unsupported`
+     （`NtSuspendProcess` 为未公开 NTAPI）”；实际走 ToolHelp32 线程快照 +
+     `OpenThread(THREAD_SUSPEND_RESUME)` + `SuspendThread`/`ResumeThread` 的逐线程
+     documented 路径，并明确不引入未公开 `NtSuspendProcess`。
+  4. 第 144 行「服务日志快照与实时流」Windows 列写“快照保持 typed `Unsupported` /
+     事件日志接入；实时流保持 `Unsupported`”；实际 `winevtapi` 的
+     `EvtQuery`/`EvtNext`/`EvtRender`/`EvtFormatMessage` 已接入
+     `WinServiceLogSnapshotProvider` 与 `WinServiceLogStreamProvider`，
+     `CapabilityId::SERVICE_LOGS` 与 `SERVICE_LOG_STREAM` 均为 `Present`。
+- **范围**：把这四个 Windows 单元格改写为当前事实，引用真实机制与 provider 身份；清单其余
+  单元格逐行复核一遍，确认没有同类漂移后一并修正。
+- **验收依据**：清单四处单元格与 `crates/taskmanager-platform-windows/src/provider.rs`
+  的能力目录逐项一致；全文不再出现被代码推翻的“待接入 / `Unsupported`”；macOS 等确实
+  缺席的平台仍诚实写 `Unsupported`；`doc_governance_guard.py` 与 docs 链接检查通过。
+- **明确不做**：不改 macOS / Linux 单元格（其 `absent()` 与清单陈述一致）；不借修文案
+  新增任何能力声明；不把清单改成“全部已支持”。
+
+### INFRA-0602 `OPEN` [line: mainline] [version: 0.6.2] [kind: infra] [target: infra]：清单↔能力目录一致性防漂移门禁
+- 波次：0.6.2 门禁加固
+- **背景**：`scripts/quality/` 下没有任何门禁读取 `docs/TELEMETRY_MANIFEST.md`
+  （`rg -ln 'TELEMETRY_MANIFEST' scripts/ .github/` 无命中），因此清单可以与 provider
+  能力目录长期互相矛盾而无人发现——`BUG-0602` 就是这样活到发布后的。
+- **范围**：新增一个机械门禁，把清单表格的每个平台单元格与对应 provider 的能力目录
+  （`PlatformSource::Present` / `absent()`）对照：清单声明“待接入 / `Unsupported`”但目录
+  为 `Present` 时判失败；清单声明已支持但目录为 `absent()` 时同样判失败。门禁必须解析真实
+  的 provider 目录与清单表格，不接受源码字符串匹配式的空转检查；提供 `--self-test` 与
+  反向夹具，并接入 quick gate 的一个独立 stage。
+- **验收依据**：`--self-test` PASS；把 `BUG-0602` 的四处单元格改回原样后门禁必须失败
+  （反向夹具留档）；改动清单使其与目录一致后门禁 PASS；quick gate 相应 stage 干净；
+  门禁不产生假阳性（Linux/macOS 的合法 `absent()` 组合不误报）。
+
+### REL-0621 `OPEN` [line: mainline] [version: 0.6.2] [kind: release] [target: infra]：0.6.2 补丁版本收口
+- 波次：0.6.2 补丁发布
+- **范围**：把本窗口内全部 `kind: bug` 条目修完，更新 `CHANGELOG.md` 的 `0.6.2` 段，
+  统一 workspace 版本与内部依赖到 `0.6.2`，跑完整发布门禁后由所有者授权 tag `v0.6.2`。
+- **依赖**：`BUG-0602`、`INFRA-0602` 全部 `DONE`。
+- **验收依据**：`cargo metadata --locked` 干净；`cargo nextest run --workspace --locked -j 4`
+  全绿；`TM_CAPTURE_ISOLATION_GATE=1 bash scripts/quality/local-gates.sh standard --with-gui`
+  clean；GitHub Release 只包含 `0.6.2` 产物且附件计数与 0.6.0 口径一致（36 个附件）。
+- **不做**：不夹带 0.7.0 功能；不修改 `packaging/split-version` 历史接管下界；不因为
+  “只有文档改动”就跳过发布门禁。
