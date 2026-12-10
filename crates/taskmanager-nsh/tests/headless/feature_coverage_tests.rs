@@ -355,3 +355,40 @@ fn startup_impact_assessment_declares_ported() {
         entry.support
     );
 }
+
+/// Stage 13 audit lock: features NSH now renders through dedicated
+/// surfaces (detail-page stat rows, sidebar enumeration, the service
+/// log section, disk panels) declare Ported, not summary divergence.
+#[test]
+fn detail_and_service_surface_features_declare_ported() {
+    use FeatureId::*;
+    let declaration = feature_coverage_declaration();
+    for feature in [
+        ServiceLogStream,
+        RaplPowerDraw,
+        GpuMemoryReadout,
+        GpuAdapterEnumeration,
+        StorageFilesystemMountAudit,
+        DiskIopsQueueLatency,
+        BatteryPowerInventory,
+        FanSpeedTelemetry,
+        ThermalZoneSensors,
+        CpuCoreFrequency,
+        CpuCacheTopology,
+        CpuHeterogeneousCoreClass,
+        SwapThroughputRate,
+        ServiceInventoryStatus,
+        ServiceUnitFileState,
+    ] {
+        let entry = declaration
+            .entries
+            .iter()
+            .find(|entry| entry.feature == feature)
+            .expect("audited feature is registered");
+        assert!(
+            matches!(entry.support, CapabilitySupport::Ported),
+            "{feature:?} renders through a dedicated NSH surface: {:?}",
+            entry.support
+        );
+    }
+}

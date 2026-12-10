@@ -91,29 +91,30 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PosixCapabilitiesAudit
         | FeatureId::SeccompFilterAudit
         | FeatureId::SecurityNoNewPrivs
+        | FeatureId::ServiceLogStream
+        | FeatureId::RaplPowerDraw
+        | FeatureId::GpuMemoryReadout
+        | FeatureId::GpuAdapterEnumeration
+        | FeatureId::StorageFilesystemMountAudit
+        | FeatureId::DiskIopsQueueLatency
+        | FeatureId::BatteryPowerInventory
+        | FeatureId::FanSpeedTelemetry
+        | FeatureId::ThermalZoneSensors
+        | FeatureId::CpuCoreFrequency
+        | FeatureId::CpuCacheTopology
+        | FeatureId::CpuHeterogeneousCoreClass
+        | FeatureId::SwapThroughputRate
+        | FeatureId::ServiceInventoryStatus
+        | FeatureId::ServiceUnitFileState
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessEfficiencyMode
         | FeatureId::DiskDeviceTopology
-        | FeatureId::DiskIopsQueueLatency
-        | FeatureId::StorageFilesystemMountAudit
-        | FeatureId::SwapThroughputRate
         | FeatureId::HardwareTopologyTree
-        | FeatureId::CpuCacheTopology
-        | FeatureId::CpuHeterogeneousCoreClass
-        | FeatureId::CpuCoreFrequency
-        | FeatureId::GpuAdapterEnumeration
-        | FeatureId::GpuMemoryReadout
-        | FeatureId::RaplPowerDraw
-        | FeatureId::ThermalZoneSensors
         | FeatureId::ThermalThrottleEvents
         | FeatureId::CpuCStateAnalysis
-        | FeatureId::BatteryPowerInventory
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::ServiceLogStream
         | FeatureId::ServiceFailureDiagnosis
-        | FeatureId::ServiceInventoryStatus
-        | FeatureId::ServiceUnitFileState
         | FeatureId::ServiceRestartChurn
         | FeatureId::ServiceTimerSchedule
         | FeatureId::ServiceSocketActivation
@@ -127,7 +128,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::CpuInstructionFeatures
         | FeatureId::SmbiosMemorySlots
         | FeatureId::BatteryRemainingTimeEstimate
-        | FeatureId::FanSpeedTelemetry
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::MemoryCompressionZswap
         | FeatureId::FirmwareSecureBoot
