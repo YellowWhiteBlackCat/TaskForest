@@ -491,6 +491,7 @@ impl Session {
                 }
             },
             search_active: self.shell.search_active(),
+            proc_action_feedback: self.proc_action_feedback.clone(),
             selected_detail: cells::selected_detail_text(
                 store.processes.as_ref().map(|rows| rows.as_slice()),
                 selected_pid,

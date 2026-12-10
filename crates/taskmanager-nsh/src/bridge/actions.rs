@@ -12,6 +12,7 @@ use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::process::{ProcessBatchAction, ProcessItem, ProcessLiveKey};
 use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskforest_core::core::time::unix_millis;
@@ -594,6 +595,58 @@ impl Session {
     /// Select the visible Applications row at `index` (mouse click).
     pub fn select_row(&mut self, index: usize) {
         let _ = self.shell.select_row(index);
+        self.proc_action_feedback = None;
+    }
+
+    /// The selected process row resolved through its exact live
+    /// identity (the menu-action target authority GPUI freezes).
+    fn selected_process_item(&self) -> Option<ProcessItem> {
+        let identity = self.shell.row_identity_at(self.shell.selected)?;
+        self.shell
+            .projection()
+            .processes
+            .as_ref()?
+            .iter()
+            .find(|process| ProcessLiveKey::from_process(process) == Some(identity))
+            .cloned()
+    }
+
+    /// Record the transient process-action feedback line.
+    pub fn set_proc_action_feedback(&mut self, feedback: Option<String>) {
+        self.proc_action_feedback = feedback;
+    }
+
+    /// Arm (or immediately submit) a process batch action for the
+    /// current selection through the one shell confirmation gate
+    /// (GPUI Kill/Suspend/Resume menu parity).
+    pub fn request_process_batch(&mut self, action: ProcessBatchAction) {
+        self.proc_action_feedback = None;
+        let effect = self.shell.request_process_batch(action);
+        self.queue(effect);
+    }
+
+    /// Freeze the selected process tree into the shared batch
+    /// confirmation slot (GPUI End-process-tree parity).
+    pub fn request_process_tree_end(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(identity) = self.shell.row_identity_at(self.shell.selected) else {
+            return;
+        };
+        self.shell.request_process_tree_end(identity);
+    }
+
+    /// The selected process field for a Copy action, with GPUI's
+    /// feedback noun; `None` when no exact row is selected.
+    pub fn selected_process_copy_text(
+        &self,
+        field: super::ProcCopyField,
+    ) -> (Option<String>, &'static str) {
+        let text = self.selected_process_item().map(|item| match field {
+            super::ProcCopyField::Name => item.name.clone(),
+            super::ProcCopyField::Pid => item.pid.to_string(),
+            super::ProcCopyField::Cmdline => item.cmdline.clone(),
+        });
+        (text, field.what())
     }
 
     /// Header-click sort: same column toggles direction, a new column

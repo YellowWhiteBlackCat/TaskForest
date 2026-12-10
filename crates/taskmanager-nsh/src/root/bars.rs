@@ -16,11 +16,13 @@ use crate::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
 
+mod proc_menu;
 mod service_details;
 mod startup;
 mod system;
 mod users;
 
+pub(super) use proc_menu::proc_action_rows;
 pub(super) use service_details::service_details_bar;
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;

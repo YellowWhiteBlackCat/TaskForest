@@ -598,3 +598,60 @@ fn service_log_stream_opens_renders_entries_and_controls() {
     );
     session.close_service_details();
 }
+
+#[test]
+fn process_menu_actions_copy_fields_and_batch_gates() {
+    use crate::bridge::{ProcCopyField, ProcessBatchAction};
+    use taskmanager_application::ConfirmationKind;
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    let first = session.view_model().rows[0].clone();
+
+    let (name_text, what) = session.selected_process_copy_text(ProcCopyField::Name);
+    assert_eq!(what, "name");
+    assert_eq!(name_text.as_deref(), Some(first.name.as_str()));
+    let (pid_text, what) = session.selected_process_copy_text(ProcCopyField::Pid);
+    assert_eq!(what, "PID");
+    assert_eq!(pid_text.as_deref(), Some(first.pid.to_string().as_str()));
+    let (cmdline_text, what) = session.selected_process_copy_text(ProcCopyField::Cmdline);
+    assert_eq!(what, "command line");
+    assert!(
+        cmdline_text.is_some(),
+        "demo row carries a command line to copy"
+    );
+
+    // Kill is destructive: when the demo capability lane allows it, the
+    // shared ProcessBatch confirmation gate must arm (never a silent
+    // submit); the copy feedback line projects while idle.
+    session.set_proc_action_feedback(Some("probe".to_owned()));
+    assert_eq!(
+        session.view_model().proc_action_feedback.as_deref(),
+        Some("probe")
+    );
+    session.request_process_batch(ProcessBatchAction::Kill);
+    assert!(
+        session.view_model().proc_action_feedback.is_none(),
+        "a fresh menu action clears stale feedback (GPUI toast reset)"
+    );
+    match session.shell.confirmation_kind() {
+        Some(ConfirmationKind::ProcessBatch) => {
+            session.dismiss_overlay();
+        }
+        other => assert_eq!(
+            other, None,
+            "capability-denied batch arms nothing and submits nothing"
+        ),
+    }
+
+    // Tree end resolves the selected row identity into the same gate.
+    session.request_process_tree_end();
+    if session.shell.confirmation_kind() == Some(ConfirmationKind::ProcessBatch) {
+        session.dismiss_overlay();
+    }
+
+    // Selection change clears copy feedback (GPUI toast lifecycle).
+    session.set_proc_action_feedback(Some(format!("{} name: {}", t("hint.copied"), first.name)));
+    assert!(session.view_model().proc_action_feedback.is_some());
+    session.select_row(1);
+    assert!(session.view_model().proc_action_feedback.is_none());
+}

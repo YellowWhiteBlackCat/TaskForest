@@ -48,8 +48,31 @@ use std::time::SystemTime;
 
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::DesktopAppearance;
+pub use taskforest_core::core::process::ProcessBatchAction;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::SessionControlAction;
+
+/// Which selected-process field a Copy action writes (GPUI Win11-TM
+/// Copy group parity).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcCopyField {
+    Name,
+    Pid,
+    Cmdline,
+}
+
+impl ProcCopyField {
+    /// GPUI `finish_copy` noun used in the feedback line (verbatim
+    /// lowercase labels, matching the GPUI menu copy exactly).
+    #[must_use]
+    pub const fn what(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Pid => "PID",
+            Self::Cmdline => "command line",
+        }
+    }
+}
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
@@ -258,6 +281,9 @@ pub struct ViewModel {
     pub selected_detail: Option<String>,
     pub search_query: String,
     pub search_active: bool,
+    /// Transient process-action feedback line (copy outcome / no-name
+    /// search) for the Applications action bar; `None` when idle.
+    pub proc_action_feedback: Option<String>,
     pub cpu_spark: String,
     pub mem_spark: String,
     /// Raw 60-minute timeline samples feeding the Performance canvases.
@@ -346,6 +372,7 @@ pub struct Session {
     diag_state: Option<DiagnosticBundleUiState>,
     service_log_export: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     service_log_export_notice: Option<String>,
+    proc_action_feedback: Option<String>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
     last_perf_stamp: u64,
@@ -392,6 +419,7 @@ impl Session {
             diag_state: None,
             service_log_export: None,
             service_log_export_notice: None,
+            proc_action_feedback: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
             last_perf_stamp: 0,

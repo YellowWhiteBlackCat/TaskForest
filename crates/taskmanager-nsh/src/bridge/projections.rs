@@ -663,5 +663,6 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         selected_detail: None,
         search_query: String::new(),
         search_active: false,
+        proc_action_feedback: None,
     }
 }
