@@ -64,7 +64,12 @@ pub(super) fn page_body(model: &ViewModel) -> String {
         PageKind::System | PageKind::Other => stats_line(model),
         PageKind::Services => list_text(&model.services),
         PageKind::Startup => list_text(&model.startup),
-        PageKind::Users => list_text(&model.sessions),
+        PageKind::Users => format!(
+            "{} {}\n{}",
+            model.sessions.len(),
+            t("users.sessions"),
+            list_text(&model.sessions)
+        ),
         PageKind::AppHistory => model.history_status.clone().unwrap_or_default(),
     }
 }

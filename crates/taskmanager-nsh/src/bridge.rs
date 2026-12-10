@@ -26,6 +26,7 @@ mod series;
 mod service_details;
 mod settings_axes;
 mod startup;
+mod users;
 mod viewmodel;
 
 pub use cells::SidebarDeviceView;
@@ -43,6 +44,7 @@ use std::time::SystemTime;
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::services::ServiceAction;
+use taskforest_core::core::session::SessionControlAction;
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
@@ -137,6 +139,12 @@ pub struct ViewModel {
     /// Whether the open feed follows (polls) new entries.
     pub service_log_follow: bool,
     pub sessions: Vec<ListRow>,
+    /// Merged sessions-source banner text (GPUI generic source notice);
+    /// `None` when every sessions source answered.
+    pub sessions_source_notice: Option<String>,
+    /// Users action-bar status line: typed session outcome feedback, or
+    /// the selection hint when no outcome is pending.
+    pub session_status_line: String,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
     /// System-information text while the frontend-local About surface is
@@ -503,6 +511,17 @@ impl Session {
         let enabled = !entry.enabled;
         let effect = self.shell.request_startup_control_for(entry, enabled);
         self.queue(effect);
+    }
+
+    /// Arm the gated Disconnect/Lock confirmation for the cursor
+    /// session. The shell gate accepts only a session whose complete
+    /// identity is present and unique in the current rows (GPUI parity);
+    /// anything else arms nothing.
+    pub fn request_session_control(&mut self, action: SessionControlAction) {
+        let Some(session) = users::unique_session_at(&self.shell, self.list_cursor) else {
+            return;
+        };
+        let _ = self.shell.select_session_control(&session, action);
     }
 
     /// Confirm the pending shared overlay, routing by kind to the one

@@ -24,12 +24,13 @@ use super::projections;
 use super::projections::sparkline;
 use super::projections::{
     about_app_text, affinity_text, alerts_data, diagnostic_text, disk_rows_data, help_text,
-    history_data, service_details_text, service_rows, session_rows,
+    history_data, service_details_text, service_rows,
 };
 use super::properties::{properties_text, unit_prefs};
 use super::series;
 use super::service_details::{log_level_label, log_time_label};
 use super::startup;
+use super::users;
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 use crate::bridge::captions;
 
@@ -354,7 +355,11 @@ impl Session {
             ),
             startup_boot_lines,
             startup_boot_total_ms,
-            sessions: session_rows(store.sessions.as_deref().unwrap_or(&[])),
+            sessions: users::session_rows(&self.shell),
+            sessions_source_notice: users::sessions_source_notice(
+                store.sessions_source.as_deref().unwrap_or(&[]),
+            ),
+            session_status_line: users::session_status_line(&self.shell, self.list_cursor),
             overlay,
             list_cursor: self.list_cursor,
             about,

@@ -5,7 +5,6 @@
 
 use taskforest_core::core::alerts::Alert;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
-use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskmanager_app_host::HistoryFrontendRuntime;
 use taskmanager_application::ApplicationHistoryStatus;
@@ -134,25 +133,6 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
                 } else {
                     "—"
                 },
-            ),
-            enabled: false,
-        })
-        .collect()
-}
-
-/// Bound login-session rows.
-pub(super) fn session_rows(sessions: &[SessionItem]) -> Vec<ListRow> {
-    sessions
-        .iter()
-        .take(MAX_ROWS)
-        .map(|session| ListRow {
-            key: session.id.as_str().to_owned(),
-            title: session.user.clone(),
-            detail: format!(
-                "uid {} · {} · {}",
-                session.uid,
-                session.seat.as_deref().unwrap_or("—"),
-                session.tty.as_deref().unwrap_or("—")
             ),
             enabled: false,
         })
@@ -590,6 +570,8 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         startup_boot_lines: Vec::new(),
         startup_boot_total_ms: None,
         sessions: Vec::new(),
+        sessions_source_notice: None,
+        session_status_line: String::new(),
         overlay: None,
         list_cursor: 0,
         about: None,

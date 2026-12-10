@@ -631,6 +631,188 @@ fn startup_filter_query_and_rows_project_gpui_columns() {
 }
 
 #[test]
+fn users_rows_project_gpui_six_column_census() {
+    use taskforest_core::core::session::{SessionFamily, SessionFamilyFact};
+    use taskmanager_application::i18n::{session_family_label, t};
+    use taskmanager_shell::presentation::missing_value;
+    let session = Session::demo();
+    let vm = session.view_model();
+    assert_eq!(vm.sessions.len(), 2, "both demo sessions bind");
+    assert!(
+        vm.sessions_source_notice.is_none(),
+        "an Available fixture source renders no notice"
+    );
+    assert_eq!(
+        vm.session_status_line,
+        t("hint.select_session"),
+        "demo sessions carry no incarnation, so no control target exists"
+    );
+    let first = &vm.sessions[0];
+    assert_eq!(first.title, "devuser");
+    assert!(
+        !first.detail.contains("uid"),
+        "the GPUI census has no uid column: {}",
+        first.detail
+    );
+    let family = session_family_label(SessionFamilyFact::Observed(SessionFamily::Console));
+    let needles = ["2", "seat0", "tty2", family, "2026-07-29 08:41"];
+    let positions: Vec<usize> = needles
+        .iter()
+        .map(|needle| {
+            first
+                .detail
+                .find(needle)
+                .unwrap_or_else(|| panic!("{needle} in detail: {}", first.detail))
+        })
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "GPUI column order session < seat < tty < family < logon: {positions:?}"
+    );
+    let second = &vm.sessions[1];
+    assert!(
+        second.detail.contains(&missing_value()),
+        "a missing seat renders the shared dash: {}",
+        second.detail
+    );
+    assert!(
+        second
+            .detail
+            .contains(session_family_label(SessionFamilyFact::Observed(
+                SessionFamily::Remote
+            ))),
+        "remote family label renders: {}",
+        second.detail
+    );
+}
+
+#[test]
+fn users_source_notice_control_gates_and_feedback_project() {
+    use crate::bridge::users;
+    use taskforest_core::core::failure::FailureKind;
+    use taskforest_core::core::identity::ProviderId;
+    use taskforest_core::core::session::{
+        SessionControlAction, SessionFamilyFact, SessionIdentity, SessionIncarnation, SessionItem,
+    };
+    use taskforest_core::core::source::{SourceOutcome, SourceStatus};
+    use taskforest_core::core::target::SessionId;
+    use taskmanager_application::i18n::{
+        control_error_detail, session_control_action_label, session_family_label, t,
+    };
+    use taskmanager_application::{
+        ConfirmationKind, LatestSessionControlRequest, SessionControlOutcome,
+    };
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let incarnation = || {
+        Some(SessionIncarnation::LinuxLogind {
+            boot_id: "boot-1".to_owned(),
+            created_monotonic_usec: 123,
+        })
+    };
+    let alice = SessionItem {
+        id: SessionId::from("7"),
+        incarnation: incarnation(),
+        uid: 1001,
+        user: "alice".to_owned(),
+        seat: None,
+        tty: None,
+        family: SessionFamilyFact::Unobserved,
+        timestamp: None,
+    };
+
+    let mut session = Session::demo();
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Sessions(Some(vec![alice.clone()])),
+    );
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::SessionsSource(Some(vec![SourceStatus {
+            provider: ProviderId::borrowed("linux.sessions.logind"),
+            outcome: SourceOutcome::Unavailable(FailureKind::PermissionDenied),
+            item_count: 1,
+        }])),
+    );
+    let vm = session.view_model();
+    let notice = vm
+        .sessions_source_notice
+        .expect("a failed sessions source explains itself");
+    assert!(
+        notice.contains(t("source.unavailable_title")),
+        "banner title renders:\n{notice}"
+    );
+    assert!(
+        notice.contains(control_error_detail(FailureKind::PermissionDenied)),
+        "typed failure detail renders:\n{notice}"
+    );
+    assert!(
+        vm.sessions[0]
+            .detail
+            .contains(session_family_label(SessionFamilyFact::Unobserved)),
+        "unobserved family keeps its availability label: {}",
+        vm.sessions[0].detail
+    );
+    assert_eq!(
+        vm.session_status_line,
+        format!("{} 7", t("hint.selected_session")),
+        "a unique identified cursor session is the hint target"
+    );
+
+    session.request_session_control(SessionControlAction::Disconnect);
+    assert_eq!(
+        session.shell.confirmation_kind(),
+        Some(ConfirmationKind::SessionControl),
+        "Disconnect arms the shared confirmation gate"
+    );
+    session.dismiss_overlay();
+
+    // A duplicated identity is not a control target (GPUI uniqueness gate).
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Sessions(Some(vec![alice.clone(), alice])),
+    );
+    session.request_session_control(SessionControlAction::Lock);
+    assert_eq!(
+        session.shell.confirmation_kind(),
+        None,
+        "duplicated identities arm nothing"
+    );
+    assert_eq!(
+        session.view_model().session_status_line,
+        t("hint.select_session")
+    );
+
+    // Typed outcome feedback text composition (GPUI fold). The composed
+    // shell accepts outcomes only through correlated platform batches, so
+    // the fold is locked at the pure builder the status line delegates to.
+    let identity = SessionIdentity::new(SessionId::from("7"), incarnation().expect("incarnation"))
+        .expect("valid identity");
+    let mut requests = LatestSessionControlRequest::default();
+    let request_id = requests.begin(identity.clone(), SessionControlAction::Lock);
+    let outcome = SessionControlOutcome {
+        request_id,
+        identity,
+        action: SessionControlAction::Lock,
+        result: Err(FailureKind::PermissionDenied),
+    };
+    let expected = t("feedback.action_failed_detail")
+        .replace(
+            "{action}",
+            session_control_action_label(SessionControlAction::Lock),
+        )
+        .replace("{target}", &format!("{} 7", t("users.session_word")))
+        .replace(
+            "{detail}",
+            control_error_detail(FailureKind::PermissionDenied),
+        );
+    assert_eq!(
+        users::session_feedback_text(&outcome),
+        expected,
+        "failed outcome renders through the shared feedback templates"
+    );
+}
+
+#[test]
 fn startup_source_notice_and_boot_timeline_project() {
     use taskforest_core::core::failure::FailureKind;
     use taskforest_core::core::identity::ProviderId;

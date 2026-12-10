@@ -51,8 +51,11 @@
   Stage 4a 已完成 Startup 页第一遍对齐（GPUI 五列 census 文本行：状态/影响
   证据/来源/命令、shell 所有的状态过滤器与前端本地查询、降级来源说明、
   启动关键链时间线文本投影；图形瀑布与基线增量未接）。
+  Stage 5a 已完成 Users 页第一遍对齐（GPUI 六列 census 文本行：会话/用户/
+  席位/TTY/家族/登录时间、合并来源通知、Disconnect/Lock 唯一身份门控的
+  确认链与操作反馈状态行；来源通知的重试按钮未接）。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互、
-  Services 日志 Copy/Export、Startup 图形瀑布/基线增量，以及 Users / System 逐页与对话框、
+  Services 日志 Copy/Export、Startup 图形瀑布/基线增量、来源通知重试按钮，以及 System 逐页与对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
