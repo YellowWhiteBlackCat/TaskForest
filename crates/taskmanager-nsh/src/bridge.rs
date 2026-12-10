@@ -54,6 +54,7 @@ use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
@@ -149,6 +150,9 @@ pub struct ViewModel {
     /// Localized copy-outcome line for the service-log section while
     /// a Copy press outcome is pending display; `None` otherwise.
     pub service_log_copy_feedback: Option<String>,
+    /// Localized service-log export notice line while one is pending
+    /// display (nothing/exporting/exported/failed, GPUI parity).
+    pub service_log_export_notice: Option<String>,
     pub sessions: Vec<ListRow>,
     /// Merged sessions-source banner text (GPUI generic source notice);
     /// `None` when every sessions source answered.
@@ -337,6 +341,8 @@ pub struct Session {
     first_run: FirstRunController,
     diag_session: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     diag_state: Option<DiagnosticBundleUiState>,
+    service_log_export: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
+    service_log_export_notice: Option<String>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
     last_perf_stamp: u64,
@@ -381,6 +387,8 @@ impl Session {
             first_run: FirstRunController::from_observation(None),
             diag_session: None,
             diag_state: None,
+            service_log_export: None,
+            service_log_export_notice: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
             last_perf_stamp: 0,
@@ -422,6 +430,17 @@ impl Session {
             && let Some(state) = self.diag_state.as_mut()
         {
             state.complete(result);
+        }
+        if let Some(result) = self
+            .service_log_export
+            .as_mut()
+            .and_then(|session| session.drain().into_iter().next())
+        {
+            self.service_log_export_notice = Some(match result.result {
+                Ok(()) => t("svc.logs_exported")
+                    .replace("{path}", &result.destination.display().to_string()),
+                Err(error) => format!("{}: {}", t("svc.logs_export_failed"), error),
+            });
         }
         self.history.drain_connector();
         self.history.drain_replay();

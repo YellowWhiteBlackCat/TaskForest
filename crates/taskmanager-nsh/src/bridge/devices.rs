@@ -121,6 +121,10 @@ impl Session {
                     .diagnostic_bundle_client()
                     .ok()
                     .map(DiagnosticBundleSession::new);
+                let service_log_export = host
+                    .diagnostic_bundle_client()
+                    .ok()
+                    .map(DiagnosticBundleSession::new);
                 let mut first_run = FirstRunController::from_observation(None);
                 first_run.observe(Some(&mut platform), unix_millis(SystemTime::now()));
                 queue_effect(
@@ -137,6 +141,7 @@ impl Session {
                 session.history = history;
                 session.config = config;
                 session.diag_session = diag_session;
+                session.service_log_export = service_log_export;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();
                 session

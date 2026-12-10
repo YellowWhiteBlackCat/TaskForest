@@ -9,6 +9,7 @@
 //! section renders the shell-owned feed (`visible_service_log_entries`)
 //! with the composed-track availability mapping for the empty states.
 
+use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::services::{
     ServiceDeps, ServiceLogAvailability, ServiceLogLevelFilter, ServiceLogTimeFilter,
     ServiceRelationKind, ServiceStatus,
@@ -224,6 +225,29 @@ pub(super) fn visible_log_lines(shell: &ShellApp, now_micros: u64) -> Option<Vec
         ),
         _ => None,
     }
+}
+
+/// GPUI export file name: the display name sanitized to
+/// `[A-Za-z0-9_-]` (everything else `-`) under the
+/// `taskmanager-{name}-logs.json` pattern.
+pub(super) fn service_logs_export_file_name(display_name: &str) -> String {
+    let safe_name: String = display_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || "-_".contains(character) {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("taskmanager-{safe_name}-logs.json")
+}
+
+/// GPUI export payload: the pretty JSON serialization of the visible
+/// entries (the same typed facts, never the rendered text lines).
+pub(super) fn service_logs_export_contents(entries: &[ServiceLogEntry]) -> Result<String, String> {
+    serde_json::to_string_pretty(entries).map_err(|error| error.to_string())
 }
 
 fn log_empty_text(shell: &ShellApp) -> String {

@@ -114,6 +114,9 @@ impl Session {
             if let Some(feedback) = self.service_log_copy_feedback {
                 text.push_str(&format!("\n{}", t(feedback.label_key())));
             }
+            if let Some(notice) = &self.service_log_export_notice {
+                text.push_str(&format!("\n{notice}"));
+            }
             text
         });
         let affinity = (self.local_bar == LocalBar::Affinity).then(|| {
@@ -383,6 +386,7 @@ impl Session {
             service_log_copy_feedback: self
                 .service_log_copy_feedback
                 .map(|feedback| t(feedback.label_key()).to_owned()),
+            service_log_export_notice: self.service_log_export_notice.clone(),
             startup: startup::startup_rows(&startup_visible),
             startup_filter: self.startup_filter.key().to_owned(),
             startup_source_notice: startup::startup_source_detail(

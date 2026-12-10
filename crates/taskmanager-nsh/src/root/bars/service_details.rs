@@ -32,6 +32,7 @@ pub(crate) fn service_details_bar(
         move || {
             let refresh_session = act_session.clone();
             let copy_session = act_session.clone();
+            let export_session = act_session.clone();
             let follow_session = act_session.clone();
             let pause_session = act_session.clone();
             let level_session = act_session.clone();
@@ -114,6 +115,24 @@ pub(crate) fn service_details_bar(
                                 })
                                 .child(
                                     text(t("common.copy")).text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            nsh_base::button()
+                                .on_press({
+                                    let press_session = export_session.clone();
+                                    move || {
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.export_service_logs(
+                                                unix_millis(SystemTime::now()) * 1000,
+                                            );
+                                        }
+                                        publish(&press_session, act_model, act_rows, act_search);
+                                    }
+                                })
+                                .child(
+                                    text(t("common.export")).text_color(move || theme().foreground),
                                 ),
                         )
                         .child(

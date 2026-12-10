@@ -23,6 +23,7 @@ zhuge-ui-core.workspace = true
 # text system loads), so custom font choices resolve through the owner
 # `FontAvailability` policy instead of failing closed.
 fontdb = { version = "0.23", default-features = true }
+serde_json = "1.0"
 
 taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }

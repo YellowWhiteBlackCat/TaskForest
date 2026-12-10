@@ -11465,6 +11465,7 @@ dependencies = [
  "nsh-base",
  "nsh-core",
  "nsh-platform-gpui",
+ "serde_json",
  "taskforest-contract",
  "taskforest-core",
  "taskmanager-app-host",

@@ -565,6 +565,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         service_log_paused: false,
         service_log_follow: false,
         service_log_copy_feedback: None,
+        service_log_export_notice: None,
         startup: Vec::new(),
         startup_filter: "all".to_owned(),
         startup_source_notice: None,

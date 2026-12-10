@@ -439,7 +439,9 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
 #[test]
 fn service_log_stream_opens_renders_entries_and_controls() {
     use crate::bridge::ServiceLogCopyFeedback;
+    use crate::bridge::service_details::service_logs_export_file_name;
     use std::time::SystemTime;
+    use taskforest_core::core::DiagnosticBundleErrorKind;
     use taskforest_core::core::services::{
         ServiceLogEntry, ServiceLogLevel, ServiceLogLevelFilter, ServiceLogQuery,
         ServiceLogStreamSnapshot, ServiceLogStreamState, ServiceLogTimeFilter,
@@ -561,7 +563,38 @@ fn service_log_stream_opens_renders_entries_and_controls() {
         session.shell.service_log.is_some(),
         "refresh keeps the stream open"
     );
+    // Export in demo: no diagnostic runtime installed, honest failure.
+    assert_eq!(
+        service_logs_export_file_name("My Service!"),
+        "taskmanager-My-Service--logs.json"
+    );
+    session.export_service_logs(now_ms * 1000);
+    let expected_notice = format!(
+        "{}: {}",
+        t("svc.logs_export_failed"),
+        DiagnosticBundleErrorKind::Unavailable.stable_code()
+    );
+    assert_eq!(
+        session.view_model().service_log_export_notice.as_deref(),
+        Some(expected_notice.as_str())
+    );
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    assert!(
+        text.contains(&expected_notice),
+        "export notice renders:\n{text}"
+    );
     session.close_service_details();
     assert!(session.shell.service_log.is_none());
     assert!(session.view_model().service_details.is_none());
+    // Empty feed export reports nothing-to-export (GPUI notice).
+    session.open_service_details();
+    session.export_service_logs(now_ms * 1000);
+    assert_eq!(
+        session.view_model().service_log_export_notice.as_deref(),
+        Some(t("svc.logs_nothing_to_export"))
+    );
+    session.close_service_details();
 }

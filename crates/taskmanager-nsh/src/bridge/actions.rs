@@ -12,8 +12,10 @@ use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskforest_core::core::time::unix_millis;
+use taskforest_core::core::{DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticSource};
 use taskmanager_application::diagnostics::{DiagnosticBundleTarget, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunPhase;
 use taskmanager_application::i18n::{
@@ -28,7 +30,10 @@ use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
 
 use super::devices::LocalBar;
-use super::service_details::{ServiceFilter, ServiceLogCopyFeedback, visible_log_lines};
+use super::service_details::{
+    ServiceFilter, ServiceLogCopyFeedback, service_logs_export_contents,
+    service_logs_export_file_name, visible_log_lines,
+};
 use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
@@ -77,6 +82,7 @@ impl Session {
     pub fn open_service_details(&mut self) {
         self.local_bar = LocalBar::ServiceDetails;
         self.service_log_copy_feedback = None;
+        self.service_log_export_notice = None;
         let Some(service) = self.shell.visible_service_at(self.list_cursor).cloned() else {
             return;
         };
@@ -96,6 +102,10 @@ impl Session {
     pub fn close_service_details(&mut self) {
         self.shell.service_dependencies.close();
         self.shell.close_service_log();
+        if let Some(session) = self.service_log_export.as_mut() {
+            session.close();
+        }
+        self.service_log_export_notice = None;
         self.close_bar(LocalBar::ServiceDetails);
     }
 
@@ -143,6 +153,71 @@ impl Session {
     /// Record the transient copy-outcome feedback line state.
     pub fn set_service_log_copy_feedback(&mut self, feedback: Option<ServiceLogCopyFeedback>) {
         self.service_log_copy_feedback = feedback;
+    }
+
+    /// Export the visible log entries as pretty JSON through the
+    /// diagnostic-bundle file runtime (GPUI `export_logs` parity):
+    /// `taskmanager-{name}-logs.json` in the current directory, with
+    /// the typed notice folded into the details text. No installed
+    /// runtime (demo) fails honestly with the Unavailable code.
+    pub fn export_service_logs(&mut self, now_micros: u64) {
+        let Some(service) = self.shell.visible_service_at(self.list_cursor) else {
+            return;
+        };
+        let entries: Vec<ServiceLogEntry> = self
+            .shell
+            .visible_service_log_entries(now_micros)
+            .map_or_else(Vec::new, |entries| {
+                entries.iter().map(|entry| (*entry).clone()).collect()
+            });
+        if entries.is_empty() {
+            self.service_log_export_notice = Some(t("svc.logs_nothing_to_export").to_owned());
+            return;
+        }
+        let fail = |this: &mut Self, detail: String| {
+            this.service_log_export_notice =
+                Some(format!("{}: {detail}", t("svc.logs_export_failed")));
+        };
+        let contents = match service_logs_export_contents(&entries) {
+            Ok(contents) => contents,
+            Err(error) => {
+                fail(self, error);
+                return;
+            }
+        };
+        let plan = match DiagnosticBundlePlan::prepare(
+            vec![DiagnosticSource {
+                name: "service-logs.json".to_owned(),
+                contents,
+            }],
+            [],
+        ) {
+            Ok(plan) => plan,
+            Err(error) => {
+                fail(self, error.to_string());
+                return;
+            }
+        };
+        let file_name = service_logs_export_file_name(&service.name);
+        let Some(session) = self.service_log_export.as_mut() else {
+            fail(
+                self,
+                DiagnosticBundleErrorKind::Unavailable
+                    .stable_code()
+                    .to_owned(),
+            );
+            return;
+        };
+        match session.submit(
+            plan,
+            DiagnosticBundleTarget::current_directory(file_name.clone()),
+        ) {
+            Ok(_) => {
+                self.service_log_export_notice =
+                    Some(format!("{} · {}", t("svc.logs_exporting"), file_name));
+            }
+            Err(error) => fail(self, error.to_string()),
+        }
     }
 
     /// Queue at most one incremental stream follow per second while the
