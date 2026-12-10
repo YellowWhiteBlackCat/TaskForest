@@ -22,6 +22,7 @@ use super::projections::{
     history_data, service_details_text, service_rows, session_rows, startup_rows,
 };
 use super::properties::{properties_text, unit_prefs};
+use super::series;
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 use crate::bridge::captions;
 
@@ -208,6 +209,61 @@ impl Session {
         };
         let net_lane_peak =
             perf::shared_lane_peak(&net_rx_series, &net_tx_series, net_link_ceiling);
+        let swap_series = lane_tail(&series::swap_series(&self.shell));
+        let has_swap = snapshot.is_some_and(|snap| {
+            snap.memory
+                .current_swap_total_bytes()
+                .is_some_and(|total| total > 0)
+        });
+        let per_core_series = series::per_core_series(&self.shell)
+            .iter()
+            .map(|series| lane_tail(series))
+            .collect::<Vec<Vec<f32>>>();
+        let (dynamic_primary, dynamic_companion) =
+            series::selected_dynamic_series(&self.shell, self.selected_device.as_deref());
+        let selected_is_battery = selected_prefix == Some("battery");
+        let battery_series = if selected_is_battery {
+            lane_tail(&dynamic_primary)
+        } else {
+            Vec::new()
+        };
+        let battery_power_series = if selected_is_battery {
+            lane_tail(&dynamic_companion)
+        } else {
+            Vec::new()
+        };
+        let fan_series = if selected_prefix == Some("fan") {
+            lane_tail(&dynamic_primary)
+        } else {
+            Vec::new()
+        };
+        let fan_temperature_series = if selected_prefix == Some("fan") {
+            lane_tail(&dynamic_companion)
+        } else {
+            Vec::new()
+        };
+        let fan_peak = fan_series
+            .iter()
+            .copied()
+            .filter(|value| value.is_finite())
+            .fold(1000.0_f32, f32::max);
+        let gpu_engine_series =
+            series::gpu_engine_series(&self.shell, self.selected_device.as_deref(), snapshot)
+                .into_iter()
+                .map(|mut lane| {
+                    lane.series = lane_tail(&lane.series);
+                    lane
+                })
+                .collect::<Vec<_>>();
+        let disk_aggregate_series = if is_device("disk") {
+            lane_tail(&series::selected_disk_aggregate_series(
+                &self.shell,
+                self.selected_device.as_deref(),
+                snapshot,
+            ))
+        } else {
+            Vec::new()
+        };
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
             cpu: &cpu_tail,
@@ -219,6 +275,11 @@ impl Session {
             disk_write: &disk_write_series,
             net_rx: &net_rx_series,
             net_tx: &net_tx_series,
+            swap: &swap_series,
+            battery: &battery_series,
+            battery_power: &battery_power_series,
+            fan_rpm: &fan_series,
+            fan_temp: &fan_temperature_series,
             network_is_device: is_device("network"),
             disk_is_device: is_device("disk"),
             units,
@@ -349,6 +410,16 @@ impl Session {
             net_tx_series,
             disk_lane_peak,
             net_lane_peak,
+            swap_series,
+            has_swap,
+            per_core_series,
+            battery_series,
+            battery_power_series,
+            fan_series,
+            fan_temperature_series,
+            fan_peak,
+            gpu_engine_series,
+            disk_aggregate_series,
             perf_detail: perf::perf_detail(
                 &self.shell,
                 snapshot,

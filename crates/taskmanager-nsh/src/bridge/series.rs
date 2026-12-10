@@ -1,0 +1,185 @@
+//! Selected-device series projections for the Performance page:
+//! swap headline, per-core grid, battery/fan dynamic lanes, GPU
+//! engine lanes, and the selected disk's aggregate throughput lane.
+//! All samples come from generation-scoped correlated rings — gaps
+//! stay `NaN`, never fabricated zeros.
+
+use taskforest_core::core::identity::DeviceId;
+use taskforest_core::core::metrics::SystemSnapshot;
+use taskmanager_shell::ShellApp;
+use taskmanager_shell::presentation::observed_percentage;
+
+use super::devices::{
+    DECIMAL_BYTES_PER_MEGABYTE, DynamicFamily, device_generation, dynamic_samples, f32_samples,
+    matching, u64_samples,
+};
+
+/// Primary + companion dynamic series for the selected battery
+/// (capacity % + power W) or fan (RPM + companion temperature °C).
+/// Empty pairs when the selection names no such device or no
+/// generation-scoped ring exists.
+pub(super) fn selected_dynamic_series(
+    shell: &ShellApp,
+    selected: Option<&str>,
+) -> (Vec<f32>, Vec<f32>) {
+    let Some(key) = selected else {
+        return (Vec::new(), Vec::new());
+    };
+    let store = shell.projection();
+    if let Some(id) = key.strip_prefix("battery:") {
+        let Some(battery) = store
+            .power_supplies
+            .as_ref()
+            .and_then(|powers| powers.batteries.iter().find(|b| b.id == id))
+        else {
+            return (Vec::new(), Vec::new());
+        };
+        let generation = battery.device_generation.get();
+        return (
+            dynamic_samples(shell, DynamicFamily::BatteryCapacity, id, generation),
+            dynamic_samples(shell, DynamicFamily::BatteryPower, id, generation),
+        );
+    }
+    if let Some(id) = key.strip_prefix("fan:") {
+        let Some(sensors) = store.sensors.as_ref() else {
+            return (Vec::new(), Vec::new());
+        };
+        let Some(fan) = sensors.readings.iter().find(|reading| {
+            reading.id() == id
+                && reading.quantity() == &taskforest_core::core::sensors::SensorQuantity::FanSpeed
+        }) else {
+            return (Vec::new(), Vec::new());
+        };
+        let temperature = sensors.readings.iter().find(|reading| {
+            reading.device_id() == fan.device_id()
+                && reading.quantity()
+                    == &taskforest_core::core::sensors::SensorQuantity::Temperature
+        });
+        return (
+            dynamic_samples(
+                shell,
+                DynamicFamily::FanRpm,
+                fan.id(),
+                fan.device_generation().get(),
+            ),
+            temperature.map_or_else(Vec::new, |reading| {
+                dynamic_samples(
+                    shell,
+                    DynamicFamily::FanTemperature,
+                    reading.id(),
+                    reading.device_generation().get(),
+                )
+            }),
+        );
+    }
+    (Vec::new(), Vec::new())
+}
+
+/// Correlated swap-usage percentage series (the memory page's swap
+/// headline lane).
+pub(super) fn swap_series(shell: &ShellApp) -> Vec<f32> {
+    let history = shell.history.store().system_history.swap_usage();
+    f32_samples(&history.samples())
+}
+
+/// Per-logical-core utilization series (the CPU page's per-core grid).
+pub(super) fn per_core_series(shell: &ShellApp) -> Vec<Vec<f32>> {
+    shell
+        .history
+        .store()
+        .system_history
+        .cpu_core_usage()
+        .iter()
+        .map(|history| f32_samples(&history.samples()))
+        .collect()
+}
+
+/// One GPU engine lane: display name, current-text readout, and the
+/// generation-scoped utilization series.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuEngineLaneView {
+    pub name: String,
+    pub current: String,
+    pub series: Vec<f32>,
+}
+
+/// Per-engine lanes for the selected GPU (GPUI's engine mini-grid
+/// source): engine inventory from the snapshot metrics, samples from
+/// the generation-scoped engine-metric ring matched by engine name.
+pub(super) fn gpu_engine_series(
+    shell: &ShellApp,
+    selected: Option<&str>,
+    snapshot: Option<&SystemSnapshot>,
+) -> Vec<GpuEngineLaneView> {
+    let (Some(key), Some(snap)) = (selected, snapshot) else {
+        return Vec::new();
+    };
+    let Some(gpu) = snap
+        .gpu
+        .iter()
+        .find(|gpu| format!("gpu:{}", gpu.device_id) == key)
+    else {
+        return Vec::new();
+    };
+    let generation = gpu.device_generation.get();
+    let device = DeviceId::new(gpu.device_id.clone());
+    let points = matching(
+        shell
+            .history
+            .store()
+            .system_history
+            .gpu_engine_metrics(&device),
+        generation,
+    );
+    gpu.engines
+        .iter()
+        .map(|engine| {
+            let series = points.as_ref().map_or_else(Vec::new, |points| {
+                points
+                    .iter()
+                    .map(
+                        |sample| match (sample.measured_at_ms, sample.value.as_ref()) {
+                            (Some(_), Some(point)) => point
+                                .engines
+                                .iter()
+                                .find(|lane| lane.name == engine.name)
+                                .map_or(f32::NAN, |lane| lane.utilization_pct),
+                            _ => f32::NAN,
+                        },
+                    )
+                    .collect()
+            });
+            GpuEngineLaneView {
+                name: engine.name.clone(),
+                current: observed_percentage(Some(engine.usage_pct)),
+                series,
+            }
+        })
+        .collect()
+}
+
+/// Aggregate throughput lane (decimal MB/s) for the selected disk —
+/// the summed lane under GPUI's read/write dual headline.
+pub(super) fn selected_disk_aggregate_series(
+    shell: &ShellApp,
+    selected: Option<&str>,
+    snapshot: Option<&SystemSnapshot>,
+) -> Vec<f32> {
+    let (Some(key), Some(snap)) = (selected, snapshot) else {
+        return Vec::new();
+    };
+    let Some(generation) = device_generation(snap, key) else {
+        return Vec::new();
+    };
+    let Some(id) = key.strip_prefix("disk:") else {
+        return Vec::new();
+    };
+    let device = DeviceId::new(id.to_owned());
+    matching(
+        shell.history.store().system_history.storage_rate(&device),
+        generation,
+    )
+    .map_or_else(Vec::new, |samples| {
+        u64_samples(&samples, DECIMAL_BYTES_PER_MEGABYTE)
+    })
+}
