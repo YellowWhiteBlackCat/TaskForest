@@ -10,6 +10,7 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
+use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
@@ -151,6 +152,7 @@ impl Session {
         });
         let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
             .then(|| self.shell.system_timeline_series(self.dashboard_window));
+        let dashboard_window = self.dashboard_metric_window();
         let system_body = match self.system_section {
             SystemPageSection::Hardware => {
                 system::hardware_text(store.hardware.as_ref(), self.appearance)
@@ -172,6 +174,7 @@ impl Session {
                             series,
                             store.processes.as_ref().map(|rows| rows.len()),
                             store.alert_center.active_alerts().len(),
+                            &dashboard_window.metrics().collect::<Vec<_>>(),
                         )
                     })
             }
@@ -448,6 +451,15 @@ impl Session {
             dashboard_network_series: dashboard_timeline
                 .as_ref()
                 .map_or_else(Vec::new, |series| lane_tail(&series.network_mib_per_sec)),
+            dashboard_visible_metrics: dashboard_window
+                .metrics()
+                .map(|metric| metric.id().to_owned())
+                .collect(),
+            dashboard_can_page_previous: dashboard_window.can_page_previous(),
+            dashboard_can_page_next: dashboard_window.can_page_next(),
+            dashboard_selection_metric: self.dashboard_selection.metric.id().to_owned(),
+            dashboard_selection_latest: self.dashboard_selection.statistic
+                == TimelineStatistic::Latest,
             overlay,
             list_cursor: self.list_cursor,
             about,

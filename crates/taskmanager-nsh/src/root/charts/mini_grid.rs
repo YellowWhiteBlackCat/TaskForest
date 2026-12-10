@@ -4,8 +4,11 @@ use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::system_timeline::{
+    SystemHistoryWindow, TimelineMetric, TimelineSelection, TimelineStatistic,
+};
 use taskmanager_shell::presentation::missing_value;
+use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 
 use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
 
@@ -177,6 +180,10 @@ pub(crate) fn dashboard_charts(
             let window_search = bar_search;
             let grid_model = bar_model;
             let coverage_model = bar_model;
+            let paging_session = bar_session.clone();
+            let paging_model = bar_model;
+            let paging_rows = bar_rows;
+            let paging_search = bar_search;
             move || {
                 view()
                     .flex_col()
@@ -190,17 +197,12 @@ pub(crate) fn dashboard_charts(
                                     .text_color(move || theme().foreground),
                             )
                             .child(each(
-                                move || {
-                                    SystemHistoryWindow::ALL.to_vec()
-                                },
-                                |window| {
-                                    window
-                                        .id()
-                                        .to_owned()
-                                },
+                                move || SystemHistoryWindow::ALL.to_vec(),
+                                |window| window.id().to_owned(),
                                 {
                                     let press_session = window_session.clone();
-                                    move |item: ReadSignal<SystemHistoryWindow>, _index: ReadSignal<usize>| {
+                                    move |item: ReadSignal<SystemHistoryWindow>,
+                                          _index: ReadSignal<usize>| {
                                         let press_session = press_session.clone();
                                         nsh_base::button()
                                             .on_press({
@@ -226,7 +228,7 @@ pub(crate) fn dashboard_charts(
                                                     let marker = if grid_model.get().dashboard_window
                                                         == window.id()
                                                     {
-                                                        "▸ "
+                                                        "\u{25b8} "
                                                     } else {
                                                         ""
                                                     };
@@ -246,55 +248,178 @@ pub(crate) fn dashboard_charts(
                         view()
                             .flex_row()
                             .gap_2()
-                            .child(dashboard_cell(
-                                grid_model,
-                                "common.cpu",
-                                |bound| &bound.dashboard_cpu_series,
-                                100.0,
+                            .child(each(
+                                move || grid_model.get().dashboard_visible_metrics.clone(),
+                                |token: &String| token.clone(),
+                                {
+                                    let cell_session = bar_session.clone();
+                                    let cell_model = bar_model;
+                                    let cell_rows = bar_rows;
+                                    let cell_search = bar_search;
+                                    move |item: ReadSignal<String>,
+                                          _index: ReadSignal<usize>| {
+                                        dashboard_cell(
+                                            item.get(),
+                                            cell_session.clone(),
+                                            cell_model,
+                                            cell_rows,
+                                            cell_search,
+                                        )
+                                    }
+                                },
                             ))
-                            .child(dashboard_cell(
-                                grid_model,
-                                "common.memory",
-                                |bound| &bound.dashboard_memory_series,
-                                100.0,
-                            )),
-                    )
-                    .child(
-                        view()
-                            .flex_row()
-                            .gap_2()
-                            .child(dashboard_cell(
-                                grid_model,
-                                "dashboard.disk_io",
-                                |bound| &bound.dashboard_disk_series,
-                                0.0,
-                            ))
-                            .child(dashboard_cell(
-                                grid_model,
-                                "dashboard.network_io",
-                                |bound| &bound.dashboard_network_series,
-                                0.0,
-                            )),
+                            .child(
+                                view()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(paging_button(
+                                        true,
+                                        paging_session.clone(),
+                                        paging_model,
+                                        paging_rows,
+                                        paging_search,
+                                    ))
+                                    .child(paging_button(
+                                        false,
+                                        paging_session.clone(),
+                                        paging_model,
+                                        paging_rows,
+                                        paging_search,
+                                    )),
+                            ),
                     )
             }
         },
     )
 }
 
-fn dashboard_cell(
-    model: Signal<ViewModel>,
-    label_key: &'static str,
-    series: fn(&ViewModel) -> &Vec<f32>,
-    peak: f32,
+fn paging_button(
+    previous: bool,
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
 ) -> impl IntoElement {
+    let enabled_model = bar_model;
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                {
+                    let mut guard = borrow_session(&press_session);
+                    guard.page_dashboard_metrics(if previous {
+                        MetricPaging::Previous
+                    } else {
+                        MetricPaging::Next
+                    });
+                }
+                publish(&press_session, bar_model, bar_rows, bar_search);
+            }
+        })
+        .child(
+            text(move || {
+                let (key, enabled) = if previous {
+                    (
+                        "dashboard.previous_metrics",
+                        enabled_model.get().dashboard_can_page_previous,
+                    )
+                } else {
+                    (
+                        "dashboard.next_metrics",
+                        enabled_model.get().dashboard_can_page_next,
+                    )
+                };
+                let marker = if enabled { "" } else { "· " };
+                format!("{marker}{}", t(key))
+            })
+            .text_color(move || theme().foreground),
+        )
+}
+
+fn selection_pill(
+    metric: TimelineMetric,
+    statistic: TimelineStatistic,
+    label_key: &'static str,
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let active_model = bar_model;
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                {
+                    let mut guard = borrow_session(&press_session);
+                    guard.set_dashboard_selection(TimelineSelection::new(metric, statistic));
+                }
+                publish(&press_session, bar_model, bar_rows, bar_search);
+            }
+        })
+        .child(
+            text(move || {
+                let bound = active_model.get();
+                let active = bound.dashboard_selection_metric == metric.id()
+                    && bound.dashboard_selection_latest == (statistic == TimelineStatistic::Latest);
+                let marker = if active { "\u{25b8} " } else { "" };
+                format!("{marker}{}", t(label_key))
+            })
+            .text_color(move || theme().foreground),
+        )
+}
+
+fn dashboard_cell(
+    token: String,
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let (metric, label_key, peak): (TimelineMetric, &'static str, f32) = match token.as_str() {
+        "memory" => (TimelineMetric::Memory, "common.memory", 100.0),
+        "disk" => (TimelineMetric::Disk, "dashboard.disk_io", 0.0),
+        "network" => (TimelineMetric::Network, "dashboard.network_io", 0.0),
+        _ => (TimelineMetric::Cpu, "common.cpu", 100.0),
+    };
+    let chart_model = bar_model;
     view()
         .flex_col()
         .gap_2()
         .child(text(t(label_key)).text_color(move || theme().foreground))
         .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(selection_pill(
+                    metric,
+                    TimelineStatistic::Latest,
+                    "dashboard.latest",
+                    bar_session.clone(),
+                    bar_model,
+                    bar_rows,
+                    bar_search,
+                ))
+                .child(selection_pill(
+                    metric,
+                    TimelineStatistic::Peak,
+                    "dashboard.peak",
+                    bar_session.clone(),
+                    bar_model,
+                    bar_rows,
+                    bar_search,
+                )),
+        )
+        .child(
             canvas(move || {
-                let bound = model.get();
-                draw_series(series(&bound), peak, DASHBOARD_CHART_W, DASHBOARD_CHART_H)
+                let bound = chart_model.get();
+                let samples = match metric {
+                    TimelineMetric::Cpu => &bound.dashboard_cpu_series,
+                    TimelineMetric::Memory => &bound.dashboard_memory_series,
+                    TimelineMetric::Disk => &bound.dashboard_disk_series,
+                    TimelineMetric::Network => &bound.dashboard_network_series,
+                };
+                draw_series(samples, peak, DASHBOARD_CHART_W, DASHBOARD_CHART_H)
             })
             .w(px(DASHBOARD_CHART_W))
             .h(px(DASHBOARD_CHART_H))

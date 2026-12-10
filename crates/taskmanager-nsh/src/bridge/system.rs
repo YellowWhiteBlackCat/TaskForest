@@ -15,8 +15,12 @@ use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
-    SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries, TimelineStatistic,
+    SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
+    TimelineStatistic,
 };
+use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, MetricPaging};
+
+use super::Session;
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_shell::presentation::system_information::groups;
 
@@ -79,12 +83,13 @@ const METRIC_UNITS: [(TimelineMetric, &str, &str); 4] = [
 ];
 
 /// Dashboard section body: the summary counts line (GPUI Counts form)
-/// followed by one Latest/Peak readout line per metric. Missing
-/// readouts render the typed unavailable copy, never a zero.
+/// followed by one Latest/Peak readout line per visible metric.
+/// Missing readouts render the typed unavailable copy, never a zero.
 pub(super) fn dashboard_text(
     series: &TimelineSeries,
     process_count: Option<usize>,
     active_alerts: usize,
+    visible: &[TimelineMetric],
 ) -> String {
     let mut out = format!(
         "{} {} · {} {}",
@@ -93,7 +98,10 @@ pub(super) fn dashboard_text(
         t("dashboard.active_alerts"),
         active_alerts,
     );
-    for (metric, label_key, unit) in METRIC_UNITS {
+    for (metric, label_key, unit) in METRIC_UNITS
+        .into_iter()
+        .filter(|(metric, _, _)| visible.contains(metric))
+    {
         out.push_str(&format!(
             "\n{}: {} {} · {} {}",
             t(label_key),
@@ -120,4 +128,31 @@ fn format_readout(
             || t("dashboard.unavailable").to_owned(),
             |readout| format!("{:.1} {unit}", readout.value),
         )
+}
+
+impl Session {
+    /// Set the dashboard history window (frontend-local state, GPUI
+    /// `DashboardState.history_window` parity).
+    pub fn set_dashboard_window(&mut self, window: SystemHistoryWindow) {
+        self.dashboard_window = window;
+        self.dashboard_first_metric = 0;
+    }
+
+    /// Current dashboard metric window (two visible metrics, the
+    /// text-grid page size) resolved through the owner rule.
+    pub(crate) fn dashboard_metric_window(&self) -> DashboardMetricWindow {
+        DashboardMetricWindow::resolve(self.dashboard_first_metric, 2)
+    }
+
+    /// Page the dashboard metric window (GPUI paging pills parity;
+    /// owner `paged` clamps at both ends).
+    pub fn page_dashboard_metrics(&mut self, step: MetricPaging) {
+        self.dashboard_first_metric = self.dashboard_metric_window().paged(step).first;
+    }
+
+    /// Select the dashboard readout statistic (GPUI readout pills
+    /// parity).
+    pub fn set_dashboard_selection(&mut self, selection: TimelineSelection) {
+        self.dashboard_selection = selection;
+    }
 }

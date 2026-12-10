@@ -83,6 +83,7 @@ use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
+use taskmanager_application::system_timeline::TimelineSelection;
 use taskmanager_application::{
     AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
@@ -206,6 +207,15 @@ pub struct ViewModel {
     pub dashboard_memory_series: Vec<f32>,
     pub dashboard_disk_series: Vec<f32>,
     pub dashboard_network_series: Vec<f32>,
+    /// Dashboard metric window + readout selection tokens (GPUI
+    /// `DashboardMetricWindow` + `TimelineSelection` parity): the
+    /// visible metric ids in product order, paging availability, and
+    /// the selected metric/statistic ids.
+    pub dashboard_visible_metrics: Vec<String>,
+    pub dashboard_can_page_previous: bool,
+    pub dashboard_can_page_next: bool,
+    pub dashboard_selection_metric: String,
+    pub dashboard_selection_latest: bool,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
     /// System-information text while the frontend-local About surface is
@@ -408,6 +418,8 @@ pub struct Session {
     service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
     system_section: SystemPageSection,
     dashboard_window: SystemHistoryWindow,
+    dashboard_first_metric: usize,
+    dashboard_selection: TimelineSelection,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
     sidebar_preview: Option<f32>,
@@ -457,6 +469,8 @@ impl Session {
             service_log_copy_feedback: None,
             system_section: SystemPageSection::Dashboard,
             dashboard_window: SystemHistoryWindow::FifteenMinutes,
+            dashboard_first_metric: 0,
+            dashboard_selection: TimelineSelection::default(),
             selected_device: None,
             sidebar_drag: None,
             sidebar_preview: None,

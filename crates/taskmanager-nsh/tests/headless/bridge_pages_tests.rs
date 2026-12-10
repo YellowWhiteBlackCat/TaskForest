@@ -151,8 +151,12 @@ fn users_rows_project_gpui_six_column_census() {
 #[test]
 fn system_sections_project_hardware_and_health_bodies() {
     use taskmanager_application::i18n::t;
-    use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
+    use taskmanager_application::system_timeline::{
+        SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection,
+        TimelineStatistic,
+    };
     use taskmanager_shell::presentation::system_information::groups;
+    use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
     let mut session = Session::demo();
     let vm = session.view_model();
     assert_eq!(
@@ -230,6 +234,37 @@ fn system_sections_project_hardware_and_health_bodies() {
         vm.system_body.contains(t("dashboard.processes")),
         "readouts follow the selected window:\n{}",
         vm.system_body
+    );
+
+    // Metric paging: two visible metrics per page (owner window rule).
+    let vm = session.view_model();
+    assert_eq!(vm.dashboard_visible_metrics, vec!["cpu", "memory"]);
+    assert!(!vm.dashboard_can_page_previous);
+    assert!(vm.dashboard_can_page_next);
+    assert_eq!(vm.dashboard_selection_metric, "cpu");
+    assert!(vm.dashboard_selection_latest);
+    session.page_dashboard_metrics(MetricPaging::Next);
+    let vm = session.view_model();
+    assert_eq!(vm.dashboard_visible_metrics, vec!["disk", "network"]);
+    assert!(vm.dashboard_can_page_previous);
+    assert!(!vm.dashboard_can_page_next);
+    assert!(
+        vm.system_body.contains(t("dashboard.disk_io"))
+            && !vm.system_body.contains(t("common.cpu")),
+        "readout lines follow the visible metric window:\n{}",
+        vm.system_body
+    );
+    session.set_dashboard_selection(TimelineSelection::new(
+        TimelineMetric::Network,
+        TimelineStatistic::Peak,
+    ));
+    let vm = session.view_model();
+    assert_eq!(vm.dashboard_selection_metric, "network");
+    assert!(!vm.dashboard_selection_latest);
+    session.page_dashboard_metrics(MetricPaging::Previous);
+    assert_eq!(
+        session.view_model().dashboard_visible_metrics,
+        vec!["cpu", "memory"]
     );
 }
 
