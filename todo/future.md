@@ -43,8 +43,11 @@
   Stage 2e 已补 CPU 详情的包功率与 MSR 子区投影（只读，Ready 才有行）
   及 MSR 热状态 spec 行。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互，
-  以及 Services / Startup / Users / System 逐页与对话框、菜单、设置面的
-  逐项对比还原。
+  Stage 3a 已完成 Services 页第一遍对齐（类型化状态行/周期成员标记、
+  状态过滤器、详情行序与诊断行/依赖截断）。
+  尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互、
+  Services 日志流/feed 状态机，以及 Startup / Users / System 逐页与对话框、
+  菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
   census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口

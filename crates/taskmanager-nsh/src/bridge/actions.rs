@@ -27,6 +27,7 @@ use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
 
 use super::devices::LocalBar;
+use super::service_details::ServiceFilter;
 use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
@@ -115,6 +116,11 @@ impl Session {
     /// Close the Containers surface.
     pub fn close_containers(&mut self) {
         self.close_bar(LocalBar::Containers);
+    }
+
+    /// Set the Services status filter (frontend-local state, GPUI parity).
+    pub fn set_service_filter(&mut self, filter: ServiceFilter) {
+        self.service_filter = filter;
     }
 
     /// Open the frontend-local System Health surface.

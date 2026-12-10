@@ -30,7 +30,7 @@ use zhuge_ui_core::value::interval_fraction;
 use taskmanager_theme::tokens::{RowDensity, UiSize};
 
 use super::columns::{table_width, visible_columns};
-pub(super) use super::service_details::service_details_text;
+pub(super) use super::service_details::{service_details_text, service_rows};
 use super::{ListRow, MAX_ROWS};
 
 /// Unicode block sparkline of the last samples, scaled to their own max.
@@ -135,25 +135,6 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
                 } else {
                     "—"
                 },
-            ),
-            enabled: false,
-        })
-        .collect()
-}
-
-/// Bound visible service rows in shared sort/query order.
-pub(super) fn service_rows(shell: &ShellApp) -> Vec<ListRow> {
-    shell
-        .visible_services()
-        .iter()
-        .take(MAX_ROWS)
-        .map(|service| ListRow {
-            key: service.id.as_str().to_owned(),
-            title: service.name.clone(),
-            detail: format!(
-                "{} · {}",
-                service.active_state,
-                trunc(&service.description, 40)
             ),
             enabled: false,
         })
@@ -621,6 +602,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         page: super::PageKind::Applications,
         rows: Vec::new(),
         services: Vec::new(),
+        service_filter: "all".to_owned(),
         startup: Vec::new(),
         sessions: Vec::new(),
         overlay: None,

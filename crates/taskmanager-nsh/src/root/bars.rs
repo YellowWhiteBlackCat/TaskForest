@@ -12,7 +12,9 @@ use taskforest_core::core::services::ServiceAction;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{PageKind, ProcRow, Session, SharedSession, ViewModel, borrow_session};
+use crate::bridge::{
+    PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
+};
 
 pub(super) fn properties_bar(
     bar_session: SharedSession,
@@ -146,6 +148,53 @@ pub(super) fn health_bar(
         |model| model.health.clone().unwrap_or_default(),
         Session::close_health,
     )
+}
+
+pub(super) fn service_filter_rows(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let row_model = bar_model;
+    when(move || row_model.get().page == PageKind::Services, {
+        let list_model = bar_model;
+        let press_session_outer = bar_session.clone();
+        move || {
+            let press_session = press_session_outer.clone();
+            view().flex_row().gap_2().child(each(
+                move || ServiceFilter::ALL.to_vec(),
+                |filter| filter.id_str().to_owned(),
+                move |item: ReadSignal<ServiceFilter>, _index: ReadSignal<usize>| {
+                    let press_session = press_session.clone();
+                    nsh_base::button()
+                        .on_press({
+                            let press_session = press_session.clone();
+                            move || {
+                                let filter = item.get();
+                                {
+                                    let mut guard = borrow_session(&press_session);
+                                    guard.set_service_filter(filter);
+                                }
+                                publish(&press_session, bar_model, bar_rows, bar_search);
+                            }
+                        })
+                        .child(
+                            text(move || {
+                                let filter = item.get();
+                                let marker = if list_model.get().service_filter == filter.id_str() {
+                                    "▸ "
+                                } else {
+                                    ""
+                                };
+                                format!("{marker}{}", t(filter.label_key()))
+                            })
+                            .text_color(move || theme().foreground),
+                        )
+                },
+            ))
+        }
+    })
 }
 
 pub(super) fn action_bar(

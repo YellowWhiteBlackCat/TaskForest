@@ -281,3 +281,157 @@ fn properties_pending_facet_renders_dash_not_zero() {
         "an empty healthy threads facet renders the explicit empty line:\n{text}"
     );
 }
+
+#[test]
+fn service_filter_projects_typed_status_rows() {
+    use crate::bridge::ServiceFilter;
+    let mut session = Session::demo();
+    let model = session.view_model();
+    assert_eq!(model.service_filter, "all");
+    assert_eq!(model.services.len(), 5, "demo carries five services");
+    for (row, service) in model
+        .services
+        .iter()
+        .zip(session.shell.visible_services().iter())
+    {
+        assert!(
+            row.detail
+                .starts_with(&format!("{} · ", service.status.as_str())),
+            "row detail opens with the typed status token: {}",
+            row.detail
+        );
+        assert_eq!(row.title, service.name);
+    }
+    session.set_service_filter(ServiceFilter::Failed);
+    let model = session.view_model();
+    assert_eq!(model.service_filter, "failed");
+    assert_eq!(model.services.len(), 1);
+    assert!(model.services[0].title.contains("demo-failed.service"));
+    assert!(model.services[0].detail.starts_with("Failed"));
+    session.set_service_filter(ServiceFilter::Active);
+    let model = session.view_model();
+    assert_eq!(model.services.len(), 3);
+    assert!(
+        model
+            .services
+            .iter()
+            .all(|row| row.detail.starts_with("Active"))
+    );
+    session.set_service_filter(ServiceFilter::All);
+    assert_eq!(session.view_model().services.len(), 5);
+}
+
+#[test]
+fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
+    use taskforest_core::core::services::ServiceDiagnostics;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    for service in &mut services {
+        service.diagnostics = ServiceDiagnostics {
+            unit_file_state: Some("enabled".to_owned()),
+            result: Some("success".to_owned()),
+            ..ServiceDiagnostics::default()
+        };
+    }
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let expected_status = session
+        .shell
+        .visible_service_at(0)
+        .expect("demo service")
+        .status
+        .to_string();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    let keys = [
+        "common.name",
+        "common.description",
+        "common.status",
+        "svc.load_state",
+        "svc.active_state",
+        "svc.sub_state",
+        "svc.unit_file_state",
+        "svc.result",
+        "svc.requires",
+    ];
+    let positions: Vec<usize> = keys
+        .iter()
+        .map(|key| {
+            text.find(&format!("{}:", t(key)))
+                .unwrap_or_else(|| panic!("{key} row renders:\n{text}"))
+        })
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "GPUI detail row order holds: {positions:?}\n{text}"
+    );
+    assert!(
+        text.contains(&format!("{}: {expected_status}", t("common.status"))),
+        "typed status renders via Display:\n{text}"
+    );
+
+    // Dependency truncation: GPUI caps each relation line at 80 chars.
+    let service_id = session
+        .shell
+        .visible_service_at(0)
+        .expect("demo service")
+        .id
+        .clone();
+    let long_target = format!("{}.service", "a".repeat(90));
+    let deps = ServiceDeps::from_relations(ServiceRelationGraph::from_edges([
+        ServiceRelationEdge::new(ServiceRelationKind::Requires, long_target.as_str()),
+    ]));
+    let request_id = RequestId::new(78).expect("nonzero request id");
+    let attempt = session
+        .shell
+        .service_dependencies
+        .begin_attempt(service_id.clone());
+    assert!(
+        session
+            .shell
+            .service_dependencies
+            .accept_attempt(attempt, request_id)
+    );
+    assert!(
+        session
+            .shell
+            .service_dependencies
+            .resolve(request_id, service_id, deps)
+    );
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    let requires_line = text
+        .lines()
+        .find(|line| line.starts_with(&format!("{}:", t("svc.requires"))))
+        .expect("requires row renders");
+    let value = requires_line
+        .split_once(": ")
+        .map(|(_, value)| value)
+        .expect("requires row carries a value");
+    assert_eq!(
+        value.chars().count(),
+        81,
+        "80 chars plus the ellipsis: {value}"
+    );
+    assert!(value.ends_with('…'), "{value}");
+    assert!(
+        !value.contains(&long_target),
+        "full target is truncated away"
+    );
+}

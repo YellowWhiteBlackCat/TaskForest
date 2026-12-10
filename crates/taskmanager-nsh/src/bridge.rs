@@ -34,6 +34,7 @@ pub use perf::PerfDetailView;
 use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
 pub use series::GpuEngineLaneView;
+pub use service_details::ServiceFilter;
 
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -116,6 +117,8 @@ pub struct ViewModel {
     pub rows: Vec<ProcRow>,
     pub services: Vec<ListRow>,
     pub startup: Vec<ListRow>,
+    /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
+    pub service_filter: String,
     pub sessions: Vec<ListRow>,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
@@ -295,6 +298,7 @@ pub struct Session {
     col_preview: Option<(&'static str, f32)>,
     local_time_rules: LocalTimeRulesObservation,
     startup_page_applied: bool,
+    service_filter: ServiceFilter,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
     sidebar_preview: Option<f32>,
@@ -334,6 +338,7 @@ impl Session {
             col_preview: None,
             local_time_rules: LocalTimeRulesObservation::unsupported(0),
             startup_page_applied: false,
+            service_filter: ServiceFilter::All,
             selected_device: None,
             sidebar_drag: None,
             sidebar_preview: None,
