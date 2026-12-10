@@ -686,6 +686,99 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
 }
 
 #[test]
+fn alert_rules_manager_projects_and_edits_managed_rules() {
+    use crate::bridge::RuleAdjustment;
+    use taskmanager_application::i18n::{alert_metric_label, t};
+    let mut session = Session::demo();
+    assert!(
+        session.view_model().alert_rules.is_none(),
+        "manager rows project only while the bar is open"
+    );
+    session.open_alert_rules();
+    let vm = session.view_model();
+    let rows = vm.alert_rules.clone().expect("manager rows project");
+    assert!(!rows.is_empty(), "demo alert center carries managed rules");
+    let first = rows[0].clone();
+    let managed = session
+        .shell
+        .projection()
+        .alert_center
+        .managed_rules()
+        .iter()
+        .find(|managed| managed.rule.id.as_str() == first.id)
+        .expect("row id resolves to a managed rule")
+        .clone();
+    assert_eq!(first.metric_label, alert_metric_label(managed.rule.metric));
+    assert_eq!(first.enabled, managed.enabled);
+    assert_eq!(
+        first.threshold_text,
+        format!("{:.0}", managed.rule.threshold)
+    );
+    assert_eq!(
+        first.duration_text,
+        t("alerts.duration_value").replace(
+            "{seconds}",
+            &managed.rule.for_duration.as_secs().to_string()
+        )
+    );
+
+    session.toggle_alert_rule(&first.id);
+    let toggled = session
+        .view_model()
+        .alert_rules
+        .clone()
+        .expect("manager stays open")
+        .iter()
+        .find(|row| row.id == first.id)
+        .cloned()
+        .expect("rule survives toggle");
+    assert_eq!(toggled.enabled, !first.enabled);
+
+    let before: f32 = first.threshold_text.parse().expect("numeric threshold");
+    session.adjust_alert_rule(&first.id, RuleAdjustment::Threshold(5.0));
+    let adjusted = session
+        .view_model()
+        .alert_rules
+        .clone()
+        .expect("manager stays open")
+        .iter()
+        .find(|row| row.id == first.id)
+        .cloned()
+        .expect("rule survives adjustment");
+    let after: f32 = adjusted.threshold_text.parse().expect("numeric threshold");
+    assert!(
+        (after - (before + 5.0)).abs() < 1e-6,
+        "threshold +5 adjustment lands: {before} -> {after}"
+    );
+
+    let count_before = session.view_model().alert_rules.expect("open").len();
+    session.add_alert_rule();
+    let vm = session.view_model();
+    let rows_after_add = vm.alert_rules.clone().expect("manager stays open");
+    assert_eq!(rows_after_add.len(), count_before + 1);
+    let added = rows_after_add
+        .iter()
+        .find(|row| row.id == "custom-1")
+        .expect("default custom rule lands under custom-1");
+    assert_eq!(added.threshold_text, "75");
+    assert!(added.enabled);
+
+    session.remove_alert_rule(&first.id);
+    assert!(
+        session
+            .view_model()
+            .alert_rules
+            .clone()
+            .expect("manager stays open")
+            .iter()
+            .all(|row| row.id != first.id),
+        "removed rule leaves the manager"
+    );
+    session.close_alert_rules();
+    assert!(session.view_model().alert_rules.is_none());
+}
+
+#[test]
 fn gpu_memory_series_records_counter_pairs_with_preference() {
     use crate::bridge::series::gpu_memory_percent;
     use taskforest_core::core::metrics::{GpuScalarObservations, ScalarObservation};

@@ -15,6 +15,7 @@ use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::{SearchSlot, SortDir};
 
+use super::alert_rules;
 use super::cells;
 use super::columns;
 use super::devices;
@@ -483,6 +484,12 @@ impl Session {
             health: health_text,
             properties,
             alerts,
+            alert_rules: (self.local_bar == LocalBar::AlertRules).then(|| {
+                alert_rules::alert_rule_rows(store.alert_center.managed_rules())
+                    .into_iter()
+                    .take(MAX_ROWS)
+                    .collect()
+            }),
             disk_rows,
             device_rows,
             sort_text: {

@@ -11,6 +11,7 @@
 //! fabricated zero.
 
 mod actions;
+mod alert_rules;
 mod captions;
 mod cells;
 pub(crate) mod columns;
@@ -30,6 +31,7 @@ mod system;
 mod users;
 mod viewmodel;
 
+pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
 pub use devices::HoverTexts;
 use overlay::OverlayInfo;
@@ -266,6 +268,8 @@ pub struct ViewModel {
     /// Active-alert rows while the frontend-local Alerts surface is
     /// open; `None` when closed.
     pub alerts: Option<Vec<ListRow>>,
+    /// Alert-rules manager rows while its bar is open; `None` when closed.
+    pub alert_rules: Option<Vec<AlertRuleRowView>>,
     /// Disk inventory rows for the Performance page (SMART targets).
     pub disk_rows: Vec<ListRow>,
     /// GPU and network device rows for the Performance page.

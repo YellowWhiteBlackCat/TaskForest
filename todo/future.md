@@ -82,8 +82,11 @@
   偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
   Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
   覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页/事件面板未接）。
+  Stage 12 已完成告警规则管理器（Alerts 面 Manage 入口、规则行：启停/
+  严重度循环/删除、阈值±5、持续±5s、迟滞±1 步进、磁盘目标循环、
+  默认规则新增，全部经 shell 托管规则编辑缝；规则导入/导出未接）。
   尚未完成：
-  Startup 基线增量、System Dashboard 统计选择/分页与 Hardware 图形面，以及对话框、
+  Startup 基线增量、System Dashboard 统计选择/分页、规则导入导出与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

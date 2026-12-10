@@ -16,12 +16,14 @@ use crate::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
 
+mod alert_rules;
 mod proc_menu;
 mod service_details;
 mod startup;
 mod system;
 mod users;
 
+pub(super) use alert_rules::alert_rules_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use service_details::service_details_bar;
 pub(super) use startup::startup_page_controls;
@@ -53,6 +55,10 @@ pub(super) fn alerts_bar(
 ) -> impl IntoElement {
     when(move || bar_model.get().alerts.is_some(), {
         let shown_model = bar_model;
+        let manage_session = bar_session.clone();
+        let manage_model = bar_model;
+        let manage_rows = bar_rows;
+        let manage_search = bar_search;
         let close_session = bar_session.clone();
         let close_model = bar_model;
         let close_rows = bar_rows;
@@ -75,6 +81,20 @@ pub(super) fn alerts_bar(
                         }
                     })
                     .text_color(move || theme().foreground),
+                )
+                .child(
+                    nsh_base::button()
+                        .on_press({
+                            let press_session = manage_session.clone();
+                            move || {
+                                {
+                                    let mut guard = borrow_session(&press_session);
+                                    guard.open_alert_rules();
+                                }
+                                publish(&press_session, manage_model, manage_rows, manage_search);
+                            }
+                        })
+                        .child(text(t("alerts.manage")).text_color(move || theme().foreground)),
                 )
                 .child(
                     nsh_base::button()
