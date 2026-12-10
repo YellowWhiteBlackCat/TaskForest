@@ -294,6 +294,10 @@ fn registry_mutations_are_detected_by_the_findings_gate() {
             frontend: FrontendShape::Tui,
             entries: &empty_reason,
         },
+        LayoutThresholdDeclaration {
+            frontend: FrontendShape::Nsh,
+            entries: declaration_for(FrontendShape::Nsh).entries,
+        },
     ];
     let findings = declaration_findings(&mutated);
     assert_eq!(

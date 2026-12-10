@@ -5,7 +5,7 @@
 #   subject_kind       `interaction` (schema discriminator; reserved for future
 #                      `requirement` rows)
 #   case_id            stable case id from the owning frontend's matrix
-#   frontend           gpui | iced | tui | bevy
+#   frontend           gpui | iced | tui | bevy | nsh
 #   p0_id              public requirement id (scripts/interaction_requirements.tsv);
 #                      `-` where no requirement mapping is declared yet (Bevy rows)
 #   target             gui | lib (matrix semantics preserved)
@@ -223,3 +223,11 @@ interaction	mc07-tui-focus-isolation	tui	P0-MC-07	lib	runtime::tests::keys_navig
 interaction	mc07-tui-compact-matrix	tui	P0-MC-07	lib	ui::tests::acceptance_size_matrix::below_the_floor_every_page_degrades_to_the_honest_too_small_screen	responsive|failure	-	responsive	
 interaction	mc07-tui-skins	tui	P0-MC-07	lib	theme::tests::every_skin_variant_resolves_a_terminal_palette	success	-	success	
 interaction	mc07-tui-capture-visual	tui	P0-MC-07	lib	runtime::seam::tests::capture_marker_records_the_typed_demo_frame_identity	evidence	-	evidence	
+interaction	mc00-nsh-nav-keyboard	nsh	P0-MC-00	lib	bridge::tests::alt_digit_selects_shared_pages	success|keyboard	-	success	
+interaction	mc01-nsh-dynamic-series	nsh	P0-MC-01	lib	bridge::tests::demo_timeline_series_feed_the_performance_canvases	success	-	success	
+interaction	mc02-nsh-disk-series	nsh	P0-MC-02	lib	bridge::tests::sidebar_tests::chart_hover_and_disk_series_project	success	-	success	
+interaction	mc03-nsh-device-rail	nsh	P0-MC-03	lib	bridge::tests::sidebar_tests::sidebar_devices_follow_categories_overrides_and_order	success|pointer	-	success	
+interaction	mc04-nsh-gpu-series	nsh	P0-MC-04	lib	bridge::tests::census_tests::gpu_series_projects_from_demo_timeline	success	-	success	
+interaction	mc05-nsh-units-bind	nsh	P0-MC-05	lib	bridge::tests::gray_zero_graphs_shows_and_units_bind	success	-	success	
+interaction	mc06-nsh-overlay-keys	nsh	P0-MC-06	lib	bridge::tests::y_key_confirms_the_pending_overlay_through_the_shell_router	success|keyboard|cancel	-	success	
+interaction	mc07-nsh-column-clamp	nsh	P0-MC-07	lib	bridge::tests::column_drag_previews_then_persists_clamped_width	success|responsive	-	success	

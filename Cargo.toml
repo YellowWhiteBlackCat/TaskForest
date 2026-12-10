@@ -140,12 +140,14 @@ cryoglyph = { path = "./patches/cryoglyph" }
 
 # Keep TaskForest's existing `gpui::` imports while using GPUI Kit's pinned,
 # version-matched GPUI snapshot. The Kit component and asset layers are off.
-# GPUI Kit 0.12.0 made `gpui` optional behind the `gpui-pre` feature, so a
+# GPUI Kit 0.13.0 made `gpui` optional behind the `gpui-pre` feature, so a
 # `default-features = false` consumer must request it explicitly or the
 # `gpui::` types do not exist. `x11` is only reachable through the crate's
-# `default` feature (upstream 0.12.0), so this configuration stays Wayland-only
-# with no vendored manifest patch.
-gpui = { package = "gpui-kit", version = "0.12.0", default-features = false, features = ["gpui-pre"] }
+# `default` feature (upstream 0.13.0), so this configuration stays Wayland-only
+# with no vendored manifest patch. Kit 0.13.0 pins `gpui-pre` 0.3.16, the same
+# snapshot family `gpui-fast` 0.1.22 (NSH's GPUI backend, ADR-065) pins, so
+# both GPUI lineages resolve in one lockfile.
+gpui = { package = "gpui-kit", version = "0.13.0", default-features = false, features = ["gpui-pre"] }
 
 # Shared UI packages from crates.io. Product builds resolve these exact
 # published releases through Cargo.lock registry checksums.

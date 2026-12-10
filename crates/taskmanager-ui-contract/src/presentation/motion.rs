@@ -338,6 +338,9 @@ pub fn binding(frontend: FrontendShape, role: MotionRole) -> Option<MotionBindin
         (FrontendShape::Bevy, _) => Some(MotionBinding::Native {
             engine: "taskmanager-bevy-ui::widgets::switch + ECS tween",
         }),
+        (FrontendShape::Nsh, _) => Some(MotionBinding::Native {
+            engine: "nsh-core::element::animated + nsh-platform-gpui",
+        }),
         (FrontendShape::Tui, MotionRole::Appear | MotionRole::Exit | MotionRole::StateChange) => {
             Some(MotionBinding::CellRepaint {
                 reason: "ratatui paints the final cell state on the next frame; a terminal has no \

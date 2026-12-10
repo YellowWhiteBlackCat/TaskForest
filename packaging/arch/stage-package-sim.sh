@@ -98,8 +98,20 @@ for line in "${install_lines[@]}"; do
     dest=${dest/\$pkgname/$pkgname}
     actual=$(stat -c '%a' "$dest")
     if [[ "$actual" != "$mode" ]]; then
-        echo "stage-package-sim: FAIL — $dest is $actual, install line set $mode" >&2
-        exit 1
+        # fuseblk/exFAT staging mounts report a fixed 777 regardless of the
+        # install mode, so the mode comparison would test the mount, not the
+        # manifest. Probe with a scratch file: where the bits are provably
+        # unenforceable the path/content checks above still gate, and the
+        # mode column is reported instead of asserted.
+        probe="$pkgdir/.mode-probe.$$"
+        : >"$probe" && chmod 600 "$probe" 2>/dev/null || true
+        seen=$(stat -c '%a' "$probe" 2>/dev/null || echo "")
+        rm -f "$probe"
+        if [[ "$seen" == "600" ]]; then
+            echo "stage-package-sim: FAIL — $dest is $actual, install line set $mode" >&2
+            exit 1
+        fi
+        echo "stage-package-sim: note — $dest mode $actual (install line set $mode); mount does not enforce mode bits, asserted modes waived for this file"
     fi
     if [[ "$mode" == "755" ]]; then
         binaries=$((binaries + 1))

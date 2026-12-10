@@ -1,0 +1,21 @@
+Package: taskforest-n
+Version: __VERSION__
+Section: admin
+Priority: optional
+Architecture: __ARCH__
+Depends: taskforest-common, fontconfig, libfreetype6, libxkbcommon0, libwayland-client0, libvulkan1
+Recommends: polkitd, taskforest-daemon
+Suggests: taskforest, smartmontools, nvme-cli, xfsprogs, iw, mesa-vulkan-drivers, nvidia-vulkan-icd
+Maintainer: TaskForest contributors <noreply@yellowwhiteblackcat.github.io>
+Installed-Size: __INSTALLED_SIZE__
+Homepage: https://github.com/YellowWhiteBlackCat/TaskForest
+Description: Eye-friendly native system monitor powered by NSH
+ TaskForestN presents live CPU, memory, disk, network, and GPU telemetry
+ and provides process, service, startup application, and login-session
+ controls in the Wayland-native NSH frontend.
+ .
+ Wayland session required (X11 is not supported). Vulkan loader and a Vulkan
+ ICD for your GPU are needed for rendering; the suggested packages cover
+ the common cases. Privileged telemetry helpers are provided by the taskforest
+ package or standalone helper installations.
+License: Apache-2.0

@@ -141,6 +141,6 @@ fn frontend_shape_names_are_distinct_and_stable() {
     }
     assert_eq!(
         FrontendShape::ALL.map(FrontendShape::name),
-        ["gpui", "iced", "tui", "bevy"]
+        ["gpui", "iced", "tui", "bevy", "nsh"]
     );
 }

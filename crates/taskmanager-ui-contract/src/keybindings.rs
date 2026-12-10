@@ -22,11 +22,13 @@ pub enum FrontendShape {
     Tui,
     /// The Bevy desktop frontend.
     Bevy,
+    /// The NSH desktop frontend (GPUI-hosted, ADR-065).
+    Nsh,
 }
 
 impl FrontendShape {
     /// Every frontend shape governed by the shared contract.
-    pub const ALL: [Self; 4] = [Self::Gpui, Self::Iced, Self::Tui, Self::Bevy];
+    pub const ALL: [Self; 5] = [Self::Gpui, Self::Iced, Self::Tui, Self::Bevy, Self::Nsh];
 
     /// Stable report-friendly name for gates and diagnostics.
     #[must_use]
@@ -36,6 +38,7 @@ impl FrontendShape {
             Self::Iced => "iced",
             Self::Tui => "tui",
             Self::Bevy => "bevy",
+            Self::Nsh => "nsh",
         }
     }
 }

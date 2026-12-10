@@ -189,6 +189,8 @@ impl ResolutionUnit {
             FrontendShape::Iced => Self::ScaledPixels,
             FrontendShape::Bevy => Self::SceneRem,
             FrontendShape::Tui => Self::TerminalCells,
+            // NSH sizes are window points resolved by the GPUI host.
+            FrontendShape::Nsh => Self::WindowRem,
         }
     }
 

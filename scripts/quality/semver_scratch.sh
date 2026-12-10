@@ -143,9 +143,22 @@ semver_scratch_self_test() {
         echo "3 FAIL did not fall through ($chosen)"; rc=1; }
     [[ ! -s "$tmp/log3" ]] || { echo "3 FAIL a recovered candidate was logged as a failure"; rc=1; }
 
-    # 4. Creatable but non-writable (0500): the real write probe must reject it.
+    # 4. Creatable but non-writable: the real write probe must reject it.
+    # The classic 0500 directory only models "non-writable" on filesystems
+    # that enforce permission bits. On fuseblk/exFAT mounts (this repo's
+    # dev workstation) a 0500 directory stays writable, so the probe
+    # correctly accepts it and the assertion would be testing the mount,
+    # not the selector. Detect enforcement first; where bits are ignored,
+    # make the candidate impossible by rooting it under a regular file,
+    # which no filesystem lets a directory be created through.
     mkdir -p "$tmp/readonly" && chmod 500 "$tmp/readonly"
-    chosen=$(SEMVER_SCRATCH="$tmp/readonly" select_scratch_root "$tmp/repo" 2>"$tmp/log4")
+    if (touch "$tmp/readonly/.probe" 2>/dev/null); then
+        rm -f "$tmp/readonly/.probe"
+        : >"$tmp/blocker"
+        chosen=$(SEMVER_SCRATCH="$tmp/blocker/inner" select_scratch_root "$tmp/repo" 2>"$tmp/log4")
+    else
+        chosen=$(SEMVER_SCRATCH="$tmp/readonly" select_scratch_root "$tmp/repo" 2>"$tmp/log4")
+    fi
     [[ "$chosen" == "$tmp/repo/.tmp/semver-gate" ]] || {
         echo "4 FAIL probe-impossible candidate accepted ($chosen)"; rc=1; }
     chmod 700 "$tmp/readonly"

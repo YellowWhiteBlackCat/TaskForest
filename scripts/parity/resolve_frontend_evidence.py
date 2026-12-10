@@ -257,6 +257,7 @@ FRONTEND_PACKAGES = {
     "iced": ("taskmanager-iced", []),
     "tui": ("taskmanager-tui", []),
     "bevy": ("taskmanager-bevy-ui", []),
+    "nsh": ("taskmanager-nsh", []),
 }
 
 

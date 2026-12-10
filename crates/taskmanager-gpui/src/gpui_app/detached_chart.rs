@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, IntoElement, ParentElement,
-    Render, SharedString, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowHandle,
+    Render, SharedString, Styled, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
     WindowOptions, div, px, size,
 };
 use taskforest_core::core::identity::DeviceId;
@@ -26,12 +26,13 @@ use taskmanager_ui::theme_binding::{definite_length, font_size, font_weight, hsl
 use taskmanager_ui_contract::presentation::vocabulary::PerformanceVerticalRunway;
 
 use crate::detached_chart_window::{
-    ChartWindowDetachMode, DetachedChartKey, DetachedChartWindowError, DetachedChartWindowState,
+    ChartWindowDetachMode, DetachedChartKey, DetachedChartWindowState,
 };
 use crate::gpui_app::formatting::{GraphUnit, PerformanceSettings};
 use crate::gpui_app::graph::{GraphCacheHandle, GraphHover, new_graph_cache};
 use crate::gpui_app::perf_views::ChartSpec;
 use crate::gpui_app::perf_views::render_chart;
+use crate::gpui_app::root::RootView;
 
 /// Fixed detached-chart window size: a small, readable chart surface that fits
 /// beside the main window on a 1920-wide display.
@@ -86,17 +87,23 @@ impl DetachedChartWindow {
     }
 }
 
-/// Open a real second window and grant its handle to `state`.
+/// Open a real second window and grant its handle to the root view's
+/// detached-chart state once the window exists.
 ///
-/// Returns the window handle on success. Any failure leaves `state` untouched:
-/// the state machine is only updated after the window exists.
+/// `open_window` resolves asynchronously (gpui-pre 0.3.16): the grant
+/// lands in a spawned task through `view`, and any failure leaves the
+/// state machine untouched because it is only updated after a handle
+/// exists.
 pub(crate) fn open_detached_chart(
     cx: &mut App,
-    state: &mut DetachedChartWindowState,
+    view: WeakEntity<RootView>,
     request: DetachedChartRequest,
-) -> Result<DetachedChartWindow, DetachedChartWindowError> {
-    if state.is_detached() {
-        return Err(DetachedChartWindowError::WindowLimitReached);
+) {
+    let already_detached = view
+        .update(cx, |view, _cx| view.detached_chart.is_detached())
+        .unwrap_or(true);
+    if already_detached {
+        return;
     }
     let key = request.key.clone();
     let window_title = request.title.clone();
@@ -117,16 +124,31 @@ pub(crate) fn open_detached_chart(
         window_min_size: Some(size(px(320.0), px(180.0))),
         ..WindowOptions::default()
     };
-    let handle: WindowHandle<DetachedChartView> = cx
-        .open_window(options, move |_window, cx| {
-            cx.new(|cx| DetachedChartView::new(request, cx))
-        })
-        .map_err(|_| DetachedChartWindowError::CapabilityUnavailable)?;
-    let window_id = handle.window_id();
-    state.grant(key, ChartWindowDetachMode::SeparateWindow, window_id)?;
-    Ok(DetachedChartWindow {
-        handle: handle.into(),
+    let task = cx.open_window(options, move |_window, cx| {
+        cx.new(|cx| DetachedChartView::new(request, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Ok(handle) = task.await {
+            let window_id = handle.window_id();
+            let _ = view.update(cx, |view, cx| {
+                if view
+                    .detached_chart
+                    .grant(
+                        key.clone(),
+                        ChartWindowDetachMode::SeparateWindow,
+                        window_id,
+                    )
+                    .is_ok()
+                {
+                    view.detached_chart_window = Some(DetachedChartWindow {
+                        handle: handle.into(),
+                    });
+                }
+                cx.notify();
+            });
+        }
     })
+    .detach();
 }
 
 /// Close the adapter-owned window and release its session.

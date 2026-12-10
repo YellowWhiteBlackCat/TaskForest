@@ -749,9 +749,11 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 
 /// The accepted gaps at M3.4, each with its removal condition.
 ///
-/// - `Missing` ceilings are the frontend-axis parity gaps the four shapes
+/// - `Missing` ceilings are the frontend-axis parity gaps the five shapes
 ///   already declare explicitly (their own P1 tests pin the same sets);
-///   delivering the feature lowers the ceiling. The W25-A
+///   delivering the feature lowers the ceiling. The NSH shape (ADR-065)
+///   entered at 105: its twelve own GPU/NPU detail gaps plus the shared
+///   twenty-three, three platform cells each. The W25-A
 ///   `power.thermal-throttle-events` delivery lowered each shape's ceiling by
 ///   three (one cell per platform axis).
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
@@ -771,6 +773,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
+        (FrontendShape::Nsh, 105),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

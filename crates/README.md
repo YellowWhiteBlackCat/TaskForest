@@ -22,8 +22,8 @@ frontend → application → core / shell → platform runtime → app-host / na
   「必须提供什么」，本身不含实现。
 - **platform**：provider SPI 与各平台适配器负责真实 I/O，runtime 负责调度、并发、背压与事件
   投递，app-host 负责挑选并组合平台实现。
-- **frontend**：GPUI、Iced、TUI、Bevy 是四个独立产品 crate，共享同一套应用投影，区别只在渲染
-  与交互；共享的 CLI harness 提供它们共同的启动骨架。
+- **frontend**：GPUI、Iced、TUI、Bevy 与 NSH 是五个独立产品 crate，共享同一套应用投影，区别只在渲染
+  与交互；共享的 CLI harness 提供它们共同的启动骨架。NSH 由 GPUI 宿主服务（ADR-065）。
 - **受审边界与工具**：只有少数受审 crate 允许 `unsafe` 或直接触碰内核/系统接口，能力按需授权、
   可单独撤销；`test-support` 与 fuzz workspace 只服务测试，不属于产品依赖。
 
@@ -68,14 +68,15 @@ Cargo metadata 决定，下表是按层归组的阅读地图：
 
 - [taskmanager-app-host](taskmanager-app-host/README.md) — 工具箱中立的本地组合根
 - [taskmanager-platform-native](taskmanager-platform-native/README.md) — 编译期选择原生适配器
-- [taskmanager-cli](taskmanager-cli/README.md) — 四前端共享的 CLI 启动骨架
+- [taskmanager-cli](taskmanager-cli/README.md) — 五前端共享的 CLI 启动骨架
 
 **前端产品**
 
-- [taskmanager-gpui](taskmanager-gpui/README.md) — GPUI 桌面前端（当前发布表面）
+- [taskmanager-gpui](taskmanager-gpui/README.md) — GPUI 桌面前端（冻结待 NSH 平权验收后删除；验收前仍为已发行表面，ADR-065）
 - [taskmanager-iced](taskmanager-iced/README.md) — Iced 桌面前端
 - [taskmanager-tui](taskmanager-tui/README.md) — 终端前端
 - [taskmanager-bevy-ui](taskmanager-bevy-ui/README.md) — Bevy 第四前端
+- [taskmanager-nsh](taskmanager-nsh/README.md) — NSH 前端（GPUI 宿主，Tier-1 后继产品，ADR-065）
 
 **UI 组件与资产**
 
