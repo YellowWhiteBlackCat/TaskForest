@@ -6,12 +6,18 @@
 //! projection the About surface also binds; GPUI's graphical hero/
 //! tile/card rendering, memory-inventory card, and copy affordance
 //! stay deferred (NSH-0701). The Health body reuses the system-health
-//! builder behind the health bar.
+//! builder behind the health bar. The Dashboard body folds the owner
+//! timeline readouts (Latest/Peak per metric, GPUI pill spellings)
+//! plus the process/alert summary counts; the graphical history grid,
+//! window selection, and metric paging stay deferred.
 
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskmanager_application::i18n::t;
-use taskmanager_application::system_timeline::SystemPageSection;
+use taskmanager_application::system_timeline::{
+    SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries, TimelineStatistic,
+};
+use taskmanager_shell::presentation::missing_value;
 use taskmanager_shell::presentation::system_information::groups;
 
 /// The section pill order GPUI's System header renders.
@@ -62,4 +68,56 @@ pub(super) fn hardware_text(
         }
     }
     out
+}
+
+/// GPUI history-card label/unit vocabulary per metric.
+const METRIC_UNITS: [(TimelineMetric, &str, &str); 4] = [
+    (TimelineMetric::Cpu, "common.cpu", "%"),
+    (TimelineMetric::Memory, "common.memory", "%"),
+    (TimelineMetric::Disk, "dashboard.disk_io", "MiB/s"),
+    (TimelineMetric::Network, "dashboard.network_io", "MiB/s"),
+];
+
+/// Dashboard section body: the summary counts line (GPUI Counts form)
+/// followed by one Latest/Peak readout line per metric. Missing
+/// readouts render the typed unavailable copy, never a zero.
+pub(super) fn dashboard_text(
+    series: &TimelineSeries,
+    process_count: Option<usize>,
+    active_alerts: usize,
+) -> String {
+    let mut out = format!(
+        "{} {} · {} {}",
+        t("dashboard.processes"),
+        process_count.map_or_else(missing_value, |count| count.to_string()),
+        t("dashboard.active_alerts"),
+        active_alerts,
+    );
+    for (metric, label_key, unit) in METRIC_UNITS {
+        out.push_str(&format!(
+            "\n{}: {} {} · {} {}",
+            t(label_key),
+            t("dashboard.latest"),
+            format_readout(series, metric, TimelineStatistic::Latest, unit),
+            t("dashboard.peak"),
+            format_readout(series, metric, TimelineStatistic::Peak, unit),
+        ));
+    }
+    out
+}
+
+/// GPUI `format_readout`: one-decimal value with its unit, or the
+/// typed unavailable line.
+fn format_readout(
+    series: &TimelineSeries,
+    metric: TimelineMetric,
+    statistic: TimelineStatistic,
+    unit: &str,
+) -> String {
+    series
+        .readout(TimelineSelection::new(metric, statistic))
+        .map_or_else(
+            || t("dashboard.unavailable").to_owned(),
+            |readout| format!("{:.1} {unit}", readout.value),
+        )
 }

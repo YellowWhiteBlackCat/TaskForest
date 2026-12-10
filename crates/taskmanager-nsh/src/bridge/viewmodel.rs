@@ -154,7 +154,11 @@ impl Session {
                 snapshot.map_or(&[], |snap| &snap.disks),
                 units,
             ),
-            SystemPageSection::Dashboard => String::new(),
+            SystemPageSection::Dashboard => system::dashboard_text(
+                &timeline,
+                store.processes.as_ref().map(|rows| rows.len()),
+                store.alert_center.active_alerts().len(),
+            ),
         };
         let settings = (self.local_bar == LocalBar::Settings)
             .then(|| projections::settings_info(&self.shell, &self.config_snapshot));

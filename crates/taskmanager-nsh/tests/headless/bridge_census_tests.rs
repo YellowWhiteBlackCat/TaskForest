@@ -698,8 +698,17 @@ fn system_sections_project_hardware_and_health_bodies() {
         "GPUI section default is Dashboard"
     );
     assert!(
-        vm.system_body.is_empty(),
-        "dashboard body falls back to the stats line in this stage"
+        vm.system_body.contains(t("dashboard.processes"))
+            && vm.system_body.contains(t("dashboard.active_alerts")),
+        "dashboard body opens with the summary counts:\n{}",
+        vm.system_body
+    );
+    assert!(
+        vm.system_body.contains(t("common.cpu"))
+            && vm.system_body.contains(t("dashboard.latest"))
+            && vm.system_body.contains(t("dashboard.peak")),
+        "per-metric Latest/Peak readouts render:\n{}",
+        vm.system_body
     );
 
     let hardware = session
@@ -742,7 +751,7 @@ fn system_sections_project_hardware_and_health_bodies() {
     session.set_system_section(SystemPageSection::Dashboard);
     let vm = session.view_model();
     assert_eq!(vm.system_section, "dashboard");
-    assert!(vm.system_body.is_empty());
+    assert!(vm.system_body.contains(t("dashboard.processes")));
 }
 
 #[test]

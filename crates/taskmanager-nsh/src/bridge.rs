@@ -149,9 +149,7 @@ pub struct ViewModel {
     /// the selection hint when no outcome is pending.
     pub session_status_line: String,
     /// Active System-page section token (`dashboard`/`hardware`/`health`,
-    /// GPUI pill order) and its text body. The Dashboard body stays empty
-    /// in this stage (the page falls back to the stats line) until the
-    /// dashboard summary projection lands.
+    /// GPUI pill order) and its text body.
     pub system_section: String,
     pub system_body: String,
     pub overlay: Option<OverlayInfo>,
