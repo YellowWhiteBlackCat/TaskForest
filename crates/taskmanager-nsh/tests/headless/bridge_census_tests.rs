@@ -649,6 +649,35 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
         session.dismiss_overlay();
     }
 
+    // Reveal + search-online queue through the shared effect lanes
+    // (demo drops them at the platform seam; no feedback fabricated).
+    session.request_reveal_selected();
+    assert!(
+        session.view_model().proc_action_feedback.is_none(),
+        "demo row freezes a valid identity, so reveal submits"
+    );
+    session.request_search_online_selected();
+    assert!(session.view_model().proc_action_feedback.is_none());
+    #[cfg(target_os = "linux")]
+    {
+        use taskforest_core::core::process::ProcessSignal;
+        session.request_process_signal(ProcessSignal::Hangup);
+        assert!(session.view_model().proc_action_feedback.is_none());
+    }
+
+    // An empty process name surfaces the typed no-name feedback
+    // instead of opening a malformed search URL.
+    edit_processes(&mut session.shell, |processes| {
+        if let Some(rows) = processes {
+            rows[0].name.clear();
+        }
+    });
+    session.request_search_online_selected();
+    assert_eq!(
+        session.view_model().proc_action_feedback.as_deref(),
+        Some(t("hint.no_process_name"))
+    );
+
     // Selection change clears copy feedback (GPUI toast lifecycle).
     session.set_proc_action_feedback(Some(format!("{} name: {}", t("hint.copied"), first.name)));
     assert!(session.view_model().proc_action_feedback.is_some());

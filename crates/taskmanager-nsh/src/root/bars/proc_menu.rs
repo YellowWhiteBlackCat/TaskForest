@@ -10,6 +10,8 @@ use super::{publish, spawn_confirm_dialog};
 use crate::bridge::{
     PageKind, ProcCopyField, ProcRow, ProcessBatchAction, SharedSession, ViewModel, borrow_session,
 };
+#[cfg(target_os = "linux")]
+use taskforest_core::core::process::ProcessSignal;
 
 /// Applications batch-action button (GPUI process-menu Kill/Suspend/
 /// Resume parity): arms or submits through the shell gate, then
@@ -82,6 +84,31 @@ fn proc_copy_button(
         .child(text(t(label_key)).text_color(move || theme().foreground))
 }
 
+/// Linux signal button (GPUI `Send SIG…` group parity; platform-axis
+/// gate only, labels verbatim from GPUI).
+#[cfg(target_os = "linux")]
+fn proc_signal_button(
+    label: &'static str,
+    signal: ProcessSignal,
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                {
+                    let mut guard = borrow_session(&press_session);
+                    guard.request_process_signal(signal);
+                }
+                publish(&press_session, bar_model, bar_rows, bar_search);
+            }
+        })
+        .child(text(label).text_color(move || theme().foreground))
+}
+
 /// Batch/tree/copy rows shown when an Applications row is selected.
 pub(crate) fn proc_action_rows(
     bar_session: SharedSession,
@@ -101,6 +128,61 @@ pub(crate) fn proc_action_rows(
             let press_search = bar_search;
             let feedback_model = bar_model;
             move || {
+                let mut tail_row = view()
+                    .flex_row()
+                    .gap_2()
+                    .child(
+                        nsh_base::button()
+                            .on_press({
+                                let press_session = press_session.clone();
+                                move || {
+                                    {
+                                        let mut guard = borrow_session(&press_session);
+                                        guard.request_reveal_selected();
+                                    }
+                                    publish(&press_session, press_model, press_rows, press_search);
+                                }
+                            })
+                            .child(
+                                text(t("proc.open_location"))
+                                    .text_color(move || theme().foreground),
+                            ),
+                    )
+                    .child(
+                        nsh_base::button()
+                            .on_press({
+                                let press_session = press_session.clone();
+                                move || {
+                                    {
+                                        let mut guard = borrow_session(&press_session);
+                                        guard.request_search_online_selected();
+                                    }
+                                    publish(&press_session, press_model, press_rows, press_search);
+                                }
+                            })
+                            .child(
+                                text(t("proc.search_online"))
+                                    .text_color(move || theme().foreground),
+                            ),
+                    );
+                #[cfg(target_os = "linux")]
+                {
+                    for (label, signal) in [
+                        ("Send SIGHUP", ProcessSignal::Hangup),
+                        ("Send SIGINT", ProcessSignal::Interrupt),
+                        ("Send SIGUSR1", ProcessSignal::User1),
+                        ("Send SIGUSR2", ProcessSignal::User2),
+                    ] {
+                        tail_row = tail_row.child(proc_signal_button(
+                            label,
+                            signal,
+                            press_session.clone(),
+                            press_model,
+                            press_rows,
+                            press_search,
+                        ));
+                    }
+                }
                 view()
                     .flex_col()
                     .gap_2()
@@ -204,7 +286,8 @@ pub(crate) fn proc_action_rows(
                                         .text_color(move || theme().foreground)
                                     }
                                 },
-                            )),
+                            ))
+                            .child(tail_row),
                     )
             }
         },

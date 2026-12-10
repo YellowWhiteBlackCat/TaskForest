@@ -12,7 +12,11 @@ use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
 use taskforest_core::core::failure::FailureKind;
-use taskforest_core::core::process::{ProcessBatchAction, ProcessItem, ProcessLiveKey};
+#[cfg(target_os = "linux")]
+use taskforest_core::core::process::ProcessSignal;
+use taskforest_core::core::process::{
+    FrozenProcessIdentity, ProcessBatchAction, ProcessItem, ProcessLiveKey,
+};
 use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskforest_core::core::time::unix_millis;
@@ -40,9 +44,14 @@ use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
 use taskmanager_application::PlatformEffect;
-use taskmanager_application::{DirectoryUsageRequest, RefreshRequest};
+use taskmanager_application::{
+    DirectoryUsageRequest, RefreshRequest, ResourceRevealRequest, UrlOpenRequest,
+};
+use taskmanager_shell::presentation::search_url_for;
 use taskmanager_shell::presentation::smart::smart_section_visible;
-use taskmanager_shell::{ShellApp, SortCol, StartupStatusFilter, queue_effect};
+use taskmanager_shell::{
+    ProcessControlAvailability, ShellApp, SortCol, StartupStatusFilter, queue_effect,
+};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -647,6 +656,72 @@ impl Session {
             super::ProcCopyField::Cmdline => item.cmdline.clone(),
         });
         (text, field.what())
+    }
+
+    /// Frozen exact identity of the selected row (menu-action target
+    /// authority; `None` without a validated start token).
+    fn selected_frozen_process(&self) -> Option<FrozenProcessIdentity> {
+        self.selected_process_item()
+            .and_then(|item| FrozenProcessIdentity::from_process(&item))
+    }
+
+    /// Reveal the selected process's executable location through the
+    /// shared effect lane (GPUI `request_reveal_process` parity).
+    pub fn request_reveal_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.selected_process_item() else {
+            return;
+        };
+        let Some(target) = FrozenProcessIdentity::from_process(&item) else {
+            self.proc_action_feedback = Some(format!(
+                "{}: process identity unavailable",
+                t("hint.could_not_open_location")
+            ));
+            return;
+        };
+        let request = ResourceRevealRequest {
+            target,
+            cached_executable: item.current_exe_path().map(ToOwned::to_owned),
+        };
+        self.queue(Some(PlatformEffect::RevealResource(request)));
+    }
+
+    /// Open a web search for the selected process name through the
+    /// shared effect lane (GPUI `apply_search_online` parity); an
+    /// empty name surfaces the typed no-name feedback instead.
+    pub fn request_search_online_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.selected_process_item() else {
+            return;
+        };
+        if item.name.trim().is_empty() {
+            self.proc_action_feedback = Some(t("hint.no_process_name").to_owned());
+            return;
+        }
+        let request = UrlOpenRequest {
+            url: search_url_for(&item.name),
+        };
+        self.queue(Some(PlatformEffect::OpenUrl(request)));
+    }
+
+    /// Send a signal to the selected process (GPUI Linux signal group
+    /// parity): capability-gated, exact frozen target, no fabricated
+    /// submission when the lane is unavailable.
+    #[cfg(target_os = "linux")]
+    pub fn request_process_signal(&mut self, signal: ProcessSignal) {
+        self.proc_action_feedback = None;
+        // Same capability gate GPUI's menu applies, read through the
+        // composed availability projection (single authority).
+        if matches!(
+            self.shell.process_control_availability(),
+            ProcessControlAvailability::CapabilityUnavailable { .. }
+        ) {
+            return;
+        }
+        let Some(target) = self.selected_frozen_process() else {
+            return;
+        };
+        self.queue(Some(PlatformEffect::ProcessSignal { target, signal }));
     }
 
     /// Header-click sort: same column toggles direction, a new column
