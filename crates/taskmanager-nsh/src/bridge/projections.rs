@@ -688,6 +688,8 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         disk_aggregate_series: Vec::new(),
         disk_partition_lines: Vec::new(),
         disk_usage_lines: Vec::new(),
+        smart_details: None,
+        smart_visible: false,
         perf_detail: None,
         cpu_spark: String::new(),
         mem_spark: String::new(),

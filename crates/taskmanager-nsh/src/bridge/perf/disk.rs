@@ -448,3 +448,77 @@ fn usage_totals_text(snapshot: &DirectoryUsageSnapshot, units: UnitPreferences) 
     }
     text
 }
+
+/// SMART dialog body text replicating GPUI `render_smart_dialog`:
+/// identity + availability rows, temperature with its critical
+/// qualifier, sensor rows, endurance/spare readouts with the dialog's
+/// note clauses, power-on hours in the dialog's h/yr/d spelling, and
+/// the critical-warning line. `None` when the SMART section is not
+/// visible for this disk.
+pub(crate) fn smart_details_text(disk: &DiskMetrics) -> Option<String> {
+    if !smart_section_visible(disk) {
+        return None;
+    }
+    let mut rows = vec![
+        format!(
+            "{}: {}",
+            t("common.disk"),
+            disk.name.trim_start_matches("/dev/")
+        ),
+        format!(
+            "{}: {}",
+            t("disk.smart_status"),
+            t(smart_availability_i18n_key(disk.smart_availability))
+        ),
+    ];
+    if let Some(temperature) = disk.smart_temperature_c {
+        let label = smart_temperature_label(
+            t("common.temperature"),
+            disk.smart_critical_warning == Some(true),
+        );
+        let value = match disk.smart_temp_critical_c {
+            Some(critical) if critical > 0.0 => {
+                format!("{temperature:.0} °C  (critical: {critical:.0} °C)")
+            }
+            _ => format!("{temperature:.0} °C"),
+        };
+        rows.push(format!("{label}: {value}"));
+    }
+    if let Some(critical) = disk.smart_temp_critical_c
+        && disk.smart_temperature_c.is_none()
+    {
+        rows.push(format!("{}: {critical:.0} °C", t("disk.critical_temp")));
+    }
+    for (index, temperature) in disk.smart_temperature_sensors_c.iter().enumerate() {
+        if temperature.is_finite() {
+            rows.push(format!(
+                "{} {}: {temperature:.0} °C",
+                t("disk.temperature_sensor"),
+                index + 1
+            ));
+        }
+    }
+    if let Some(percent) = disk.smart_percent_used {
+        let value = endurance_used_readout(Some(percent), Some(t("disk.exceeded_rated_life")));
+        rows.push(format!("{}: {value}", t("disk.endurance_used")));
+    }
+    if disk.smart_available_spare_pct.is_some() {
+        let value = spare_pool_readout(disk, Some(t("disk.spare_warning_clause")));
+        rows.push(format!("{}: {value}", t("disk.available_spare")));
+    }
+    if let Some(hours) = disk.smart_power_on_hours {
+        let days = hours / 24;
+        rows.push(format!(
+            "{}: {hours} h  ({:.1} yr, {days} d)",
+            t("disk.power_on_hours"),
+            days as f64 / 365.25
+        ));
+    }
+    if let Some(count) = disk.smart_unsafe_shutdowns {
+        rows.push(format!("{}: {count}", t("disk.unsafe_shutdowns")));
+    }
+    if disk.smart_critical_warning == Some(true) {
+        rows.push(t("disk.warning_text").to_owned());
+    }
+    Some(rows.join("\n"))
+}

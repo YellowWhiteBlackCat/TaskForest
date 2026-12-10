@@ -36,7 +36,7 @@ use crate::bridge::{
 use crate::theme_binding::{tokens_for, tokens_for_skin_fonts};
 use bars::{
     about_app_bar, about_bar, action_bar, alerts_bar, containers_bar, health_bar, help_bar,
-    properties_bar, service_details_bar,
+    properties_bar, service_details_bar, smart_details_bar,
 };
 use charts::{chart_window, performance_charts};
 use run_bars::{affinity_bar, diagnostic_bar, dialog_bar, first_run_bar, run_task_bar};
@@ -484,6 +484,12 @@ pub fn TaskForestRoot() -> impl IntoElement {
             bar_search,
         ))
         .child(health_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(smart_details_bar(
             bar_session.clone(),
             bar_model,
             bar_rows,

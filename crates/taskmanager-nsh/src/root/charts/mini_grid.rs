@@ -7,8 +7,10 @@ use taskmanager_application::i18n::t;
 use taskmanager_shell::presentation::missing_value;
 
 use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
+use super::publish;
 use super::selected_kind;
 use crate::bridge::ViewModel;
+use crate::bridge::{ProcRow, SharedSession, borrow_session};
 
 /// Per-core mini-chart grid (CPU page): one small canvas per logical
 /// core under its GPUI cell label.
@@ -145,6 +147,34 @@ pub(super) fn directory_usage_panel(bar_model: Signal<ViewModel>) -> impl IntoEl
                     text(move || panel_model.get().disk_usage_lines.join("\n"))
                         .text_color(move || theme().foreground),
                 )
+        },
+    )
+}
+
+/// SMART details affordance under the disk panels (GPUI's disk footer
+/// action): opens the shared SMART dialog bar for the selected disk.
+pub(super) fn smart_button(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let button_model = bar_model;
+    when(
+        move || selected_kind(&button_model.get()) == "disk" && button_model.get().smart_visible,
+        move || {
+            nsh_base::button()
+                .on_press({
+                    let press_session = bar_session.clone();
+                    move || {
+                        {
+                            let mut guard = borrow_session(&press_session);
+                            guard.open_smart_details();
+                        }
+                        publish(&press_session, bar_model, bar_rows, bar_search);
+                    }
+                })
+                .child(text(t("disk.smart_health")).text_color(move || theme().foreground))
         },
     )
 }

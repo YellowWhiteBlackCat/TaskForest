@@ -669,3 +669,72 @@ fn directory_usage_panel_projects_totals_entries_and_targeting() {
         "foreign-root snapshot stays idle for this disk: {lines:?}"
     );
 }
+
+#[test]
+fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
+    use taskforest_core::core::metrics::SmartAvailability;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let disk_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .map(|row| row.key.clone())
+        .expect("demo disk row");
+    session.select_device(&disk_key);
+    assert!(
+        !session.view_model().smart_visible,
+        "fixture disk exposes no SMART section"
+    );
+    session.open_smart_details();
+    assert!(
+        session.view_model().smart_details.is_none(),
+        "dialog never opens for a disk without a SMART section"
+    );
+
+    let mut snap = (*session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("demo snapshot"))
+    .clone();
+    snap.disks[0].smart_availability = SmartAvailability::Available;
+    snap.disks[0].smart_temperature_c = Some(41.0);
+    snap.disks[0].smart_temp_critical_c = Some(80.0);
+    snap.disks[0].smart_temperature_sensors_c = vec![36.5];
+    snap.disks[0].smart_percent_used = Some(12.0);
+    snap.disks[0].smart_power_on_hours = Some(9000);
+    snap.disks[0].smart_unsafe_shutdowns = Some(3);
+    snap.disks[0].smart_critical_warning = Some(false);
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
+    );
+    session.select_device(&disk_key);
+    assert!(session.view_model().smart_visible);
+    assert!(
+        session.view_model().smart_details.is_none(),
+        "dialog text stays closed until opened"
+    );
+    session.open_smart_details();
+    let text = session
+        .view_model()
+        .smart_details
+        .expect("SMART dialog opens for the seeded disk");
+    assert!(
+        text.contains("41 °C  (critical: 80 °C)"),
+        "temperature row uses the dialog critical spelling:\n{text}"
+    );
+    assert!(text.contains(t("disk.endurance_used")), "{text}");
+    assert!(text.contains("9000 h"), "power-on dialog spelling:\n{text}");
+    assert!(text.contains(t("disk.unsafe_shutdowns")), "{text}");
+    assert!(
+        !text.contains(t("disk.warning_text")),
+        "no critical warning line when the flag is false:\n{text}"
+    );
+    session.close_smart_details();
+    assert!(session.view_model().smart_details.is_none());
+}

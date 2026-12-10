@@ -6,6 +6,7 @@
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::{AppPage, ProcessAffinityState};
+use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::{SearchSlot, SortDir};
 
@@ -279,6 +280,10 @@ impl Session {
         let disk_usage_lines = selected_disk.map_or_else(Vec::new, |disk| {
             perf::directory_usage_lines(store.directory_usage.as_ref(), disk, units)
         });
+        let smart_visible = selected_disk.is_some_and(smart_section_visible);
+        let smart_details = (self.local_bar == LocalBar::SmartDetails)
+            .then(|| selected_disk.and_then(perf::smart_details_text))
+            .flatten();
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
             cpu: &cpu_tail,
@@ -437,6 +442,8 @@ impl Session {
             disk_aggregate_series,
             disk_partition_lines,
             disk_usage_lines,
+            smart_details,
+            smart_visible,
             perf_detail: perf::perf_detail(
                 &self.shell,
                 snapshot,
