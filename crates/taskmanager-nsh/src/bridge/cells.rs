@@ -199,7 +199,12 @@ pub(super) fn selected_detail_text(
 pub struct SidebarDeviceView {
     pub key: String,
     pub title: String,
-    pub detail: String,
+    /// First caption line (GPUI `cap1`): brand/VRAM/activity headline.
+    pub cap1: String,
+    /// Second caption line (GPUI `cap2`): usage/rate detail. The status
+    /// badge, when the device is not healthy, is appended here — the
+    /// same line the GPUI row paints dimmed.
+    pub cap2: String,
     /// Unicode sparkline of the device's recent samples (empty when
     /// the correlated ring has no measured points yet).
     pub spark: String,

@@ -1,4 +1,5 @@
-use super::{PageKind, Session, SessionStatus, sparkline};
+use super::projections::sparkline;
+use super::{PageKind, Session, SessionStatus};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::edit_processes;

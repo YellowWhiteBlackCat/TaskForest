@@ -1,4 +1,6 @@
 use super::Session;
+use taskmanager_application::i18n::t;
+use taskmanager_shell::viewmodel::StatRow;
 
 #[test]
 fn sidebar_devices_follow_categories_overrides_and_order() {
@@ -205,4 +207,220 @@ fn sidebar_edit_mode_shows_hidden_and_toggles_override() {
             assert_eq!(after.first(), before.get(1));
         }
     }
+}
+
+fn row_value<'a>(rows: &'a [StatRow], label_key: &'static str) -> Option<&'a str> {
+    let label = t(label_key);
+    rows.iter()
+        .find(|row| row.label() == label)
+        .and_then(|row| row.value())
+}
+
+#[test]
+fn sidebar_captions_replicate_gpui_lines() {
+    use taskmanager_application::i18n::t;
+    let session = Session::demo();
+    let model = session.view_model();
+    let cpu = model
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key == "cpu")
+        .expect("cpu row");
+    assert_eq!(cpu.cap1, "Intel(R) Core(TM) Ultra 7 358H");
+    assert!(cpu.cap2.contains('%'), "cpu usage caption: {}", cpu.cap2);
+    let memory = model
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key == "memory")
+        .expect("memory row");
+    assert!(
+        memory.cap1.contains(" / "),
+        "memory used/total: {}",
+        memory.cap1
+    );
+    assert!(memory.cap2.contains('%'), "memory percent: {}", memory.cap2);
+    let disk = model
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .expect("disk row");
+    assert_eq!(disk.title, "TiPro9000 2TB");
+    assert!(
+        disk.cap1.contains('%'),
+        "disk activity caption: {}",
+        disk.cap1
+    );
+    assert!(
+        disk.cap2.starts_with("nvme0n1") && disk.cap2.contains("NVMe SSD"),
+        "disk base/type caption: {}",
+        disk.cap2
+    );
+    let net = model
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("network:"))
+        .expect("network row");
+    assert!(net.title.contains("wlan0"), "nic heading: {}", net.title);
+    assert!(
+        net.cap1.contains(t("sidebar.send_label")),
+        "send/recv caption: {}",
+        net.cap1
+    );
+    let gpu = model
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("gpu row");
+    assert!(
+        gpu.title.contains("Intel Graphics"),
+        "gpu identity heading: {}",
+        gpu.title
+    );
+}
+
+#[test]
+fn perf_detail_cpu_default_projects_live_spec_and_core_labels() {
+    use taskmanager_application::i18n::t;
+    let session = Session::demo();
+    let detail = session
+        .view_model()
+        .perf_detail
+        .expect("default cpu detail projects");
+    assert_eq!(detail.key, "cpu");
+    assert_eq!(detail.title, t("common.cpu"));
+    assert_eq!(detail.subtitle, "Intel(R) Core(TM) Ultra 7 358H");
+    assert!(
+        row_value(&detail.stats, "common.utilization").is_some_and(|v| v.contains('%')),
+        "utilization row carries the observed percent"
+    );
+    assert_eq!(row_value(&detail.stats, "cpu.processes"), Some("347"));
+    assert!(row_value(&detail.stats, "common.up_time").is_some());
+    assert!(
+        row_value(&detail.stats, "cpu.cpufreq_driver").is_some_and(|v| v.contains("intel_pstate")),
+        "spec rows project the policy facts"
+    );
+    assert!(
+        !detail.core_labels.is_empty()
+            && detail.core_labels.iter().any(|label| label.contains('%')),
+        "per-core labels project measured usage: {:?}",
+        detail.core_labels
+    );
+}
+
+#[test]
+fn perf_detail_memory_rows_follow_gpui_order_and_gates() {
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session
+        .view_model()
+        .perf_detail
+        .expect("memory detail projects");
+    assert_eq!(detail.key, "memory");
+    assert!(detail.subtitle.starts_with(t("mem.total")));
+    let labels: Vec<&str> = detail.stats.iter().map(|row| row.label()).collect();
+    assert_eq!(
+        &labels[..4],
+        &[
+            t("mem.in_use"),
+            t("mem.available"),
+            t("mem.hardware_reserved"),
+            t("mem.cached")
+        ]
+    );
+    assert_eq!(
+        labels[4],
+        t("mem.buffers"),
+        "buffers gate inserts at index 4"
+    );
+    assert!(labels.contains(&t("mem.committed")));
+    assert!(labels.contains(&t("mem.zram_swap")));
+    assert!(labels.contains(&t("mem.usage_rate")));
+    assert!(
+        row_value(&detail.stats, "mem.in_use").is_some_and(|v| v.contains('(')),
+        "in-use row shows the observed percent pair"
+    );
+}
+
+#[test]
+fn perf_detail_disk_network_gpu_project_titles_vitals_and_lanes() {
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    let keys: Vec<String> = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .map(|row| row.key.clone())
+        .collect();
+    let disk_key = keys
+        .iter()
+        .find(|key| key.starts_with("disk:"))
+        .expect("demo disk")
+        .clone();
+    session.select_device(&disk_key);
+    let model = session.view_model();
+    let detail = model.perf_detail.as_ref().expect("disk detail projects");
+    assert_eq!(detail.title, "TiPro9000 2TB");
+    assert!(
+        detail.vital.as_deref().is_some_and(|v| v.contains(" / ")),
+        "disk vital line carries used/total"
+    );
+    assert_eq!(detail.stats[0].label(), t("device.status"));
+    assert!(row_value(&detail.stats, "disk.active_time").is_some_and(|v| v.contains('%')));
+    assert!(row_value(&detail.stats, "disk.read").is_some_and(|v| v != "—"));
+    assert!(
+        !model.disk_read_series.is_empty() && !model.disk_write_series.is_empty(),
+        "selected disk projects both direction lanes"
+    );
+    assert!(
+        model.disk_lane_peak > 0.0,
+        "shared lane peak is floored positive"
+    );
+
+    let net_key = keys
+        .iter()
+        .find(|key| key.starts_with("network:"))
+        .expect("demo network")
+        .clone();
+    session.select_device(&net_key);
+    let model = session.view_model();
+    let detail = model.perf_detail.as_ref().expect("network detail projects");
+    assert!(
+        detail.title.contains("TaskForest Lab") && detail.title.contains("wlan0"),
+        "wireless title surfaces the SSID: {}",
+        detail.title
+    );
+    assert_eq!(detail.subtitle, "192.168.1.42");
+    assert!(detail.vital.is_some(), "network vital line projects");
+    assert_eq!(row_value(&detail.stats, "net.ipv4"), Some("192.168.1.42"));
+    assert!(row_value(&detail.stats, "net.receive").is_some_and(|v| v != "—"));
+    assert!(
+        !model.net_rx_series.is_empty() && !model.net_tx_series.is_empty(),
+        "selected adapter projects rx/tx lanes"
+    );
+
+    let gpu_key = keys
+        .iter()
+        .find(|key| key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session
+        .view_model()
+        .perf_detail
+        .expect("gpu detail projects");
+    assert_eq!(detail.stats[0].label(), t("device.status"));
+    assert!(row_value(&detail.stats, "common.utilization").is_some_and(|v| v.contains('%')));
+    assert_eq!(row_value(&detail.stats, "common.driver"), Some("xe"));
+    assert!(row_value(&detail.stats, "common.temperature").is_some_and(|v| v.contains("48")));
+}
+
+#[test]
+fn perf_detail_unknown_device_is_absent_not_fabricated() {
+    let mut session = Session::demo();
+    session.select_device("disk:no-such-device");
+    assert!(
+        session.view_model().perf_detail.is_none(),
+        "an unknown device key projects no detail page"
+    );
 }
