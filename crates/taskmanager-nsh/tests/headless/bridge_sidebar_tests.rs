@@ -738,3 +738,37 @@ fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
     session.close_smart_details();
     assert!(session.view_model().smart_details.is_none());
 }
+
+#[test]
+fn cpu_detail_projects_msr_empty_section_and_thermal_segments() {
+    use taskmanager_application::i18n::t;
+    let session = Session::demo();
+    let detail = session
+        .view_model()
+        .perf_detail
+        .expect("cpu detail projects");
+    // The demo MSR session is Ready with an empty package inventory:
+    // GPUI renders the typed none line, never fabricated registers.
+    assert_eq!(
+        row_value(&detail.stats, "cpu.msr_readouts"),
+        Some(t("cpu.msr_readouts_none")),
+        "accepted-but-empty MSR payload renders the none line"
+    );
+    // Seeded thermal-status readouts surface as spec segment rows.
+    assert!(
+        detail
+            .stats
+            .iter()
+            .any(|row| row.label() == t("cpu.thermal_status")),
+        "thermal status segments project into the spec rows"
+    );
+    // No RAPL session was begun in demo: the package-power section is
+    // absent entirely (GPUI Hidden), not a zero-watt row.
+    assert!(
+        detail
+            .stats
+            .iter()
+            .all(|row| row.label() != t("cpu.package_power")),
+        "package-power section stays absent without an accepted payload"
+    );
+}
