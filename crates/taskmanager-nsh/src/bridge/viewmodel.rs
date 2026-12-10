@@ -502,6 +502,7 @@ impl Session {
                     .take(MAX_ROWS)
                     .collect()
             }),
+            alert_transfer_feedback: self.alert_transfer_feedback.clone(),
             disk_rows,
             device_rows,
             sort_text: {

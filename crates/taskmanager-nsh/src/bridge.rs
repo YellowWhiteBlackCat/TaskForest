@@ -280,6 +280,9 @@ pub struct ViewModel {
     pub alerts: Option<Vec<ListRow>>,
     /// Alert-rules manager rows while its bar is open; `None` when closed.
     pub alert_rules: Option<Vec<AlertRuleRowView>>,
+    /// Localized alert-rule transfer feedback line while pending
+    /// display (export/import outcome); `None` when idle.
+    pub alert_transfer_feedback: Option<String>,
     /// Disk inventory rows for the Performance page (SMART targets).
     pub disk_rows: Vec<ListRow>,
     /// GPU and network device rows for the Performance page.
@@ -403,6 +406,7 @@ pub struct Session {
     service_log_export: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     service_log_export_notice: Option<String>,
     proc_action_feedback: Option<String>,
+    alert_transfer_feedback: Option<String>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
     gpu_memory_histories: std::collections::HashMap<String, std::collections::VecDeque<f32>>,
@@ -454,6 +458,7 @@ impl Session {
             service_log_export: None,
             service_log_export_notice: None,
             proc_action_feedback: None,
+            alert_transfer_feedback: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
             gpu_memory_histories: std::collections::HashMap::new(),

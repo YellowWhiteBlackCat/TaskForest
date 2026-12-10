@@ -774,6 +774,46 @@ fn alert_rules_manager_projects_and_edits_managed_rules() {
             .all(|row| row.id != first.id),
         "removed rule leaves the manager"
     );
+
+    // Clipboard transfer round-trip: export the current set, then
+    // import it back through the merge seam; garbage folds to the
+    // typed failed feedback with no partial application.
+    let exported = session
+        .export_alert_rules_text()
+        .expect("managed rules serialize");
+    assert!(
+        exported.contains("custom-1"),
+        "export carries the custom rule"
+    );
+    let succeeded = |action_key: &'static str| {
+        t("feedback.action_succeeded")
+            .replace("{action}", t(action_key))
+            .replace("{target}", t("alerts.manage"))
+    };
+    let failed = |action_key: &'static str| {
+        t("feedback.action_failed")
+            .replace("{action}", t(action_key))
+            .replace("{target}", t("alerts.manage"))
+    };
+    session.import_alert_rules_text("not json");
+    assert_eq!(
+        session.view_model().alert_transfer_feedback.as_deref(),
+        Some(failed("common.import").as_str())
+    );
+    session.import_alert_rules_text(&exported);
+    assert_eq!(
+        session.view_model().alert_transfer_feedback.as_deref(),
+        Some(succeeded("common.import").as_str())
+    );
+    assert!(
+        session
+            .view_model()
+            .alert_rules
+            .expect("manager stays open")
+            .iter()
+            .any(|row| row.id == "custom-1"),
+        "round-tripped custom rule survives the merge"
+    );
     session.close_alert_rules();
     assert!(session.view_model().alert_rules.is_none());
 }

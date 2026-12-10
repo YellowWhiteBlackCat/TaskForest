@@ -92,8 +92,10 @@
   Stage 14 已完成 Dashboard 指标窗口与统计选择（每页 2 指标的 owner
   分页规则、上一页/下一页 pill、每图 Latest/Peak 选择 pill；读数行
   随窗口收敛；事件面板/已保存视图未接）。
+  Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
+  经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
   尚未完成：
-  Startup 基线增量、规则导入导出、Hardware 图形面，以及对话框、
+  Startup 基线增量、Hardware 图形面、事件面板/已保存视图，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

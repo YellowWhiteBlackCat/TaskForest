@@ -172,6 +172,104 @@ pub(crate) fn alert_rules_bar(
                 .flex_col()
                 .gap_2()
                 .child(text(t("alerts.manager_help")).text_color(move || theme().foreground))
+                .child(
+                    view()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            nsh_base::button()
+                                .on_press({
+                                    let press_session = add_signals.session.clone();
+                                    move || {
+                                        let exported = {
+                                            let guard = borrow_session(&press_session);
+                                            guard.export_alert_rules_text()
+                                        };
+                                        match exported {
+                                            Ok(text) => {
+                                                let done_session = press_session.clone();
+                                                spawn(async move {
+                                                    let _ = set_clipboard_text(text).await;
+                                                    {
+                                                        let mut guard =
+                                                            borrow_session(&done_session);
+                                                        guard.record_alert_transfer_feedback(
+                                                            "common.export",
+                                                            true,
+                                                        );
+                                                    }
+                                                    publish(
+                                                        &done_session,
+                                                        add_signals.model,
+                                                        add_signals.rows,
+                                                        add_signals.search,
+                                                    );
+                                                });
+                                            }
+                                            Err(_) => {
+                                                {
+                                                    let mut guard = borrow_session(&press_session);
+                                                    guard.record_alert_transfer_feedback(
+                                                        "common.export",
+                                                        false,
+                                                    );
+                                                }
+                                                publish(
+                                                    &press_session,
+                                                    add_signals.model,
+                                                    add_signals.rows,
+                                                    add_signals.search,
+                                                );
+                                            }
+                                        }
+                                    }
+                                })
+                                .child(
+                                    text(t("common.export")).text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            nsh_base::button()
+                                .on_press({
+                                    let press_session = add_signals.session.clone();
+                                    move || {
+                                        let done_session = press_session.clone();
+                                        spawn(async move {
+                                            let text = clipboard_text().await;
+                                            {
+                                                let mut guard = borrow_session(&done_session);
+                                                guard.import_alert_rules_text(&text);
+                                            }
+                                            publish(
+                                                &done_session,
+                                                add_signals.model,
+                                                add_signals.rows,
+                                                add_signals.search,
+                                            );
+                                        });
+                                    }
+                                })
+                                .child(
+                                    text(t("common.import")).text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(when(
+                            move || bar_model.get().alert_transfer_feedback.is_some(),
+                            {
+                                let shown_model = bar_model;
+                                move || {
+                                    text(move || {
+                                        shown_model
+                                            .get()
+                                            .alert_transfer_feedback
+                                            .clone()
+                                            .unwrap_or_default()
+                                    })
+                                    .text_color(move || theme().foreground)
+                                }
+                            },
+                        )),
+                )
                 .child(each(
                     move || list_model.get().alert_rules.clone().unwrap_or_default(),
                     |row: &AlertRuleRowView| row.id.clone(),

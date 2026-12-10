@@ -640,6 +640,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         properties: None,
         alerts: None,
         alert_rules: None,
+        alert_transfer_feedback: None,
         disk_rows: Vec::new(),
         device_rows: Vec::new(),
         sort_text: String::new(),

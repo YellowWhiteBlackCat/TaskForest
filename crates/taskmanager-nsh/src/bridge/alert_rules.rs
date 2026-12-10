@@ -6,9 +6,12 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use taskforest_core::core::alerts::{AlertMetric, AlertRule, AlertRuleId, AlertSeverity};
+use taskforest_core::core::alerts::{
+    AlertMetric, AlertRule, AlertRuleConflictPolicy, AlertRuleId, AlertRuleTransferEntry,
+    AlertSeverity, export_alert_rules_json, import_alert_rules_json,
+};
 use taskforest_core::core::metrics::DiskMetrics;
-use taskmanager_application::{ManagedAlertRule, ManagedAlertRuleEdit};
+use taskmanager_application::{AlertRuleImportMode, ManagedAlertRule, ManagedAlertRuleEdit};
 
 use super::Session;
 use super::devices::LocalBar;
@@ -184,6 +187,7 @@ impl Session {
     /// panel parity, reached from the Alerts surface manage action).
     pub fn open_alert_rules(&mut self) {
         self.local_bar = LocalBar::AlertRules;
+        self.alert_transfer_feedback = None;
     }
 
     /// Close the alert-rules manager bar.
@@ -252,5 +256,57 @@ impl Session {
             5.0,
         );
         self.edit_alert_rule(ManagedAlertRuleEdit::Add(ManagedAlertRule::new(rule, true)));
+    }
+
+    /// Record the transient transfer feedback line (GPUI
+    /// `action_feedback` template composition verbatim).
+    pub fn record_alert_transfer_feedback(&mut self, action_key: &'static str, succeeded: bool) {
+        let template = t(if succeeded {
+            "feedback.action_succeeded"
+        } else {
+            "feedback.action_failed"
+        });
+        self.alert_transfer_feedback = Some(
+            template
+                .replace("{action}", t(action_key))
+                .replace("{target}", t("alerts.manage")),
+        );
+    }
+
+    /// Serialize the managed rules for clipboard export (GPUI
+    /// transfer-entries fold over the current managed set).
+    pub fn export_alert_rules_text(&self) -> Result<String, String> {
+        let entries: Vec<AlertRuleTransferEntry> = self
+            .shell
+            .projection()
+            .alert_center
+            .managed_rules()
+            .iter()
+            .map(|managed| AlertRuleTransferEntry::new(managed.rule.clone(), managed.enabled))
+            .collect();
+        export_alert_rules_json(&entries).map_err(|error| error.to_string())
+    }
+
+    /// Import rules from clipboard text (GPUI import parity): parse
+    /// the transfer document, then merge with ReplaceExisting through
+    /// the one shell edit seam. Any failure folds to the typed failed
+    /// feedback line; nothing is partially applied.
+    pub fn import_alert_rules_text(&mut self, text: &str) {
+        let result = import_alert_rules_json(text)
+            .map(|entries| {
+                entries
+                    .into_iter()
+                    .map(ManagedAlertRule::from)
+                    .collect::<Vec<_>>()
+            })
+            .and_then(|rules| {
+                self.shell
+                    .edit_alert_rules(ManagedAlertRuleEdit::Import {
+                        rules,
+                        mode: AlertRuleImportMode::Merge(AlertRuleConflictPolicy::ReplaceExisting),
+                    })
+                    .map(|_| ())
+            });
+        self.record_alert_transfer_feedback("common.import", result.is_ok());
     }
 }
