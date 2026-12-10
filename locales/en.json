@@ -287,7 +287,8 @@
   "gpu.graph_memory": "Memory",
   "gpu.graph_dedicated_memory": "Dedicated VRAM",
   "gpu.graph_shared_memory": "Shared VRAM",
-  "gpu.graph_idle_residency": "Idle residency",  "common.battery": "Battery",
+  "gpu.graph_idle_residency": "Idle residency",
+  "common.battery": "Battery",
   "common.fan": "Fan",
   "common.disk": "Disk",
   "common.network": "Network",
@@ -1521,5 +1522,13 @@
   "duration.hours_minutes": "{hours}h {minutes}m",
   "duration.days_hours_minutes": "{days}d {hours}h {minutes}m",
   "status.demo_snapshot": "Demo snapshot · no host actions",
-  "status.waiting_for_snapshot": "waiting for the first capability snapshot…"
+  "status.waiting_for_snapshot": "waiting for the first capability snapshot…",
+  "proc.container": "Container",
+  "proc.disk_read_total": "Disk read total",
+  "proc.disk_write_total": "Disk write total",
+  "proc_insights.healthy": "Available",
+  "proc_insights.stale": "Process unavailable",
+  "proc_insights.unsupported": "Unsupported by this provider",
+  "proc_insights.thread_id_fallback": "TID",
+  "proc_insights.thread_state_fallback": "State"
 }

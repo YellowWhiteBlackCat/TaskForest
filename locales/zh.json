@@ -1521,5 +1521,13 @@
   "duration.hours_minutes": "{hours}小时 {minutes}分钟",
   "duration.days_hours_minutes": "{days}天 {hours}小时 {minutes}分钟",
   "status.demo_snapshot": "演示快照 · 无主机操作",
-  "status.waiting_for_snapshot": "等待首次硬件能力快照…"
+  "status.waiting_for_snapshot": "等待首次硬件能力快照…",
+  "proc.container": "容器",
+  "proc.disk_read_total": "磁盘读取总量",
+  "proc.disk_write_total": "磁盘写入总量",
+  "proc_insights.healthy": "可用",
+  "proc_insights.stale": "进程不可用",
+  "proc_insights.unsupported": "此提供器不支持",
+  "proc_insights.thread_id_fallback": "TID",
+  "proc_insights.thread_state_fallback": "状态"
 }
