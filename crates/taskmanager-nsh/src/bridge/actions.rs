@@ -67,19 +67,75 @@ impl Session {
         self.close_bar(LocalBar::Help);
     }
 
-    /// Open the frontend-local service-details bar for the cursor service.
+    /// Open the frontend-local service-details bar for the cursor service:
+    /// dependencies through the shared shell effect, then the shell-owned
+    /// log stream (initial query) plus a one-shot snapshot fill — the
+    /// renderer-neutral composed-track path every frontend drives.
     pub fn open_service_details(&mut self) {
         self.local_bar = LocalBar::ServiceDetails;
-        if let Some(service) = self.shell.visible_service_at(self.list_cursor) {
-            let effect = ShellApp::request_service_dependencies(service.id.clone());
-            self.queue(Some(effect));
+        let Some(service) = self.shell.visible_service_at(self.list_cursor).cloned() else {
+            return;
+        };
+        let effect = ShellApp::request_service_dependencies(service.id.clone());
+        self.queue(Some(effect));
+        if service.id.as_str().is_empty() {
+            return;
         }
+        let stream_effect = self.shell.open_service_log_for(service.id.clone());
+        self.queue(stream_effect);
+        self.queue(Some(ShellApp::request_service_log_snapshot(
+            service.id.clone(),
+        )));
     }
 
-    /// Close the service-details bar.
+    /// Close the service-details bar and its log stream.
     pub fn close_service_details(&mut self) {
         self.shell.service_dependencies.close();
+        self.shell.close_service_log();
         self.close_bar(LocalBar::ServiceDetails);
+    }
+
+    /// Refresh the open log stream with a fresh one-shot snapshot.
+    pub fn refresh_service_logs(&mut self) {
+        let Some(service_id) = self
+            .shell
+            .service_log
+            .as_ref()
+            .and_then(|open| open.service_id().cloned())
+        else {
+            return;
+        };
+        self.queue(Some(ShellApp::request_service_log_snapshot(service_id)));
+    }
+
+    /// Toggle whether the feed polls for new entries.
+    pub fn toggle_service_log_follow(&mut self) {
+        self.shell.toggle_service_log_follow();
+    }
+
+    /// Toggle the open feed between running and paused.
+    pub fn toggle_service_log_pause(&mut self) {
+        self.shell.toggle_service_log_paused();
+    }
+
+    /// Cycle the open feed's level filter.
+    pub fn cycle_service_log_level(&mut self) {
+        self.shell.cycle_service_log_level();
+    }
+
+    /// Cycle the open feed's time filter.
+    pub fn cycle_service_log_time(&mut self) {
+        self.shell.cycle_service_log_time();
+    }
+
+    /// Queue at most one incremental stream follow per second while the
+    /// details bar is open (called from the drain tick, never rendering).
+    pub fn poll_service_log_follow(&mut self) {
+        if self.local_bar != LocalBar::ServiceDetails {
+            return;
+        }
+        let effect = self.shell.poll_service_log(unix_millis(SystemTime::now()));
+        self.queue(effect);
     }
 
     /// Open the shared ProcessProperties surface for the selected row

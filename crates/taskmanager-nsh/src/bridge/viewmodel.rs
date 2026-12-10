@@ -3,6 +3,10 @@
 //! the session lifecycle) by responsibility; field privacy keeps this
 //! module inside the bridge subtree.
 
+use std::time::SystemTime;
+
+use taskforest_core::core::services::{ServiceLogLevelFilter, ServiceLogTimeFilter};
+use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::{AppPage, ProcessAffinityState};
@@ -24,6 +28,7 @@ use super::projections::{
 };
 use super::properties::{properties_text, unit_prefs};
 use super::series;
+use super::service_details::{log_level_label, log_time_label};
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 use crate::bridge::captions;
 
@@ -96,8 +101,13 @@ impl Session {
             .then(|| diagnostic_text(self.diag_state.as_ref()));
         let about_app = (self.local_bar == LocalBar::AboutApp).then(about_app_text);
         let help = (self.local_bar == LocalBar::Help).then(help_text);
-        let service_details = (self.local_bar == LocalBar::ServiceDetails)
-            .then(|| service_details_text(&self.shell, self.list_cursor));
+        let service_details = (self.local_bar == LocalBar::ServiceDetails).then(|| {
+            service_details_text(
+                &self.shell,
+                self.list_cursor,
+                unix_millis(SystemTime::now()) * 1000,
+            )
+        });
         let affinity = (self.local_bar == LocalBar::Affinity).then(|| {
             match self.shell.process_affinity_state() {
                 ProcessAffinityState::Closed => t("status.waiting_for_snapshot").to_owned(),
@@ -284,6 +294,7 @@ impl Session {
         let smart_details = (self.local_bar == LocalBar::SmartDetails)
             .then(|| selected_disk.and_then(perf::smart_details_text))
             .flatten();
+        let log_feed = self.shell.service_log.as_ref().map(|open| &open.feed);
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
             cpu: &cpu_tail,
@@ -318,6 +329,16 @@ impl Session {
             },
             services: service_rows(&self.shell, self.service_filter),
             service_filter: self.service_filter.id_str().to_owned(),
+            service_log_level_label: log_level_label(
+                log_feed.map_or(ServiceLogLevelFilter::All, |feed| feed.level),
+            )
+            .to_owned(),
+            service_log_time_label: log_time_label(
+                log_feed.map_or(ServiceLogTimeFilter::All, |feed| feed.time),
+            )
+            .to_owned(),
+            service_log_paused: log_feed.is_some_and(|feed| feed.paused),
+            service_log_follow: log_feed.is_some_and(|feed| feed.follow),
             startup: startup_rows(store.startup_entries.as_deref().unwrap_or(&[])),
             sessions: session_rows(store.sessions.as_deref().unwrap_or(&[])),
             overlay,

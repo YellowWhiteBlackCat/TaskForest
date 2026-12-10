@@ -435,3 +435,105 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
         "full target is truncated away"
     );
 }
+
+#[test]
+fn service_log_stream_opens_renders_entries_and_controls() {
+    use std::time::SystemTime;
+    use taskforest_core::core::services::{
+        ServiceLogEntry, ServiceLogLevel, ServiceLogLevelFilter, ServiceLogQuery,
+        ServiceLogStreamSnapshot, ServiceLogStreamState, ServiceLogTimeFilter,
+    };
+    use taskforest_core::core::time::unix_millis;
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    session.open_service_details();
+    assert!(
+        session.shell.service_log.is_some(),
+        "opening details opens the shell-owned log stream"
+    );
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    assert!(text.contains(t("svc.logs")), "logs heading:\n{text}");
+    assert!(
+        [
+            t("svc.logs_empty"),
+            t("svc.logs_loading"),
+            t("svc.logs_failed")
+        ]
+        .iter()
+        .any(|line| text.contains(line)),
+        "empty stream renders one typed state line:\n{text}"
+    );
+
+    let service_id = session
+        .shell
+        .service_log
+        .as_ref()
+        .and_then(|open| open.service_id().cloned())
+        .expect("open stream target");
+    let now_ms = unix_millis(SystemTime::now());
+    let query = ServiceLogQuery {
+        service_id: service_id.clone(),
+        level: ServiceLogLevelFilter::All,
+        time: ServiceLogTimeFilter::All,
+        after_cursor: None,
+    };
+    let entries = vec![
+        ServiceLogEntry {
+            cursor: "c1".to_owned(),
+            realtime_timestamp_micros: Some(now_ms * 1000),
+            priority: Some(6),
+            level: ServiceLogLevel::Info,
+            message: "hello-log".to_owned(),
+        },
+        ServiceLogEntry {
+            cursor: "c2".to_owned(),
+            realtime_timestamp_micros: Some(now_ms * 1000),
+            priority: Some(3),
+            level: ServiceLogLevel::Error,
+            message: "bad-thing".to_owned(),
+        },
+    ];
+    let snapshot = ServiceLogStreamSnapshot {
+        state: ServiceLogStreamState::from_query_entries(&query, entries),
+        query,
+    };
+    session
+        .shell
+        .service_log
+        .as_mut()
+        .expect("open stream")
+        .feed
+        .apply_at(snapshot, now_ms);
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    assert!(text.contains("[Info] hello-log"), "info line:\n{text}");
+    assert!(text.contains("[Error] bad-thing"), "error line:\n{text}");
+
+    session.toggle_service_log_pause();
+    assert!(session.view_model().service_log_paused);
+    session.toggle_service_log_follow();
+    assert!(!session.view_model().service_log_follow);
+    session.cycle_service_log_level();
+    assert_eq!(
+        session.view_model().service_log_level_label,
+        t("svc.logs_level_errors")
+    );
+    session.cycle_service_log_time();
+    assert_eq!(
+        session.view_model().service_log_time_label,
+        t("svc.logs_time_hour")
+    );
+    session.refresh_service_logs();
+    assert!(
+        session.shell.service_log.is_some(),
+        "refresh keeps the stream open"
+    );
+    session.close_service_details();
+    assert!(session.shell.service_log.is_none());
+    assert!(session.view_model().service_details.is_none());
+}

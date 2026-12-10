@@ -16,6 +16,10 @@ use crate::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
 
+mod service_details;
+
+pub(super) use service_details::service_details_bar;
+
 pub(super) fn properties_bar(
     bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
@@ -486,21 +490,35 @@ pub(super) fn help_bar(
     )
 }
 
-pub(super) fn service_details_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.service_details.is_some(),
-        |model| model.service_details.clone().unwrap_or_default(),
-        Session::close_service_details,
-    )
+pub(super) fn spawn_confirm_dialog(
+    session: &SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) {
+    let Some(info) = borrow_session(session).view_model().overlay else {
+        return;
+    };
+    let dialog_session = session.clone();
+    spawn(async move {
+        let answer = nsh_base::alert_dialog()
+            .title(info.title.clone())
+            .description(info.body.clone())
+            .cancel("cancel", t("common.cancel"))
+            .destructive("confirm", info.confirm_label.clone())
+            .show()
+            .await;
+        let confirmed = answer.is_ok_and(|result| result.action.as_deref() == Some("confirm"));
+        {
+            let mut guard = borrow_session(&dialog_session);
+            if confirmed {
+                guard.confirm_overlay();
+            } else {
+                guard.dismiss_overlay();
+            }
+        }
+        publish(&dialog_session, model, rows, search);
+    });
 }
 
 fn info_bar<F, G>(
@@ -548,39 +566,4 @@ where
                 )
         }
     })
-}
-
-/// Present the just-armed confirmation through the platform alert
-/// dialog (the GPUI backend renders it as a system modal). The inline
-/// dialog bar remains the fallback when the dialog cannot be shown or
-/// the confirmation was armed from the keyboard instead.
-pub(super) fn spawn_confirm_dialog(
-    session: &SharedSession,
-    model: Signal<ViewModel>,
-    rows: Signal<Vec<ProcRow>>,
-    search: Signal<String>,
-) {
-    let Some(info) = borrow_session(session).view_model().overlay else {
-        return;
-    };
-    let dialog_session = session.clone();
-    spawn(async move {
-        let answer = nsh_base::alert_dialog()
-            .title(info.title.clone())
-            .description(info.body.clone())
-            .cancel("cancel", t("common.cancel"))
-            .destructive("confirm", info.confirm_label.clone())
-            .show()
-            .await;
-        let confirmed = answer.is_ok_and(|result| result.action.as_deref() == Some("confirm"));
-        {
-            let mut guard = borrow_session(&dialog_session);
-            if confirmed {
-                guard.confirm_overlay();
-            } else {
-                guard.dismiss_overlay();
-            }
-        }
-        publish(&dialog_session, model, rows, search);
-    });
 }

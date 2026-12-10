@@ -5,9 +5,14 @@
 //! diagnostic rows, then the four dependency relations with GPUI's
 //! 80-character truncation. The GPUI journal/log feed section is not
 //! yet replicated (NSH-0701 Stage 3b); dependency failure folds to
-//! empty relations exactly as GPUI's projected-default does.
+//! empty relations exactly as GPUI's projected-default does. The log
+//! section renders the shell-owned feed (`visible_service_log_entries`)
+//! with the composed-track availability mapping for the empty states.
 
-use taskforest_core::core::services::{ServiceDeps, ServiceRelationKind, ServiceStatus};
+use taskforest_core::core::services::{
+    ServiceDeps, ServiceLogAvailability, ServiceLogLevelFilter, ServiceLogTimeFilter,
+    ServiceRelationKind, ServiceStatus,
+};
 use taskmanager_application::i18n::t;
 use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::{ALERT_MARKER, missing_value, service_diagnostics_rows};
@@ -16,7 +21,7 @@ use taskmanager_shell::service_cycle_members;
 use super::{ListRow, MAX_ROWS};
 
 /// Selected-service details text for the ServiceDetails bar.
-pub(super) fn service_details_text(shell: &ShellApp, cursor: usize) -> String {
+pub(super) fn service_details_text(shell: &ShellApp, cursor: usize, now_micros: u64) -> String {
     shell
         .visible_service_at(cursor)
         .map(|service| {
@@ -60,6 +65,12 @@ pub(super) fn service_details_text(shell: &ShellApp, cursor: usize) -> String {
             }
             if own_target && dependencies.is_loading() {
                 out.push_str(&format!("\n{}", t("svc.details_loading")));
+            }
+            if shell.service_log.is_some() {
+                out.push_str(&format!("\n{}", t("svc.logs")));
+                for line in log_lines(shell, now_micros) {
+                    out.push_str(&format!("\n{line}"));
+                }
             }
             out
         })
@@ -152,4 +163,57 @@ pub(super) fn service_rows(shell: &ShellApp, filter: ServiceFilter) -> Vec<ListR
             enabled: false,
         })
         .collect()
+}
+
+/// GPUI log pill labels for the feed level filter.
+pub(super) fn log_level_label(filter: ServiceLogLevelFilter) -> &'static str {
+    match filter {
+        ServiceLogLevelFilter::All => t("svc.logs_level_all"),
+        ServiceLogLevelFilter::Errors => t("svc.logs_level_errors"),
+        ServiceLogLevelFilter::WarningsAndErrors => t("svc.logs_level_warnings"),
+        ServiceLogLevelFilter::InfoAndAbove => t("svc.logs_level_info"),
+    }
+}
+
+/// GPUI log pill labels for the feed time filter.
+pub(super) fn log_time_label(filter: ServiceLogTimeFilter) -> &'static str {
+    match filter {
+        ServiceLogTimeFilter::All => t("svc.logs_time_all"),
+        ServiceLogTimeFilter::LastHour => t("svc.logs_time_hour"),
+        ServiceLogTimeFilter::LastDay => t("svc.logs_time_day"),
+    }
+}
+
+/// Log lines for the details section: visible feed entries in GPUI's
+/// `[Level] message` spelling, or the single typed empty-state line
+/// for the open stream's provider availability.
+fn log_lines(shell: &ShellApp, now_micros: u64) -> Vec<String> {
+    let entries = shell.visible_service_log_entries(now_micros);
+    match entries {
+        Some(entries) if !entries.is_empty() => entries
+            .iter()
+            .map(|entry| format!("[{:?}] {}", entry.level, entry.message))
+            .collect(),
+        _ => vec![log_empty_text(shell)],
+    }
+}
+
+fn log_empty_text(shell: &ShellApp) -> String {
+    match shell
+        .service_log_provider_state()
+        .map(|state| state.availability)
+    {
+        Some(ServiceLogAvailability::Empty) => t("svc.logs_empty").to_owned(),
+        Some(ServiceLogAvailability::Loading) => t("svc.logs_loading").to_owned(),
+        Some(ServiceLogAvailability::CaughtUp) => t("svc.logs_time_all").to_owned(),
+        Some(
+            ServiceLogAvailability::Disconnected
+            | ServiceLogAvailability::Unavailable
+            | ServiceLogAvailability::Stale,
+        ) => t("svc.logs_failed").to_owned(),
+        // Available with filters hiding every entry, or no provider
+        // state yet: the loading spelling is the honest pending line
+        // (no fabricated catalog-free text).
+        Some(ServiceLogAvailability::Available) | None => t("svc.logs_loading").to_owned(),
+    }
 }

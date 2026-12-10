@@ -45,8 +45,11 @@
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互，
   Stage 3a 已完成 Services 页第一遍对齐（类型化状态行/周期成员标记、
   状态过滤器、详情行序与诊断行/依赖截断）。
+  Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
+  开流/快照填充/feed 过滤/1Hz follow 轮询，详情文本含日志区，控制条含
+  Refresh/Follow/Pause/Level/Time；Copy/Export 未接）。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互、
-  Services 日志流/feed 状态机，以及 Startup / Users / System 逐页与对话框、
+  Services 日志 Copy/Export，以及 Startup / Users / System 逐页与对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

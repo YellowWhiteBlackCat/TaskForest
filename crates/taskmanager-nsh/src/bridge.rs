@@ -119,6 +119,13 @@ pub struct ViewModel {
     pub startup: Vec<ListRow>,
     /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
     pub service_filter: String,
+    /// Current service-log feed filter labels + pause state for the
+    /// details bar controls (GPUI pill labels).
+    pub service_log_level_label: String,
+    pub service_log_time_label: String,
+    pub service_log_paused: bool,
+    /// Whether the open feed follows (polls) new entries.
+    pub service_log_follow: bool,
     pub sessions: Vec<ListRow>,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
@@ -392,6 +399,7 @@ impl Session {
             platform.set_telemetry_interval(self.shell.telemetry_interval());
             let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
         }
+        self.poll_service_log_follow();
     }
 
     fn close_bar(&mut self, bar: LocalBar) {
