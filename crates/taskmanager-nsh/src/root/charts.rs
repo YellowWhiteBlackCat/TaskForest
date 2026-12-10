@@ -157,6 +157,7 @@ mod window;
 pub(super) use window::chart_window;
 
 use dual::{DualSpec, dual_block};
+pub(super) use mini_grid::dashboard_charts;
 use mini_grid::{
     directory_usage_panel, gpu_engine_rows, gpu_memory_chart, partition_panel, per_core_grid,
     smart_button,

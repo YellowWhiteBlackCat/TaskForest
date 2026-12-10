@@ -148,6 +148,8 @@ impl Session {
                 units,
             )
         });
+        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
+            .then(|| self.shell.system_timeline_series(self.dashboard_window));
         let system_body = match self.system_section {
             SystemPageSection::Hardware => {
                 system::hardware_text(store.hardware.as_ref(), self.appearance)
@@ -161,11 +163,17 @@ impl Session {
                 snapshot.map_or(&[], |snap| &snap.disks),
                 units,
             ),
-            SystemPageSection::Dashboard => system::dashboard_text(
-                &timeline,
-                store.processes.as_ref().map(|rows| rows.len()),
-                store.alert_center.active_alerts().len(),
-            ),
+            SystemPageSection::Dashboard => {
+                dashboard_timeline
+                    .as_ref()
+                    .map_or_else(String::new, |series| {
+                        system::dashboard_text(
+                            series,
+                            store.processes.as_ref().map(|rows| rows.len()),
+                            store.alert_center.active_alerts().len(),
+                        )
+                    })
+            }
         };
         let settings = (self.local_bar == LocalBar::Settings)
             .then(|| projections::settings_info(&self.shell, &self.config_snapshot));
@@ -418,6 +426,27 @@ impl Session {
             session_status_line: users::session_status_line(&self.shell, self.list_cursor),
             system_section: system::section_token(self.system_section).to_owned(),
             system_body,
+            dashboard_window: self.dashboard_window.id().to_owned(),
+            dashboard_coverage: dashboard_timeline
+                .as_ref()
+                .map_or_else(String::new, |series| {
+                    t("dashboard.coverage").replace(
+                        "{minutes}",
+                        &format!("{:.1}", series.covered_ms as f64 / 60_000.0),
+                    )
+                }),
+            dashboard_cpu_series: dashboard_timeline
+                .as_ref()
+                .map_or_else(Vec::new, |series| lane_tail(&series.cpu_percent)),
+            dashboard_memory_series: dashboard_timeline
+                .as_ref()
+                .map_or_else(Vec::new, |series| lane_tail(&series.memory_percent)),
+            dashboard_disk_series: dashboard_timeline
+                .as_ref()
+                .map_or_else(Vec::new, |series| lane_tail(&series.disk_mib_per_sec)),
+            dashboard_network_series: dashboard_timeline
+                .as_ref()
+                .map_or_else(Vec::new, |series| lane_tail(&series.network_mib_per_sec)),
             overlay,
             list_cursor: self.list_cursor,
             about,

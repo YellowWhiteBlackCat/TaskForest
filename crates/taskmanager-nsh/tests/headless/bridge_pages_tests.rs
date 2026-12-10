@@ -151,13 +151,21 @@ fn users_rows_project_gpui_six_column_census() {
 #[test]
 fn system_sections_project_hardware_and_health_bodies() {
     use taskmanager_application::i18n::t;
-    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
     use taskmanager_shell::presentation::system_information::groups;
     let mut session = Session::demo();
     let vm = session.view_model();
     assert_eq!(
         vm.system_section, "dashboard",
         "GPUI section default is Dashboard"
+    );
+    assert_eq!(
+        vm.dashboard_window, "history-15m",
+        "GPUI dashboard window default is FifteenMinutes"
+    );
+    assert!(
+        !vm.dashboard_coverage.is_empty(),
+        "coverage line renders for the active window"
     );
     assert!(
         vm.system_body.contains(t("dashboard.processes"))
@@ -214,6 +222,15 @@ fn system_sections_project_hardware_and_health_bodies() {
     let vm = session.view_model();
     assert_eq!(vm.system_section, "dashboard");
     assert!(vm.system_body.contains(t("dashboard.processes")));
+
+    session.set_dashboard_window(SystemHistoryWindow::SixtyMinutes);
+    let vm = session.view_model();
+    assert_eq!(vm.dashboard_window, "history-60m");
+    assert!(
+        vm.system_body.contains(t("dashboard.processes")),
+        "readouts follow the selected window:\n{}",
+        vm.system_body
+    );
 }
 
 #[test]

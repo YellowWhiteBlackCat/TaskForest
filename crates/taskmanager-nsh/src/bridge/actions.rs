@@ -26,6 +26,7 @@ use taskmanager_application::first_run::FirstRunPhase;
 use taskmanager_application::i18n::{
     Language, current_language, language_from_locale, set_language, t,
 };
+use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, AppPage, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
@@ -290,6 +291,12 @@ impl Session {
     /// the section lives in the window's dashboard state there).
     pub fn set_system_section(&mut self, section: SystemPageSection) {
         self.system_section = section;
+    }
+
+    /// Set the dashboard history window (frontend-local state, GPUI
+    /// `DashboardState.history_window` parity).
+    pub fn set_dashboard_window(&mut self, window: SystemHistoryWindow) {
+        self.dashboard_window = window;
     }
 
     /// Queue a targeted refresh through the shared shell action (the

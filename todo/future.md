@@ -80,8 +80,10 @@
   OpenUrl（空名类型化反馈）、Linux 信号组经能力门 + 冻结身份提交）。
   Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
   偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
+  Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
+  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页/事件面板未接）。
   尚未完成：
-  Startup 基线增量、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
+  Startup 基线增量、System Dashboard 统计选择/分页与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

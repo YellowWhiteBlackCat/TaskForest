@@ -39,7 +39,7 @@ use bars::{
     proc_action_rows, properties_bar, service_details_bar, service_filter_rows, smart_details_bar,
     startup_page_controls, system_section_rows, users_controls,
 };
-use charts::{chart_window, performance_charts};
+use charts::{chart_window, dashboard_charts, performance_charts};
 use page_text::{note_text, page_body, page_list};
 use run_bars::{affinity_bar, diagnostic_bar, dialog_bar, first_run_bar, run_task_bar};
 use settings_bar::settings_bar;
@@ -249,6 +249,7 @@ pub fn TaskForestRoot() -> impl IntoElement {
         .child(startup_page_controls(session.clone(), model, rows, search))
         .child(users_controls(session.clone(), model, rows, search))
         .child(system_section_rows(session.clone(), model, rows, search))
+        .child(dashboard_charts(session.clone(), model, rows, search))
         .child(when(move || model.get().page != PageKind::Applications, {
             let list_model = model;
             let list_session = session.clone();

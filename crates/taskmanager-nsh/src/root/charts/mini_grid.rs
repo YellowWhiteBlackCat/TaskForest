@@ -4,6 +4,7 @@ use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_shell::presentation::missing_value;
 
 use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
@@ -11,10 +12,14 @@ use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
 /// Compact GPU-memory chart viewport (points).
 const GPU_MEMORY_CHART_W: f32 = 560.0;
 const GPU_MEMORY_CHART_H: f32 = 64.0;
+
+/// Dashboard history chart cell viewport (points).
+const DASHBOARD_CHART_W: f32 = 260.0;
+const DASHBOARD_CHART_H: f32 = 64.0;
 use super::publish;
 use super::selected_kind;
 use crate::bridge::ViewModel;
-use crate::bridge::{ProcRow, SharedSession, UsageEntryView, borrow_session};
+use crate::bridge::{PageKind, ProcRow, SharedSession, UsageEntryView, borrow_session};
 
 /// Per-core mini-chart grid (CPU page): one small canvas per logical
 /// core under its GPUI cell label.
@@ -147,6 +152,155 @@ pub(super) fn gpu_memory_chart(bar_model: Signal<ViewModel>) -> impl IntoElement
             }
         },
     )
+}
+
+/// System Dashboard history block (GPUI `render_dashboard` text-form
+/// counterpart): window pills (1m/5m/15m/60m), the coverage readout,
+/// and a 2×2 grid of per-metric history canvases. Readout selection,
+/// metric paging, and the event-center panels stay deferred.
+pub(crate) fn dashboard_charts(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let chart_model = bar_model;
+    when(
+        move || {
+            let bound = chart_model.get();
+            bound.page == PageKind::System && bound.system_section == "dashboard"
+        },
+        {
+            let window_session = bar_session.clone();
+            let window_model = bar_model;
+            let window_rows = bar_rows;
+            let window_search = bar_search;
+            let grid_model = bar_model;
+            let coverage_model = bar_model;
+            move || {
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        view()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                text(t("dashboard.history"))
+                                    .text_color(move || theme().foreground),
+                            )
+                            .child(each(
+                                move || {
+                                    SystemHistoryWindow::ALL.to_vec()
+                                },
+                                |window| {
+                                    window
+                                        .id()
+                                        .to_owned()
+                                },
+                                {
+                                    let press_session = window_session.clone();
+                                    move |item: ReadSignal<SystemHistoryWindow>, _index: ReadSignal<usize>| {
+                                        let press_session = press_session.clone();
+                                        nsh_base::button()
+                                            .on_press({
+                                                let press_session = press_session.clone();
+                                                move || {
+                                                    let window = item.get();
+                                                    {
+                                                        let mut guard =
+                                                            borrow_session(&press_session);
+                                                        guard.set_dashboard_window(window);
+                                                    }
+                                                    publish(
+                                                        &press_session,
+                                                        window_model,
+                                                        window_rows,
+                                                        window_search,
+                                                    );
+                                                }
+                                            })
+                                            .child(
+                                                text(move || {
+                                                    let window = item.get();
+                                                    let marker = if grid_model.get().dashboard_window
+                                                        == window.id()
+                                                    {
+                                                        "▸ "
+                                                    } else {
+                                                        ""
+                                                    };
+                                                    format!("{marker}{}", window.label())
+                                                })
+                                                .text_color(move || theme().foreground),
+                                            )
+                                    }
+                                },
+                            ))
+                            .child(
+                                text(move || coverage_model.get().dashboard_coverage.clone())
+                                    .text_color(move || theme().foreground),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .gap_2()
+                            .child(dashboard_cell(
+                                grid_model,
+                                "common.cpu",
+                                |bound| &bound.dashboard_cpu_series,
+                                100.0,
+                            ))
+                            .child(dashboard_cell(
+                                grid_model,
+                                "common.memory",
+                                |bound| &bound.dashboard_memory_series,
+                                100.0,
+                            )),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .gap_2()
+                            .child(dashboard_cell(
+                                grid_model,
+                                "dashboard.disk_io",
+                                |bound| &bound.dashboard_disk_series,
+                                0.0,
+                            ))
+                            .child(dashboard_cell(
+                                grid_model,
+                                "dashboard.network_io",
+                                |bound| &bound.dashboard_network_series,
+                                0.0,
+                            )),
+                    )
+            }
+        },
+    )
+}
+
+fn dashboard_cell(
+    model: Signal<ViewModel>,
+    label_key: &'static str,
+    series: fn(&ViewModel) -> &Vec<f32>,
+    peak: f32,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .child(text(t(label_key)).text_color(move || theme().foreground))
+        .child(
+            canvas(move || {
+                let bound = model.get();
+                draw_series(series(&bound), peak, DASHBOARD_CHART_W, DASHBOARD_CHART_H)
+            })
+            .w(px(DASHBOARD_CHART_W))
+            .h(px(DASHBOARD_CHART_H))
+            .bg(move || theme().card)
+            .text_color(move || theme().chart_3),
+        )
 }
 
 /// Disk partition panel (GPUI lower band): header plus the bounded

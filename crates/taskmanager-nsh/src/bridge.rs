@@ -79,6 +79,7 @@ use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
@@ -192,6 +193,17 @@ pub struct ViewModel {
     /// GPUI pill order) and its text body.
     pub system_section: String,
     pub system_body: String,
+    /// Active dashboard history window pill id (`history-15m` …) and
+    /// its localized coverage line (GPUI window-controls row).
+    pub dashboard_window: String,
+    pub dashboard_coverage: String,
+    /// Per-metric dashboard history samples for the active window
+    /// (CPU/Memory %, Disk/Network MiB/s), tail-applied like the
+    /// Performance series.
+    pub dashboard_cpu_series: Vec<f32>,
+    pub dashboard_memory_series: Vec<f32>,
+    pub dashboard_disk_series: Vec<f32>,
+    pub dashboard_network_series: Vec<f32>,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
     /// System-information text while the frontend-local About surface is
@@ -391,6 +403,7 @@ pub struct Session {
     startup_query: String,
     service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
     system_section: SystemPageSection,
+    dashboard_window: SystemHistoryWindow,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
     sidebar_preview: Option<f32>,
@@ -439,6 +452,7 @@ impl Session {
             startup_query: String::new(),
             service_log_copy_feedback: None,
             system_section: SystemPageSection::Dashboard,
+            dashboard_window: SystemHistoryWindow::FifteenMinutes,
             selected_device: None,
             sidebar_drag: None,
             sidebar_preview: None,
