@@ -6,7 +6,8 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskforest_core::core::session::SessionControlAction;
-use taskmanager_application::i18n::session_control_action_label;
+use taskmanager_application::RefreshRequest;
+use taskmanager_application::i18n::{session_control_action_label, t};
 
 use super::{publish, spawn_confirm_dialog};
 use crate::bridge::{PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
@@ -80,15 +81,52 @@ pub(crate) fn users_controls(
                     move || notice_model.get().sessions_source_notice.is_some(),
                     {
                         let text_model = controls_model;
+                        let retry_session = controls_session.clone();
+                        let retry_model = controls_model;
+                        let retry_rows = controls_rows;
+                        let retry_search = controls_search;
                         move || {
-                            text(move || {
-                                text_model
-                                    .get()
-                                    .sessions_source_notice
-                                    .clone()
-                                    .unwrap_or_default()
-                            })
-                            .text_color(move || theme().foreground)
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(
+                                    text(move || {
+                                        text_model
+                                            .get()
+                                            .sessions_source_notice
+                                            .clone()
+                                            .unwrap_or_default()
+                                    })
+                                    .text_color(move || theme().foreground),
+                                )
+                                .child(when(move || retry_model.get().sessions_source_retryable, {
+                                    let press_session = retry_session.clone();
+                                    move || {
+                                        nsh_base::button()
+                                            .on_press({
+                                                let press_session = press_session.clone();
+                                                move || {
+                                                    {
+                                                        let mut guard =
+                                                            borrow_session(&press_session);
+                                                        guard.request_refresh(
+                                                            RefreshRequest::Sessions,
+                                                        );
+                                                    }
+                                                    publish(
+                                                        &press_session,
+                                                        retry_model,
+                                                        retry_rows,
+                                                        retry_search,
+                                                    );
+                                                }
+                                            })
+                                            .child(
+                                                text(t("common.refresh"))
+                                                    .text_color(move || theme().foreground),
+                                            )
+                                    }
+                                }))
                         }
                     },
                 ))

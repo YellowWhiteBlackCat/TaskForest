@@ -329,6 +329,8 @@ impl Session {
         );
         let (startup_boot_lines, startup_boot_total_ms) =
             startup::startup_boot_timeline(store.startup_boot_evidence.as_ref());
+        let (sessions_source_notice, sessions_source_retryable) =
+            users::sessions_source_notice(store.sessions_source.as_deref().unwrap_or(&[]));
         let log_feed = self.shell.service_log.as_ref().map(|open| &open.feed);
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
@@ -379,12 +381,14 @@ impl Session {
             startup_source_notice: startup::startup_source_detail(
                 store.startup_source.as_deref().unwrap_or(&[]),
             ),
+            startup_source_retryable: startup::startup_source_retryable(
+                store.startup_source.as_deref().unwrap_or(&[]),
+            ),
             startup_boot_lines,
             startup_boot_total_ms,
             sessions: users::session_rows(&self.shell),
-            sessions_source_notice: users::sessions_source_notice(
-                store.sessions_source.as_deref().unwrap_or(&[]),
-            ),
+            sessions_source_notice,
+            sessions_source_retryable,
             session_status_line: users::session_status_line(&self.shell, self.list_cursor),
             system_section: system::section_token(self.system_section).to_owned(),
             system_body,

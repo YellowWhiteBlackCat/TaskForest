@@ -117,11 +117,15 @@ fn format_feedback(template: &str, action: &str, target: &str, detail: Option<&s
         .replace("{detail}", detail.unwrap_or_default())
 }
 
-/// Generic merged source notice as text: banner title, typed failure
-/// detail, and the retry-after-change policy line when an immediate
-/// refresh would loop. `None` when every source answered.
-pub(super) fn sessions_source_notice(sources: &[SourceStatus]) -> Option<String> {
-    let merged = merge_source_lines(sources)?;
+/// Generic merged source notice as text plus its retry policy: banner
+/// title, typed failure detail, and the retry-after-change policy
+/// line when an immediate refresh would loop. The notice is `None`
+/// when every source answered; the flag is set only when a retry
+/// button is honest (GPUI offers Refresh only for retryable notices).
+pub(super) fn sessions_source_notice(sources: &[SourceStatus]) -> (Option<String>, bool) {
+    let Some(merged) = merge_source_lines(sources) else {
+        return (None, false);
+    };
     let mut out = format!(
         "{}\n{}",
         t(merged.kind.banner_title_key()),
@@ -130,5 +134,5 @@ pub(super) fn sessions_source_notice(sources: &[SourceStatus]) -> Option<String>
     if !merged.notice.is_retryable() {
         out.push_str(&format!("\n{}", t("source.retry_after_change")));
     }
-    Some(out)
+    (Some(out), merged.notice.is_retryable())
 }

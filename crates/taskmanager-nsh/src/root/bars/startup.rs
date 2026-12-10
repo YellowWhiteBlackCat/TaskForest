@@ -4,6 +4,7 @@
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
+use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::StartupStatusFilter;
 
@@ -100,12 +101,13 @@ pub(crate) fn startup_filter_rows(
     })
 }
 
-/// Degraded-source explanation line under the Startup list controls.
+/// Degraded-source explanation line under the Startup list controls,
+/// with the Refresh retry affordance when the owner policy allows it.
 pub(crate) fn startup_source_notice_bar(
-    _bar_session: SharedSession,
+    bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
-    _bar_rows: Signal<Vec<ProcRow>>,
-    _bar_search: Signal<String>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
 ) -> impl IntoElement {
     let notice_model = bar_model;
     when(
@@ -115,15 +117,49 @@ pub(crate) fn startup_source_notice_bar(
         },
         {
             let text_model = bar_model;
+            let retry_session = bar_session.clone();
+            let retry_model = bar_model;
+            let retry_rows = bar_rows;
+            let retry_search = bar_search;
             move || {
-                text(move || {
-                    text_model
-                        .get()
-                        .startup_source_notice
-                        .clone()
-                        .unwrap_or_default()
-                })
-                .text_color(move || theme().foreground)
+                view()
+                    .flex_row()
+                    .gap_2()
+                    .child(
+                        text(move || {
+                            text_model
+                                .get()
+                                .startup_source_notice
+                                .clone()
+                                .unwrap_or_default()
+                        })
+                        .text_color(move || theme().foreground),
+                    )
+                    .child(when(move || retry_model.get().startup_source_retryable, {
+                        let press_session = retry_session.clone();
+                        move || {
+                            nsh_base::button()
+                                .on_press({
+                                    let press_session = press_session.clone();
+                                    move || {
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.request_refresh(RefreshRequest::Startup);
+                                        }
+                                        publish(
+                                            &press_session,
+                                            retry_model,
+                                            retry_rows,
+                                            retry_search,
+                                        );
+                                    }
+                                })
+                                .child(
+                                    text(t("common.refresh"))
+                                        .text_color(move || theme().foreground),
+                                )
+                        }
+                    }))
             }
         },
     )

@@ -33,8 +33,8 @@ use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
-use taskmanager_application::DirectoryUsageRequest;
 use taskmanager_application::PlatformEffect;
+use taskmanager_application::{DirectoryUsageRequest, RefreshRequest};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::{ShellApp, SortCol, StartupStatusFilter, queue_effect};
 
@@ -191,6 +191,12 @@ impl Session {
     /// the section lives in the window's dashboard state there).
     pub fn set_system_section(&mut self, section: SystemPageSection) {
         self.system_section = section;
+    }
+
+    /// Queue a targeted refresh through the shared shell action (the
+    /// source-notice retry affordance, GPUI `request_refresh` parity).
+    pub fn request_refresh(&mut self, request: RefreshRequest) {
+        self.act(AppAction::Refresh(request));
     }
 
     /// Open the frontend-local System Health surface.

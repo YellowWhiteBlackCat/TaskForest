@@ -13,6 +13,7 @@ use taskforest_core::core::startup::{
     StartupBootEvidenceSnapshot, StartupEntry,
 };
 use taskmanager_application::i18n::t;
+use taskmanager_application::merge_source_lines;
 use taskmanager_shell::presentation::startup_impact_text;
 use taskmanager_shell::{
     ShellApp, StartupStatusFilter, matches_startup_status, matches_startup_text,
@@ -120,6 +121,12 @@ pub(super) fn startup_source_detail(sources: &[SourceStatus]) -> Option<String> 
                 }),
             ),
     )
+}
+
+/// Whether the merged startup-source notice is retryable (GPUI offers
+/// its Refresh affordance under the same owner policy).
+pub(super) fn startup_source_retryable(sources: &[SourceStatus]) -> bool {
+    merge_source_lines(sources).is_some_and(|merged| merged.notice.is_retryable())
 }
 
 /// Boot critical-chain timeline as text lines plus the total span.

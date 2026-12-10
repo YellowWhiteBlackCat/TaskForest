@@ -129,6 +129,9 @@ pub struct ViewModel {
     /// Degraded-source explanation on the Startup page; `None` when every
     /// source is Available/Empty.
     pub startup_source_notice: Option<String>,
+    /// Whether the Startup source notice offers a Refresh retry (owner
+    /// retry policy, GPUI parity).
+    pub startup_source_retryable: bool,
     /// Boot critical-chain timeline lines (GPUI waterfall, text form) and
     /// the total measured span; empty/`None` until typed evidence arrives.
     pub startup_boot_lines: Vec<String>,
@@ -146,6 +149,8 @@ pub struct ViewModel {
     /// Merged sessions-source banner text (GPUI generic source notice);
     /// `None` when every sessions source answered.
     pub sessions_source_notice: Option<String>,
+    /// Whether the sessions source notice offers a Refresh retry.
+    pub sessions_source_retryable: bool,
     /// Users action-bar status line: typed session outcome feedback, or
     /// the selection hint when no outcome is pending.
     pub session_status_line: String,

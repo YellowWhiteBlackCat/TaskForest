@@ -545,3 +545,67 @@ fn startup_source_notice_and_boot_timeline_project() {
         "a typed chain failure renders no timeline"
     );
 }
+
+#[test]
+fn source_notice_retryable_flags_follow_owner_policy() {
+    use taskforest_core::core::failure::FailureKind;
+    use taskforest_core::core::identity::ProviderId;
+    use taskforest_core::core::source::{SourceOutcome, SourceStatus};
+    use taskmanager_application::RefreshRequest;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let source = |kind: FailureKind| {
+        vec![SourceStatus {
+            provider: ProviderId::borrowed("linux.sessions.logind"),
+            outcome: SourceOutcome::Unavailable(kind),
+            item_count: 1,
+        }]
+    };
+
+    // TimedOut retries later: the Refresh affordance is honest.
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::SessionsSource(Some(source(FailureKind::TimedOut))),
+    );
+    let vm = session.view_model();
+    assert!(vm.sessions_source_notice.is_some());
+    assert!(
+        vm.sessions_source_retryable,
+        "timed-out notices offer Refresh"
+    );
+    assert!(
+        !vm.sessions_source_notice
+            .expect("notice renders")
+            .contains(t("source.retry_after_change")),
+        "retryable notices carry no retry-after-change line"
+    );
+
+    // PermissionDenied needs a capability change: no Refresh loop.
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::SessionsSource(Some(source(FailureKind::PermissionDenied))),
+    );
+    let vm = session.view_model();
+    assert!(!vm.sessions_source_retryable);
+    assert!(
+        vm.sessions_source_notice
+            .expect("notice renders")
+            .contains(t("source.retry_after_change"))
+    );
+
+    // Startup sources share the same owner retry policy.
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::StartupSource(Some(vec![SourceStatus {
+            provider: ProviderId::borrowed("linux.startup.xdg"),
+            outcome: SourceOutcome::Partial(FailureKind::TimedOut),
+            item_count: 0,
+        }])),
+    );
+    assert!(session.view_model().startup_source_retryable);
+
+    // The retry action drives the shared shell refresh lane (demo: no-op).
+    session.request_refresh(RefreshRequest::Sessions);
+    session.request_refresh(RefreshRequest::Startup);
+}

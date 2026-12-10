@@ -63,8 +63,11 @@
   Stage 7a 已完成目录用量扫描交互（挂载点扫描 pill、扫描中取消、
   条目钻取，全部经 shell 所有的目录用量效果车道；GPUI 扫描状态门控
   与钻取根拼接拼写一致）。
+  Stage 7b 已完成来源通知重试按钮（Users 与 Startup 通知行，可重试类
+  失败才出现 Refresh，经共享 shell 刷新车道定向刷新；不可重试类保留
+  retry-after-change 策略行）。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、
-  Services 日志 Copy/Export、Startup 图形瀑布/基线增量、来源通知重试按钮、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
+  Services 日志 Copy/Export、Startup 图形瀑布/基线增量、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
