@@ -2,12 +2,15 @@
 //! log feed controls (refresh/follow/pause/level/time) over the
 //! shell-owned service-log stream.
 
+use std::time::SystemTime;
+
 use nsh_base::theme;
 use nsh_core::prelude::*;
+use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
+use crate::bridge::{ProcRow, ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session};
 
 pub(crate) fn service_details_bar(
     bar_session: SharedSession,
@@ -28,6 +31,7 @@ pub(crate) fn service_details_bar(
         let close_search = bar_search;
         move || {
             let refresh_session = act_session.clone();
+            let copy_session = act_session.clone();
             let follow_session = act_session.clone();
             let pause_session = act_session.clone();
             let level_session = act_session.clone();
@@ -58,6 +62,58 @@ pub(crate) fn service_details_bar(
                                 .child(
                                     text(t("common.refresh"))
                                         .text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            nsh_base::button()
+                                .on_press({
+                                    let press_session = copy_session.clone();
+                                    move || {
+                                        let copy_text = {
+                                            let guard = borrow_session(&press_session);
+                                            guard.service_log_copy_text(
+                                                unix_millis(SystemTime::now()) * 1000,
+                                            )
+                                        };
+                                        match copy_text {
+                                            None => {
+                                                {
+                                                    let mut guard = borrow_session(&press_session);
+                                                    guard.set_service_log_copy_feedback(Some(
+                                                        ServiceLogCopyFeedback::NoData,
+                                                    ));
+                                                }
+                                                publish(
+                                                    &press_session,
+                                                    act_model,
+                                                    act_rows,
+                                                    act_search,
+                                                );
+                                            }
+                                            Some(text) => {
+                                                let done_session = press_session.clone();
+                                                spawn(async move {
+                                                    let _ = set_clipboard_text(text).await;
+                                                    {
+                                                        let mut guard =
+                                                            borrow_session(&done_session);
+                                                        guard.set_service_log_copy_feedback(Some(
+                                                            ServiceLogCopyFeedback::Copied,
+                                                        ));
+                                                    }
+                                                    publish(
+                                                        &done_session,
+                                                        act_model,
+                                                        act_rows,
+                                                        act_search,
+                                                    );
+                                                });
+                                            }
+                                        }
+                                    }
+                                })
+                                .child(
+                                    text(t("common.copy")).text_color(move || theme().foreground),
                                 ),
                         )
                         .child(

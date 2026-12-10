@@ -20,6 +20,24 @@ use taskmanager_shell::service_cycle_members;
 
 use super::{ListRow, MAX_ROWS};
 
+/// Transient copy-outcome feedback for the service-log section
+/// (GPUI `ServiceLogCopyFeedback` parity).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServiceLogCopyFeedback {
+    Copied,
+    NoData,
+}
+
+impl ServiceLogCopyFeedback {
+    /// Owner locale key for the feedback line.
+    pub const fn label_key(self) -> &'static str {
+        match self {
+            Self::Copied => "hint.copied",
+            Self::NoData => "svc.logs_nothing_to_copy",
+        }
+    }
+}
+
 /// Selected-service details text for the ServiceDetails bar.
 pub(super) fn service_details_text(shell: &ShellApp, cursor: usize, now_micros: u64) -> String {
     shell
@@ -188,13 +206,23 @@ pub(super) fn log_time_label(filter: ServiceLogTimeFilter) -> &'static str {
 /// `[Level] message` spelling, or the single typed empty-state line
 /// for the open stream's provider availability.
 fn log_lines(shell: &ShellApp, now_micros: u64) -> Vec<String> {
-    let entries = shell.visible_service_log_entries(now_micros);
-    match entries {
-        Some(entries) if !entries.is_empty() => entries
-            .iter()
-            .map(|entry| format!("[{:?}] {}", entry.level, entry.message))
-            .collect(),
-        _ => vec![log_empty_text(shell)],
+    match visible_log_lines(shell, now_micros) {
+        Some(lines) => lines,
+        None => vec![log_empty_text(shell)],
+    }
+}
+
+/// Visible feed entries in GPUI's `[Level] message` spelling; `None`
+/// when the feed shows nothing (the copy-outcome no-data case).
+pub(super) fn visible_log_lines(shell: &ShellApp, now_micros: u64) -> Option<Vec<String>> {
+    match shell.visible_service_log_entries(now_micros) {
+        Some(entries) if !entries.is_empty() => Some(
+            entries
+                .iter()
+                .map(|entry| format!("[{:?}] {}", entry.level, entry.message))
+                .collect(),
+        ),
+        _ => None,
     }
 }
 

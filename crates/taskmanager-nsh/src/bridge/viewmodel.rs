@@ -106,11 +106,15 @@ impl Session {
         let about_app = (self.local_bar == LocalBar::AboutApp).then(about_app_text);
         let help = (self.local_bar == LocalBar::Help).then(help_text);
         let service_details = (self.local_bar == LocalBar::ServiceDetails).then(|| {
-            service_details_text(
+            let mut text = service_details_text(
                 &self.shell,
                 self.list_cursor,
                 unix_millis(SystemTime::now()) * 1000,
-            )
+            );
+            if let Some(feedback) = self.service_log_copy_feedback {
+                text.push_str(&format!("\n{}", t(feedback.label_key())));
+            }
+            text
         });
         let affinity = (self.local_bar == LocalBar::Affinity).then(|| {
             match self.shell.process_affinity_state() {
@@ -376,6 +380,9 @@ impl Session {
             .to_owned(),
             service_log_paused: log_feed.is_some_and(|feed| feed.paused),
             service_log_follow: log_feed.is_some_and(|feed| feed.follow),
+            service_log_copy_feedback: self
+                .service_log_copy_feedback
+                .map(|feedback| t(feedback.label_key()).to_owned()),
             startup: startup::startup_rows(&startup_visible),
             startup_filter: self.startup_filter.key().to_owned(),
             startup_source_notice: startup::startup_source_detail(
