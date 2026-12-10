@@ -686,6 +686,8 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         fan_peak: 1000.0,
         gpu_engine_series: Vec::new(),
         disk_aggregate_series: Vec::new(),
+        disk_partition_lines: Vec::new(),
+        disk_usage_lines: Vec::new(),
         perf_detail: None,
         cpu_spark: String::new(),
         mem_spark: String::new(),

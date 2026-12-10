@@ -34,11 +34,13 @@
   Stage 1 已按 GPUI census 复刻进程属性面（18 个 Overview 字段、七个 insight
   facet、owner formatter 拼写、Pending/Unavailable 语义）；Stage 2 已完成
   Performance 侧栏双行 caption 与选中设备详情投影（标题/副标题/vital line/
-  有序统计行/状态 footer/逐核心 label）以及磁盘读写、网络收发方向通道。
-  尚未完成：Performance 单设备页改版（当前为全量图栈 + 详情面板并存，GPUI 是
-  单设备页）、swap 曲线、逐核心曲线网格、GPU 引擎网格、电池/风扇 secondary
-  曲线、分区与目录用量面板、SMART 对话框，以及 Services / Startup / Users /
-  System 逐页与对话框、菜单、设置面的逐项对比还原。
+  有序统计行/状态 footer/逐核心 label）、磁盘读写与网络收发方向通道；
+  Stage 2b 已把 Performance 改版为 GPUI 单设备页（选中设备主图 + swap/
+  逐核心/GPU 引擎迷你图 + 电池功率/风扇温度 secondary 通道）；Stage 2c 已补
+  分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）。
+  尚未完成：SMART 对话框、GPU 内存构成条、CPU MSR/包功率子区、目录扫描
+  触发与钻取交互，以及 Services / Startup / Users / System 逐页与对话框、
+  菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
   census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口

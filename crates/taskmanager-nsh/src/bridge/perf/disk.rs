@@ -2,6 +2,9 @@
 
 use super::*;
 
+use taskforest_core::core::DirectoryUsageSnapshot;
+use taskforest_core::core::metrics::{DiskPartition, ScalarAvailability};
+
 pub(crate) fn disk_detail(
     d: &DiskMetrics,
     units: UnitPreferences,
@@ -211,4 +214,237 @@ fn temperature_trend_stat_row(samples: &[f32]) -> Option<StatRow> {
         ),
         raw_full,
     ))
+}
+
+/// Mounted partitions receiving a full usage row (GPUI bound).
+const MAX_VISIBLE_MOUNTED_PARTITIONS: usize = 4;
+/// Entry rows painted in the directory-usage panel (GPUI bound).
+const MAX_VISIBLE_USAGE_ENTRIES: usize = 4;
+/// Mount pills painted in the directory-usage panel (GPUI bound).
+const MAX_VISIBLE_USAGE_MOUNTS: usize = 4;
+
+/// Partition panel body lines replicating GPUI `partition_panel`:
+/// label and usage rows for mounted partitions (bounded), a
+/// more-count line past the bound, and one dim summary line for
+/// unmounted partitions.
+pub(crate) fn partition_lines(disk: &DiskMetrics, units: UnitPreferences) -> Vec<String> {
+    if disk.partitions.is_empty() {
+        return vec![t("disk.no_partitions").to_owned()];
+    }
+    let mounted: Vec<&DiskPartition> = disk
+        .partitions
+        .iter()
+        .filter(|partition| !partition.mount_point.trim().is_empty())
+        .collect();
+    let unmounted: Vec<&DiskPartition> = disk
+        .partitions
+        .iter()
+        .filter(|partition| partition.mount_point.trim().is_empty())
+        .collect();
+    let mut lines = Vec::new();
+    for partition in mounted.iter().take(MAX_VISIBLE_MOUNTED_PARTITIONS) {
+        lines.push(partition_label(partition));
+        lines.push(partition_usage_text(partition, units));
+    }
+    if mounted.len() > MAX_VISIBLE_MOUNTED_PARTITIONS {
+        lines.push(t("disk.partitions_more").replace(
+            "{count}",
+            &(mounted.len() - MAX_VISIBLE_MOUNTED_PARTITIONS).to_string(),
+        ));
+    }
+    if !unmounted.is_empty() {
+        let names = unmounted
+            .iter()
+            .map(|partition| partition.name.trim_start_matches("/dev/"))
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        lines.push(t("disk.unmounted_summary").replace("{names}", &names));
+    }
+    lines
+}
+
+fn partition_usage_text(partition: &DiskPartition, units: UnitPreferences) -> String {
+    match (
+        partition.current_used_bytes(),
+        partition.current_free_bytes(),
+        partition.current_capacity_bytes(),
+    ) {
+        (Some(used), Some(free), Some(total)) if total > 0 => {
+            let used = used.min(total);
+            let percent = (used as f64 / total as f64).clamp(0.0, 1.0) * 100.0;
+            format!(
+                "{} · {} {} · {}",
+                units.format_quantity_pair(used, total, QuantityFamily::Drive, false),
+                units.format_quantity(free, QuantityFamily::Drive, false),
+                t("disk.free"),
+                percent_text(percent)
+            )
+        }
+        _ => {
+            if partition.device_state.status
+                == taskforest_core::core::device_state::DeviceStatus::Healthy
+            {
+                t("disk.usage_unavailable").to_owned()
+            } else {
+                t(device_status_i18n_key(partition.device_state.status)).to_owned()
+            }
+        }
+    }
+}
+
+fn partition_label(partition: &DiskPartition) -> String {
+    let raw_name = partition.name.trim();
+    let raw_mount = partition.mount_point.trim();
+    let is_windows_path = raw_name.contains(':')
+        || raw_name.starts_with('\\')
+        || raw_mount.contains(':')
+        || raw_mount.starts_with('\\')
+        || cfg!(target_os = "windows");
+    let name = raw_name.trim_start_matches("/dev/");
+    let mount = raw_mount.trim_start_matches("/dev/");
+    let prefix = if !is_windows_path && !name.starts_with('/') && !name.is_empty() {
+        "/dev/"
+    } else {
+        ""
+    };
+    if mount.is_empty() {
+        format!("{prefix}{name} · {}", t("disk.unmounted"))
+    } else if partition.fs_type.is_empty() {
+        if name.eq_ignore_ascii_case(mount) || name.is_empty() {
+            mount.to_string()
+        } else {
+            format!("{prefix}{name} · {mount}")
+        }
+    } else if name.eq_ignore_ascii_case(mount) || name.is_empty() {
+        format!("{mount} · {}", partition.fs_type)
+    } else {
+        format!("{prefix}{name} · {mount} · {}", partition.fs_type)
+    }
+}
+
+/// Directory-usage panel body lines replicating GPUI
+/// `directory_usage_panel` (minus its interactive scan/drill pills,
+/// which have no NSH surface yet): mount targets, typed scan status,
+/// honest totals row, and the bounded entry list.
+pub(crate) fn directory_usage_lines(
+    snapshot: Option<&DirectoryUsageSnapshot>,
+    disk: &DiskMetrics,
+    units: UnitPreferences,
+) -> Vec<String> {
+    let mounts: Vec<&str> = disk
+        .partitions
+        .iter()
+        .map(|partition| partition.mount_point.as_str())
+        .filter(|mount| !mount.is_empty())
+        .collect();
+    if mounts.is_empty() {
+        return vec![t("disk.usage_no_mounts").to_owned()];
+    }
+    let own = snapshot.filter(|snapshot| snapshot_targets_disk(snapshot, disk));
+    let mut lines = vec![mounts[..mounts.len().min(MAX_VISIBLE_USAGE_MOUNTS)].join(" · ")];
+    if mounts.len() > MAX_VISIBLE_USAGE_MOUNTS {
+        lines.push(t("disk.usage_more_mounts").replace(
+            "{count}",
+            &(mounts.len() - MAX_VISIBLE_USAGE_MOUNTS).to_string(),
+        ));
+    }
+    let Some(snapshot) = own else {
+        lines.push(t("disk.usage_idle").to_owned());
+        return lines;
+    };
+    lines.push(usage_status_text(snapshot));
+    lines.push(usage_totals_text(snapshot, units));
+    let visible = snapshot.entries.len().min(MAX_VISIBLE_USAGE_ENTRIES);
+    for entry in snapshot.entries.iter().take(visible) {
+        let label = if entry.path.is_empty() {
+            snapshot.root.clone()
+        } else {
+            entry.path.clone()
+        };
+        let indent = "  ".repeat(entry.depth as usize);
+        let size_text = match entry.size_bytes.current_value() {
+            Some(bytes) => units.format_quantity(*bytes, QuantityFamily::Drive, false),
+            None if entry.unreadable.is_some() => t("disk.usage_unreadable").to_owned(),
+            None => missing_value(),
+        };
+        let count_text = match entry.file_count.current_value() {
+            Some(count) => format!("{} {}", count, t("disk.usage_files")),
+            None => String::new(),
+        };
+        let mut line = format!("{indent}{label}");
+        if !count_text.is_empty() {
+            line.push_str(&format!(" · {count_text}"));
+        }
+        line.push_str(&format!(" · {size_text}"));
+        lines.push(line);
+    }
+    if snapshot.entries.len() > visible {
+        lines.push(format!(
+            "+{} {}",
+            snapshot.entries.len() - visible,
+            t("disk.usage_more_entries")
+        ));
+    }
+    lines
+}
+
+fn snapshot_targets_disk(snapshot: &DirectoryUsageSnapshot, disk: &DiskMetrics) -> bool {
+    disk.partitions.iter().any(|partition| {
+        if partition.mount_point.is_empty() {
+            return false;
+        }
+        if partition.mount_point == "/" {
+            return snapshot.root.starts_with('/');
+        }
+        snapshot.root == partition.mount_point
+            || snapshot
+                .root
+                .strip_prefix(&partition.mount_point)
+                .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+fn usage_status_text(snapshot: &DirectoryUsageSnapshot) -> String {
+    use taskforest_core::core::DirectoryScanStatus;
+    match snapshot.status {
+        DirectoryScanStatus::Scanning => t("disk.usage_scanning").to_owned(),
+        DirectoryScanStatus::Completed => t("disk.usage_completed").to_owned(),
+        DirectoryScanStatus::Cancelled => t("disk.usage_cancelled").to_owned(),
+        DirectoryScanStatus::Failed(_) => t("disk.usage_failed").to_owned(),
+    }
+}
+
+fn usage_totals_text(snapshot: &DirectoryUsageSnapshot, units: UnitPreferences) -> String {
+    let totals = &snapshot.totals;
+    let mut text = format!(
+        "{} {} · {} {}",
+        totals.files_counted,
+        t("disk.usage_files"),
+        totals.directories_visited,
+        t("disk.usage_dirs"),
+    );
+    if let Some(bytes) = totals.bytes_counted.current_value() {
+        text.push_str(" · ");
+        text.push_str(&units.format_quantity(*bytes, QuantityFamily::Drive, false));
+    }
+    if matches!(
+        totals.bytes_counted.availability(),
+        ScalarAvailability::Partial(_)
+    ) {
+        text.push_str(" · ");
+        text.push_str(t("disk.usage_partial"));
+    }
+    if totals.unreadable_directories > 0 {
+        text.push_str(&format!(
+            " · {} {}",
+            totals.unreadable_directories,
+            t("disk.usage_unreadable_dirs")
+        ));
+    }
+    if totals.capped {
+        text.push_str(" · ");
+        text.push_str(t("disk.usage_capped"));
+    }
+    text
 }

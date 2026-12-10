@@ -157,7 +157,7 @@ mod window;
 pub(super) use window::chart_window;
 
 use dual::{DualSpec, dual_block};
-use mini_grid::{gpu_engine_rows, per_core_grid};
+use mini_grid::{directory_usage_panel, gpu_engine_rows, partition_panel, per_core_grid};
 use paint::{CHART_H, CHART_W, draw_series_with_hover, hover_index};
 
 /// The selected sidebar device's kind (`cpu` when nothing is
@@ -339,6 +339,8 @@ pub(super) fn performance_charts(
                                     dialog: None,
                                 },
                             ))
+                            .child(partition_panel(bar_model))
+                            .child(directory_usage_panel(bar_model))
                             .child(chart_block(
                                 bar_session.clone(),
                                 bar_model,

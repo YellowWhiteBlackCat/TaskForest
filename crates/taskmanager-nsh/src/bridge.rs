@@ -250,6 +250,10 @@ pub struct ViewModel {
     pub gpu_engine_series: Vec<GpuEngineLaneView>,
     /// Aggregate throughput lane for the selected disk (dual headline).
     pub disk_aggregate_series: Vec<f32>,
+    /// Partition panel body lines for the selected disk (GPUI lower band).
+    pub disk_partition_lines: Vec<String>,
+    /// Directory-usage panel body lines for the selected disk.
+    pub disk_usage_lines: Vec<String>,
     /// Selected-device detail-page projection (title/vital/stats/footer).
     pub perf_detail: Option<PerfDetailView>,
     pub total_processes: Option<usize>,

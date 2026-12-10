@@ -264,6 +264,21 @@ impl Session {
         } else {
             Vec::new()
         };
+        let selected_disk = if is_device("disk") {
+            let key = self.selected_device.as_deref().unwrap_or_default();
+            snapshot.and_then(|snap| {
+                snap.disks
+                    .iter()
+                    .find(|disk| format!("disk:{}", disk.device_id) == key)
+            })
+        } else {
+            None
+        };
+        let disk_partition_lines =
+            selected_disk.map_or_else(Vec::new, |disk| perf::partition_lines(disk, units));
+        let disk_usage_lines = selected_disk.map_or_else(Vec::new, |disk| {
+            perf::directory_usage_lines(store.directory_usage.as_ref(), disk, units)
+        });
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
             cpu: &cpu_tail,
@@ -420,6 +435,8 @@ impl Session {
             fan_peak,
             gpu_engine_series,
             disk_aggregate_series,
+            disk_partition_lines,
+            disk_usage_lines,
             perf_detail: perf::perf_detail(
                 &self.shell,
                 snapshot,
