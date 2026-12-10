@@ -11,6 +11,7 @@
 //! fabricated zero.
 
 mod actions;
+mod alert_events;
 mod alert_rules;
 mod captions;
 mod cells;
@@ -31,6 +32,7 @@ mod system;
 mod users;
 mod viewmodel;
 
+pub use alert_events::EventFilter;
 pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
 pub use devices::HoverTexts;
@@ -283,6 +285,12 @@ pub struct ViewModel {
     /// Localized alert-rule transfer feedback line while pending
     /// display (export/import outcome); `None` when idle.
     pub alert_transfer_feedback: Option<String>,
+    /// Alert event-center rows while its bar is open (`None` closed),
+    /// the active filter token, and the unread count past the
+    /// read-through cursor (GPUI Events panel parity).
+    pub alert_events: Option<Vec<String>>,
+    pub alert_events_filter: String,
+    pub alert_events_unread: usize,
     /// Disk inventory rows for the Performance page (SMART targets).
     pub disk_rows: Vec<ListRow>,
     /// GPU and network device rows for the Performance page.
@@ -407,6 +415,8 @@ pub struct Session {
     service_log_export_notice: Option<String>,
     proc_action_feedback: Option<String>,
     alert_transfer_feedback: Option<String>,
+    events_filter: EventFilter,
+    events_read_through: Option<taskforest_core::core::alerts::AlertEventId>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
     gpu_memory_histories: std::collections::HashMap<String, std::collections::VecDeque<f32>>,
@@ -459,6 +469,8 @@ impl Session {
             service_log_export_notice: None,
             proc_action_feedback: None,
             alert_transfer_feedback: None,
+            events_filter: EventFilter::All,
+            events_read_through: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
             gpu_memory_histories: std::collections::HashMap::new(),

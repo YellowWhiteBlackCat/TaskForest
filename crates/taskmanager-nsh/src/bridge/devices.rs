@@ -242,6 +242,7 @@ pub(super) enum LocalBar {
     SystemHealth,
     SmartDetails,
     AlertRules,
+    Events,
 }
 
 /// Per-chart hover readout texts (owner formatters; bridge-computed

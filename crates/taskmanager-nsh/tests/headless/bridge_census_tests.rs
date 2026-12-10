@@ -819,6 +819,77 @@ fn alert_rules_manager_projects_and_edits_managed_rules() {
 }
 
 #[test]
+fn alert_events_projection_filters_rows_and_unread() {
+    use crate::bridge::EventFilter;
+    use crate::bridge::alert_events::{event_row_text, unread_count, visible_events};
+    use taskforest_core::core::alerts::{
+        Alert, AlertEvent, AlertEventId, AlertEventKind, AlertInstanceId, AlertMetric, AlertRuleId,
+        AlertSeverity, AlertTargetIdentity,
+    };
+    use taskmanager_application::i18n::{alert_metric_label, t};
+    let alert = |value: f32| Alert {
+        instance_id: AlertInstanceId::new(AlertRuleId::new("rule-1"), AlertTargetIdentity::System),
+        rule_id: AlertRuleId::new("rule-1"),
+        target: "system".to_owned(),
+        metric: AlertMetric::CpuUsagePercent,
+        severity: AlertSeverity::Warning,
+        value,
+        threshold: 75.0,
+        active_since_ms: 100,
+    };
+    let event = |id: u64, kind: AlertEventKind, value: f32, observed: u64| AlertEvent {
+        id: AlertEventId::new(id).expect("non-zero event id"),
+        kind,
+        alert: alert(value),
+        observed_at_ms: observed,
+    };
+    let events = vec![
+        event(1, AlertEventKind::Activated, 80.0, 1000),
+        event(2, AlertEventKind::Cleared, 70.0, 2000),
+        event(3, AlertEventKind::Activated, 90.0, 3000),
+    ];
+    let all = visible_events(&events, EventFilter::All);
+    assert_eq!(
+        all.iter().map(|event| event.id.get()).collect::<Vec<_>>(),
+        vec![3, 2, 1],
+        "newest first"
+    );
+    let active = visible_events(&events, EventFilter::Active);
+    assert_eq!(active.len(), 2);
+    assert!(active.iter().all(|e| e.kind == AlertEventKind::Activated));
+    assert_eq!(visible_events(&events, EventFilter::Cleared).len(), 1);
+    assert_eq!(
+        event_row_text(&events[2]),
+        format!(
+            "{} · {} · system · 90.0 / 75.0 · 3000 ms",
+            t("events.activated"),
+            alert_metric_label(AlertMetric::CpuUsagePercent)
+        )
+    );
+    assert_eq!(unread_count(&events, None), 3);
+    assert_eq!(
+        unread_count(&events, Some(AlertEventId::new(2).expect("id"))),
+        1
+    );
+
+    // VM wiring: demo history is empty; open shows the typed empty set
+    // and mark/clear stay honest no-ops.
+    let mut session = Session::demo();
+    session.open_alert_events();
+    let vm = session.view_model();
+    assert_eq!(vm.alert_events, Some(Vec::new()));
+    assert_eq!(vm.alert_events_filter, "all");
+    assert_eq!(vm.alert_events_unread, 0);
+    session.set_events_filter(EventFilter::Cleared);
+    assert_eq!(session.view_model().alert_events_filter, "cleared");
+    session.mark_all_events_read();
+    session.clear_alert_events();
+    assert_eq!(session.view_model().alert_events, Some(Vec::new()));
+    session.close_alert_events();
+    assert!(session.view_model().alert_events.is_none());
+}
+
+#[test]
 fn gpu_memory_series_records_counter_pairs_with_preference() {
     use crate::bridge::series::gpu_memory_percent;
     use taskforest_core::core::metrics::{GpuScalarObservations, ScalarObservation};

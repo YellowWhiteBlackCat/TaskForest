@@ -16,6 +16,7 @@ use crate::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
 
+mod alert_events;
 mod alert_rules;
 mod proc_menu;
 mod service_details;
@@ -23,6 +24,7 @@ mod startup;
 mod system;
 mod users;
 
+pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use service_details::service_details_bar;
@@ -59,6 +61,10 @@ pub(super) fn alerts_bar(
         let manage_model = bar_model;
         let manage_rows = bar_rows;
         let manage_search = bar_search;
+        let events_session = bar_session.clone();
+        let events_model = bar_model;
+        let events_rows = bar_rows;
+        let events_search = bar_search;
         let close_session = bar_session.clone();
         let close_model = bar_model;
         let close_rows = bar_rows;
@@ -95,6 +101,31 @@ pub(super) fn alerts_bar(
                             }
                         })
                         .child(text(t("alerts.manage")).text_color(move || theme().foreground)),
+                )
+                .child(
+                    nsh_base::button()
+                        .on_press({
+                            let press_session = events_session.clone();
+                            move || {
+                                {
+                                    let mut guard = borrow_session(&press_session);
+                                    guard.open_alert_events();
+                                }
+                                publish(&press_session, events_model, events_rows, events_search);
+                            }
+                        })
+                        .child(
+                            text(move || {
+                                let bound = shown_model.get();
+                                let title = t("events.title");
+                                if bound.alert_events_unread > 0 {
+                                    format!("{title} ({})", bound.alert_events_unread)
+                                } else {
+                                    title.to_owned()
+                                }
+                            })
+                            .text_color(move || theme().foreground),
+                        ),
                 )
                 .child(
                     nsh_base::button()

@@ -94,8 +94,10 @@
   随窗口收敛；事件面板/已保存视图未接）。
   Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
   经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
+  Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
+  全部已读与清空，Alerts 面入口带未读计数；与 GPUI 面板同语义）。
   尚未完成：
-  Startup 基线增量、Hardware 图形面、事件面板/已保存视图，以及对话框、
+  Startup 基线增量、Hardware 图形面、已保存视图，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

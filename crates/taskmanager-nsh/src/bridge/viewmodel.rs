@@ -16,6 +16,7 @@ use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::{SearchSlot, SortDir};
 
+use super::alert_events;
 use super::alert_rules;
 use super::cells;
 use super::columns;
@@ -503,6 +504,18 @@ impl Session {
                     .collect()
             }),
             alert_transfer_feedback: self.alert_transfer_feedback.clone(),
+            alert_events: (self.local_bar == LocalBar::Events).then(|| {
+                alert_events::visible_events(store.alert_center.event_history(), self.events_filter)
+                    .iter()
+                    .take(MAX_ROWS)
+                    .map(alert_events::event_row_text)
+                    .collect()
+            }),
+            alert_events_filter: self.events_filter.token().to_owned(),
+            alert_events_unread: alert_events::unread_count(
+                store.alert_center.event_history(),
+                self.events_read_through,
+            ),
             disk_rows,
             device_rows,
             sort_text: {
