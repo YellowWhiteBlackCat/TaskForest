@@ -567,6 +567,7 @@ impl Session {
                 }
             },
             search_active: self.shell.search_active(),
+            proc_status_filter: self.shell.process_status_filter.key().to_owned(),
             proc_action_feedback: self.proc_action_feedback.clone(),
             selected_detail: cells::selected_detail_text(
                 store.processes.as_ref().map(|rows| rows.as_slice()),

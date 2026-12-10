@@ -667,3 +667,48 @@ fn source_notice_retryable_flags_follow_owner_policy() {
     session.request_refresh(RefreshRequest::Sessions);
     session.request_refresh(RefreshRequest::Startup);
 }
+
+#[test]
+fn applications_status_filter_narrows_rows_through_the_shell() {
+    use taskmanager_shell::ProcessStatusFilter;
+    let mut session = Session::demo();
+    let all_rows = session.view_model().rows.len();
+    assert!(all_rows > 0, "demo fixture carries processes");
+    assert_eq!(
+        session.view_model().proc_status_filter,
+        ProcessStatusFilter::All.key()
+    );
+    assert_eq!(
+        Session::failed("down".to_owned())
+            .view_model()
+            .proc_status_filter,
+        ProcessStatusFilter::All.key(),
+        "the failed projection defaults to the All bucket"
+    );
+
+    // Pick a present-state bucket from the fixture itself rather than
+    // assuming which states the demo carries.
+    let present = session
+        .shell
+        .visible_processes()
+        .iter()
+        .map(|process| ProcessStatusFilter::classify(&process.status))
+        .find(|filter| *filter != ProcessStatusFilter::All)
+        .expect("demo fixture carries a classified process state");
+    session.set_process_status_filter(present);
+    let vm = session.view_model();
+    assert_eq!(vm.proc_status_filter, present.key());
+    let visible = session.shell.visible_processes();
+    assert_eq!(vm.rows.len(), visible.len());
+    assert!(
+        visible
+            .iter()
+            .all(|process| present.matches(&process.status)),
+        "every visible row belongs to the selected bucket"
+    );
+
+    session.set_process_status_filter(ProcessStatusFilter::All);
+    let restored = session.view_model();
+    assert_eq!(restored.proc_status_filter, ProcessStatusFilter::All.key());
+    assert_eq!(restored.rows.len(), all_rows);
+}

@@ -19,6 +19,7 @@ use crate::bridge::{
 mod alert_events;
 mod alert_rules;
 mod proc_menu;
+mod proc_status;
 mod service_details;
 mod startup;
 mod system;
@@ -27,6 +28,7 @@ mod users;
 pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use proc_menu::proc_action_rows;
+pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use service_details::service_details_bar;
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;

@@ -96,6 +96,9 @@
   经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
   Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
   全部已读与清空，Alerts 面入口带未读计数；与 GPUI 面板同语义）。
+  Stage 17 已完成 Applications 进程状态过滤 pill（All/Running/Sleeping/
+  Stopped/Zombie/Other 六桶经 shell 所有的 `ProcessStatusFilter`，
+  VM 暴露 key token；为已保存视图提供状态维度）。
   尚未完成：
   Startup 基线增量、Hardware 图形面、已保存视图，以及对话框、
   菜单、设置面的逐项对比还原。

@@ -318,6 +318,9 @@ pub struct ViewModel {
     pub selected_detail: Option<String>,
     pub search_query: String,
     pub search_active: bool,
+    /// Active Applications process-status filter token
+    /// (`all`/`running`/`sleeping`/`stopped`/`zombie`/`other`).
+    pub proc_status_filter: String,
     /// Transient process-action feedback line (copy outcome / no-name
     /// search) for the Applications action bar; `None` when idle.
     pub proc_action_feedback: Option<String>,

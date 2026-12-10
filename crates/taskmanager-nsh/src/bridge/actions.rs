@@ -47,6 +47,7 @@ use taskmanager_application::PlatformEffect;
 use taskmanager_application::{
     DirectoryUsageRequest, RefreshRequest, ResourceRevealRequest, UrlOpenRequest,
 };
+use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::{
@@ -605,6 +606,13 @@ impl Session {
     pub fn select_row(&mut self, index: usize) {
         let _ = self.shell.select_row(index);
         self.proc_action_feedback = None;
+    }
+
+    /// Select the Applications process-state bucket through the
+    /// shell-owned filter (GPUI segmented-control parity; the shell
+    /// resets its cursor to the first row of the new projection).
+    pub fn set_process_status_filter(&mut self, filter: ProcessStatusFilter) {
+        self.shell.set_process_status_filter(filter);
     }
 
     /// The selected process row resolved through its exact live
