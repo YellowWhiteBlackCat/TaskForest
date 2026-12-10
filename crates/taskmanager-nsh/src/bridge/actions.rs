@@ -19,6 +19,7 @@ use taskmanager_application::first_run::FirstRunPhase;
 use taskmanager_application::i18n::{
     Language, current_language, language_from_locale, set_language, t,
 };
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, AppPage, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
     request_submission_failure,
@@ -182,6 +183,12 @@ impl Session {
     /// Set the Startup status filter (frontend-local state, GPUI parity).
     pub fn set_startup_filter(&mut self, filter: StartupStatusFilter) {
         self.startup_filter = filter;
+    }
+
+    /// Set the System-page section (frontend-local state, GPUI parity:
+    /// the section lives in the window's dashboard state there).
+    pub fn set_system_section(&mut self, section: SystemPageSection) {
+        self.system_section = section;
     }
 
     /// Open the frontend-local System Health surface.

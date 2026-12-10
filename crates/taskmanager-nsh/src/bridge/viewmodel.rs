@@ -9,6 +9,7 @@ use taskforest_core::core::services::{ServiceLogLevelFilter, ServiceLogTimeFilte
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
@@ -30,6 +31,7 @@ use super::properties::{properties_text, unit_prefs};
 use super::series;
 use super::service_details::{log_level_label, log_time_label};
 use super::startup;
+use super::system;
 use super::users;
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 use crate::bridge::captions;
@@ -139,6 +141,21 @@ impl Session {
                 units,
             )
         });
+        let system_body = match self.system_section {
+            SystemPageSection::Hardware => {
+                system::hardware_text(store.hardware.as_ref(), self.appearance)
+            }
+            SystemPageSection::Health => health::health_text(
+                self.shell
+                    .projection()
+                    .storage_health_projection()
+                    .map(|(snapshot, _)| snapshot),
+                store.sensors.as_ref(),
+                snapshot.map_or(&[], |snap| &snap.disks),
+                units,
+            ),
+            SystemPageSection::Dashboard => String::new(),
+        };
         let settings = (self.local_bar == LocalBar::Settings)
             .then(|| projections::settings_info(&self.shell, &self.config_snapshot));
         let points = self.config_snapshot.graph_data_points;
@@ -360,6 +377,8 @@ impl Session {
                 store.sessions_source.as_deref().unwrap_or(&[]),
             ),
             session_status_line: users::session_status_line(&self.shell, self.list_cursor),
+            system_section: system::section_token(self.system_section).to_owned(),
+            system_body,
             overlay,
             list_cursor: self.list_cursor,
             about,

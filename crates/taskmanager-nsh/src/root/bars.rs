@@ -18,10 +18,12 @@ use crate::bridge::{
 
 mod service_details;
 mod startup;
+mod system;
 mod users;
 
 pub(super) use service_details::service_details_bar;
 pub(super) use startup::startup_page_controls;
+pub(super) use system::system_section_rows;
 pub(super) use users::users_controls;
 
 pub(super) fn properties_bar(

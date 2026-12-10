@@ -61,7 +61,14 @@ pub(super) fn page_body(model: &ViewModel) -> String {
             }
             out
         }
-        PageKind::System | PageKind::Other => stats_line(model),
+        PageKind::System => {
+            if model.system_body.is_empty() {
+                stats_line(model)
+            } else {
+                model.system_body.clone()
+            }
+        }
+        PageKind::Other => stats_line(model),
         PageKind::Services => list_text(&model.services),
         PageKind::Startup => list_text(&model.startup),
         PageKind::Users => format!(

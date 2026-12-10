@@ -687,6 +687,65 @@ fn users_rows_project_gpui_six_column_census() {
 }
 
 #[test]
+fn system_sections_project_hardware_and_health_bodies() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::presentation::system_information::groups;
+    let mut session = Session::demo();
+    let vm = session.view_model();
+    assert_eq!(
+        vm.system_section, "dashboard",
+        "GPUI section default is Dashboard"
+    );
+    assert!(
+        vm.system_body.is_empty(),
+        "dashboard body falls back to the stats line in this stage"
+    );
+
+    let hardware = session
+        .shell
+        .projection()
+        .hardware
+        .clone()
+        .expect("demo hardware fact");
+    let expected_groups = groups(&hardware, session.appearance);
+    assert!(
+        !expected_groups.is_empty(),
+        "demo hardware projects at least one group"
+    );
+    session.set_system_section(SystemPageSection::Hardware);
+    let vm = session.view_model();
+    assert_eq!(vm.system_section, "hardware");
+    let first_group = &expected_groups[0];
+    assert!(
+        vm.system_body.contains(t(first_group.title_key)),
+        "hardware body opens with the first owner group:\n{}",
+        vm.system_body
+    );
+    let first_row = &first_group.rows[0];
+    assert!(
+        vm.system_body
+            .contains(&format!("{}: {}", t(first_row.label_key), first_row.value)),
+        "owner rows render label + value:\n{}",
+        vm.system_body
+    );
+
+    session.set_system_section(SystemPageSection::Health);
+    let vm = session.view_model();
+    assert_eq!(vm.system_section, "health");
+    assert!(
+        vm.system_body.starts_with(t("health.title")),
+        "health body is the system-health projection:\n{}",
+        vm.system_body
+    );
+
+    session.set_system_section(SystemPageSection::Dashboard);
+    let vm = session.view_model();
+    assert_eq!(vm.system_section, "dashboard");
+    assert!(vm.system_body.is_empty());
+}
+
+#[test]
 fn users_source_notice_control_gates_and_feedback_project() {
     use crate::bridge::users;
     use taskforest_core::core::failure::FailureKind;

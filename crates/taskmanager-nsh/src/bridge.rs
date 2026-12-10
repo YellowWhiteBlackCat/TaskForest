@@ -26,6 +26,7 @@ mod series;
 mod service_details;
 mod settings_axes;
 mod startup;
+mod system;
 mod users;
 mod viewmodel;
 
@@ -37,6 +38,7 @@ use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
 pub use series::GpuEngineLaneView;
 pub use service_details::ServiceFilter;
+pub(crate) use system::{SYSTEM_SECTIONS, section_label_key, section_token};
 
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -50,6 +52,7 @@ use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
@@ -145,6 +148,12 @@ pub struct ViewModel {
     /// Users action-bar status line: typed session outcome feedback, or
     /// the selection hint when no outcome is pending.
     pub session_status_line: String,
+    /// Active System-page section token (`dashboard`/`hardware`/`health`,
+    /// GPUI pill order) and its text body. The Dashboard body stays empty
+    /// in this stage (the page falls back to the stats line) until the
+    /// dashboard summary projection lands.
+    pub system_section: String,
+    pub system_body: String,
     pub overlay: Option<OverlayInfo>,
     pub list_cursor: usize,
     /// System-information text while the frontend-local About surface is
@@ -326,6 +335,7 @@ pub struct Session {
     service_filter: ServiceFilter,
     startup_filter: StartupStatusFilter,
     startup_query: String,
+    system_section: SystemPageSection,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
     sidebar_preview: Option<f32>,
@@ -368,6 +378,7 @@ impl Session {
             service_filter: ServiceFilter::All,
             startup_filter: StartupStatusFilter::All,
             startup_query: String::new(),
+            system_section: SystemPageSection::Dashboard,
             selected_device: None,
             sidebar_drag: None,
             sidebar_preview: None,

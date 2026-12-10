@@ -572,6 +572,8 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         sessions: Vec::new(),
         sessions_source_notice: None,
         session_status_line: String::new(),
+        system_section: "dashboard".to_owned(),
+        system_body: String::new(),
         overlay: None,
         list_cursor: 0,
         about: None,
