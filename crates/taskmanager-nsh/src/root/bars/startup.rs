@@ -1,15 +1,18 @@
 //! Startup-page conditional bars: the status-filter pill row, the
 //! degraded-source explanation, and the boot critical-chain timeline
-//! (text form of GPUI's waterfall block).
+//! (graphical duration bars plus untimed/collapsed lines, mirroring
+//! GPUI's waterfall block).
 
 use nsh_base::theme;
+use nsh_core::SvgPaint;
+use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::StartupStatusFilter;
 
 use super::publish;
-use crate::bridge::{PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
+use crate::bridge::{BootSegmentView, PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
 
 /// All Startup-page conditional controls in one column: the
 /// status-filter pills, the degraded-source notice, and the boot
@@ -165,8 +168,14 @@ pub(crate) fn startup_source_notice_bar(
     )
 }
 
+/// GPUI waterfall bar viewport width/height (points) and minimum bar.
+const WATERFALL_BAR_W: f32 = 360.0;
+const WATERFALL_BAR_H: f32 = 8.0;
+const WATERFALL_MIN_BAR_PX: f32 = 2.0;
+
 /// Boot critical-chain timeline: GPUI's waterfall header (title + total
-/// span) followed by one text line per measured segment.
+/// span), one duration-bar row per measured segment, then the
+/// untimed/collapsed text lines.
 pub(crate) fn startup_boot_timeline_bar(
     _bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
@@ -177,27 +186,68 @@ pub(crate) fn startup_boot_timeline_bar(
     when(
         move || {
             let bound = boot_model.get();
-            bound.page == PageKind::Startup && !bound.startup_boot_lines.is_empty()
+            bound.page == PageKind::Startup && bound.startup_boot_total_ms.is_some()
         },
         {
             let text_model = bar_model;
+            let segment_model = bar_model;
+            let line_model = bar_model;
             move || {
-                text(move || {
-                    let bound = text_model.get();
-                    let mut out = bound
-                        .startup_boot_total_ms
-                        .map_or_else(String::new, |total| {
-                            format!("{} · {total} ms", t("startup.timeline"))
-                        });
-                    for line in &bound.startup_boot_lines {
-                        if !out.is_empty() {
-                            out.push('\n');
-                        }
-                        out.push_str(line);
-                    }
-                    out
-                })
-                .text_color(move || theme().foreground)
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        text(move || {
+                            text_model
+                                .get()
+                                .startup_boot_total_ms
+                                .map_or_else(String::new, |total| {
+                                    format!("{} · {total} ms", t("startup.timeline"))
+                                })
+                        })
+                        .text_color(move || theme().foreground),
+                    )
+                    .child(each(
+                        move || segment_model.get().startup_boot_segments.clone(),
+                        |segment: &BootSegmentView| segment.unit.clone(),
+                        move |item: ReadSignal<BootSegmentView>, _index: ReadSignal<usize>| {
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(
+                                    text(move || item.get().unit.clone())
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(
+                                    canvas(move || {
+                                        let segment = item.get();
+                                        Painter::new()
+                                            .fill_style_from_view(SvgPaint::CurrentColor)
+                                            .fill_rect(
+                                                0.0,
+                                                0.0,
+                                                (segment.fraction * WATERFALL_BAR_W)
+                                                    .max(WATERFALL_MIN_BAR_PX),
+                                                WATERFALL_BAR_H,
+                                            )
+                                    })
+                                    .w(px(WATERFALL_BAR_W))
+                                    .h(px(WATERFALL_BAR_H))
+                                    .bg(move || theme().card),
+                                )
+                                .child(
+                                    text(move || format!("{} ms", item.get().duration_ms))
+                                        .text_color(move || theme().foreground),
+                                )
+                        },
+                    ))
+                    .child(each(
+                        move || line_model.get().startup_boot_lines.clone(),
+                        |line: &String| line.clone(),
+                        move |item: ReadSignal<String>, _index: ReadSignal<usize>| {
+                            text(move || item.get()).text_color(move || theme().foreground)
+                        },
+                    ))
             }
         },
     )

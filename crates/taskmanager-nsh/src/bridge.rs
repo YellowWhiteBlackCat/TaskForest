@@ -40,6 +40,7 @@ pub use projections::{ChartDialogInfo, ChartKind};
 pub use series::GpuEngineLaneView;
 pub use service_details::ServiceFilter;
 pub use service_details::ServiceLogCopyFeedback;
+pub use startup::BootSegmentView;
 pub(crate) use system::{SYSTEM_SECTIONS, section_label_key, section_token};
 
 use std::sync::Arc;
@@ -134,10 +135,12 @@ pub struct ViewModel {
     /// Whether the Startup source notice offers a Refresh retry (owner
     /// retry policy, GPUI parity).
     pub startup_source_retryable: bool,
-    /// Boot critical-chain timeline lines (GPUI waterfall, text form) and
-    /// the total measured span; empty/`None` until typed evidence arrives.
+    /// Boot critical-chain timeline: untimed/collapsed text lines, the
+    /// total measured span, and graphical waterfall segments;
+    /// empty/`None` until typed evidence arrives.
     pub startup_boot_lines: Vec<String>,
     pub startup_boot_total_ms: Option<u64>,
+    pub startup_boot_segments: Vec<BootSegmentView>,
     /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
     pub service_filter: String,
     /// Current service-log feed filter labels + pause state for the

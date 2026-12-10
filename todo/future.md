@@ -71,8 +71,11 @@
   Stage 7d 已完成 Services 日志 Export（可见条目 pretty JSON 经诊断包
   文件运行时写出 `taskmanager-{name}-logs.json`，Nothing/Exporting/
   Exported/Failed 类型化通知行，drain 轮询完成态）。
+  Stage 8 已完成 Startup 启动时间线图形条（GPUI 瀑布行：段名 + 按
+  `fraction_of_total` 宽度条（最小 2px）+ 时长，untimed/collapsed 仍为
+  文本行；基线增量无 baseline 源未接）。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、
-  Startup 图形瀑布/基线增量、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
+  Startup 基线增量、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

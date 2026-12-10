@@ -129,17 +129,28 @@ pub(super) fn startup_source_retryable(sources: &[SourceStatus]) -> bool {
     merge_source_lines(sources).is_some_and(|merged| merged.notice.is_retryable())
 }
 
-/// Boot critical-chain timeline as text lines plus the total span.
-/// GPUI's pure gate: a typed chain failure or an empty chain renders
-/// nothing; untimed units are listed, never placed on the axis.
+/// One measured critical-chain segment for the graphical waterfall
+/// rows (GPUI paints each segment as a duration bar of
+/// `fraction_of_total` width, minimum 2px).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BootSegmentView {
+    pub unit: String,
+    pub duration_ms: u64,
+    pub fraction: f32,
+}
+
+/// Boot critical-chain timeline as (untimed/collapsed text lines,
+/// total span, graphical segments). GPUI's pure gate: a typed chain
+/// failure or an empty chain renders nothing; untimed units are
+/// listed, never placed on the axis.
 pub(super) fn startup_boot_timeline(
     evidence: Option<&StartupBootEvidenceSnapshot>,
-) -> (Vec<String>, Option<u64>) {
+) -> (Vec<String>, Option<u64>, Vec<BootSegmentView>) {
     let Some(evidence) = evidence else {
-        return (Vec::new(), None);
+        return (Vec::new(), None, Vec::new());
     };
     if evidence.critical_chain_failure.is_some() {
-        return (Vec::new(), None);
+        return (Vec::new(), None, Vec::new());
     }
     let timeline = BootTimeline::from_critical_chain(
         &evidence.critical_chain,
@@ -147,13 +158,18 @@ pub(super) fn startup_boot_timeline(
         DEFAULT_BOOT_TIMELINE_MAX_UNTIMED,
     );
     if timeline.segments.is_empty() && timeline.untimed_count == 0 {
-        return (Vec::new(), None);
+        return (Vec::new(), None, Vec::new());
     }
-    let mut lines: Vec<String> = timeline
+    let segments: Vec<BootSegmentView> = timeline
         .segments
         .iter()
-        .map(|segment| format!("{} · {} ms", segment.unit, segment.duration_ms))
+        .map(|segment| BootSegmentView {
+            unit: segment.unit.clone(),
+            duration_ms: segment.duration_ms,
+            fraction: timeline.fraction_of_total(segment),
+        })
         .collect();
+    let mut lines: Vec<String> = Vec::new();
     if timeline.untimed_count > 0 {
         lines.push(format!(
             "{} · {} · {}",
@@ -165,5 +181,5 @@ pub(super) fn startup_boot_timeline(
     if timeline.collapsed_count > 0 {
         lines.push(format!("+{}", timeline.collapsed_count));
     }
-    (lines, Some(timeline.total_ms))
+    (lines, Some(timeline.total_ms), segments)
 }

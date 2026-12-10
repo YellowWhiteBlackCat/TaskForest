@@ -76,7 +76,7 @@
 |---|---|---|
 | `UIFRAME-156` | core | 新事实的共享词汇、FeatureId、场景 Token、布局预算与 capture 路由 |
 | `GPUI-0701` | gpui | 参考面接入显示、服务日志、打开文件、exact identity 与容器运行时图标 |
-| `NSH-0701` | nsh | 第五前端逐页对齐 GPUI 发布面：Stage 0 GPUI Kit 0.13 迁移 + NSH 落地、Stage 1 属性 census、Stage 2 Performance 侧栏/详情投影与方向通道、Stage 2b 单设备页改版、Stage 2c 分区与目录用量面板、Stage 2d SMART 对话框、Stage 2e CPU 包功率/MSR 子区、Stage 3a Services 行/过滤/详情 census、Stage 3b Services 日志流、Stage 4a Startup 页、Stage 5a Users 页、Stage 6a System 分区页签 + Hardware/Health 文本体、Stage 6b Dashboard 读数文本、Stage 7a 目录扫描交互、Stage 7b 来源通知重试、Stage 7c/7d Services 日志 Copy/Export，续余页 |
+| `NSH-0701` | nsh | 第五前端逐页对齐 GPUI 发布面：Stage 0 GPUI Kit 0.13 迁移 + NSH 落地、Stage 1 属性 census、Stage 2 Performance 侧栏/详情投影与方向通道、Stage 2b 单设备页改版、Stage 2c 分区与目录用量面板、Stage 2d SMART 对话框、Stage 2e CPU 包功率/MSR 子区、Stage 3a Services 行/过滤/详情 census、Stage 3b Services 日志流、Stage 4a Startup 页、Stage 5a Users 页、Stage 6a System 分区页签 + Hardware/Health 文本体、Stage 6b Dashboard 读数文本、Stage 7a 目录扫描交互、Stage 7b 来源通知重试、Stage 7c/7d Services 日志 Copy/Export、Stage 8 Startup 启动时间线图形条，续余页 |
 | `NSH-0702` | gpui | GPUI 0.3 发布面全页离线回归矩阵（六页 census、图表分离窗口、旧 `open_window` 不得回退） |
 | `ICED-0701` | iced | Iced 同场景消费，新增行进入 198 场景矩阵 |
 | `TUI-0701` | tui | 终端表格/详情/状态行承载同一事实，保持键盘与 dirty draw |

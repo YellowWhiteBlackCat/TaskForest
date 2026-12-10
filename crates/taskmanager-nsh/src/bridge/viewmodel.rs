@@ -334,7 +334,7 @@ impl Session {
             self.startup_filter,
             &self.startup_query,
         );
-        let (startup_boot_lines, startup_boot_total_ms) =
+        let (startup_boot_lines, startup_boot_total_ms, startup_boot_segments) =
             startup::startup_boot_timeline(store.startup_boot_evidence.as_ref());
         let (sessions_source_notice, sessions_source_retryable) =
             users::sessions_source_notice(store.sessions_source.as_deref().unwrap_or(&[]));
@@ -397,6 +397,7 @@ impl Session {
             ),
             startup_boot_lines,
             startup_boot_total_ms,
+            startup_boot_segments,
             sessions: users::session_rows(&self.shell),
             sessions_source_notice,
             sessions_source_retryable,

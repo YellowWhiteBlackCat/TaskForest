@@ -572,6 +572,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         startup_source_retryable: false,
         startup_boot_lines: Vec::new(),
         startup_boot_total_ms: None,
+        startup_boot_segments: Vec::new(),
         sessions: Vec::new(),
         sessions_source_notice: None,
         sessions_source_retryable: false,

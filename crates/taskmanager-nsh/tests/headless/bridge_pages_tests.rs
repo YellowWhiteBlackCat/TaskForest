@@ -518,10 +518,14 @@ fn startup_source_notice_and_boot_timeline_project() {
         "total span is the longest measured window end"
     );
     assert!(
-        vm.startup_boot_lines
-            .contains(&"a.service · 250 ms".to_owned()),
-        "timed segments render unit + duration: {:?}",
-        vm.startup_boot_lines
+        vm.startup_boot_segments.len() == 2
+            && vm.startup_boot_segments[0].unit == "a.service"
+            && vm.startup_boot_segments[0].duration_ms == 250
+            && (vm.startup_boot_segments[0].fraction - 250.0 / 1350.0).abs() < 1e-6
+            && vm.startup_boot_segments[1].unit == "b.service"
+            && vm.startup_boot_segments[1].duration_ms == 100,
+        "graphical segments carry unit/duration/owner fraction: {:?}",
+        vm.startup_boot_segments
     );
     assert!(
         vm.startup_boot_lines.iter().any(|line| {
@@ -541,7 +545,9 @@ fn startup_source_notice_and_boot_timeline_project() {
     );
     let vm = session.view_model();
     assert!(
-        vm.startup_boot_lines.is_empty() && vm.startup_boot_total_ms.is_none(),
+        vm.startup_boot_lines.is_empty()
+            && vm.startup_boot_total_ms.is_none()
+            && vm.startup_boot_segments.is_empty(),
         "a typed chain failure renders no timeline"
     );
 }
