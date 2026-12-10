@@ -916,6 +916,9 @@ fn containers_and_health_bars_project_typed_text() {
 #[path = "bridge_census_tests.rs"]
 mod census_tests;
 
+#[path = "bridge_pages_tests.rs"]
+mod pages_tests;
+
 #[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;

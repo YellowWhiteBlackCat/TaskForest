@@ -34,6 +34,7 @@ pub use cells::SidebarDeviceView;
 pub use devices::HoverTexts;
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
+pub use perf::UsageEntryView;
 use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
 pub use series::GpuEngineLaneView;
@@ -289,6 +290,11 @@ pub struct ViewModel {
     pub disk_partition_lines: Vec<String>,
     /// Directory-usage panel body lines for the selected disk.
     pub disk_usage_lines: Vec<String>,
+    /// Directory-usage scan controls for the selected disk: visible mount
+    /// targets, whether its own scan is running, and drillable entries.
+    pub disk_usage_mounts: Vec<String>,
+    pub disk_usage_scanning: bool,
+    pub disk_usage_entries: Vec<UsageEntryView>,
     /// SMART details dialog text while its bar is open; `None` when closed.
     pub smart_details: Option<String>,
     /// Whether the selected disk's SMART section is visible (dialog gate).

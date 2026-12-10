@@ -313,6 +313,11 @@ impl Session {
         let disk_usage_lines = selected_disk.map_or_else(Vec::new, |disk| {
             perf::directory_usage_lines(store.directory_usage.as_ref(), disk, units)
         });
+        let (disk_usage_mounts, disk_usage_scanning, disk_usage_entries) = selected_disk
+            .map_or_else(
+                || (Vec::new(), false, Vec::new()),
+                |disk| perf::directory_usage_controls(store.directory_usage.as_ref(), disk),
+            );
         let smart_visible = selected_disk.is_some_and(smart_section_visible);
         let smart_details = (self.local_bar == LocalBar::SmartDetails)
             .then(|| selected_disk.and_then(perf::smart_details_text))
@@ -510,6 +515,9 @@ impl Session {
             disk_aggregate_series,
             disk_partition_lines,
             disk_usage_lines,
+            disk_usage_mounts,
+            disk_usage_scanning,
+            disk_usage_entries,
             smart_details,
             smart_visible,
             perf_detail: perf::perf_detail(

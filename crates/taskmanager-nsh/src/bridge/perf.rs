@@ -65,8 +65,11 @@ mod memory;
 mod network;
 
 pub(super) use self::cpu::cpu_detail;
+pub use self::disk::UsageEntryView;
 pub(super) use self::disk::disk_detail;
-pub(super) use self::disk::{directory_usage_lines, partition_lines, smart_details_text};
+pub(super) use self::disk::{
+    directory_usage_controls, directory_usage_lines, partition_lines, smart_details_text,
+};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
 pub(super) use self::gpu::gpu_detail;
 pub(super) use self::memory::memory_detail;

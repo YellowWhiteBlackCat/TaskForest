@@ -32,6 +32,8 @@ use super::service_details::ServiceFilter;
 use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
+use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
+use taskmanager_application::DirectoryUsageRequest;
 use taskmanager_application::PlatformEffect;
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::{ShellApp, SortCol, StartupStatusFilter, queue_effect};
@@ -515,6 +517,36 @@ impl Session {
         {
             queue_effect(&mut self.shell, platform, effect);
         }
+    }
+
+    /// Start (or supersede with) a bounded directory-usage scan of
+    /// `root` through the shared shell effect lane (GPUI
+    /// `start_directory_scan` parity; demo/no-platform is a no-op).
+    pub fn start_directory_scan(&mut self, root: String) {
+        let spec = DirectoryScanSpec {
+            root,
+            bounds: DirectoryScanBounds::default(),
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::StartScan(spec));
+        self.queue(Some(effect));
+    }
+
+    /// Cancel the currently-running scan, if any (GPUI
+    /// `cancel_directory_scan` parity: terminal snapshots keep their
+    /// result and are never cancellable).
+    pub fn cancel_directory_scan(&mut self) {
+        let Some(scan_id) = self
+            .shell
+            .projection()
+            .directory_usage
+            .as_ref()
+            .filter(|snapshot| snapshot.status == DirectoryScanStatus::Scanning)
+            .map(|snapshot| snapshot.scan_id)
+        else {
+            return;
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::Cancel(scan_id));
+        self.queue(Some(effect));
     }
 
     /// Advance the interface font through the owner ladder (bundled →

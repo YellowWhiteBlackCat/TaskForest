@@ -60,7 +60,10 @@
   Stage 6b 已完成 System Dashboard 分区正文（进程/活跃告警计数行 + 四指标
   Latest/Peak owner 时间线读数文本，沿用 GPUI 历史卡标签与单位拼写；
   图形历史网格/窗口选择/指标分页未接）。
-  尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互、
+  Stage 7a 已完成目录用量扫描交互（挂载点扫描 pill、扫描中取消、
+  条目钻取，全部经 shell 所有的目录用量效果车道；GPUI 扫描状态门控
+  与钻取根拼接拼写一致）。
+  尚未完成：GPU 内存构成条（图形条，数字已有投影）、
   Services 日志 Copy/Export、Startup 图形瀑布/基线增量、来源通知重试按钮、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失

@@ -342,7 +342,12 @@ pub(super) fn performance_charts(
                                 },
                             ))
                             .child(partition_panel(bar_model))
-                            .child(directory_usage_panel(bar_model))
+                            .child(directory_usage_panel(
+                                bar_session.clone(),
+                                bar_model,
+                                bar_rows,
+                                bar_search,
+                            ))
                             .child(smart_button(
                                 bar_session.clone(),
                                 bar_model,

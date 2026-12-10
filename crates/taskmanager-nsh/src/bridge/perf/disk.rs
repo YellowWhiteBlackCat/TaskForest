@@ -2,8 +2,8 @@
 
 use super::*;
 
-use taskforest_core::core::DirectoryUsageSnapshot;
 use taskforest_core::core::metrics::{DiskPartition, ScalarAvailability};
+use taskforest_core::core::{DirectoryScanStatus, DirectoryUsageEntry, DirectoryUsageSnapshot};
 
 pub(crate) fn disk_detail(
     d: &DiskMetrics,
@@ -324,9 +324,9 @@ fn partition_label(partition: &DiskPartition) -> String {
 }
 
 /// Directory-usage panel body lines replicating GPUI
-/// `directory_usage_panel` (minus its interactive scan/drill pills,
-/// which have no NSH surface yet): mount targets, typed scan status,
-/// honest totals row, and the bounded entry list.
+/// `directory_usage_panel`: mount targets, typed scan status, honest
+/// totals row, and the bounded entry list. The interactive scan/drill
+/// controls project separately via [`directory_usage_controls`].
 pub(crate) fn directory_usage_lines(
     snapshot: Option<&DirectoryUsageSnapshot>,
     disk: &DiskMetrics,
@@ -357,27 +357,7 @@ pub(crate) fn directory_usage_lines(
     lines.push(usage_totals_text(snapshot, units));
     let visible = snapshot.entries.len().min(MAX_VISIBLE_USAGE_ENTRIES);
     for entry in snapshot.entries.iter().take(visible) {
-        let label = if entry.path.is_empty() {
-            snapshot.root.clone()
-        } else {
-            entry.path.clone()
-        };
-        let indent = "  ".repeat(entry.depth as usize);
-        let size_text = match entry.size_bytes.current_value() {
-            Some(bytes) => units.format_quantity(*bytes, QuantityFamily::Drive, false),
-            None if entry.unreadable.is_some() => t("disk.usage_unreadable").to_owned(),
-            None => missing_value(),
-        };
-        let count_text = match entry.file_count.current_value() {
-            Some(count) => format!("{} {}", count, t("disk.usage_files")),
-            None => String::new(),
-        };
-        let mut line = format!("{indent}{label}");
-        if !count_text.is_empty() {
-            line.push_str(&format!(" · {count_text}"));
-        }
-        line.push_str(&format!(" · {size_text}"));
-        lines.push(line);
+        lines.push(usage_entry_line(snapshot, entry, units));
     }
     if snapshot.entries.len() > visible {
         lines.push(format!(
@@ -387,6 +367,82 @@ pub(crate) fn directory_usage_lines(
         ));
     }
     lines
+}
+
+/// One bounded entry row (GPUI `entry_row` text form).
+fn usage_entry_line(
+    snapshot: &DirectoryUsageSnapshot,
+    entry: &DirectoryUsageEntry,
+    units: UnitPreferences,
+) -> String {
+    let label = if entry.path.is_empty() {
+        snapshot.root.clone()
+    } else {
+        entry.path.clone()
+    };
+    let indent = "  ".repeat(entry.depth as usize);
+    let size_text = match entry.size_bytes.current_value() {
+        Some(bytes) => units.format_quantity(*bytes, QuantityFamily::Drive, false),
+        None if entry.unreadable.is_some() => t("disk.usage_unreadable").to_owned(),
+        None => missing_value(),
+    };
+    let count_text = match entry.file_count.current_value() {
+        Some(count) => format!("{} {}", count, t("disk.usage_files")),
+        None => String::new(),
+    };
+    let mut line = format!("{indent}{label}");
+    if !count_text.is_empty() {
+        line.push_str(&format!(" · {count_text}"));
+    }
+    line.push_str(&format!(" · {size_text}"));
+    line
+}
+
+/// One drillable directory-usage entry (GPUI `entry_row` click target):
+/// the row label plus the full drill root when a drill is offered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsageEntryView {
+    pub label: String,
+    pub drill_root: Option<String>,
+}
+
+/// Interactive controls projection for the directory-usage panel:
+/// visible mount targets (scan pills), whether the disk's own scan is
+/// running (cancel affordance), and the bounded drillable entries
+/// (GPUI: entries drill only with a non-empty path while not scanning).
+pub(crate) fn directory_usage_controls(
+    snapshot: Option<&DirectoryUsageSnapshot>,
+    disk: &DiskMetrics,
+) -> (Vec<String>, bool, Vec<UsageEntryView>) {
+    let mounts: Vec<String> = disk
+        .partitions
+        .iter()
+        .map(|partition| partition.mount_point.clone())
+        .filter(|mount| !mount.is_empty())
+        .take(MAX_VISIBLE_USAGE_MOUNTS)
+        .collect();
+    let own = snapshot.filter(|snapshot| snapshot_targets_disk(snapshot, disk));
+    let scanning = own.is_some_and(|s| s.status == DirectoryScanStatus::Scanning);
+    let entries = own.map_or_else(Vec::new, |snapshot| {
+        snapshot
+            .entries
+            .iter()
+            .take(MAX_VISIBLE_USAGE_ENTRIES)
+            .map(|entry| {
+                let drillable =
+                    !entry.path.is_empty() && snapshot.status != DirectoryScanStatus::Scanning;
+                UsageEntryView {
+                    label: if entry.path.is_empty() {
+                        snapshot.root.clone()
+                    } else {
+                        entry.path.clone()
+                    },
+                    drill_root: drillable.then(|| format!("{}/{}", snapshot.root, entry.path)),
+                }
+            })
+            .collect()
+    });
+    (mounts, scanning, entries)
 }
 
 fn snapshot_targets_disk(snapshot: &DirectoryUsageSnapshot, disk: &DiskMetrics) -> bool {
