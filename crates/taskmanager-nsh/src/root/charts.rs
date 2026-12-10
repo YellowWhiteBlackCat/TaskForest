@@ -158,7 +158,8 @@ pub(super) use window::chart_window;
 
 use dual::{DualSpec, dual_block};
 use mini_grid::{
-    directory_usage_panel, gpu_engine_rows, partition_panel, per_core_grid, smart_button,
+    directory_usage_panel, gpu_engine_rows, gpu_memory_chart, partition_panel, per_core_grid,
+    smart_button,
 };
 use paint::{CHART_H, CHART_W, draw_series_with_hover, hover_index};
 
@@ -269,6 +270,7 @@ pub(super) fn performance_charts(
                                 },
                             ))
                             .child(gpu_engine_rows(bar_model))
+                            .child(gpu_memory_chart(bar_model))
                             .child(dual_block(
                                 bar_session.clone(),
                                 bar_model,

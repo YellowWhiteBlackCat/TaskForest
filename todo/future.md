@@ -78,7 +78,9 @@
   shell 单一确认门，Copy 名称/PID/命令行经平台剪贴板 + 类型化反馈行）。
   Stage 9b 已完成进程菜单尾组（打开位置 RevealResource、在线搜索
   OpenUrl（空名类型化反馈）、Linux 信号组经能力门 + 冻结身份提交）。
-  尚未完成：GPU 内存构成条（图形条，数字已有投影）、
+  Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
+  偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
+  尚未完成：
   Startup 基线增量、System Dashboard 图形网格与 Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失

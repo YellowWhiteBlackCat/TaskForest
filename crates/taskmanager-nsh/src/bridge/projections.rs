@@ -313,6 +313,7 @@ fn append_perf_sample(
     shell: &ShellApp,
     gpu_history: &mut std::collections::VecDeque<f32>,
     net_history: &mut std::collections::VecDeque<f32>,
+    gpu_memory_histories: &mut std::collections::HashMap<String, std::collections::VecDeque<f32>>,
 ) {
     let Some(snapshot) = shell.projection().snapshot.as_ref() else {
         return;
@@ -344,6 +345,16 @@ fn append_perf_sample(
             net_history.pop_front();
         }
     }
+    for gpu in &snapshot.gpu {
+        let sample = super::series::gpu_memory_percent(gpu).unwrap_or(f32::NAN);
+        let history = gpu_memory_histories
+            .entry(gpu.device_id.clone())
+            .or_default();
+        history.push_back(sample);
+        while history.len() > 120 {
+            history.pop_front();
+        }
+    }
 }
 
 /// Append one sample per distinct snapshot stamp (drain path).
@@ -351,6 +362,7 @@ pub(super) fn record_perf_sample(
     shell: &ShellApp,
     gpu_history: &mut std::collections::VecDeque<f32>,
     net_history: &mut std::collections::VecDeque<f32>,
+    gpu_memory_histories: &mut std::collections::HashMap<String, std::collections::VecDeque<f32>>,
     last_stamp: &mut u64,
 ) {
     let stamp = shell
@@ -362,7 +374,7 @@ pub(super) fn record_perf_sample(
         return;
     }
     *last_stamp = stamp;
-    append_perf_sample(shell, gpu_history, net_history);
+    append_perf_sample(shell, gpu_history, net_history, gpu_memory_histories);
 }
 
 /// Seed demo histories with one sample from the fixture snapshot.
@@ -371,17 +383,24 @@ pub(super) fn demo_perf_histories(
 ) -> (
     std::collections::VecDeque<f32>,
     std::collections::VecDeque<f32>,
+    std::collections::HashMap<String, std::collections::VecDeque<f32>>,
     u64,
 ) {
     let mut gpu_history = std::collections::VecDeque::new();
     let mut net_history = std::collections::VecDeque::new();
-    append_perf_sample(shell, &mut gpu_history, &mut net_history);
+    let mut gpu_memory_histories = std::collections::HashMap::new();
+    append_perf_sample(
+        shell,
+        &mut gpu_history,
+        &mut net_history,
+        &mut gpu_memory_histories,
+    );
     let stamp = shell
         .projection()
         .snapshot
         .as_ref()
         .map_or(0, |snapshot| snapshot.timestamp_ms);
-    (gpu_history, net_history, stamp)
+    (gpu_history, net_history, gpu_memory_histories, stamp)
 }
 
 /// Fold one ready affinity state into editor text.
@@ -624,6 +643,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         affinity_draft: String::new(),
         chart_dialog: None,
         gpu_series: Vec::new(),
+        gpu_memory_series: Vec::new(),
         net_series: Vec::new(),
         disk_series: Vec::new(),
         disk_read_series: Vec::new(),

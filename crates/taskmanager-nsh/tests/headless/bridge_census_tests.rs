@@ -684,3 +684,64 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
     session.select_row(1);
     assert!(session.view_model().proc_action_feedback.is_none());
 }
+
+#[test]
+fn gpu_memory_series_records_counter_pairs_with_preference() {
+    use crate::bridge::series::gpu_memory_percent;
+    use taskforest_core::core::metrics::{GpuScalarObservations, ScalarObservation};
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let mut gpu = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("demo snapshot")
+        .gpu[0]
+        .clone();
+    assert_eq!(
+        gpu_memory_percent(&gpu),
+        None,
+        "demo adapter reports no memory counter pair"
+    );
+    gpu.apply_scalar_observations(GpuScalarObservations {
+        dedicated_vram_used_bytes: ScalarObservation::available(25, 10),
+        dedicated_vram_total_bytes: ScalarObservation::available(100, 10),
+        shared_vram_used_bytes: ScalarObservation::available(50, 10),
+        shared_vram_total_bytes: ScalarObservation::available(100, 10),
+        ..Default::default()
+    });
+    assert_eq!(
+        gpu_memory_percent(&gpu),
+        Some(25.0),
+        "dedicated pair wins over shared when the aggregate pair is absent"
+    );
+
+    let mut snap = (*session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("demo snapshot"))
+    .clone();
+    snap.timestamp_ms += 1;
+    snap.gpu[0] = gpu;
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
+    );
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .map(|row| row.key.clone())
+        .expect("demo gpu row");
+    session.select_device(&gpu_key);
+    session.drain();
+    let series = session.view_model().gpu_memory_series;
+    assert!(
+        series.iter().any(|value| (*value - 25.0).abs() < 1e-6),
+        "drain records the dedicated percent for the selected adapter: {series:?}"
+    );
+}

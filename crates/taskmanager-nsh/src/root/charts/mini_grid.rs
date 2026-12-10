@@ -7,6 +7,10 @@ use taskmanager_application::i18n::t;
 use taskmanager_shell::presentation::missing_value;
 
 use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
+
+/// Compact GPU-memory chart viewport (points).
+const GPU_MEMORY_CHART_W: f32 = 560.0;
+const GPU_MEMORY_CHART_H: f32 = 64.0;
 use super::publish;
 use super::selected_kind;
 use crate::bridge::ViewModel;
@@ -105,6 +109,44 @@ pub(super) fn gpu_engine_rows(bar_model: Signal<ViewModel>) -> impl IntoElement 
                 ))
         }
     })
+}
+
+/// Compact GPU memory chart (GPUI `render_gpu_memory_graph` parity):
+/// the selected adapter's memory-utilization percent lane under the
+/// engine rows. Hidden until a counter pair has been observed —
+/// never a fabricated flat line.
+pub(super) fn gpu_memory_chart(bar_model: Signal<ViewModel>) -> impl IntoElement {
+    let chart_model = bar_model;
+    when(
+        move || {
+            let bound = chart_model.get();
+            selected_kind(&bound) == "gpu" && !bound.gpu_memory_series.is_empty()
+        },
+        {
+            let shown_model = bar_model;
+            move || {
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .child(text(t("gpu.graph_memory")).text_color(move || theme().foreground))
+                    .child(
+                        canvas(move || {
+                            let bound = shown_model.get();
+                            draw_series(
+                                &bound.gpu_memory_series,
+                                100.0,
+                                GPU_MEMORY_CHART_W,
+                                GPU_MEMORY_CHART_H,
+                            )
+                        })
+                        .w(px(GPU_MEMORY_CHART_W))
+                        .h(px(GPU_MEMORY_CHART_H))
+                        .bg(move || theme().card)
+                        .text_color(move || theme().chart_3),
+                    )
+            }
+        },
+    )
 }
 
 /// Disk partition panel (GPUI lower band): header plus the bounded

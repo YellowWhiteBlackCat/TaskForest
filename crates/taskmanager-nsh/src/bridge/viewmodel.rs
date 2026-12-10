@@ -296,6 +296,20 @@ impl Session {
                     lane
                 })
                 .collect::<Vec<_>>();
+        let gpu_memory_series = if is_device("gpu") {
+            let device_id = self
+                .selected_device
+                .as_deref()
+                .and_then(|key| key.strip_prefix("gpu:"))
+                .unwrap_or_default();
+            self.gpu_memory_histories
+                .get(device_id)
+                .map_or_else(Vec::new, |history| {
+                    lane_tail(&history.iter().copied().collect::<Vec<f32>>())
+                })
+        } else {
+            Vec::new()
+        };
         let disk_aggregate_series = if is_device("disk") {
             lane_tail(&series::selected_disk_aggregate_series(
                 &self.shell,
@@ -512,6 +526,7 @@ impl Session {
                 )
             }),
             gpu_series: gpu_eff,
+            gpu_memory_series,
             net_series: net_eff,
             disk_series: disk_eff,
             disk_read_series,

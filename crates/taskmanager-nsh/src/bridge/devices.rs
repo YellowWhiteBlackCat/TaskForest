@@ -599,11 +599,12 @@ impl Session {
     pub fn demo() -> Self {
         let mut shell = fixture::demo_app();
         let _ = shell.apply_action(AppAction::SelectPage(AppPage::Applications));
-        let (gpu_history, net_history, last_perf_stamp) =
+        let (gpu_history, net_history, gpu_memory_histories, last_perf_stamp) =
             super::projections::demo_perf_histories(&shell);
         let mut session = Self::with_defaults(shell, None, true, None);
         session.gpu_history = gpu_history;
         session.net_history = net_history;
+        session.gpu_memory_histories = gpu_memory_histories;
         session.last_perf_stamp = last_perf_stamp;
         session
     }

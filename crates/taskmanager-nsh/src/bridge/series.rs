@@ -5,7 +5,7 @@
 //! stay `NaN`, never fabricated zeros.
 
 use taskforest_core::core::identity::DeviceId;
-use taskforest_core::core::metrics::SystemSnapshot;
+use taskforest_core::core::metrics::{GpuMetrics, SystemSnapshot};
 use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::observed_percentage;
 
@@ -181,5 +181,35 @@ pub(super) fn selected_disk_aggregate_series(
     )
     .map_or_else(Vec::new, |samples| {
         u64_samples(&samples, DECIMAL_BYTES_PER_MEGABYTE)
+    })
+}
+
+/// GPU memory utilization percent for the compact memory chart,
+/// mirroring GPUI's metric preference: aggregate memory pair first,
+/// then dedicated VRAM, then shared VRAM. A pair counts only when
+/// both counters are present and the total is positive — a missing
+/// counter is absent, never a fabricated zero.
+pub(super) fn gpu_memory_percent(gpu: &GpuMetrics) -> Option<f32> {
+    let pair = |used: Option<u64>, total: Option<u64>| -> Option<f32> {
+        match (used, total) {
+            (Some(used), Some(total)) if total > 0 => Some(used as f32 * 100.0 / total as f32),
+            _ => None,
+        }
+    };
+    pair(
+        gpu.current_memory_used_bytes(),
+        gpu.current_memory_total_bytes(),
+    )
+    .or_else(|| {
+        pair(
+            gpu.current_dedicated_vram_used_bytes(),
+            gpu.current_dedicated_vram_total_bytes(),
+        )
+    })
+    .or_else(|| {
+        pair(
+            gpu.current_shared_vram_used_bytes(),
+            gpu.current_shared_vram_total_bytes(),
+        )
     })
 }

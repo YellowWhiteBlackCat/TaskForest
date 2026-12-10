@@ -293,6 +293,10 @@ pub struct ViewModel {
     /// Modal chart dialog projection while one is open.
     pub chart_dialog: Option<ChartDialogInfo>,
     pub gpu_series: Vec<f32>,
+    /// Selected-GPU memory-utilization history samples (percent,
+    /// NaN gaps) for the compact GPU memory chart; empty unless a GPU
+    /// device is selected and a memory counter pair was observed.
+    pub gpu_memory_series: Vec<f32>,
     /// Session-local aggregate network throughput history (bytes/sec).
     pub net_series: Vec<f32>,
     /// Aggregate disk throughput history (MiB/sec timeline samples).
@@ -375,6 +379,7 @@ pub struct Session {
     proc_action_feedback: Option<String>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
+    gpu_memory_histories: std::collections::HashMap<String, std::collections::VecDeque<f32>>,
     last_perf_stamp: u64,
     chart: Option<ChartKind>,
     col_drag: Option<columns::ColDrag>,
@@ -422,6 +427,7 @@ impl Session {
             proc_action_feedback: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
+            gpu_memory_histories: std::collections::HashMap::new(),
             last_perf_stamp: 0,
             chart: None,
             col_drag: None,
@@ -452,6 +458,7 @@ impl Session {
             &self.shell,
             &mut self.gpu_history,
             &mut self.net_history,
+            &mut self.gpu_memory_histories,
             &mut self.last_perf_stamp,
         );
         if let Some(result) = self
