@@ -28,7 +28,7 @@ use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
 
 use super::devices::LocalBar;
-use super::service_details::ServiceFilter;
+use super::service_details::{ServiceFilter, ServiceLogCopyFeedback, visible_log_lines};
 use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
@@ -76,6 +76,7 @@ impl Session {
     /// renderer-neutral composed-track path every frontend drives.
     pub fn open_service_details(&mut self) {
         self.local_bar = LocalBar::ServiceDetails;
+        self.service_log_copy_feedback = None;
         let Some(service) = self.shell.visible_service_at(self.list_cursor).cloned() else {
             return;
         };
@@ -124,11 +125,24 @@ impl Session {
     /// Cycle the open feed's level filter.
     pub fn cycle_service_log_level(&mut self) {
         self.shell.cycle_service_log_level();
+        self.service_log_copy_feedback = None;
     }
 
     /// Cycle the open feed's time filter.
     pub fn cycle_service_log_time(&mut self) {
         self.shell.cycle_service_log_time();
+        self.service_log_copy_feedback = None;
+    }
+
+    /// The visible log lines joined for clipboard copy (GPUI
+    /// `copy_text` parity); `None` when the feed shows nothing.
+    pub fn service_log_copy_text(&self, now_micros: u64) -> Option<String> {
+        visible_log_lines(&self.shell, now_micros).map(|lines| lines.join("\n"))
+    }
+
+    /// Record the transient copy-outcome feedback line state.
+    pub fn set_service_log_copy_feedback(&mut self, feedback: Option<ServiceLogCopyFeedback>) {
+        self.service_log_copy_feedback = feedback;
     }
 
     /// Queue at most one incremental stream follow per second while the

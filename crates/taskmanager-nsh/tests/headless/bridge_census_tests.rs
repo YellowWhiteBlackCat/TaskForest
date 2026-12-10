@@ -438,6 +438,7 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
 
 #[test]
 fn service_log_stream_opens_renders_entries_and_controls() {
+    use crate::bridge::ServiceLogCopyFeedback;
     use std::time::SystemTime;
     use taskforest_core::core::services::{
         ServiceLogEntry, ServiceLogLevel, ServiceLogLevelFilter, ServiceLogQuery,
@@ -514,11 +515,38 @@ fn service_log_stream_opens_renders_entries_and_controls() {
     assert!(text.contains("[Info] hello-log"), "info line:\n{text}");
     assert!(text.contains("[Error] bad-thing"), "error line:\n{text}");
 
+    // Copy text joins the visible lines; no feedback shows initially.
+    assert_eq!(
+        session.service_log_copy_text(now_ms * 1000),
+        Some("[Info] hello-log\n[Error] bad-thing".to_owned())
+    );
+    assert!(
+        session.view_model().service_log_copy_feedback.is_none(),
+        "no copy outcome is pending"
+    );
+    session.set_service_log_copy_feedback(Some(ServiceLogCopyFeedback::Copied));
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    assert!(
+        text.contains(t("hint.copied")),
+        "copied feedback appends after the log section:\n{text}"
+    );
+    assert_eq!(
+        session.view_model().service_log_copy_feedback.as_deref(),
+        Some(t("hint.copied"))
+    );
+
     session.toggle_service_log_pause();
     assert!(session.view_model().service_log_paused);
     session.toggle_service_log_follow();
     assert!(!session.view_model().service_log_follow);
     session.cycle_service_log_level();
+    assert!(
+        session.view_model().service_log_copy_feedback.is_none(),
+        "changing the visible filter clears stale copy feedback"
+    );
     assert_eq!(
         session.view_model().service_log_level_label,
         t("svc.logs_level_errors")

@@ -39,6 +39,7 @@ use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
 pub use series::GpuEngineLaneView;
 pub use service_details::ServiceFilter;
+pub use service_details::ServiceLogCopyFeedback;
 pub(crate) use system::{SYSTEM_SECTIONS, section_label_key, section_token};
 
 use std::sync::Arc;
@@ -145,6 +146,9 @@ pub struct ViewModel {
     pub service_log_paused: bool,
     /// Whether the open feed follows (polls) new entries.
     pub service_log_follow: bool,
+    /// Localized copy-outcome line for the service-log section while
+    /// a Copy press outcome is pending display; `None` otherwise.
+    pub service_log_copy_feedback: Option<String>,
     pub sessions: Vec<ListRow>,
     /// Merged sessions-source banner text (GPUI generic source notice);
     /// `None` when every sessions source answered.
@@ -344,6 +348,7 @@ pub struct Session {
     service_filter: ServiceFilter,
     startup_filter: StartupStatusFilter,
     startup_query: String,
+    service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
     system_section: SystemPageSection,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
@@ -387,6 +392,7 @@ impl Session {
             service_filter: ServiceFilter::All,
             startup_filter: StartupStatusFilter::All,
             startup_query: String::new(),
+            service_log_copy_feedback: None,
             system_section: SystemPageSection::Dashboard,
             selected_device: None,
             sidebar_drag: None,
