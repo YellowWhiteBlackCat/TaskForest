@@ -33,7 +33,7 @@ use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskmanager_application::PlatformEffect;
 use taskmanager_shell::presentation::smart::smart_section_visible;
-use taskmanager_shell::{ShellApp, SortCol, queue_effect};
+use taskmanager_shell::{ShellApp, SortCol, StartupStatusFilter, queue_effect};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -177,6 +177,11 @@ impl Session {
     /// Set the Services status filter (frontend-local state, GPUI parity).
     pub fn set_service_filter(&mut self, filter: ServiceFilter) {
         self.service_filter = filter;
+    }
+
+    /// Set the Startup status filter (frontend-local state, GPUI parity).
+    pub fn set_startup_filter(&mut self, filter: StartupStatusFilter) {
+        self.startup_filter = filter;
     }
 
     /// Open the frontend-local System Health surface.

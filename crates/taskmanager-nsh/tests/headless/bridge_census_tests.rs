@@ -537,3 +537,195 @@ fn service_log_stream_opens_renders_entries_and_controls() {
     assert!(session.shell.service_log.is_none());
     assert!(session.view_model().service_details.is_none());
 }
+
+#[test]
+fn startup_filter_query_and_rows_project_gpui_columns() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::{AppAction, AppPage};
+    use taskmanager_shell::StartupStatusFilter;
+    use taskmanager_shell::presentation::startup_impact_text;
+    let mut session = Session::demo();
+    let entries = session
+        .shell
+        .projection()
+        .startup_entries
+        .clone()
+        .expect("demo startup entries");
+    let ssh = entries
+        .iter()
+        .find(|entry| entry.name == "SSH Agent")
+        .expect("demo SSH Agent entry")
+        .clone();
+
+    let vm = session.view_model();
+    assert_eq!(vm.startup.len(), 2, "both demo entries bind by default");
+    assert_eq!(vm.startup_filter, "all");
+    assert!(
+        vm.startup_source_notice.is_none(),
+        "an Available fixture source renders no notice"
+    );
+    assert!(
+        vm.startup_boot_lines.is_empty() && vm.startup_boot_total_ms.is_none(),
+        "no boot evidence renders no timeline"
+    );
+    let row = vm
+        .startup
+        .iter()
+        .find(|row| row.title == "SSH Agent")
+        .expect("SSH Agent row binds");
+    let impact = startup_impact_text(&ssh);
+    assert!(
+        row.detail.contains(&impact),
+        "impact with evidence renders: {}",
+        row.detail
+    );
+    assert!(row.detail.contains(ssh.source.as_str()), "source renders");
+    assert!(row.detail.contains(&ssh.exec), "command renders");
+    assert!(row.enabled);
+    let needles = [
+        t("common.enabled").to_owned(),
+        impact.clone(),
+        ssh.source.as_str().to_owned(),
+        ssh.exec.clone(),
+    ];
+    let positions: Vec<usize> = needles
+        .iter()
+        .map(|needle| {
+            row.detail
+                .find(needle.as_str())
+                .unwrap_or_else(|| panic!("{needle} in detail: {}", row.detail))
+        })
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "GPUI column order status < impact < source < command: {positions:?}"
+    );
+
+    session.set_startup_filter(StartupStatusFilter::Disabled);
+    assert_eq!(
+        session.view_model().startup.len(),
+        0,
+        "both demo entries are enabled"
+    );
+    session.set_startup_filter(StartupStatusFilter::Enabled);
+    assert_eq!(session.view_model().startup.len(), 2);
+    session.set_startup_filter(StartupStatusFilter::All);
+
+    session.act(AppAction::SelectPage(AppPage::Startup));
+    session.set_search("clipboard");
+    let vm = session.view_model();
+    assert_eq!(
+        vm.search_query, "clipboard",
+        "Startup query is frontend-local"
+    );
+    assert_eq!(vm.startup.len(), 1, "name substring narrows to one row");
+    assert_eq!(vm.startup[0].title, "Clipboard Sync");
+
+    session.set_search("wl-paste");
+    let vm = session.view_model();
+    assert_eq!(vm.startup.len(), 1, "exec substring matches too");
+    assert_eq!(vm.startup[0].title, "Clipboard Sync");
+
+    session.set_search("");
+    assert_eq!(session.view_model().startup.len(), 2);
+}
+
+#[test]
+fn startup_source_notice_and_boot_timeline_project() {
+    use taskforest_core::core::failure::FailureKind;
+    use taskforest_core::core::identity::ProviderId;
+    use taskforest_core::core::source::{SourceOutcome, SourceStatus};
+    use taskforest_core::core::startup::{
+        StartupBootEvidenceSnapshot, StartupCriticalChainNode, StartupEvidenceFailure,
+    };
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::StartupSource(Some(vec![
+            SourceStatus {
+                provider: ProviderId::borrowed("linux.startup.systemd-blame"),
+                outcome: SourceOutcome::Partial(FailureKind::TimedOut),
+                item_count: 0,
+            },
+            SourceStatus {
+                provider: ProviderId::borrowed("linux.startup.xdg"),
+                outcome: SourceOutcome::Unavailable(FailureKind::PermissionDenied),
+                item_count: 0,
+            },
+        ])),
+    );
+    let notice = session
+        .view_model()
+        .startup_source_notice
+        .expect("degraded sources explain themselves");
+    assert!(
+        notice.contains(t("startup.source_field_blame")),
+        "blame facet named:\n{notice}"
+    );
+    assert!(
+        notice.contains(t("startup.source_field_xdg")),
+        "xdg facet named:\n{notice}"
+    );
+    assert!(
+        notice.contains(t("startup.source_inventory_degraded")),
+        "inventory degradation stated:\n{notice}"
+    );
+    assert!(
+        notice.contains("linux.startup.xdg"),
+        "provider ids render:\n{notice}"
+    );
+
+    let node = |unit: &str, activated_at_ms: Option<u64>, duration_ms: Option<u64>| {
+        StartupCriticalChainNode {
+            unit: unit.to_owned(),
+            activated_at_ms,
+            duration_ms,
+        }
+    };
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::StartupBootEvidence(Some(StartupBootEvidenceSnapshot {
+            critical_chain: vec![
+                node("a.service", Some(1000), Some(250)),
+                node("b.service", Some(1250), Some(100)),
+                node("c.service", None, None),
+            ],
+            ..StartupBootEvidenceSnapshot::default()
+        })),
+    );
+    let vm = session.view_model();
+    assert_eq!(
+        vm.startup_boot_total_ms,
+        Some(1350),
+        "total span is the longest measured window end"
+    );
+    assert!(
+        vm.startup_boot_lines
+            .contains(&"a.service · 250 ms".to_owned()),
+        "timed segments render unit + duration: {:?}",
+        vm.startup_boot_lines
+    );
+    assert!(
+        vm.startup_boot_lines.iter().any(|line| {
+            line.contains(t("startup.timeline_untimed")) && line.contains("c.service")
+        }),
+        "untimed units are listed under the untimed label: {:?}",
+        vm.startup_boot_lines
+    );
+
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::StartupBootEvidence(Some(StartupBootEvidenceSnapshot {
+            critical_chain_failure: Some(StartupEvidenceFailure::Unavailable),
+            critical_chain: vec![node("a.service", Some(1000), Some(250))],
+            ..StartupBootEvidenceSnapshot::default()
+        })),
+    );
+    let vm = session.view_model();
+    assert!(
+        vm.startup_boot_lines.is_empty() && vm.startup_boot_total_ms.is_none(),
+        "a typed chain failure renders no timeline"
+    );
+}

@@ -25,6 +25,7 @@ mod properties;
 mod series;
 mod service_details;
 mod settings_axes;
+mod startup;
 mod viewmodel;
 
 pub use cells::SidebarDeviceView;
@@ -51,7 +52,7 @@ use taskmanager_application::{
     AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
 use taskmanager_shell::presentation::smart::self_test_intent;
-use taskmanager_shell::{ShellApp, queue_effect};
+use taskmanager_shell::{ShellApp, StartupStatusFilter, queue_effect};
 
 /// Maximum process rows the root surface binds per tick.
 pub const MAX_ROWS: usize = 60;
@@ -117,6 +118,15 @@ pub struct ViewModel {
     pub rows: Vec<ProcRow>,
     pub services: Vec<ListRow>,
     pub startup: Vec<ListRow>,
+    /// Active Startup status-filter token (`all`/`enabled`/`disabled`).
+    pub startup_filter: String,
+    /// Degraded-source explanation on the Startup page; `None` when every
+    /// source is Available/Empty.
+    pub startup_source_notice: Option<String>,
+    /// Boot critical-chain timeline lines (GPUI waterfall, text form) and
+    /// the total measured span; empty/`None` until typed evidence arrives.
+    pub startup_boot_lines: Vec<String>,
+    pub startup_boot_total_ms: Option<u64>,
     /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
     pub service_filter: String,
     /// Current service-log feed filter labels + pause state for the
@@ -306,6 +316,8 @@ pub struct Session {
     local_time_rules: LocalTimeRulesObservation,
     startup_page_applied: bool,
     service_filter: ServiceFilter,
+    startup_filter: StartupStatusFilter,
+    startup_query: String,
     selected_device: Option<String>,
     sidebar_drag: Option<(f32, f32)>,
     sidebar_preview: Option<f32>,
@@ -346,6 +358,8 @@ impl Session {
             local_time_rules: LocalTimeRulesObservation::unsupported(0),
             startup_page_applied: false,
             service_filter: ServiceFilter::All,
+            startup_filter: StartupStatusFilter::All,
+            startup_query: String::new(),
             selected_device: None,
             sidebar_drag: None,
             sidebar_preview: None,
@@ -473,16 +487,17 @@ impl Session {
     }
 
     /// Arm the gated enable/disable confirmation for the cursor startup
-    /// entry, freezing the exact clicked row.
+    /// entry, freezing the exact clicked row. The cursor indexes the
+    /// filtered projection the user sees (sort + status filter + query),
+    /// never the raw provider order.
     pub fn request_startup_toggle(&mut self) {
-        let Some(entry) = self
-            .shell
-            .projection()
-            .startup_entries
-            .as_ref()
-            .and_then(|rows| rows.get(self.list_cursor))
-            .cloned()
-        else {
+        let Some(entry) = startup::filtered_startup_entries(
+            &self.shell,
+            self.startup_filter,
+            &self.startup_query,
+        )
+        .get(self.list_cursor)
+        .map(|entry| (*entry).clone()) else {
             return;
         };
         let enabled = !entry.enabled;

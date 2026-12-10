@@ -17,8 +17,10 @@ use crate::bridge::{
 };
 
 mod service_details;
+mod startup;
 
 pub(super) use service_details::service_details_bar;
+pub(super) use startup::startup_page_controls;
 
 pub(super) fn properties_bar(
     bar_session: SharedSession,

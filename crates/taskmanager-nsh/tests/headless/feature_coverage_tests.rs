@@ -337,3 +337,21 @@ fn the_three_axis_gate_rejects_an_untyped_declaration() {
         "{findings:?}"
     );
 }
+
+/// Stage 4a lock: the Startup rows render the owner impact assessment
+/// (impact + measured/unmeasured evidence) on every row, so the feature
+/// declares Ported instead of the summary-only divergence.
+#[test]
+fn startup_impact_assessment_declares_ported() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::StartupImpactAssessment)
+        .expect("startup impact assessment is registered");
+    assert!(
+        matches!(entry.support, CapabilitySupport::Ported),
+        "impact renders on dedicated Startup rows: {:?}",
+        entry.support
+    );
+}

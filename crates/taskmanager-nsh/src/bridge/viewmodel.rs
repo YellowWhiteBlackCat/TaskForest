@@ -24,11 +24,12 @@ use super::projections;
 use super::projections::sparkline;
 use super::projections::{
     about_app_text, affinity_text, alerts_data, diagnostic_text, disk_rows_data, help_text,
-    history_data, service_details_text, service_rows, session_rows, startup_rows,
+    history_data, service_details_text, service_rows, session_rows,
 };
 use super::properties::{properties_text, unit_prefs};
 use super::series;
 use super::service_details::{log_level_label, log_time_label};
+use super::startup;
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 use crate::bridge::captions;
 
@@ -294,6 +295,13 @@ impl Session {
         let smart_details = (self.local_bar == LocalBar::SmartDetails)
             .then(|| selected_disk.and_then(perf::smart_details_text))
             .flatten();
+        let startup_visible = startup::filtered_startup_entries(
+            &self.shell,
+            self.startup_filter,
+            &self.startup_query,
+        );
+        let (startup_boot_lines, startup_boot_total_ms) =
+            startup::startup_boot_timeline(store.startup_boot_evidence.as_ref());
         let log_feed = self.shell.service_log.as_ref().map(|open| &open.feed);
         let hover_texts = devices::hover_texts(devices::HoverTextsInput {
             hover: self.chart_hover,
@@ -339,7 +347,13 @@ impl Session {
             .to_owned(),
             service_log_paused: log_feed.is_some_and(|feed| feed.paused),
             service_log_follow: log_feed.is_some_and(|feed| feed.follow),
-            startup: startup_rows(store.startup_entries.as_deref().unwrap_or(&[])),
+            startup: startup::startup_rows(&startup_visible),
+            startup_filter: self.startup_filter.key().to_owned(),
+            startup_source_notice: startup::startup_source_detail(
+                store.startup_source.as_deref().unwrap_or(&[]),
+            ),
+            startup_boot_lines,
+            startup_boot_total_ms,
             sessions: session_rows(store.sessions.as_deref().unwrap_or(&[])),
             overlay,
             list_cursor: self.list_cursor,
@@ -419,9 +433,13 @@ impl Session {
                 .collect(),
             selected_pid,
             selected_summary: self.shell.selected_row_summary(),
-            search_query: match self.shell.search_slot() {
-                SearchSlot::Applications => self.shell.query.clone(),
-                SearchSlot::Services => self.shell.services_query.clone(),
+            search_query: if self.shell.page() == AppPage::Startup {
+                self.startup_query.clone()
+            } else {
+                match self.shell.search_slot() {
+                    SearchSlot::Applications => self.shell.query.clone(),
+                    SearchSlot::Services => self.shell.services_query.clone(),
+                }
             },
             search_active: self.shell.search_active(),
             selected_detail: cells::selected_detail_text(

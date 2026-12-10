@@ -70,6 +70,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SystemdDependencyDag
         | FeatureId::ServiceLifecycleControl
         | FeatureId::StartupItemControl
+        | FeatureId::StartupImpactAssessment
         | FeatureId::MultiResolutionRingBuffer
         | FeatureId::HistoryLttbDownsampling
         | FeatureId::ProcessAncestorLineage
@@ -116,7 +117,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ServiceRestartChurn
         | FeatureId::ServiceTimerSchedule
         | FeatureId::ServiceSocketActivation
-        | FeatureId::StartupImpactAssessment
         | FeatureId::PsiMultiWindowTelemetry
         | FeatureId::MemoryThrashingHealthScore
         | FeatureId::PressureLoadAverageNormalized

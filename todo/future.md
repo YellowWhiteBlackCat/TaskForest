@@ -48,8 +48,11 @@
   Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
   开流/快照填充/feed 过滤/1Hz follow 轮询，详情文本含日志区，控制条含
   Refresh/Follow/Pause/Level/Time；Copy/Export 未接）。
+  Stage 4a 已完成 Startup 页第一遍对齐（GPUI 五列 census 文本行：状态/影响
+  证据/来源/命令、shell 所有的状态过滤器与前端本地查询、降级来源说明、
+  启动关键链时间线文本投影；图形瀑布与基线增量未接）。
   尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互、
-  Services 日志 Copy/Export，以及 Startup / Users / System 逐页与对话框、
+  Services 日志 Copy/Export、Startup 图形瀑布/基线增量，以及 Users / System 逐页与对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

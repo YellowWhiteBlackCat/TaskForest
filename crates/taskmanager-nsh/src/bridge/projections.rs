@@ -7,7 +7,6 @@ use taskforest_core::core::alerts::Alert;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
 use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::smart::SmartSelfTestKind;
-use taskforest_core::core::startup::StartupEntry;
 use taskmanager_app_host::HistoryFrontendRuntime;
 use taskmanager_application::ApplicationHistoryStatus;
 use taskmanager_application::ProcessAffinityReady;
@@ -137,28 +136,6 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
                 },
             ),
             enabled: false,
-        })
-        .collect()
-}
-
-/// Bound startup inventory rows.
-pub(super) fn startup_rows(entries: &[StartupEntry]) -> Vec<ListRow> {
-    entries
-        .iter()
-        .take(MAX_ROWS)
-        .map(|entry| ListRow {
-            key: entry.locator.as_str().to_owned(),
-            title: entry.name.clone(),
-            detail: format!(
-                "{} · {}",
-                t(if entry.enabled {
-                    "common.enabled"
-                } else {
-                    "common.disabled"
-                }),
-                trunc(&entry.exec, 40)
-            ),
-            enabled: entry.enabled,
         })
         .collect()
 }
@@ -608,6 +585,10 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         service_log_paused: false,
         service_log_follow: false,
         startup: Vec::new(),
+        startup_filter: "all".to_owned(),
+        startup_source_notice: None,
+        startup_boot_lines: Vec::new(),
+        startup_boot_total_ms: None,
         sessions: Vec::new(),
         overlay: None,
         list_cursor: 0,
