@@ -1,0 +1,48 @@
+use super::*;
+
+#[test]
+fn gpu_client_scan_enumerates_drm_fds_with_fdinfo_attribution() {
+    let root = crate::test_support::repo_temp_dir().join("gpu-clients-proc");
+    for (pid, comm, with_fdinfo) in [
+        (4242_u32, "telemetry-main", true),
+        (7777, "other-daemon", false),
+    ] {
+        let pid_dir = root.join(pid.to_string());
+        let fd_dir = pid_dir.join("fd");
+        std::fs::create_dir_all(&fd_dir).expect("create fake fd dir");
+        std::os::unix::fs::symlink("/dev/dri/renderD128", fd_dir.join("5"))
+            .expect("create fake dri fd symlink");
+        std::fs::write(pid_dir.join("comm"), format!("{comm}\n")).expect("write fake comm");
+        if with_fdinfo {
+            let fdinfo_dir = pid_dir.join("fdinfo");
+            std::fs::create_dir_all(&fdinfo_dir).expect("create fake fdinfo dir");
+            std::fs::write(
+                fdinfo_dir.join("5"),
+                "pos:\t0\nflags:\t02000002\ndrm-client-id:\t7\ndrm-engine-render:\t42\n\
+                 drm-vram-memory:\t268435456\n",
+            )
+            .expect("write fake fdinfo");
+        }
+    }
+    // A non-DRM fd must never become a GPU client row.
+    std::os::unix::fs::symlink("/dev/null", root.join("4242/fd/0")).expect("create null fd");
+
+    let clients = collect_gpu_clients(&root);
+
+    assert_eq!(
+        clients.len(),
+        2,
+        "only DRM device fds enumerate: {clients:?}"
+    );
+    assert_eq!(clients[0].pid, 4242);
+    assert_eq!(clients[0].process_name.as_deref(), Some("telemetry-main"));
+    assert_eq!(clients[0].device.as_deref(), Some("/dev/dri/renderD128"));
+    assert_eq!(clients[0].client_id.as_deref(), Some("7"));
+    assert_eq!(clients[0].memory_bytes, Some(268_435_456));
+    assert_eq!(clients[1].pid, 7777);
+    assert_eq!(
+        clients[1].client_id, None,
+        "unreadable fdinfo stays honestly absent"
+    );
+    assert_eq!(clients[1].memory_bytes, None);
+}

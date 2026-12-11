@@ -224,6 +224,7 @@ fn minimal_snapshot() -> SystemSnapshot {
         load_average: None,
         listening_sockets: Vec::new(),
         sysv_shm_segments: Vec::new(),
+        gpu_clients: Vec::new(),
     }
 }
 

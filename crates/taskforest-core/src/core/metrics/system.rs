@@ -22,6 +22,7 @@ pub use memory::MemoryTelemetryObservation;
 pub use network::NetworkTelemetryObservation;
 pub use storage::StorageTelemetryObservation;
 
+use super::GpuClientProcess;
 use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
@@ -104,6 +105,11 @@ pub struct SystemSnapshot {
     /// observation: kernel segments with owners and attachment
     /// counts. Empty when the provider collected no inventory.
     pub sysv_shm_segments: Vec<SysvShmSegment>,
+    /// GPU client-process inventory from the GPU domain observation:
+    /// processes holding contexts on render devices with attributed
+    /// memory when the provider could read it. Empty when the
+    /// provider collected no inventory.
+    pub gpu_clients: Vec<GpuClientProcess>,
 }
 
 impl SystemSnapshot {
@@ -223,6 +229,7 @@ impl SystemSnapshot {
             load_average: host.load_average.current_value().copied(),
             listening_sockets: domains.network.listening_sockets().to_vec(),
             sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
+            gpu_clients: domains.gpu.gpu_clients().to_vec(),
         })
     }
 }

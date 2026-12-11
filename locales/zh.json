@@ -633,6 +633,7 @@
   "system.saturation_warning": "黄色 · 警告",
   "system.saturation_critical": "红色 · 严重",
   "gpu.vram_in_use": "显存占用",
+  "gpu.clients": "GPU 客户端",
   "gpu.vram": "显存",
   "gpu.marketing_name": "产品名称",
   "gpu.opengl_version": "OpenGL 版本",

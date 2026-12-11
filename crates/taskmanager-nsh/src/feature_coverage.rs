@@ -148,6 +148,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuCoreClockFrequency
         | FeatureId::GpuCodecUtilization
         | FeatureId::GpuFirmwareApiRuntime
+        | FeatureId::GpuProcessClients
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -268,11 +269,9 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
-        FeatureId::GpuResetTdrLogs | FeatureId::GpuProcessClients | FeatureId::GpuLinkTopology => {
-            Unsupported {
-                reason: GPU_DETAIL_ABSENT,
-            }
-        }
+        FeatureId::GpuResetTdrLogs | FeatureId::GpuLinkTopology => Unsupported {
+            reason: GPU_DETAIL_ABSENT,
+        },
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH surface renders per-inference attribution",
         },

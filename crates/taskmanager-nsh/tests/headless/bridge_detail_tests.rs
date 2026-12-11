@@ -129,3 +129,48 @@ fn gpu_detail_renders_temperature_power_clock_engines_and_firmware() {
         row("VideoDecode")
     );
 }
+
+#[test]
+fn gpu_detail_renders_client_process_inventory() {
+    use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .key
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("gpu.clients")).as_deref(),
+        Some("2"),
+        "client header carries the fixture inventory count"
+    );
+    let expected_memory = UnitPreferences::default().format_quantity(
+        256 * 1024 * 1024,
+        QuantityFamily::Memory,
+        false,
+    );
+    assert_eq!(
+        row("4242 telemetry-main").as_deref(),
+        Some(format!("/dev/dri/renderD128 · {expected_memory}").as_str()),
+        "attributed client renders device and resident memory"
+    );
+    assert!(
+        row("7777 other-daemon").is_some_and(|value| value.starts_with("/dev/dri/renderD128 · ")),
+        "unattributed client still renders its device context: {:?}",
+        row("7777 other-daemon")
+    );
+}

@@ -436,6 +436,17 @@
   基线 66→48 并同步 pinned 集；新增详情锁定测试覆盖温度/
   时钟/VBIOS/API 行与种子注入的功耗与逐引擎行（测试拆入
   bridge_detail_tests.rs）。
+  Stage 65 已完成 GPU 客户端清单跨层交付：core 新增
+  GpuClientProcess typed fact（pid/comm/渲染设备/client-id/
+  fdinfo 显存，读不到诚实 None）与 SystemSnapshot.gpu_clients
+  字段（GPU observation 携带，旧 payload serde default 空），
+  Linux GPU domain collector 扫描 /proc/*/fd 的 /dev/dri/* 设备
+  fd 并解析 fdinfo（drm-client-id 与 drm-vram-memory/drm-memory/
+  drm-gtt-memory 优先序，256 上限确定性排序，Stale 携带上次
+  清单），NSH GPU 详情追加客户端行（首适配器承载、行带设备
+  节点，双语词条 gpu.clients）；假 proc 树锁定测试与 NSH demo
+  渲染测试，GpuProcessClients 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 48→45 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -506,6 +517,8 @@
   Stage 63 SysV 清单交付后 NSH/core/shell/Linux/ui-contract
   五包 2366 测试通过（4 项既知 Linux 环境失败除外；基线 66）；
   Stage 64 GPU 审计升级后 NSH/ui-contract 355 测试全绿（基线 48）；
+  Stage 65 GPU 客户端清单交付后五包 2369 测试通过（4 项既知
+  Linux 环境失败除外；基线 45）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

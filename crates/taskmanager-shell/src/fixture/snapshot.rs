@@ -5,8 +5,8 @@ use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
-    CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuGraphicsApi, GpuMetrics,
-    GpuScalarObservations, ListeningSocket, MemoryCompositionObservations,
+    CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuClientProcess, GpuGraphicsApi,
+    GpuMetrics, GpuScalarObservations, ListeningSocket, MemoryCompositionObservations,
     MemoryCompressionObservations, MemoryMetrics, MemoryModuleObservations,
     MemoryOptionalObservations, MemoryScalarObservations, NetworkAdapterType, NetworkMetrics,
     NetworkScalarObservations, NetworkWirelessObservations, OptionalObservation, ScalarObservation,
@@ -302,6 +302,22 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 creator_pid: None,
                 last_pid: Some(7777),
                 attached_count: 0,
+            },
+        ],
+        gpu_clients: vec![
+            GpuClientProcess {
+                pid: 4242,
+                process_name: Some("telemetry-main".into()),
+                device: Some("/dev/dri/renderD128".into()),
+                client_id: Some("7".into()),
+                memory_bytes: Some(256 * 1024 * 1024),
+            },
+            GpuClientProcess {
+                pid: 7777,
+                process_name: Some("other-daemon".into()),
+                device: Some("/dev/dri/renderD128".into()),
+                client_id: None,
+                memory_bytes: None,
             },
         ],
     }

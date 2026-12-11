@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use super::{ProviderRuntimeState, sorted_provider_states};
+use crate::core::metrics::GpuClientProcess;
 use crate::core::{DeviceId, DeviceLifecycle, FailureKind, GpuMetrics, SourceStatus};
 
 /// GPU observations own GPU discovery lifecycle and runtime provider health.
@@ -16,6 +17,11 @@ pub struct GpuTelemetryObservation {
     value: SystemDomainValue<Vec<GpuMetrics>>,
     provider_states: Vec<ProviderRuntimeState>,
     device_lifecycles: BTreeMap<DeviceId, DeviceLifecycle>,
+    /// GPU client-process inventory collected alongside the device
+    /// values. `#[serde(default)]` keeps older payloads decoding as
+    /// an empty (uncollected) inventory.
+    #[serde(default)]
+    gpu_clients: Vec<GpuClientProcess>,
 }
 
 impl GpuTelemetryObservation {
@@ -31,6 +37,7 @@ impl GpuTelemetryObservation {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            gpu_clients: Vec::new(),
         }
     }
 
@@ -47,6 +54,7 @@ impl GpuTelemetryObservation {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            gpu_clients: Vec::new(),
         }
     }
 
@@ -63,6 +71,7 @@ impl GpuTelemetryObservation {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            gpu_clients: Vec::new(),
         }
     }
 
@@ -77,7 +86,24 @@ impl GpuTelemetryObservation {
             value: SystemDomainValue::unavailable(failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            gpu_clients: Vec::new(),
         }
+    }
+
+    /// Attach the GPU client-process inventory collected with this
+    /// observation. Providers without a client lane keep the empty
+    /// default.
+    #[must_use]
+    pub fn with_gpu_clients(mut self, clients: Vec<GpuClientProcess>) -> Self {
+        self.gpu_clients = clients;
+        self
+    }
+
+    /// The GPU client-process inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn gpu_clients(&self) -> &[GpuClientProcess] {
+        &self.gpu_clients
     }
 
     #[must_use]

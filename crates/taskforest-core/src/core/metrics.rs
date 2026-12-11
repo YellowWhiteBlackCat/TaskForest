@@ -36,8 +36,9 @@ pub use disk::{
     SMART_TOOL_PROBE_COMMAND, SmartAvailability, SmartToolGuidance, SmartToolRemediation,
 };
 pub use gpu::{
-    GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint, GpuGraphicsApi,
-    GpuMetricField, GpuMetricProvenance, GpuMetrics, GpuScalarObservations, GpuThrottleReason,
+    GpuClientProcess, GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint,
+    GpuGraphicsApi, GpuMetricField, GpuMetricProvenance, GpuMetrics, GpuScalarObservations,
+    GpuThrottleReason,
 };
 pub use gpu_engine_rows::{GpuEngineRowsFailure, GpuEngineRowsSnapshot};
 pub use load::SystemLoadAverage;

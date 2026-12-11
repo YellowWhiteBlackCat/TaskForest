@@ -76,6 +76,25 @@ pub struct GpuEngine {
     pub usage_pct: f32,
 }
 
+/// One process holding a GPU context on a render device, from the
+/// provider's client inventory (for example Linux DRM fdinfo). The
+/// kernel reports client identity and resident memory per open
+/// device fd; anything the provider could not read stays `None`
+/// rather than a guessed zero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuClientProcess {
+    pub pid: u32,
+    pub process_name: Option<String>,
+    /// Render-device node the context is open on (`/dev/dri/renderD128`).
+    pub device: Option<String>,
+    /// Provider-reported client/context identity (for example the
+    /// DRM `drm-client-id` value) when the kernel exposes one.
+    pub client_id: Option<String>,
+    /// Resident GPU memory exactly as the kernel fdinfo reports it
+    /// for this client (bytes on drivers exposing a memory key).
+    pub memory_bytes: Option<u64>,
+}
+
 /// One finite per-engine utilization value retained by correlated history.
 /// This is separate from [`GpuEngine`] so history owns an immutable,
 /// provider-neutral point rather than retaining a mutable snapshot row.

@@ -779,7 +779,8 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   more to 66; the NSH Stage 64 GPU-detail audit (engine
 ///   utilization, temperature, power, core clock, codec
 ///   utilization, firmware/API runtime) lowered it by three
-///   more per feature to 48.
+///   more per feature to 48; the NSH Stage 65 GPU client-process
+///   inventory lowered it by three more to 45.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -797,7 +798,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 48),
+        (FrontendShape::Nsh, 45),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

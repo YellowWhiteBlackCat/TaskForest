@@ -52,7 +52,6 @@ fn the_unsupported_feature_set_is_pinned() {
         unsupported,
         [
             "handles.reverse-path-search",
-            "gpu.process-clients",
             "accelerator.npu-inference",
             "gpu.link-topology",
             "gpu.reset-tdr-logs",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuCoreClockFrequency,
         GpuCodecUtilization,
         GpuFirmwareApiRuntime,
+        GpuProcessClients,
     ] {
         let entry = declaration
             .entries

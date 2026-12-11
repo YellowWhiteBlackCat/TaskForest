@@ -2,7 +2,12 @@
 
 use super::*;
 
-pub(crate) fn gpu_detail(g: &GpuMetrics, index: usize, units: UnitPreferences) -> PerfDetailView {
+pub(crate) fn gpu_detail(
+    g: &GpuMetrics,
+    index: usize,
+    units: UnitPreferences,
+    clients: &[GpuClientProcess],
+) -> PerfDetailView {
     let identity = gpu_display_identity(g);
     let title = identity
         .headline
@@ -180,6 +185,32 @@ pub(crate) fn gpu_detail(g: &GpuMetrics, index: usize, units: UnitPreferences) -
             t("gpu.display_output"),
             Some(t(if connected { "common.yes" } else { "common.no" }).to_owned()),
         ));
+    }
+    // Client inventory is system-wide; the first adapter page hosts
+    // it (rows carry their render-device node for attribution).
+    if index == 0 && !clients.is_empty() {
+        stats.push(StatRow::text(
+            t("gpu.clients"),
+            Some(clients.len().to_string()),
+        ));
+        for client in clients.iter().take(16) {
+            let name = client
+                .process_name
+                .as_deref()
+                .filter(|name| !name.is_empty())
+                .map_or_else(missing_value, ToOwned::to_owned);
+            let memory = client.memory_bytes.map_or_else(missing_value, |bytes| {
+                units.format_quantity(bytes, QuantityFamily::Memory, false)
+            });
+            let device = client
+                .device
+                .as_deref()
+                .map_or_else(missing_value, ToOwned::to_owned);
+            stats.push(StatRow::text(
+                format!("{} {}", client.pid, name),
+                Some(format!("{device} · {memory}")),
+            ));
+        }
     }
     detail(
         &format!("gpu:{}", g.device_id),

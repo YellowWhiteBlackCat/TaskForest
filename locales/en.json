@@ -633,6 +633,7 @@
   "system.saturation_warning": "Yellow · warning",
   "system.saturation_critical": "Red · critical",
   "gpu.vram_in_use": "VRAM in use",
+  "gpu.clients": "GPU clients",
   "gpu.vram": "VRAM",
   "gpu.marketing_name": "Product name",
   "gpu.opengl_version": "OpenGL version",
