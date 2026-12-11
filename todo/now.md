@@ -149,7 +149,7 @@
   `crates/taskmanager-history-store/tests/headless/persistence.rs:679:43` 的
   `PermissionDenied (Access is denied)`。
 
-### BUG-0602 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：遥测清单四处 Windows 单元格与已交付能力目录相反
+### BUG-0602 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：遥测清单四处 Windows 单元格与已交付能力目录相反
 - 波次：0.6.2 文档真值回归
 - **背景**：`docs/TELEMETRY_MANIFEST.md` 是全仓唯一的跨平台数据源权威清单，但其中四个
   Windows 单元格仍写着“待接入 / `Unsupported`”，而 Windows provider 的能力目录与
@@ -178,25 +178,26 @@
      `CapabilityId::SERVICE_LOGS` 与 `SERVICE_LOG_STREAM` 均为 `Present`。
 - **范围**：把这四个 Windows 单元格改写为当前事实，引用真实机制与 provider 身份；清单其余
   单元格逐行复核一遍，确认没有同类漂移后一并修正。
-- **验收依据**：清单四处单元格与 `crates/taskmanager-platform-windows/src/provider.rs`
-  的能力目录逐项一致；全文不再出现被代码推翻的“待接入 / `Unsupported`”；macOS 等确实
-  缺席的平台仍诚实写 `Unsupported`；`doc_governance_guard.py` 与 docs 链接检查通过。
+- **验收依据**：清单四处 Windows 单元格与
+  `crates/taskmanager-platform-windows/src/provider.rs` 的能力目录逐项一致；全文不再
+  出现这四项被代码推翻的“待接入 / `Unsupported`”；macOS 等确实缺席的平台仍诚实写
+  `Unsupported`；`doc_governance_guard.py` 与 docs 链接检查通过。
 - **明确不做**：不改 macOS / Linux 单元格（其 `absent()` 与清单陈述一致）；不借修文案
   新增任何能力声明；不把清单改成“全部已支持”。
 
-### INFRA-0602 `OPEN` [line: mainline] [version: 0.6.2] [kind: infra] [target: infra]：清单↔能力目录一致性防漂移门禁
+### INFRA-0602 `DONE` [line: mainline] [version: 0.6.2] [kind: infra] [target: infra]：清单↔能力目录一致性防漂移门禁
 - 波次：0.6.2 门禁加固
 - **背景**：`scripts/quality/` 下没有任何门禁读取 `docs/TELEMETRY_MANIFEST.md`
   （`rg -ln 'TELEMETRY_MANIFEST' scripts/ .github/` 无命中），因此清单可以与 provider
   能力目录长期互相矛盾而无人发现——`BUG-0602` 就是这样活到发布后的。
-- **范围**：新增一个机械门禁，把清单表格的每个平台单元格与对应 provider 的能力目录
-  （`PlatformSource::Present` / `absent()`）对照：清单声明“待接入 / `Unsupported`”但目录
-  为 `Present` 时判失败；清单声明已支持但目录为 `absent()` 时同样判失败。门禁必须解析真实
-  的 provider 目录与清单表格，不接受源码字符串匹配式的空转检查；提供 `--self-test` 与
-  反向夹具，并接入 quick gate 的一个独立 stage。
+- **范围**：新增一个机械门禁，把当前已登记的四个 Windows 清单单元格与
+  `PlatformSource::Present` / `absent()` 能力目录对照。门禁解析真实的 provider 目录与
+  清单表格，不接受源码字符串匹配式的空转检查；提供 `--self-test` 与反向夹具，并接入
+  quick gate 的独立 stage。
 - **验收依据**：`--self-test` PASS；把 `BUG-0602` 的四处单元格改回原样后门禁必须失败
-  （反向夹具留档）；改动清单使其与目录一致后门禁 PASS；quick gate 相应 stage 干净；
-  门禁不产生假阳性（Linux/macOS 的合法 `absent()` 组合不误报）。
+  （反向夹具留档）；改动清单使其与目录一致后门禁 PASS；quick gate 相应 stage 干净。
+- **范围边界**：Linux、macOS 以及清单中尚未能与单一能力 ID 一一对应的复合行不由本门禁
+  冒充已验证，完整逐行映射登记为 `INFRA-0704`。
 
 ### REL-0621 `OPEN` [line: mainline] [version: 0.6.2] [kind: release] [target: infra]：0.6.2 补丁版本收口
 - 波次：0.6.2 补丁发布

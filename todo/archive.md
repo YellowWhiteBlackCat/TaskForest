@@ -14,6 +14,19 @@
 
 ## mainline
 
+### BUG-0602 / INFRA-0602 `DONE`（2026-12-12）[line: mainline] [version: 0.6.2]：Windows 遥测清单真值修复与防漂移门禁
+
+- `BUG-0602`：修正 `docs/TELEMETRY_MANIFEST.md` 的四处 Windows 单元格，分别对齐静态
+  显示器、进程打开文件、挂起/恢复和服务日志快照/实时流的已交付 provider。
+- `INFRA-0602`：新增 `scripts/quality/telemetry_manifest_guard.py`，从真实
+  `REGISTERED_CAPABILITY_SOURCES` 和清单表格读取数据，覆盖四个已登记 Windows 行，
+  带 `--self-test`、反向夹具，并接入 `local-gates.sh quick`。
+- 验证：`telemetry-manifest-self`、`telemetry-manifest` 均 PASS；完整
+  `bash scripts/quality/local-gates.sh quick` 为 111 stages、0 failed。
+- 诚实边界：该门禁只证明四个已登记 Windows 行，尚未证明 Linux/macOS 或复合清单行的
+  全量逐行映射。完整映射与三平台门禁已登记为 `INFRA-0704`，0.6.2 正式发布
+  `REL-0621` 仍保持 OPEN。
+
 ### BUG-0603 ~ BUG-0611 `DONE`（2026-12-12）[line: mainline] [version: 0.6.2]：NSH/G PUI 跨平台 CI 收口与公开 API/门禁修复
 
 本批次关闭九项已由代码、台账和完整跨平台 CI 验证的问题：

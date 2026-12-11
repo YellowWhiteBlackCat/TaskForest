@@ -898,6 +898,23 @@
 - **验收依据**：225 槽蓝图不出现未处置项；新事实无孤儿 FeatureId；文档不声称未实现能力；`docs` 链接检查与 parity 门全绿。
 - **依赖**：`PLAT-0701..0706`、`UIFRAME-156`。
 
+### INFRA-0704 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：遥测清单逐行能力映射与三平台防漂移门禁
+- 波次：0.7.0 文档与门禁完整性
+- **背景**：`INFRA-0602` 已经挡住四个已知 Windows 漂移项，但当前 provider catalog
+  仍以较粗的能力 ID 登记，不能把复合清单行安全地自动归属到单一能力。例如硬件清单
+  同时承载主板、显示器、GPU 与内存事实，直接把整行绑定到
+  `CapabilityId::HARDWARE_INVENTORY` 会把 macOS 显示器缺口误判为已支持。未映射行不能
+  被静态检查的“有命中”掩盖。
+- **范围**：为 `docs/TELEMETRY_MANIFEST.md` 的每个可机械归属行建立明确的
+  `(平台, 清单行, CapabilityId)` 映射；必要时拆分 provider catalog 的能力身份或为
+  复合事实增加独立 typed capability。门禁同时读取 Linux、Windows、macOS 的真实目录，
+  对 `Present`、`absent()` 与清单声明逐项比对；无法安全归属的行必须在门禁输出中列为
+  `UNMAPPED`，并保留对应 TODO，不得静默通过。
+- **验收依据**：清单行 census、能力 ID census 与映射表三者一致；映射行的三平台反向
+  夹具能把错误改动打红；所有 `UNMAPPED` 行都有公开台账条目或明确的复合事实归属；
+  quick gate 与平台 CI 全绿。
+- **依赖**：`CORE-63`、`PLAT-0701..0707`。
+
 ### DEP-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：0.7 依赖锁步升级与最新稳定版基线
 - 波次：0.7.0 依赖治理
 - **背景**：0.6.0 已把 `gpui-kit` 升到 0.12.0（`gpui-pre`/`gpui-pre-platform` 0.3.15），但四端工具链、共享 UI 包与平台依赖仍需在 0.7 开工前做一次锁步审计，避免平台事实工作被旧依赖卡住。
