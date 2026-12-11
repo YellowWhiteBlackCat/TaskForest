@@ -7,10 +7,10 @@
 //! System page's section facts that the owner groups do not carry
 //! (Device extras, CPU identity/clocks/caches, memory module facts,
 //! storage and graphics inventory), in GPUI section order and row
-//! spellings; GPUI's graphical hero/tile/card rendering, the SMBIOS
-//! memory-inventory graphical card and hero/tile rendering stay
-//! deferred; the inventory fact rows and NPU rows render below
-//! (NSH-0701). The Health body reuses the
+//! spellings, preceded by the GPUI hero identity lines and followed
+//! by the parameter tile rows and SMBIOS/NPU inventory rows. Only
+//! GPUI's graphical card geometry stays deferred (NSH-0701). The
+//! Health body reuses the
 //! system-health
 //! builder behind the health bar. The Dashboard body folds the owner
 //! timeline readouts (Latest/Peak per metric, GPUI pill spellings)
@@ -92,6 +92,44 @@ pub(super) fn hardware_text(
         return t("empty.unavailable_title").to_owned();
     };
     let mut out = String::new();
+    // Hero identity lines (GPUI hero card text mirror): product or
+    // hostname title, dim identity subtitle, virtualization badge.
+    // The card geometry stays deferred; the facts are the same.
+    let hero_title = hardware
+        .product_name
+        .clone()
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| hardware.hostname.clone())
+        .unwrap_or_else(|| t("system.title").to_owned());
+    out.push_str(&hero_title);
+    let os_line = joined_optional(hardware.os_name.as_deref(), hardware.os_version.as_deref());
+    let hero_subtitle = [
+        hardware
+            .hostname
+            .as_deref()
+            .map(str::trim)
+            .filter(|host| !host.is_empty()),
+        os_line
+            .trim()
+            .ne(&missing_value())
+            .then_some(os_line.as_str()),
+        hardware
+            .kernel_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|kernel| !kernel.is_empty()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    if !hero_subtitle.is_empty() {
+        out.push('\n');
+        out.push_str(&hero_subtitle);
+    }
+    if let Some(virt) = hardware.virt.as_deref() {
+        out.push_str(&format!("\n{}: {virt}", t("common.virtualization")));
+    }
     for group in groups(hardware, appearance) {
         let rows = group
             .rows

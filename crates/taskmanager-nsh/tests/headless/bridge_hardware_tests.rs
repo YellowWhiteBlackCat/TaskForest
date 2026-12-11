@@ -102,3 +102,28 @@ fn hardware_body_carries_parameter_tile_rows() {
         assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
     }
 }
+
+#[test]
+fn hardware_body_opens_with_hero_identity_lines() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::edit_hardware;
+    let mut session = Session::demo();
+    edit_hardware(&mut session.shell, |hardware| {
+        let hardware = hardware.as_mut().expect("demo hardware");
+        hardware.product_name = Some("HeroBoard 24".to_owned());
+        hardware.hostname = Some("hero-host-24".to_owned());
+        hardware.virt = Some("KVM".to_owned());
+    });
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    assert!(
+        body.starts_with("HeroBoard 24"),
+        "hero title opens the body:\n{body}"
+    );
+    assert!(body.contains("hero-host-24"), "subtitle hostname:\n{body}");
+    assert!(
+        body.contains(&format!("{}: KVM", t("common.virtualization"))),
+        "virt badge row:\n{body}"
+    );
+}
