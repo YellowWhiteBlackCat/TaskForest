@@ -32,7 +32,7 @@ Linux 软件包版本查询按发行版选择有界来源：pacman、dpkg、apk 
 | **主机身份 (Host Identity)**<br>• 主机名、系统版本、内核版本、开机运行时间 (Uptime)、活动桌面名/版本、Shell/终端/locale、init、包管理器与已安装包数、窗口管理器/版本、合成器后端 | • `/proc/sys/kernel/hostname`<br>• `/etc/os-release`<br>• `/proc/version`<br>• `sysinfo::System`<br>• `XDG_CURRENT_DESKTOP` / `XDG_SESSION_DESKTOP`、`SHELL`、`TERM*`、`LC_ALL`/`LANG`（仅读取会话环境，不启动 shell）<br>• PID 1 `/proc/1/comm`<br>• pacman/dpkg/apk 本地数据库（有界只读计数与 Plasma/KWin 版本）<br>• `sysinfo` 进程表 + Wayland KDE 输出 registry（KWin/Wayland） | • `sysinfo::System::long_os_version()`<br>• `sysinfo::System::kernel_version()`<br>• `sysinfo::System::uptime()` | • `sysinfo::System::long_os_version()`<br>• `sysinfo::System::kernel_version()`<br>• `sysinfo::System::uptime()` | **User** (Safe Rust；包数据库/会话协议不可读时保持字段 `None`) |
 | **系统固件与主板 (Firmware / Motherboard)**<br>• BIOS 厂商、BIOS 版本、主板/产品型号、版本 | • `/sys/class/dmi/id/bios_vendor`<br>• `/sys/class/dmi/id/bios_version`<br>• `/sys/class/dmi/id/product_name` | • `taskmanager-windows-api::raw_smbios_table()` (`GetSystemFirmwareTable(RSMB)`)<br>• `smbioslib` (Type 0 BIOS & Type 1 System 解析) | • `system_profiler SPHardwareDataType`<br>• 缺失时返回 `None` | **User** (Windows 走 ADR-031 边界双探测有界缓冲，4 MiB 保护) |
 | **主机全局运行线程总数** | • `/proc/loadavg` (第 4 字段线程总数) | • `taskmanager-windows-api` (`K32GetPerformanceInfo` -> `SystemPerformance.thread_count`) | • `sysinfo` / `host_info(HOST_VM_INFO)` | **User** (Windows 走 ADR-031 最小性能查询) |
-| **显示器静态硬件详情**<br>• 连接器、厂商、型号、序列号、物理尺寸、首选分辨率/刷新率、HDR 能力 | • `/sys/class/drm/card*-*/status` + `edid`（身份、首选 timing、CTA HDR Static Metadata；只读）<br>• 不读取 compositor 当前状态进入硬件详情 | • 原生静态显示 provider 待接入，缺失保持 `Unsupported` | • 原生静态显示 provider 待接入，缺失保持 `Unsupported` | **User** (静态 inventory；缺失字段保持 `None`) |
+| **显示器静态硬件详情**<br>• 连接器、厂商、型号、序列号、物理尺寸、首选分辨率/刷新率、HDR 能力 | • `/sys/class/drm/card*-*/status` + `edid`（身份、首选 timing、CTA HDR Static Metadata；只读）<br>• 不读取 compositor 当前状态进入硬件详情 | • `taskmanager-windows-api::enumerate_display_monitors`（`EnumDisplayDevicesW` + 注册表 EDID 缓存）接入静态显示 provider；缺失字段保持 `None` | • 原生静态显示 provider 待接入，缺失保持 `Unsupported` | **User** (静态 inventory；缺失字段保持 `None`) |
 
 当前 mode、实时刷新率、HDR 开关、VRR 策略和 compositor 能力属于独立的动态显示遥测；在性能投影或专用 display-runtime capability 接入前，不进入 `HardwareInfo`。
 
@@ -119,7 +119,7 @@ swap 读出（`/proc/swaps` used 口径）、压缩深度（orig→compr + 守�
 | **进程打开句柄数 (Handle / FD Count)** | • `/proc/[pid]/fd` 目录条目计数 | • `sysinfo::Process::open_files()` (返回 Windows Open Handles 计数) | • `proc_pidinfo` (`PROC_PIDLISTFDS`) | **User** (按低频 cadence 刷新以避免 CPU 尖峰) |
 | **进程线程清单 (`threads`)** | • `/proc/[pid]/task/*` | • `taskmanager-windows-api::process_threads(pid)` (`CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD)` 遍历并按进程过滤) | • `proc_pidinfo` (`PROC_PIDLISTTHREADS`) | **User** (Windows 走 ADR-031 RAII 句柄快照，设置 4096 条目上限防内存膨胀) |
 | **进程 CPU 亲和性掩码 (`process.affinity`)** | • `sched_getaffinity` | • `taskmanager-windows-api::process_affinity(pid)` (`GetProcessAffinityMask` 映射为核心列表) | • typed `Unsupported` (macOS 内核无用户级硬亲和性绑定) | **User** (Windows 走 ADR-031) |
-| **进程打开文件详情清单 (`open_files`)** | • `/proc/[pid]/fd/*` readlink | • 注册为 Pending `Unsupported` (sysinfo 无全量映射，`NtQuerySystemInformation` 框架过大) | • 注册为 Pending `Unsupported` | **Linux**: 读 `/proc`；**Win/Mac**: 待后续轻量边界评估 |
+| **进程打开文件详情清单 (`open_files`)** | • `/proc/[pid]/fd/*` readlink | • `taskmanager-windows-api::query_process_open_files`（`SystemHandleInformation` + `NtDuplicateObject` + `NtQueryObject`，带 creation-token 复核） | • 注册为 Pending `Unsupported` | **Linux/Windows**: 由各自 provider 产出；**Mac**: 待后续轻量边界评估 |
 | **进程网络实时连接与流量** | • `taskmanager-afpacket` (AF_PACKET 嗅探，经 ADR-024 边界) + `taskmanager-fd-bridge` (SCM_RIGHTS ADR-025) | • IP Helper tables 提供按 PID 的连接清单，并以 exact creation token 前后复核；每进程 rx/tx 流量仍 typed `Unsupported`（不用 ETW 猜值） | • typed `Unsupported` (需系统扩展与 NetworkExtension 签名) | **Linux**: 特权 byte accounting；**Windows**: direct connections / unsupported traffic；**Mac**: 诚实排除 |
 
 ---
@@ -131,7 +131,7 @@ swap 读出（`/proc/swaps` used 口径）、压缩深度（orig→compr + 守�
 | **结束进程 (End Task / Kill)** | • `kill(pid, SIGTERM / SIGKILL)` (操作前比对 `/proc/[pid]` 启动时间) | • `taskmanager-windows-api::terminate_process_exact(pid, expected_start_time)` (`OpenProcess` + 核验 `GetProcessTimes` + `TerminateProcess`) | • typed `Unsupported`，直至有 safe precise-token + same-handle boundary | **PID-Reuse Guard**：绝不凭裸 PID 授权破坏性操作，必须在同一个已打开句柄上核验创建时间一致性 |
 | **调整进程优先级 (Set Priority / Renice)** | • `setpriority(PRIO_PROCESS, pid, nice)` (必要时走 pkexec helper) | • `taskmanager-windows-api::set_process_priority_exact(pid, expected_start_time, priority)` (`SetPriorityClass`) | • typed `Unsupported`，不以秒级时间授权 `renice` | **精确句柄核验** + 合理映射 (Idle, BelowNormal, Normal, AboveNormal, High, Realtime) |
 | **设置 CPU 亲和性 (Set Affinity)** | • `sched_setaffinity` | • `taskmanager-windows-api::set_process_affinity_exact(pid, expected_start_time, cpus)` (`SetProcessAffinityMask`) | • typed `Unsupported` | **PID-Reuse Guard** + 核心位图转换与校验 (不允许空掩码) |
-| **挂起 / 恢复进程 (Suspend / Resume)** | • `kill(pid, SIGSTOP / SIGCONT)` | • 保持 typed `Unsupported` (`NtSuspendProcess` 为未公开 NTAPI，暂无独立最小审计) | • typed `Unsupported`（同一 exact-token 缺口） | 平台一致性保护 |
+| **挂起 / 恢复进程 (Suspend / Resume)** | • `kill(pid, SIGSTOP / SIGCONT)` | • ToolHelp32 线程快照 + `OpenThread(THREAD_SUSPEND_RESUME)` + `SuspendThread`/`ResumeThread`，逐线程执行并复核 exact identity | • typed `Unsupported`（同一 exact-token 缺口） | 平台一致性保护 |
 
 ---
 
@@ -141,7 +141,7 @@ swap 读出（`/proc/swaps` used 口径）、压缩深度（orig→compr + 守�
 |---|---|---|---|---|
 | **系统服务清单与实时状态** | • `systemd` D-Bus 接口 / OpenRC `rc-status` (按系统运行时自动选择) | • `windows-service` crate (原生连接 SCM `OpenSCManagerW` + `EnumServicesStatusExW`) | • `launchctl list` (受限有界 Command 调用) | **User** (Safe Rust，缓存 5s 防止高频刷 SCM) |
 | **服务启动类型修改 (Start Mode)** | • `systemctl enable / disable` | • `taskmanager-windows-api` (`OpenServiceW` + `ChangeServiceConfigW` 仅修改 StartType，保留其余原有配置字段) | • `launchctl load / unload -w` | **Admin / SCM** (Windows 走 ADR-031 partial update 保护) |
-| **服务日志快照与实时流** | • `journalctl` 有界读取 / 流式读取 | • 快照保持 typed `Unsupported` / 事件日志接入；实时流保持 `Unsupported` | • `log show --predicate` 有界读取 | **User** (Safe / Bounded) |
+| **服务日志快照与实时流** | • `journalctl` 有界读取 / 流式读取 | • `WinServiceLogSnapshotProvider` 与 `WinServiceLogStreamProvider` 通过 `winevtapi`（`EvtQuery`/`EvtNext`/`EvtRender`/`EvtFormatMessage`）接入 | • `log show --predicate` 有界读取 | **User** (Safe / Bounded) |
 | **自启动项清单 (Startup Inventory)** | • XDG Autostart 目录 (`~/.config/autostart`, `/etc/xdg/autostart`) | • `windows-registry` 扫描 `HKCU/HKLM` 的 `...\\Run`、`...\\RunOnce` 与 Known Folder Startup 目录 | • `LaunchAgents` 目录 (`~/Library/LaunchAgents`, `/Library/LaunchAgents`) | **User** (Safe Rust) |
 | **自启动项启用/禁用控制** | • 写入 `.desktop` 文件的 `Hidden=true` 或 `X-GNOME-Autostart-enabled` | • `windows-registry` 精确更新 `StartupApproved\\Run` 二进制标志字节（不删注册表项与原文件） | • 修改 plist 文件中的 `Disabled` 键 | **User** (Windows 状态字节防破坏性修改) |
 
