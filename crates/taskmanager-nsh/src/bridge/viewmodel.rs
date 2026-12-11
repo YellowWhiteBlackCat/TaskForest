@@ -97,8 +97,7 @@ impl Session {
             unit_prefs(&self.config_snapshot),
         );
         let units = unit_prefs(&self.config_snapshot);
-        let columns = self.columns();
-        let table_width = columns::table_width(&columns);
+        let table_width = columns::table_width(&self.columns());
         let alerts = (self.local_bar == LocalBar::Alerts)
             .then(|| alerts_data(store.alert_center.active_alerts()));
         let disk_rows = disk_rows_data(snapshot.map_or(&[], |snapshot| &snapshot.disks));
@@ -151,7 +150,8 @@ impl Session {
                 units,
             )
         });
-        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard).then(|| self.shell.system_timeline_series(self.dashboard_window));
+        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
+            .then(|| self.shell.system_timeline_series(self.dashboard_window));
         let dashboard_window = self.dashboard_metric_window();
         let hardware_view = hardware_view::build_for_shell(
             &self.shell,
@@ -485,7 +485,7 @@ impl Session {
             density_line_height: projections::density_line_height(&self.config_snapshot),
             motion_token: self.config_snapshot.motion.clone(),
             text_rendering: self.config_snapshot.text_rendering.clone(),
-            columns,
+            columns: self.columns(),
             column_toggles: (self.local_bar == LocalBar::Columns)
                 .then(|| columns::column_toggles_for(&self.config_snapshot, snapshot)),
             table_width,
