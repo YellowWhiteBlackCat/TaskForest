@@ -317,16 +317,26 @@ fn cpu_spec_rows(
 /// more-rows line; an accepted empty payload renders the typed
 /// none line under the heading label.
 /// Per-NUMA-node local-memory capacity and hit-ratio rows folded from
-/// each package's typed facts, keyed by the primary node identity
-/// (package id when the node is unreported). Unobserved facts
-/// contribute no row — never a fabricated zero.
+/// each package's typed facts, keyed by every node identity the
+/// package reports (primary node, package id when unreported). The
+/// capacity stays the package total across its nodes — never a
+/// fabricated per-node split. Unobserved facts contribute no row.
 fn numa_memory_rows(cpu: &CpuMetrics, units: UnitPreferences) -> Vec<StatRow> {
     let mut rows = Vec::new();
     for package in &cpu.packages {
-        let node = package
-            .numa_node_id
-            .unwrap_or(package.package_id)
-            .to_string();
+        let node = if package.numa_node_ids.is_empty() {
+            package
+                .numa_node_id
+                .unwrap_or(package.package_id)
+                .to_string()
+        } else {
+            package
+                .numa_node_ids
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         if let Some(bytes) = package.local_memory_bytes {
             rows.push(StatRow::text(
                 t("cpu.numa_local_memory").replace("{id}", &node),

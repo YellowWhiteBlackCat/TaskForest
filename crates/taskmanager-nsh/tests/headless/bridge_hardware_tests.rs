@@ -666,6 +666,30 @@ fn cpu_detail_renders_numa_node_memory_and_hit_ratio_rows() {
 
     edit_snapshot(&mut session.shell, |snapshot| {
         let snapshot = snapshot.as_mut().expect("demo snapshot");
+        if let Some(package) = snapshot.cpu.packages.first_mut() {
+            package.numa_node_ids = vec![0, 1];
+        }
+    });
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let expected_memory = UnitPreferences::default().format_quantity(
+        32 * 1024 * 1024 * 1024,
+        QuantityFamily::Memory,
+        false,
+    );
+    assert!(
+        detail.stats.iter().any(|row| row.label()
+            == t("cpu.numa_local_memory").replace("{id}", "0, 1")
+            && row.value() == Some(expected_memory.as_str())),
+        "multi-node package keys its row by every node identity:\n{:?}",
+        detail
+            .stats
+            .iter()
+            .map(|row| row.label())
+            .collect::<Vec<_>>()
+    );
+
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
         for package in &mut snapshot.cpu.packages {
             package.local_memory_bytes = None;
             package.numa_hit_ratio_pct = None;

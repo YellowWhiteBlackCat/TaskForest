@@ -334,6 +334,14 @@
   ListeningPortTopology/UnresponsiveAppDetection 本批查无
   可绑定渲染面（监听拓扑无专用行、响应性投影无进程标记），
   保持声明。
+  Stage 54 已完成 Ported 字段级审计并修正 NUMA 键控：
+  全部 Ported 规格反引号字段与 NSH 源码存在性双扫，仅
+  NumaMemoryDistribution 的 numa_node_ids 与
+  ThermalThrottleEvents 的 count 字段未在 NSH 出现——后者
+  由 owner 汇总函数消费（Stage 33 锁定）属正常绑定；前者
+  为真缺口：多节点包（SNC/NPS）的行现按全部节点标识键控
+  （容量仍为包总计，绝不编造逐节点拆分），测试断言
+  "0, 1" 键控行。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -383,6 +391,8 @@
   （基线 93）；
   Stage 53 GPU 归因升级后 139/139、ui-contract 207/207 全绿
   （基线 90）；
+  Stage 54 字段级审计与 NUMA 多节点键控修正后仍 139/139
+  全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
