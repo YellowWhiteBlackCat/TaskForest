@@ -38,8 +38,11 @@ impl Session {
     /// Project the current shell state into the root's view model.
     #[must_use]
     #[cfg_attr(
-        target_os = "linux",
-        allow(clippy::too_many_lines, reason = "projection boundary")
+        any(target_os = "linux", target_os = "macos", target_os = "windows"),
+        allow(
+            clippy::too_many_lines,
+            reason = "cross-platform projection boundary assembles the complete ViewModel"
+        )
     )]
     pub fn view_model(&self) -> ViewModel {
         if let Some(error) = &self.failed {
