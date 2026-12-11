@@ -496,6 +496,8 @@
   "mem.oom_risk": "OOM risk",
   "mem.oom_watch": "watch",
   "mem.oom_warning": "warning",
+  "mem.dirty": "Dirty",
+  "mem.writeback": "Writeback",
   "mem.committed": "Committed",
   "mem.compressed": "Compressed",
   "mem.zram_swap": "zram swap",

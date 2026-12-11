@@ -137,6 +137,12 @@ pub(crate) fn memory_detail(
     if let Some(verdict) = oom_imminent_warning(memory) {
         rows.push(StatRow::text(t("mem.oom_risk"), Some(verdict)));
     }
+    if let Some(dirty) = memory.current_dirty_bytes() {
+        rows.push(StatRow::text(t("mem.dirty"), qty(Some(dirty))));
+    }
+    if let Some(writeback) = memory.current_writeback_bytes() {
+        rows.push(StatRow::text(t("mem.writeback"), qty(Some(writeback))));
+    }
     if !sysv_shm.is_empty() {
         rows.push(StatRow::text(
             t("mem.shm_segments"),

@@ -150,6 +150,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuLinkTopology
         | FeatureId::PcieLinkSpeedDegradation
         | FeatureId::OomImminentWarning
+        | FeatureId::DirtyWritebackFlow
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -160,7 +161,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ServiceStateMachine
         | FeatureId::NetworkRollingBandwidth
-        | FeatureId::DirtyWritebackFlow
         | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon

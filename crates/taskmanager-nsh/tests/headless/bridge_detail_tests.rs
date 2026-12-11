@@ -89,6 +89,32 @@ fn memory_detail_renders_oom_imminent_warning_from_typed_facts() {
 }
 
 #[test]
+fn memory_detail_renders_dirty_and_writeback_quantities() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert!(
+        row(t("mem.dirty")).is_some_and(|value| value.contains("96")),
+        "fixture dirty quantity renders on the memory page: {:?}",
+        row(t("mem.dirty"))
+    );
+    assert!(
+        row(t("mem.writeback")).is_some_and(|value| value.contains("12")),
+        "fixture writeback quantity renders on the memory page: {:?}",
+        row(t("mem.writeback"))
+    );
+}
+
+#[test]
 fn gpu_detail_renders_temperature_power_clock_engines_and_firmware() {
     use taskforest_core::core::ScalarObservation;
     use taskforest_core::core::metrics::{GpuEngine, GpuEngineKind, GpuScalarObservations};

@@ -406,6 +406,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuLinkTopology,
         PcieLinkSpeedDegradation,
         OomImminentWarning,
+        DirtyWritebackFlow,
     ] {
         let entry = declaration
             .entries

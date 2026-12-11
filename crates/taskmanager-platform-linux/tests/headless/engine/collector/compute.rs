@@ -394,6 +394,14 @@ fn memory_observation_always_carries_all_granular_sources() {
             .is_some(),
         "second sample derives the direct-scan rate from the vmstat counter"
     );
+    assert!(
+        second.value.current_dirty_bytes().is_some(),
+        "meminfo Dirty is carried as a typed optional quantity"
+    );
+    assert!(
+        second.value.current_writeback_bytes().is_some(),
+        "meminfo Writeback is carried as a typed optional quantity"
+    );
 }
 
 #[test]

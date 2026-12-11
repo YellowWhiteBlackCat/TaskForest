@@ -663,6 +663,16 @@ pub(super) fn collect_memory(
                 &meminfo.status,
                 now_ms,
             ),
+            dirty_bytes: optional_from_source(
+                meminfo.fields.get("Dirty").copied(),
+                &meminfo.status,
+                now_ms,
+            ),
+            writeback_bytes: optional_from_source(
+                meminfo.fields.get("Writeback").copied(),
+                &meminfo.status,
+                now_ms,
+            ),
             free_bytes: optional_from_source(
                 meminfo.fields.get("MemFree").copied(),
                 &meminfo.status,

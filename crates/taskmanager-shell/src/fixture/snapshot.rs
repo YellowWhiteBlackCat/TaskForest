@@ -127,6 +127,14 @@ pub(super) fn snapshot() -> SystemSnapshot {
                         24 * BYTES_PER_MIB,
                         1_785_292_800_000,
                     ),
+                    dirty_bytes: OptionalObservation::present(
+                        96 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
+                    writeback_bytes: OptionalObservation::present(
+                        12 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
                     free_bytes: OptionalObservation::present(
                         12 * GIB + 384 * BYTES_PER_MIB,
                         1_785_292_800_000,
