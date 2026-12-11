@@ -1,12 +1,17 @@
 //! CPU detail-page projection: live-stats rows, static specification rows, and per-core cell labels mirroring GPUI `cpu_view` comments.
 
 use super::*;
-use taskmanager_application::i18n::format_duration;
+use taskforest_core::core::metrics::{MsrReadoutSnapshot, RaplPowerSnapshot};
+use taskmanager_application::i18n::{format_duration, more_rows_label};
+use taskmanager_application::{MsrReadoutState, RaplPowerState};
+use taskmanager_shell::presentation::msr_thermal_status_segments;
 
 pub(crate) fn cpu_detail(
     snap: &SystemSnapshot,
     hardware: Option<&HardwareInfo>,
     units: UnitPreferences,
+    msr_state: &MsrReadoutState,
+    rapl_state: &RaplPowerState,
 ) -> PerfDetailView {
     let cpu = &snap.cpu;
     let mut stats: Vec<StatRow> = Vec::new();
@@ -79,8 +84,10 @@ pub(crate) fn cpu_detail(
         t("common.up_time"),
         Some(format_duration(snap.uptime_secs)),
     ));
+    stats.extend(package_power_rows(rapl_state));
+    stats.extend(msr_rows(msr_state));
     if let Some(hardware) = hardware {
-        for (label, value) in cpu_spec_rows(cpu, hardware, units) {
+        for (label, value) in cpu_spec_rows(cpu, hardware, units, msr_state) {
             stats.push(StatRow::text(label, Some(value)));
         }
     }
@@ -190,6 +197,7 @@ fn cpu_spec_rows(
     cpu: &CpuMetrics,
     hardware: &HardwareInfo,
     units: UnitPreferences,
+    msr_state: &MsrReadoutState,
 ) -> Vec<(String, String)> {
     let cache = |kb: Option<u64>| -> String {
         // `*_cache_kb` is KiB; the quantity ladder takes bytes.
@@ -293,7 +301,127 @@ fn cpu_spec_rows(
     if let Some(throttle) = cpu_thermal_throttle_summary(cpu) {
         rows.push((t("cpu.thermal_throttle").to_owned(), throttle));
     }
+    for segment in msr_thermal_status_segments(msr_state) {
+        rows.push((t("cpu.thermal_status").to_owned(), segment));
+    }
     let missing = missing_value();
     rows.retain(|(_, value)| !value.trim().is_empty() && value != &missing);
     rows
+}
+
+/// Package-power section rows (GPUI `package_power_model` + section
+/// render): only an accepted payload (Ready / Loading-with-last-good)
+/// contributes rows; every other state renders no section in the
+/// details panel. Capped at GPUI's three visible rows plus the
+/// more-rows line; an accepted empty payload renders the typed
+/// none line under the heading label.
+fn package_power_rows(state: &RaplPowerState) -> Vec<StatRow> {
+    let snapshot: &RaplPowerSnapshot = match state {
+        RaplPowerState::Ready(ready) => &ready.snapshot,
+        RaplPowerState::Loading {
+            last_good: Some(ready),
+            ..
+        } => &ready.snapshot,
+        _ => return Vec::new(),
+    };
+    let rows: Vec<(String, String)> = snapshot
+        .packages
+        .iter()
+        .map(|row| (row.name.clone(), format!("{:.1} W", row.power_w)))
+        .collect();
+    if rows.is_empty() {
+        return vec![StatRow::text(
+            t("cpu.package_power"),
+            Some(t("cpu.package_power_none").to_owned()),
+        )];
+    }
+    const MAX_VISIBLE_PACKAGE_ROWS: usize = 3;
+    let visible = rows.len().min(MAX_VISIBLE_PACKAGE_ROWS);
+    let mut out: Vec<StatRow> = rows
+        .into_iter()
+        .take(visible)
+        .map(|(label, value)| StatRow::text(label, Some(value)))
+        .collect();
+    let hidden = snapshot.packages.len().saturating_sub(visible);
+    if hidden > 0 {
+        out.push(StatRow::text(
+            t("cpu.package_power"),
+            Some(more_rows_label(hidden)),
+        ));
+    }
+    out
+}
+
+/// MSR-readout section rows (GPUI `msr_readouts_model` + `fact_rows`):
+/// one row per real register fact, node by node; capped at GPUI's five
+/// visible rows plus the more-rows line. Non-ready states render no
+/// section rows.
+fn msr_rows(state: &MsrReadoutState) -> Vec<StatRow> {
+    let snapshot: &MsrReadoutSnapshot = match state {
+        MsrReadoutState::Ready(ready) => &ready.snapshot,
+        MsrReadoutState::Loading {
+            last_good: Some(ready),
+            ..
+        } => &ready.snapshot,
+        _ => return Vec::new(),
+    };
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for readout in &snapshot.packages {
+        let node = format!("CPU {}", readout.cpu);
+        let push = |key: &'static str, value: String, rows: &mut Vec<(String, String)>| {
+            rows.push((format!("{node} · {}", t(key)), value));
+        };
+        if let Some(temperature) = readout.temperature_c {
+            push(
+                "cpu.msr_temperature",
+                format!("{temperature:.1} °C"),
+                &mut rows,
+            );
+        }
+        if let Some(multiplier) = readout.multiplier {
+            push(
+                "cpu.msr_multiplier",
+                format!("\u{00d7}{multiplier:.1}"),
+                &mut rows,
+            );
+        }
+        if let Some(minimum) = readout.multiplier_min {
+            push(
+                "cpu.msr_multiplier_min",
+                format!("\u{00d7}{minimum:.1}"),
+                &mut rows,
+            );
+        }
+        if let Some(maximum) = readout.multiplier_max {
+            push(
+                "cpu.msr_multiplier_max",
+                format!("\u{00d7}{maximum:.1}"),
+                &mut rows,
+            );
+        }
+        if let Some(vcore) = readout.vcore_v {
+            push("cpu.msr_vcore", format!("{vcore:.3} V"), &mut rows);
+        }
+    }
+    if rows.is_empty() {
+        return vec![StatRow::text(
+            t("cpu.msr_readouts"),
+            Some(t("cpu.msr_readouts_none").to_owned()),
+        )];
+    }
+    const MAX_VISIBLE_MSR_ROWS: usize = 5;
+    let visible = rows.len().min(MAX_VISIBLE_MSR_ROWS);
+    let hidden = rows.len() - visible;
+    let mut out: Vec<StatRow> = rows
+        .into_iter()
+        .take(visible)
+        .map(|(label, value)| StatRow::text(label, Some(value)))
+        .collect();
+    if hidden > 0 {
+        out.push(StatRow::text(
+            t("cpu.msr_readouts"),
+            Some(more_rows_label(hidden)),
+        ));
+    }
+    out
 }

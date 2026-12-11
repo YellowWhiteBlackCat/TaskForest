@@ -140,7 +140,13 @@ pub(super) fn perf_detail(
         }
         _ => {
             let snap = snapshot?;
-            Some(cpu_detail(snap, store.hardware.as_ref(), units))
+            Some(cpu_detail(
+                snap,
+                store.hardware.as_ref(),
+                units,
+                shell.msr_readout_state(),
+                shell.rapl_power_state(),
+            ))
         }
     }
 }
