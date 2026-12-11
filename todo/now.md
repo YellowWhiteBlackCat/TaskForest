@@ -11,6 +11,23 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0605 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：workspace CI 未安装 NSH GPUI 后端需要的 xkbcommon X11 链接库
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 新提交 `7d3ae761` 的 Linux workspace tests run
+  `48809242290` 在编译 `taskmanager-nsh` 的 lib test 时失败。`nsh-platform-gpui
+  0.9.0` 的 Linux 依赖将 `gpui-fast-platform` 的 `font-kit`、`wayland`、`x11`
+  共同启用，链接器报告 `mold: fatal: library not found: xkbcommon-x11`。
+  当前 workflow 只安装 `libxkbcommon-dev`，没有安装提供该 soname 的
+  `libxkbcommon-x11-dev`。
+- **范围**：把 NSH 的真实系统链接依赖写入所有会编译 workspace/NSH 的 Linux CI
+  安装步骤，并同步本地门禁说明；保持依赖事实透明，不跳过 NSH，不把链接失败改成
+  SKIP，也不修改产品测试选择器掩盖问题。
+- **验收依据**：Linux workspace tests + doctests 完整通过；相关 Linux CI 安装步骤
+  一致包含 `libxkbcommon-x11-dev`；workspace 的现有 Wayland/X11 约束检查继续通过。
+- **证据**：`.tmp/ci-workspace-failed.log`；GitHub Actions run `48809242290`；
+  `cargo tree -i xkbcommon --package taskmanager-nsh --locked`；
+  `nsh-platform-gpui-0.9.0/Cargo.toml` 的平台 feature 声明。
+
 ### BUG-0603 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：CI semver 门发现四个公开库的破坏性 API 变化未完成版本迁移
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 的 Linux public API semver gate run `48801883478` 以
