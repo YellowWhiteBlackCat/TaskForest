@@ -625,6 +625,7 @@
   "net.master": "Bridge master",
   "net.peer": "Peer",
   "system.health_score": "Health",
+  "system.use_bottleneck": "USE bottleneck",
   "system.saturation_grade": "Saturation",
   "system.saturation_healthy": "Green · healthy",
   "system.saturation_warning": "Yellow · warning",

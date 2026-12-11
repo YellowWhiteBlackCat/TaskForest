@@ -856,3 +856,40 @@ fn connection_lines_render_socket_queue_depths() {
         "send/receive queue depths render on the TCP connection line:\n{text}"
     );
 }
+
+#[test]
+fn health_surface_renders_use_bottleneck_attribution() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{
+        PressureWindow, ResourcePressure, SystemPressureSnapshot,
+    };
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::presentation::use_bottleneck_summary;
+
+    let resource = |avg10| {
+        ScalarObservation::available(
+            ResourcePressure::some_only(PressureWindow::new(avg10, avg10, avg10, 0)),
+            1_000,
+        )
+    };
+    let pressure = SystemPressureSnapshot {
+        cpu: resource(2.0),
+        memory: resource(42.0),
+        io: resource(5.0),
+    };
+    let expected = use_bottleneck_summary(&pressure).expect("owner attribution");
+
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.pressure = Some(pressure);
+    });
+    session.set_system_section(SystemPageSection::Health);
+    let body = session.view_model().system_body;
+    assert!(
+        body.contains(&format!("{}: {}", t("system.use_bottleneck"), expected)),
+        "USE bottleneck line follows the owner attribution:\n{body}"
+    );
+}

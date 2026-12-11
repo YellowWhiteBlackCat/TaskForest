@@ -64,7 +64,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "gpu.link-topology",
             "gpu.driver-firmware-api",
             "gpu.reset-tdr-logs",
-            "pressure.use-attribution",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MemoryLeakTrend,
         ThreadContextSwitchRates,
         SocketQueueBacklog,
+        UseBottleneckAttribution,
     ] {
         let entry = declaration
             .entries

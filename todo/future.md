@@ -378,6 +378,14 @@
   由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
   基线 84→81 并同步 pinned 集。顺带补齐 Stage 57 漏检的
   iced 三处 ProcessThreadInfo 字面量。
+  Stage 59 已完成 USE 瓶颈归因跨层交付（第三个 owner 规则
+  新建项）：shell presentation 新增 use_bottleneck_summary
+  纯规则（PSI some avg10 最高资源命名瓶颈，cpu→memory→io
+  破平，无观察为 None 不编造），NSH 健康面绑定归因行
+  （system.use_bottleneck 双语词条）；shell 与 NSH 双层
+  锁定测试，UseBottleneckAttribution 由 Unsupported 升级
+  Ported（GPUI 参考面仍 Unsupported），基线 81→78 并同步
+  pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -436,6 +444,8 @@
   207/207 全绿（基线 84）；
   Stage 58 队列深度交付后 NSH 142/142、ui-contract 207/207
   全绿（基线 81）；
+  Stage 59 USE 瓶颈归因交付后 NSH 143/143、shell/ui-contract
+  全绿（三包 741 测试，基线 78）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

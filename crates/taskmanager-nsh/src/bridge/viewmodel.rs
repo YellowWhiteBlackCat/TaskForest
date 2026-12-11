@@ -151,6 +151,7 @@ impl Session {
                     .map(|(snapshot, _)| snapshot),
                 store.sensors.as_ref(),
                 snapshot.map_or(&[], |snap| &snap.disks),
+                snapshot.and_then(|snap| snap.pressure.as_ref()),
                 units,
             )
         });
@@ -176,6 +177,7 @@ impl Session {
                     .map(|(snapshot, _)| snapshot),
                 store.sensors.as_ref(),
                 snapshot.map_or(&[], |snap| &snap.disks),
+                snapshot.and_then(|snap| snap.pressure.as_ref()),
                 units,
             ),
             SystemPageSection::Dashboard => {

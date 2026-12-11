@@ -625,6 +625,7 @@
   "net.master": "桥接主接口",
   "net.peer": "对端接口",
   "system.health_score": "健康度",
+  "system.use_bottleneck": "USE 瓶颈",
   "system.saturation_grade": "饱和度",
   "system.saturation_healthy": "绿色 · 健康",
   "system.saturation_warning": "黄色 · 警告",
