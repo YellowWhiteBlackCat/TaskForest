@@ -55,8 +55,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
     use CapabilitySupport::{Divergent, Ported, Unsupported};
     match feature {
         // -- surfaces this shape really renders with matching semantics --
-        FeatureId::ProcessSchedulerPolicy
-        | FeatureId::ProcessPriorityMapping
+        FeatureId::ProcessPriorityMapping
         | FeatureId::ProcessAffinityMask
         | FeatureId::ProcessTreeKill
         | FeatureId::ProcessCompoundFilter
@@ -136,6 +135,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
+        | FeatureId::ProcessSchedulerPolicy
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
         | FeatureId::ProcessFreezeThawControl

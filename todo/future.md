@@ -279,6 +279,14 @@
   High/Normal/Low 三档按钮（core PriorityTier::ALL 顺序与词条，
   经同一 shell batch gate 单行立即提交不 arm 确认门），census
   测试扩展断言，声明自此两面齐备。
+  Stage 47 已审计既有 Ported 声明的规格完整性并修正一处过宽
+  声明：ProcessSchedulerPolicy 规格含 typed policy-change
+  action，但 owner 无调度策略变更 API（shell process_requests
+  与 GPUI 参考面均仅渲染 SchedPolicy 字段），NSH 既有 Ported
+  仅由渲染半面支撑，现降级 Divergent 待 owner 动作面落地
+  后重新升级（平台门基线 99 不变）。同批复核 ProcessAffinityMask
+  （亲和性读写动作齐备）、ProcessTreeKill、ProcessLogicalPhysicalIo
+  声明与规格相符，保持不变。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -315,6 +323,8 @@
   Stage 44 矩阵重验：GPUI scoped 1205/1205、NSH 134/134；
   Stage 45 GPU 节流原因升级后仍 134/134 全绿；
   Stage 46 优先级动作补齐后仍 134/134 全绿；
+  Stage 47 调度策略声明审计修正后仍 134/134、ui-contract
+  207/207 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
