@@ -127,3 +127,52 @@ fn hardware_body_opens_with_hero_identity_lines() {
         "virt badge row:\n{body}"
     );
 }
+
+#[test]
+fn hardware_view_structures_hero_tiles_and_groups_for_cards() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    let mut session = Session::demo();
+    assert!(
+        session.view_model().hardware_view.is_none(),
+        "no structured view outside the Hardware section"
+    );
+    session.set_system_section(SystemPageSection::Hardware);
+    let view = session
+        .view_model()
+        .hardware_view
+        .expect("structured hardware view on the Hardware section");
+    assert!(!view.hero_title.is_empty(), "hero title always resolves");
+    assert_eq!(view.tiles.len(), 4, "four parameter tiles with a snapshot");
+    let titles: Vec<&str> = view
+        .groups
+        .iter()
+        .map(|group| group.title.as_str())
+        .collect();
+    assert!(
+        titles.contains(&t("system.section.cpu")),
+        "cpu card group present: {titles:?}"
+    );
+    assert!(
+        titles.contains(&t("system.section.graphics")),
+        "graphics card group present: {titles:?}"
+    );
+    let cpu = view
+        .groups
+        .iter()
+        .find(|group| group.title == t("system.section.cpu"))
+        .expect("cpu group");
+    assert!(
+        cpu.rows
+            .iter()
+            .any(|(label, _)| label == t("common.sockets")),
+        "cpu card carries the sockets row: {:?}",
+        cpu.rows
+    );
+    // The flattened text body derives from the same structure.
+    let body = session.view_model().system_body;
+    assert!(
+        body.starts_with(&view.hero_title),
+        "text opens with hero:\n{body}"
+    );
+}

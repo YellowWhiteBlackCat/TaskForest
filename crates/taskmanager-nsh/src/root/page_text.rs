@@ -62,7 +62,10 @@ pub(super) fn page_body(model: &ViewModel) -> String {
             out
         }
         PageKind::System => {
-            if model.system_body.is_empty() {
+            if model.hardware_view.is_some() {
+                // Graphical Hardware cards render instead of the text body.
+                String::new()
+            } else if model.system_body.is_empty() {
                 stats_line(model)
             } else {
                 model.system_body.clone()

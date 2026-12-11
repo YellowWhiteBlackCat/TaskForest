@@ -597,6 +597,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         session_status_line: String::new(),
         system_section: "dashboard".to_owned(),
         system_body: String::new(),
+        hardware_view: None,
         dashboard_window: "history-15m".to_owned(),
         dashboard_coverage: String::new(),
         dashboard_cpu_series: Vec::new(),

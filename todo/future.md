@@ -163,9 +163,14 @@
   并已补齐——Applications 列可见性下拉（Choose columns）：
   十六列逐列开关经 config 快照持久化（GPUI dropdown 文本镜像，
   身份列不可隐藏、Swap 策略隐藏时禁用，session 双重门控）。
+  Stage 30 已完成 Hardware 图形卡片渲染：桥梁侧结构化
+  `HardwareView`（hero 块 + 参数磁贴行 + 分区卡片组，GPUI 页序）
+  驱动根视图卡片块渲染，文本正文由同一结构 flatten 以保持复制/
+  导出与卡片一致；实机视觉对比仍单列 `RECV-0703`，不阻塞本条。
   尚未完成：
-  Hardware 图形卡片渲染，以及对话框、
-  菜单、设置面的逐项对比还原。
+  对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
+  Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
+  目检、SUMMARY_ONLY 余项）。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
   census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口

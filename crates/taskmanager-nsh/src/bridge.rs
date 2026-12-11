@@ -20,6 +20,7 @@ mod devices;
 mod health;
 use devices::LocalBar;
 mod hardware_tiles;
+mod hardware_view;
 mod input;
 mod overlay;
 mod perf;
@@ -39,6 +40,7 @@ pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
 pub use columns::ColumnToggleView;
 pub use devices::HoverTexts;
+pub use hardware_view::HardwareView;
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
@@ -210,6 +212,10 @@ pub struct ViewModel {
     /// GPUI pill order) and its text body.
     pub system_section: String,
     pub system_body: String,
+    /// Structured Hardware body for the graphical card rendering
+    /// while the Hardware section is active; `None` otherwise (the
+    /// text body above stays the copy/export source).
+    pub hardware_view: Option<HardwareView>,
     /// Active dashboard history window pill id (`history-15m` …) and
     /// its localized coverage line (GPUI window-controls row).
     pub dashboard_window: String,

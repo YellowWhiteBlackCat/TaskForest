@@ -22,6 +22,7 @@ use taskmanager_theme::Skin;
 
 mod bars;
 mod charts;
+mod hardware_cards;
 mod page_text;
 mod rows;
 mod run_bars;
@@ -240,6 +241,20 @@ pub fn TaskForestRoot() -> impl IntoElement {
                 })
         })
         .child(text(move || page_body(&model.get())).text_color(move || theme().foreground))
+        .child(when(
+            move || {
+                let bound = model.get();
+                bound.page == PageKind::System && bound.hardware_view.is_some()
+            },
+            {
+                let cards_model = model;
+                move || {
+                    hardware_cards::hardware_cards(
+                        cards_model.get().hardware_view.unwrap_or_default(),
+                    )
+                }
+            },
+        ))
         .child(when(move || model.get().page == PageKind::Applications, {
             let table_session = session.clone();
             let table_model = model;

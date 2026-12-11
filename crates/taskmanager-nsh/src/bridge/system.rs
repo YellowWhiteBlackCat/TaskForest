@@ -24,7 +24,6 @@ use taskmanager_application::snapshot_export::{
     SnapshotExportPayload, SnapshotExportState, SnapshotExportSubmitError, SnapshotExportTarget,
 };
 
-use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::npu::{NpuDevice, NpuInventorySnapshot};
@@ -40,8 +39,6 @@ use taskmanager_application::truncate_text;
 use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, MetricPaging};
 
 use super::Session;
-use super::hardware_tiles::tile_rows;
-use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::{
     gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
     missing_value, observed_percentage, smbios_memory_inventory_rows,
@@ -74,115 +71,11 @@ pub(crate) const fn section_label_key(section: SystemPageSection) -> &'static st
     }
 }
 
-/// Hardware section body: grouped owner rows in group order. No
-/// hardware fact renders the shared unavailable line, never a
-/// fabricated group. The owner groups (shared with the About surface)
-/// come first; GPUI System-page section facts the groups do not carry
-/// follow in GPUI order (Device extras, CPU, Memory, Storage,
-/// Graphics). Live-snapshot rows appear only when a snapshot exists.
-pub(super) fn hardware_text(
-    hardware: Option<&HardwareInfo>,
-    appearance: DesktopAppearance,
-    snapshot: Option<&SystemSnapshot>,
-    units: UnitPreferences,
-    smbios_state: &SmbiosMemoryState,
-    npu_inventory: Option<&NpuInventorySnapshot>,
-) -> String {
-    let Some(hardware) = hardware else {
-        return t("empty.unavailable_title").to_owned();
-    };
-    let mut out = String::new();
-    // Hero identity lines (GPUI hero card text mirror): product or
-    // hostname title, dim identity subtitle, virtualization badge.
-    // The card geometry stays deferred; the facts are the same.
-    let hero_title = hardware
-        .product_name
-        .clone()
-        .filter(|name| !name.trim().is_empty())
-        .or_else(|| hardware.hostname.clone())
-        .unwrap_or_else(|| t("system.title").to_owned());
-    out.push_str(&hero_title);
-    let os_line = joined_optional(hardware.os_name.as_deref(), hardware.os_version.as_deref());
-    let hero_subtitle = [
-        hardware
-            .hostname
-            .as_deref()
-            .map(str::trim)
-            .filter(|host| !host.is_empty()),
-        os_line
-            .trim()
-            .ne(&missing_value())
-            .then_some(os_line.as_str()),
-        hardware
-            .kernel_version
-            .as_deref()
-            .map(str::trim)
-            .filter(|kernel| !kernel.is_empty()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ");
-    if !hero_subtitle.is_empty() {
-        out.push('\n');
-        out.push_str(&hero_subtitle);
-    }
-    if let Some(virt) = hardware.virt.as_deref() {
-        out.push_str(&format!("\n{}: {virt}", t("common.virtualization")));
-    }
-    for group in groups(hardware, appearance) {
-        let rows = group
-            .rows
-            .into_iter()
-            .map(|row| (t(row.label_key).to_owned(), row.value))
-            .collect();
-        append_group(&mut out, t(group.title_key), rows);
-    }
-    append_group(
-        &mut out,
-        t("system.section.device"),
-        device_extra_rows(hardware, snapshot),
-    );
-    append_group(
-        &mut out,
-        t("system.section.cpu"),
-        cpu_section_rows(hardware, snapshot, units),
-    );
-    if let Some(snapshot) = snapshot {
-        append_group(
-            &mut out,
-            t("system.title"),
-            tile_rows(hardware, snapshot, units),
-        );
-        append_group(
-            &mut out,
-            t("system.section.memory"),
-            memory_section_rows(snapshot, units),
-        );
-        append_group(
-            &mut out,
-            t("system.memory_inventory"),
-            memory_inventory_rows(smbios_state, units),
-        );
-        append_group(
-            &mut out,
-            t("system.section.storage"),
-            storage_section_rows(snapshot, units),
-        );
-        append_group(
-            &mut out,
-            t("system.section.graphics"),
-            graphics_section_rows(snapshot, npu_inventory, units),
-        );
-    }
-    out
-}
-
 /// SMBIOS memory-inventory rows (GPUI card mirror): only an accepted
 /// payload renders rows; loading without a last-good payload, failure,
 /// and closed states paint nothing (the Settings permission center
 /// owns those states, exactly like GPUI).
-fn memory_inventory_rows(
+pub(super) fn memory_inventory_rows(
     state: &SmbiosMemoryState,
     units: UnitPreferences,
 ) -> Vec<(String, String)> {
@@ -263,25 +156,10 @@ fn npu_device_rows(device: &NpuDevice, units: UnitPreferences) -> Vec<(String, S
     rows
 }
 
-/// Append one titled group of `label: value` rows; an empty group
-/// renders nothing (GPUI section-omission discipline).
-fn append_group(out: &mut String, title: &str, rows: Vec<(String, String)>) {
-    if rows.is_empty() {
-        return;
-    }
-    if !out.is_empty() {
-        out.push('\n');
-    }
-    out.push_str(title);
-    for (label, value) in rows {
-        out.push_str(&format!("\n{label}: {value}"));
-    }
-}
-
 /// GPUI Device-section facts the owner groups do not carry: kernel
 /// module count, truncated boot args, kernel errors, product/chipset
 /// identity, firmware, secure boot, and the health score.
-fn device_extra_rows(
+pub(super) fn device_extra_rows(
     hardware: &HardwareInfo,
     snapshot: Option<&SystemSnapshot>,
 ) -> Vec<(String, String)> {
@@ -346,7 +224,7 @@ fn device_extra_rows(
 
 /// Join two optional facts with a space; both absent renders the
 /// shared missing-value dash (GPUI `joined_optional_text` mirror).
-fn joined_optional(first: Option<&str>, second: Option<&str>) -> String {
+pub(super) fn joined_optional(first: Option<&str>, second: Option<&str>) -> String {
     let parts: Vec<&str> = [first, second]
         .into_iter()
         .flatten()
@@ -363,7 +241,7 @@ fn joined_optional(first: Option<&str>, second: Option<&str>) -> String {
 /// GPUI CPU-section rows the owner groups do not carry: identity
 /// rows, heterogeneous classes, sockets, clocks, multiplier, caches.
 /// Snapshot-fed rows render only when a snapshot exists.
-fn cpu_section_rows(
+pub(super) fn cpu_section_rows(
     hardware: &HardwareInfo,
     snapshot: Option<&SystemSnapshot>,
     units: UnitPreferences,
@@ -451,7 +329,10 @@ fn cpu_section_rows(
 
 /// GPUI Memory-section conditional rows (installed capacity already
 /// renders in the owner hardware group).
-fn memory_section_rows(snapshot: &SystemSnapshot, units: UnitPreferences) -> Vec<(String, String)> {
+pub(super) fn memory_section_rows(
+    snapshot: &SystemSnapshot,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
     let memory = &snapshot.memory;
     let mut rows = Vec::new();
     if let Some(total) = memory.current_swap_total_bytes().filter(|total| *total > 0) {
@@ -497,7 +378,7 @@ fn memory_section_rows(snapshot: &SystemSnapshot, units: UnitPreferences) -> Vec
 
 /// GPUI Storage-section rows: one identity row per disk plus
 /// conditional revision/serial rows.
-fn storage_section_rows(
+pub(super) fn storage_section_rows(
     snapshot: &SystemSnapshot,
     units: UnitPreferences,
 ) -> Vec<(String, String)> {
@@ -545,7 +426,7 @@ fn storage_section_rows(
 /// GPUI Graphics-section rows: one identity row per GPU plus
 /// conditional memory and slot rows, followed by the discovered NPU
 /// inventory rows when a successful inventory exists.
-fn graphics_section_rows(
+pub(super) fn graphics_section_rows(
     snapshot: &SystemSnapshot,
     npu_inventory: Option<&NpuInventorySnapshot>,
     units: UnitPreferences,

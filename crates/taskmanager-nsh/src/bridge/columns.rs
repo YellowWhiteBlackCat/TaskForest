@@ -64,6 +64,15 @@ pub struct ColumnToggleView {
     pub disabled: bool,
 }
 
+/// Toggle rows for one snapshot (swap policy folded inside).
+#[must_use]
+pub(crate) fn column_toggles_for(
+    config: &Config,
+    snapshot: Option<&taskforest_core::core::metrics::SystemSnapshot>,
+) -> Vec<ColumnToggleView> {
+    column_toggles(config, !swap_column_visible(snapshot))
+}
+
 /// Every contract column in canonical order with its toggle state.
 /// `swap_auto_hidden` is the caller's policy fold (GPUI page metrics).
 #[must_use]

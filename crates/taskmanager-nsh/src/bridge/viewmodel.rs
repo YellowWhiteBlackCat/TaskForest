@@ -13,7 +13,6 @@ use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
-use taskmanager_shell::presentation::swap_column_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::saved_views::feedback_text;
 use taskmanager_shell::{SearchSlot, SortDir};
@@ -23,6 +22,7 @@ use super::alert_rules;
 use super::cells;
 use super::columns;
 use super::devices;
+use super::hardware_view;
 use super::health;
 use super::overlay::overlay_info;
 use super::perf;
@@ -157,15 +157,18 @@ impl Session {
         let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
             .then(|| self.shell.system_timeline_series(self.dashboard_window));
         let dashboard_window = self.dashboard_metric_window();
+        let hardware_view = hardware_view::build_for_shell(
+            &self.shell,
+            self.appearance,
+            snapshot,
+            units,
+            self.system_section == SystemPageSection::Hardware,
+        );
         let system_body = match self.system_section {
-            SystemPageSection::Hardware => system::hardware_text(
-                store.hardware.as_ref(),
-                self.appearance,
-                snapshot,
-                units,
-                self.shell.smbios_memory_state(),
-                store.npu_inventory.as_ref(),
-            ),
+            SystemPageSection::Hardware => match &hardware_view {
+                Some(view) => hardware_view::flatten_hardware_view(view),
+                None => t("empty.unavailable_title").to_owned(),
+            },
             SystemPageSection::Health => health::health_text(
                 self.shell
                     .projection()
@@ -443,6 +446,7 @@ impl Session {
             session_status_line: users::session_status_line(&self.shell, self.list_cursor),
             system_section: system::section_token(self.system_section).to_owned(),
             system_body,
+            hardware_view,
             dashboard_window: self.dashboard_window.id().to_owned(),
             dashboard_coverage: dashboard_timeline
                 .as_ref()
@@ -485,9 +489,8 @@ impl Session {
             motion_token: self.config_snapshot.motion.clone(),
             text_rendering: self.config_snapshot.text_rendering.clone(),
             columns,
-            column_toggles: (self.local_bar == LocalBar::Columns).then(|| {
-                columns::column_toggles(&self.config_snapshot, !swap_column_visible(snapshot))
-            }),
+            column_toggles: (self.local_bar == LocalBar::Columns)
+                .then(|| columns::column_toggles_for(&self.config_snapshot, snapshot)),
             table_width,
             gray_zero_values: self.config_snapshot.gray_zero_values,
             show_cpu: self.config_snapshot.show_cpu,
