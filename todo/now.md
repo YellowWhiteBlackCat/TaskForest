@@ -11,6 +11,21 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0607 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH 存储分区测试硬编码 Linux 设备名形态
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 提交 `982fb1c2` 的 Windows native safety receipt run
+  `48819092523` 在 workspace lib nextest 中失败。唯一失败为
+  `taskmanager-nsh::bridge::tests::hardware_tests::storage_surface_renders_device_and_partition_topology_when_seeded`，
+  `crates/taskmanager-nsh/tests/headless/bridge_hardware_tests.rs:489`。
+  Windows receipt 的实际正文为 `nvmedemo0p1 · /data · btrfs`，测试断言要求
+  Linux 风格的 `nvme0n1p1 · /data · btrfs`，导致真实的跨平台投影测试红灯。
+- **范围**：让测试验证共享分区设备、挂载点和文件系统语义，同时接受各平台 owner
+  的合法设备名投影；不跳过 Windows，不把断言降成只检查非空，也不改变生产投影。
+- **验收依据**：Windows native workspace lib nextest 通过；Linux NSH 同一测试继续通过；
+  设备名、挂载点、文件系统类型和容量/空闲事实仍被逐项断言。
+- **证据**：`.tmp/ci-windows-native-full.log`；GitHub Actions run `48819092523`；
+  job `150102860353`。
+
 ### BUG-0606 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS workspace lib test 暴露 NSH Linux-only action 的未使用代码
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `fa6153cc` 的 macOS compile + lib tests run
