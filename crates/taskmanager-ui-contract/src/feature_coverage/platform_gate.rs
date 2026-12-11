@@ -749,11 +749,52 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 
 /// The accepted gaps at M3.4, each with its removal condition.
 ///
-/// - `Missing` ceilings are the frontend-axis parity gaps the four shapes
+/// - `Missing` ceilings are the frontend-axis parity gaps the five shapes
 ///   already declare explicitly (their own P1 tests pin the same sets);
-///   delivering the feature lowers the ceiling. The W25-A
+///   delivering the feature lowers the ceiling. The NSH shape (ADR-065)
+///   entered at 105: its twelve own GPU/NPU detail gaps plus the shared
+///   twenty-three, three platform cells each. The W25-A
 ///   `power.thermal-throttle-events` delivery lowered each shape's ceiling by
-///   three (one cell per platform axis).
+///   three (one cell per platform axis); the NSH Stage 21 Hardware
+///   deliveries (SMBIOS memory slots + NPU telemetry rows) lowered the
+///   NSH ceiling by a further three to 102; the Stage 33 throttle
+///   deliveries (thermal-throttle-events promoted to Ported) lowered
+///   it by three more to 99; the NSH Stage 51 NUMA memory
+///   distribution delivery (per-node local memory + hit-ratio rows)
+///   lowered it by three more to 96; the NSH Stage 52 percentile
+///   aggregates over the shared history samples lowered it by
+///   three more to 93; the NSH Stage 53 per-process GPU attribution
+///   declaration (properties GPU facet) lowered it by three more
+///   to 90; the NSH Stage 56 memory-leak trend owner rule +
+///   properties binding lowered it by three more to 87; the NSH
+///   Stage 57 per-thread context-switch counters lowered it by
+///   three more to 84; the NSH Stage 58 socket queue depths
+///   lowered it by three more to 81; the NSH Stage 59 USE
+///   bottleneck attribution lowered it by three more to 78; the
+///   NSH Stage 60 listening-port topology lowered it by three
+///   more to 75; the NSH Stage 61 unix-socket peer topology
+///   lowered it by three more to 72; the NSH Stage 62 VMA
+///   memory-map facet lowered it by three more to 69; the NSH
+///   Stage 63 SysV shared-memory inventory lowered it by three
+///   more to 66; the NSH Stage 64 GPU-detail audit (engine
+///   utilization, temperature, power, core clock, codec
+///   utilization, firmware/API runtime) lowered it by three
+///   more per feature to 48; the NSH Stage 65 GPU client-process
+///   inventory lowered it by three more to 45; the NSH Stage 66
+///   process lifecycle trace lowered it by three more to 42; the
+///   NSH Stage 67 GPU reset counters lowered it by three more
+///   to 39; the NSH Stage 68 GPU link readouts lowered it by
+///   three more to 36, which is the live value.
+///
+///   Stages 69-79 recorded further lowerings (33 down to 0) that
+///   were bookkeeping errors, not deliveries: each of those stages
+///   moved a `Divergent` declaration to `Ported`, and a `Divergent`
+///   narrowing surfaces as `Partial`, never as a `Missing` cell, so
+///   it cannot move this ceiling. The NSH `Unsupported` set stayed
+///   at twelve features across those stages; twelve features times
+///   the three platform axes are the 36 cells below. The ceiling
+///   drops again only when an `Unsupported` declaration is really
+///   delivered.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -771,6 +812,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
+        (FrontendShape::Nsh, 36),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

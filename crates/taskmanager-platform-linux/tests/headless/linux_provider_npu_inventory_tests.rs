@@ -129,10 +129,17 @@ fn unreadable_class_dir_is_a_typed_permission_failure() {
     let root = scratch.path().join("accel");
     fs::create_dir_all(&root).expect("class dir");
     fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).expect("drop read bit");
-    // Only meaningful when the test runner is not root (root bypasses DAC).
-    if !nix::unistd::Uid::effective().is_root() {
+    let mode_bits = fs::metadata(&root)
+        .expect("read fixture metadata")
+        .permissions()
+        .mode()
+        & 0o777;
+    // Root bypasses DAC, and some mounted filesystems ignore mode changes.
+    if !nix::unistd::Uid::effective().is_root() && mode_bits == 0 {
         let failure = discover_accelerators(&root, 42).expect_err("denied dir must fail typed");
         assert_eq!(failure.kind(), FailureKind::PermissionDenied);
+    } else {
+        eprintln!("skipping permission fixture on this host");
     }
     fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("restore");
 }

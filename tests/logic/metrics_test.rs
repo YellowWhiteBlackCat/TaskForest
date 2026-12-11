@@ -232,6 +232,16 @@ fn test_system_snapshot_with_gpu() {
         device_lifecycles: Default::default(),
         pressure: None,
         load_average: None,
+        listening_sockets: Vec::new(),
+        sysv_shm_segments: Vec::new(),
+        gpu_clients: Vec::new(),
+        gpu_resets: Vec::new(),
+        gpu_links: Vec::new(),
+        fd_pool: None,
+        disk_discards: Vec::new(),
+        msg_queues: Default::default(),
+        semaphores: Default::default(),
+        file_locks: Vec::new(),
     };
 
     assert_eq!(snapshot.gpu.len(), 1);

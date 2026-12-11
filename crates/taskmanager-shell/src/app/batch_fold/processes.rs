@@ -1,5 +1,9 @@
 //! Process inventory, control-correlation and insight fold systems.
 
+use crate::ShellApp;
+use crate::presentation::MAX_PROCESS_LIFECYCLE_EVENTS;
+use crate::presentation::process_lifecycle_events;
+
 use super::*;
 use taskforest_contract::CapabilityId;
 use taskmanager_application::{CorrelatedProcessAffinityEvent, CorrelatedProcessEvent};
@@ -15,6 +19,7 @@ pub(super) fn apply_process_events(
         }
         match correlated.event {
             ProcessEvent::Snapshot(processes) => {
+                record_process_lifecycle(store, &processes, correlated.observed_at_ms);
                 store.processes = Some(processes);
                 store.processes_observed_at_ms = correlated.observed_at_ms;
                 fold.output.changes.processes = true;
@@ -69,5 +74,33 @@ pub(super) fn apply_insight_projections(
         store.process_insights = Some(projection);
         fold.output.changes.process_insights = true;
         fold.mark_updated();
+    }
+}
+/// Derive lifecycle events from the store's previous inventory and
+/// append them to the bounded trace. The first snapshot only sets
+/// the baseline: with no predecessor there is nothing to diff.
+pub(crate) fn record_process_lifecycle(
+    store: &mut SystemProjectionStore,
+    current: &[taskforest_core::core::process::ProcessItem],
+    observed_at_ms: u64,
+) {
+    let Some(previous) = store.processes.as_deref() else {
+        return;
+    };
+    let events = process_lifecycle_events(previous, current, observed_at_ms);
+    for event in events {
+        if store.process_lifecycle_events.len() >= MAX_PROCESS_LIFECYCLE_EVENTS {
+            store.process_lifecycle_events.pop_front();
+        }
+        store.process_lifecycle_events.push_back(event);
+    }
+}
+
+impl ShellApp {
+    /// The bounded process lifecycle trace (oldest first) derived
+    /// from successive inventory snapshots.
+    #[must_use]
+    pub fn process_lifecycle_events(&self) -> Vec<crate::presentation::ProcessLifecycleEvent> {
+        self.data.process_lifecycle_events.iter().cloned().collect()
     }
 }

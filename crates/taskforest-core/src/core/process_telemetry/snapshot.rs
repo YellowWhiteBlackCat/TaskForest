@@ -6,6 +6,7 @@ use super::connection::ProcessNetworkSnapshot;
 use super::environment::ProcessEnvironment;
 use super::gpu::ProcessGpuSnapshot;
 use super::isolation::ProcessIsolation;
+use super::memory_maps::ProcessMemoryMaps;
 use super::open_files::ProcessOpenFiles;
 use super::resources::ProcessResourceSnapshot;
 use super::threads::ProcessThreads;
@@ -44,4 +45,6 @@ pub struct ProcessTelemetrySnapshot {
     pub open_files: ProcessOpenFiles,
     pub threads: ProcessThreads,
     pub environment: ProcessEnvironment,
+    #[serde(default)]
+    pub memory_maps: ProcessMemoryMaps,
 }

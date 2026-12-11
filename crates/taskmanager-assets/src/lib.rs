@@ -17,6 +17,7 @@ pub mod product {
     pub const GPUI_NAME: &str = "TaskForestG";
     pub const ICED_NAME: &str = "TaskForestI";
     pub const BEVY_NAME: &str = "TaskForestB";
+    pub const NSH_NAME: &str = "TaskForestN";
     pub const TAGLINE_EN: &str = "Eye-friendly native system monitor";
     pub const TAGLINE_ZH: &str = "护眼原生系统监视器";
     pub const DESCRIPTION_EN: &str = "An eye-friendly native system monitor for processes, services, devices, and system health.";
@@ -24,6 +25,7 @@ pub mod product {
     pub const GPUI_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestG";
     pub const ICED_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestI";
     pub const BEVY_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestB";
+    pub const NSH_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestN";
     pub const REPOSITORY_URL: &str = "https://github.com/YellowWhiteBlackCat/TaskForest";
 }
 

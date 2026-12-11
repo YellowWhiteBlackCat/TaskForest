@@ -335,6 +335,8 @@ fn insights_tab_renders_thread_list_when_projection_is_present() {
                     wchan: None,
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: None,
+                    involuntary_context_switches: None,
                 }],
             },
         },
@@ -784,6 +786,8 @@ fn network_connections_surface_renders_socket_inventory_and_rtt() {
         state: ConnectionState::Established,
         provider_key: None,
         rtt_ms: Some(15.4),
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     };
     projection.network = ProcessInsightFacetState::Current(ProcessNetworkSnapshot {
         state: DeviceState::healthy(1),

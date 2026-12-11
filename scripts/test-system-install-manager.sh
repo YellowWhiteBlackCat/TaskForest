@@ -129,11 +129,19 @@ run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"
 [[ -f "$HICOLOR_INDEX" && -f "$OWNERSHIP_RECEIPT" ]]
 # NTFS mounts used by Git Bash/MSYS do not preserve POSIX mode bits. Keep the
 # strict receipt-permission assertion on real POSIX filesystems, where it is a
-# security contract rather than a portable filesystem property.
+# security contract rather than a portable filesystem property. The same
+# waiver applies wherever a probe file proves the mount ignores mode bits
+# (fuseblk/exFAT staging trees): the receipt is still written 0600, the
+# filesystem simply cannot represent it.
+receipt_mode_enforced=1
+probe_file="$(mktemp "$DEV_ROOT/.receipt-mode-probe.XXXXXX")"
+chmod 600 "$probe_file" 2>/dev/null || receipt_mode_enforced=0
+[[ "$(stat -c %a "$probe_file")" == "600" ]] || receipt_mode_enforced=0
+rm -f "$probe_file"
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) ;;
-    *) [[ "$(stat -c %a "$OWNERSHIP_RECEIPT")" == "600" ]] ;;
+    MINGW*|MSYS*|CYGWIN*) receipt_mode_enforced=0 ;;
 esac
+[[ "$receipt_mode_enforced" != "1" ]] || [[ "$(stat -c %a "$OWNERSHIP_RECEIPT")" == "600" ]]
 grep -Fx "Exec=env MALLOC_ARENA_MAX=1 $(realpath -e "$DEV_BIN/taskforest-g")" "$GPUI_DESKTOP" >/dev/null
 grep -Fx "Exec=env MALLOC_ARENA_MAX=1 $(realpath -e "$DEV_BIN/taskforest-i")" "$ICED_DESKTOP" >/dev/null
 cmp -s "$HICOLOR_FIXTURE" "$HICOLOR_INDEX"

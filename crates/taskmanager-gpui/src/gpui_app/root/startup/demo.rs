@@ -104,9 +104,12 @@ pub(crate) fn init_demo(cx: &mut App, custom_app_id: Option<String>) {
         .detach();
         entity
     });
-    if let Err(error) = window_result {
-        error!(%error, "demo GPUI window failed to open");
-        cx.quit();
-    }
+    cx.spawn(async move |cx| {
+        if let Err(error) = window_result.await {
+            error!(%error, "demo GPUI window failed to open");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
     cx.activate(true);
 }

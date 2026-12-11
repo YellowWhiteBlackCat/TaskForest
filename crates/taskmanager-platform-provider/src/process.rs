@@ -4,7 +4,7 @@
 use taskforest_contract::{PartialSourceSnapshot, ProviderFailure};
 use taskforest_core::{
     FrozenProcessIdentity, ProcessBatchIntent, ProcessBatchResult, ProcessEnvironment,
-    ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation, ProcessItem,
+    ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation, ProcessItem, ProcessMemoryMaps,
     ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessSignal,
     ProcessThreads, ResourceGroupLimitRequest,
 };
@@ -70,6 +70,14 @@ pub trait ProcessEnvironmentProvider: Send + 'static {
         target: &FrozenProcessIdentity,
         observed_at_ms: u64,
     ) -> Result<ProcessInsightSnapshot<ProcessEnvironment>, ProviderFailure>;
+}
+
+pub trait ProcessMemoryMapsProvider: Send + 'static {
+    fn observe(
+        &mut self,
+        target: &FrozenProcessIdentity,
+        observed_at_ms: u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure>;
 }
 
 pub trait ProcessAffinityProvider: Send + 'static {

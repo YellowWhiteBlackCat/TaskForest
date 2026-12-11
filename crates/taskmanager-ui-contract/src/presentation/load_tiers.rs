@@ -83,6 +83,14 @@ pub const DECLARATIONS: &[LoadTierDeclaration] = &[
         frontend: FrontendShape::Bevy,
         decision: LoadTierDecision::Shared,
     },
+    LoadTierDeclaration {
+        frontend: FrontendShape::Nsh,
+        decision: LoadTierDecision::Absent {
+            reason: "the NSH per-core surface renders through its GPUI host, \
+                     which tints each cell by CPU type and never by a \
+                     utilization band",
+        },
+    },
 ];
 
 /// The declaration for one shape.

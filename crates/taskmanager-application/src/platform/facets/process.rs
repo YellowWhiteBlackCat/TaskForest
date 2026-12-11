@@ -15,8 +15,8 @@ use taskforest_core::core::process::{
 };
 use taskforest_core::core::process_telemetry::{
     ProcessEnvironment, ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation,
-    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessThreads,
-    ResourceGroupLimitRequest,
+    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
+    ProcessThreads, ResourceGroupLimitRequest,
 };
 
 #[derive(Clone, Debug)]
@@ -173,6 +173,12 @@ pub struct ProcessEnvironmentRequest {
     pub revision: ProcessInsightsRevision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessMemoryMapsRequest {
+    pub target: FrozenProcessIdentity,
+    pub revision: ProcessInsightsRevision,
+}
+
 macro_rules! bind_process_target_request {
     ($request:ty, $capability:expr) => {
         impl CapabilityRequest for $request {
@@ -210,6 +216,7 @@ bind_process_target_request!(
     ProcessEnvironmentRequest,
     CapabilityId::PROCESS_INSIGHTS_ENVIRONMENT
 );
+bind_process_target_request!(ProcessMemoryMapsRequest, CapabilityId::MEMORY_VMA_MAP);
 
 /// Honest result of the independent bounded submissions made for one
 /// application-selected process generation.
@@ -227,6 +234,7 @@ pub struct ProcessInsightsSubmission {
     pub threads: Result<RequestId, SubmissionError>,
     pub open_files: Result<RequestId, SubmissionError>,
     pub environment: Result<RequestId, SubmissionError>,
+    pub memory_maps: Result<RequestId, SubmissionError>,
     pub projection: super::super::ProjectedProcessInsights,
 }
 
@@ -283,6 +291,7 @@ pub enum ProcessInsightFacetEvent {
     Threads(Box<ProcessInsightObservation<ProcessThreads>>),
     OpenFiles(Box<ProcessInsightObservation<ProcessOpenFiles>>),
     Environment(Box<ProcessInsightObservation<ProcessEnvironment>>),
+    MemoryMaps(Box<ProcessInsightObservation<ProcessMemoryMaps>>),
 }
 
 impl ProcessInsightFacetEvent {
@@ -296,6 +305,7 @@ impl ProcessInsightFacetEvent {
             Self::Threads(_) => super::super::ProcessInsightFacet::Threads,
             Self::OpenFiles(_) => super::super::ProcessInsightFacet::OpenFiles,
             Self::Environment(_) => super::super::ProcessInsightFacet::Environment,
+            Self::MemoryMaps(_) => super::super::ProcessInsightFacet::MemoryMaps,
         }
     }
 
@@ -309,6 +319,7 @@ impl ProcessInsightFacetEvent {
             Self::Threads(_) => capability == &CapabilityId::PROCESS_INSIGHTS_THREADS,
             Self::OpenFiles(_) => capability == &CapabilityId::PROCESS_INSIGHTS_OPEN_FILES,
             Self::Environment(_) => capability == &CapabilityId::PROCESS_INSIGHTS_ENVIRONMENT,
+            Self::MemoryMaps(_) => capability == &CapabilityId::MEMORY_VMA_MAP,
         }
     }
 }
@@ -398,6 +409,7 @@ pub type ProcessIsolationRequestPort = dyn RequestPort<Request = ProcessIsolatio
 pub type ProcessThreadsRequestPort = dyn RequestPort<Request = ProcessThreadsRequest>;
 pub type ProcessOpenFilesRequestPort = dyn RequestPort<Request = ProcessOpenFilesRequest>;
 pub type ProcessEnvironmentRequestPort = dyn RequestPort<Request = ProcessEnvironmentRequest>;
+pub type ProcessMemoryMapsRequestPort = dyn RequestPort<Request = ProcessMemoryMapsRequest>;
 pub type ProcessAffinityRequestPort = dyn RequestPort<Request = ProcessAffinityRequest>;
 pub type ProcessAffinityControlRequestPort =
     dyn RequestPort<Request = ProcessAffinityControlRequest>;
@@ -419,6 +431,7 @@ pub struct ProcessFacets {
     threads: Option<Arc<ProcessThreadsRequestPort>>,
     open_files: Option<Arc<ProcessOpenFilesRequestPort>>,
     environment: Option<Arc<ProcessEnvironmentRequestPort>>,
+    memory_maps: Option<Arc<ProcessMemoryMapsRequestPort>>,
     affinity: Option<Arc<ProcessAffinityRequestPort>>,
     affinity_control: Option<Arc<ProcessAffinityControlRequestPort>>,
     resource_control: Option<Arc<ProcessResourceControlRequestPort>>,
@@ -477,6 +490,12 @@ impl ProcessFacets {
     #[must_use]
     pub fn with_environment(mut self, port: Arc<ProcessEnvironmentRequestPort>) -> Self {
         self.environment = Some(port);
+        self
+    }
+
+    #[must_use]
+    pub fn with_memory_maps(mut self, port: Arc<ProcessMemoryMapsRequestPort>) -> Self {
+        self.memory_maps = Some(port);
         self
     }
 
@@ -541,6 +560,11 @@ impl ProcessFacets {
     #[must_use]
     pub fn environment(&self) -> Option<&ProcessEnvironmentRequestPort> {
         self.environment.as_deref()
+    }
+
+    #[must_use]
+    pub fn memory_maps(&self) -> Option<&ProcessMemoryMapsRequestPort> {
+        self.memory_maps.as_deref()
     }
 
     #[must_use]

@@ -112,6 +112,9 @@ existing ADRs: cross-references and history depend on stable numbers.
   measurement and motion: the roles/folds/verdicts are shared, the numbers
   stay in `taskmanager-theme`, and every deliberate per-shape difference is a
   registered, gate-checked row rather than a parity comment.
+- ADR-065 adds NSH as the fifth frontend and Tier-1 successor with GPUI
+  (gpui-fast) as its host, freezes the gpui-pre product pending the parity
+  hard cutover, and records the gpui-fast X11-linkage deviation.
 
 ## Find by topic
 
@@ -123,9 +126,9 @@ existing ADRs: cross-references and history depend on stable numbers.
 | History & refresh | 014, 036 |
 | Privilege & escalation | 023, 035, 048 |
 | Audited unsafe boundaries | 022, 024, 025, 031, 056 |
-| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063 |
+| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065 |
 | Accessibility & semantic output | 054 |
 | Build & dependency policy | 056, 057, 058, 060 |
 | Runtime scheduling | 008, 033 |
 | Storage & persistence | 010, 036 |
-| Release & packaging | 006, 028, 029, 044, 045, 051 |
+| Release & packaging | 006, 028, 029, 044, 045, 051, 065 |

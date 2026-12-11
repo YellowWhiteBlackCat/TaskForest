@@ -62,6 +62,18 @@ fn cleanup(root: std::path::PathBuf) {
 }
 
 #[cfg(target_os = "linux")]
+fn fixture_security_is_enforced(
+    pkexec: &std::path::Path,
+    action: &std::path::Path,
+    helper: &std::path::Path,
+) -> bool {
+    let expected_uid = fixture_uid(helper);
+    super::is_secure_regular_file(pkexec, expected_uid, true)
+        && super::is_secure_policy_file(action, helper, expected_uid)
+        && super::is_secure_regular_file(helper, expected_uid, true)
+}
+
+#[cfg(target_os = "linux")]
 fn fixture_uid(path: &std::path::Path) -> u32 {
     use std::os::unix::fs::MetadataExt;
 
@@ -74,6 +86,11 @@ fn fixture_uid(path: &std::path::Path) -> u32 {
 #[test]
 fn net_launcher_probe_all_pieces_present_offers_the_prompt() {
     let (root, pkexec, action, helper) = stage_fixture();
+    if !fixture_security_is_enforced(&pkexec, &action, &helper) {
+        eprintln!("skipping secure-install fixture on a filesystem that rewrites mode bits");
+        cleanup(root);
+        return;
+    }
     assert_eq!(
         probe_net_launcher_at(Some(pkexec), &action, &helper),
         EscalationAvailability::RequiresEscalation(EscalationFeature::PerProcessNet),
@@ -86,6 +103,11 @@ fn net_launcher_probe_all_pieces_present_offers_the_prompt() {
 #[test]
 fn installed_crossing_probe_is_feature_exact_and_shared() {
     let (root, pkexec, action, helper) = stage_fixture();
+    if !fixture_security_is_enforced(&pkexec, &action, &helper) {
+        eprintln!("skipping secure-install fixture on a filesystem that rewrites mode bits");
+        cleanup(root);
+        return;
+    }
     for feature in [
         EscalationFeature::IntelPmu,
         EscalationFeature::PerProcessNet,

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use super::{ProviderRuntimeState, sorted_provider_states};
+use crate::core::metrics::DiskDiscardReadout;
 use crate::core::{DeviceId, DeviceLifecycle, DiskMetrics, FailureKind, SourceStatus};
 
 /// Storage observations own storage discovery lifecycle and provider health.
@@ -16,6 +17,11 @@ pub struct StorageTelemetryObservation {
     value: SystemDomainValue<Vec<DiskMetrics>>,
     provider_states: Vec<ProviderRuntimeState>,
     device_lifecycles: BTreeMap<DeviceId, DeviceLifecycle>,
+    /// Per-device discard (TRIM) capability readouts collected
+    /// alongside the disk metrics. `#[serde(default)]` keeps older
+    /// payloads decoding as uncollected.
+    #[serde(default)]
+    disk_discards: Vec<DiskDiscardReadout>,
 }
 
 impl StorageTelemetryObservation {
@@ -31,6 +37,7 @@ impl StorageTelemetryObservation {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            disk_discards: Vec::new(),
         }
     }
 
@@ -47,6 +54,7 @@ impl StorageTelemetryObservation {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            disk_discards: Vec::new(),
         }
     }
 
@@ -63,6 +71,7 @@ impl StorageTelemetryObservation {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            disk_discards: Vec::new(),
         }
     }
 
@@ -77,6 +86,7 @@ impl StorageTelemetryObservation {
             value: SystemDomainValue::unavailable(failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            disk_discards: Vec::new(),
         }
     }
 
@@ -108,6 +118,21 @@ impl StorageTelemetryObservation {
     #[must_use]
     pub const fn device_lifecycles(&self) -> &BTreeMap<DeviceId, DeviceLifecycle> {
         &self.device_lifecycles
+    }
+
+    /// Attach the per-device discard capability readouts collected
+    /// with this observation.
+    #[must_use]
+    pub fn with_disk_discards(mut self, discards: Vec<DiskDiscardReadout>) -> Self {
+        self.disk_discards = discards;
+        self
+    }
+
+    /// The discard readouts carried by this observation (empty when
+    /// uncollected).
+    #[must_use]
+    pub fn disk_discards(&self) -> &[DiskDiscardReadout] {
+        &self.disk_discards
     }
 }
 

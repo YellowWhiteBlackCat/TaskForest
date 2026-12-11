@@ -222,6 +222,16 @@ fn minimal_snapshot() -> SystemSnapshot {
         threads: None,
         pressure: None,
         load_average: None,
+        listening_sockets: Vec::new(),
+        sysv_shm_segments: Vec::new(),
+        gpu_clients: Vec::new(),
+        gpu_resets: Vec::new(),
+        gpu_links: Vec::new(),
+        fd_pool: None,
+        disk_discards: Vec::new(),
+        msg_queues: Default::default(),
+        semaphores: Default::default(),
+        file_locks: Vec::new(),
     }
 }
 

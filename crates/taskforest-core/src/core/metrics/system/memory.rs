@@ -1,12 +1,43 @@
+//! Memory domain observation: memory values plus the SysV
+//! shared-memory inventory collected alongside them.
+
 use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
+use crate::core::metrics::{
+    FdPoolReadout, FileLockReadout, MessageQueueInventory, SemaphoreInventory, SysvShmSegment,
+};
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
 /// Memory facts and source truth on the memory sampler's own cadence.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MemoryTelemetryObservation {
     value: SystemDomainValue<MemoryMetrics>,
+    /// System V shared-memory inventory collected alongside the
+    /// memory values. `#[serde(default)]` keeps older payloads
+    /// decoding as an empty (uncollected) inventory.
+    #[serde(default)]
+    sysv_shm_segments: Vec<SysvShmSegment>,
+    /// System-wide file-descriptor pool occupancy collected
+    /// alongside the memory values. `#[serde(default)]` keeps older
+    /// payloads decoding as uncollected.
+    #[serde(default)]
+    fd_pool: Option<FdPoolReadout>,
+    /// Message-queue inventory collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    msg_queues: MessageQueueInventory,
+    /// Named-semaphore inventory collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    semaphores: SemaphoreInventory,
+    /// Active kernel file locks collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    file_locks: Vec<FileLockReadout>,
 }
 
 impl MemoryTelemetryObservation {
@@ -14,6 +45,11 @@ impl MemoryTelemetryObservation {
     pub fn current(value: MemoryMetrics, observed_at_ms: u64, sources: Vec<SourceStatus>) -> Self {
         Self {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
+            sysv_shm_segments: Vec::new(),
+            fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -26,6 +62,11 @@ impl MemoryTelemetryObservation {
     ) -> Self {
         Self {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
+            sysv_shm_segments: Vec::new(),
+            fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -38,6 +79,11 @@ impl MemoryTelemetryObservation {
     ) -> Self {
         Self {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
+            sysv_shm_segments: Vec::new(),
+            fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -45,7 +91,88 @@ impl MemoryTelemetryObservation {
     pub fn unavailable(failure: FailureKind, sources: Vec<SourceStatus>) -> Self {
         Self {
             value: SystemDomainValue::unavailable(failure, sources),
+            sysv_shm_segments: Vec::new(),
+            fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
+    }
+
+    /// Attach the SysV shared-memory inventory collected with this
+    /// observation. Providers without an IPC lane keep the empty
+    /// default.
+    #[must_use]
+    pub fn with_sysv_shm_segments(mut self, segments: Vec<SysvShmSegment>) -> Self {
+        self.sysv_shm_segments = segments;
+        self
+    }
+
+    /// The SysV shared-memory inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn sysv_shm_segments(&self) -> &[SysvShmSegment] {
+        &self.sysv_shm_segments
+    }
+
+    /// Attach the file-descriptor pool readout collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_fd_pool(mut self, fd_pool: Option<FdPoolReadout>) -> Self {
+        self.fd_pool = fd_pool;
+        self
+    }
+
+    /// The file-descriptor pool readout carried by this observation
+    /// (`None` when uncollected).
+    #[must_use]
+    pub const fn fd_pool(&self) -> Option<FdPoolReadout> {
+        self.fd_pool
+    }
+
+    /// Attach the message-queue inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_msg_queues(mut self, queues: MessageQueueInventory) -> Self {
+        self.msg_queues = queues;
+        self
+    }
+
+    /// The message-queue inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn msg_queues(&self) -> &MessageQueueInventory {
+        &self.msg_queues
+    }
+
+    /// Attach the named-semaphore inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_semaphores(mut self, semaphores: SemaphoreInventory) -> Self {
+        self.semaphores = semaphores;
+        self
+    }
+
+    /// The named-semaphore inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn semaphores(&self) -> &SemaphoreInventory {
+        &self.semaphores
+    }
+
+    /// Attach the active file-lock inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_file_locks(mut self, locks: Vec<FileLockReadout>) -> Self {
+        self.file_locks = locks;
+        self
+    }
+
+    /// The active file locks carried by this observation (empty
+    /// when uncollected).
+    #[must_use]
+    pub fn file_locks(&self) -> &[FileLockReadout] {
+        &self.file_locks
     }
 
     #[must_use]

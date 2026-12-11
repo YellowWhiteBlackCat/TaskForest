@@ -19,8 +19,10 @@ the lower document layers.
 
 ## Mission and architecture
 
-- Linux, Windows, and macOS share one typed product contract. GPUI, Iced, TUI, and
-  Bevy consume the same application projections; GPUI is the current release surface.
+- Linux, Windows, and macOS share one typed product contract. GPUI, Iced, TUI,
+  Bevy, and NSH consume the same application projections; NSH (GPUI-hosted,
+  ADR-065) is the Tier-1 successor surface, and GPUI remains the shipped
+  release surface until the NSH parity hard cutover.
 - Preserve the one-way flow: frontend → application → core/shell → platform runtime →
   app-host/native composition → OS.
 - `core` owns typed facts and pure rules; `application` owns commands, reducers, and

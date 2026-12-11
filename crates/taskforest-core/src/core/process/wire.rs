@@ -79,6 +79,12 @@ struct ProcessItemWire {
         serialize_with = "serialize_history",
         deserialize_with = "deserialize_history"
     )]
+    handle_history: Vec<f32>,
+    #[serde(
+        default,
+        serialize_with = "serialize_history",
+        deserialize_with = "deserialize_history"
+    )]
     disk_history: Vec<f32>,
     #[serde(
         default,
@@ -154,6 +160,7 @@ impl Serialize for ProcessItem {
             scalar_observations: self.scalar_observations,
             cpu_history: self.cpu_history.clone(),
             mem_history: self.mem_history.clone(),
+            handle_history: self.handle_history.clone(),
             disk_history: self.disk_history.clone(),
             disk_read_history: self.disk_read_history.clone(),
             disk_write_history: self.disk_write_history.clone(),
@@ -212,6 +219,7 @@ impl<'de> Deserialize<'de> for ProcessItem {
             scalar_observations,
             cpu_history: wire.cpu_history,
             mem_history: wire.mem_history,
+            handle_history: wire.handle_history,
             disk_history: wire.disk_history,
             disk_read_history: wire.disk_read_history,
             disk_write_history: wire.disk_write_history,

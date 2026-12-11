@@ -1,0 +1,56 @@
+[package]
+name = "taskmanager-nsh"
+version = "0.6.1"
+edition = "2024"
+rust-version = "1.100.0"
+license = "Apache-2.0"
+description = "NSH frontend product (taskforest-n) for the TaskForest native system monitor (ADR-065)"
+readme = "README.md"
+publish = false
+
+# The GPUI host serves NSH (ADR-065): `nsh-platform-gpui` draws NSH's
+# retained view tree with GPUI Fast and provides the window host, while this
+# crate owns the Rust root component bound to the shared application
+# projections. Pure-Rust root: every optional NSH runtime part (JS, webview,
+# dev server, updater, sound, video) stays off.
+
+[dependencies]
+nsh-core = { version = "=0.9.0", default-features = false }
+nsh-base = { version = "=0.9.0", default-features = false }
+nsh-platform-gpui = { version = "=0.9.0", default-features = false }
+zhuge-ui-core.workspace = true
+# Host font catalog enumeration (the same fontdb lineage the GPUI host's
+# text system loads), so custom font choices resolve through the owner
+# `FontAvailability` policy instead of failing closed.
+fontdb = { version = "0.23", default-features = true }
+serde_json = "1.0"
+
+taskforest-core = { path = "../taskforest-core" }
+taskforest-contract = { path = "../taskforest-contract" }
+taskmanager-application = { path = "../taskmanager-application" }
+taskmanager-app-host = { path = "../taskmanager-app-host" }
+taskmanager-assets = { path = "../taskmanager-assets" }
+taskmanager-cli = { path = "../taskmanager-cli" }
+taskmanager-shell = { path = "../taskmanager-shell" }
+taskmanager-theme = { path = "../taskmanager-theme" }
+taskmanager-telemetry-store = { path = "../taskmanager-telemetry-store" }
+taskmanager-ui-contract = { path = "../taskmanager-ui-contract" }
+
+[features]
+# A release artifact is a platform variant, never a hardware-vendor variant
+# (ADR-006/051); the guard lives in this product's lib.
+default = ["hardware-all"]
+hardware-all = ["taskmanager-app-host/hardware-all"]
+nvidia = ["taskmanager-app-host/nvidia"]
+
+[lib]
+name = "taskmanager_nsh"
+path = "src/lib.rs"
+
+[[bin]]
+name = "taskforest-n"
+path = "src/main.rs"
+
+# Lint fact source: the workspace `[lints]` table (ADR-056).
+[lints]
+workspace = true

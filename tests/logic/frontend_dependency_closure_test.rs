@@ -66,6 +66,8 @@ fn frontend_production_closures_match_toolkit_boundaries() {
     // provably gpui-free.
     let forbidden_for_non_gpui = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -84,7 +86,7 @@ fn frontend_production_closures_match_toolkit_boundaries() {
         };
 
         if expects_gpui {
-            for toolkit in ["gpui-kit", "gpui-base", "gpui-pre"] {
+            for toolkit in ["gpui", "gpui_platform"] {
                 assert!(
                     closure.contains(toolkit),
                     "GPUI product closure lost {toolkit}: {closure:?}"
@@ -94,10 +96,10 @@ fn frontend_production_closures_match_toolkit_boundaries() {
                 closure.contains("taskmanager-ui"),
                 "GPUI product closure lost taskmanager-ui: {closure:?}"
             );
-            for disabled_layer in ["gpui-component", "gpui-kit-assets"] {
+            for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
-                    !closure.contains(disabled_layer),
-                    "GPUI product closure unexpectedly enabled {disabled_layer}: {closure:?}"
+                    !closure.contains(retired_lineage),
+                    "GPUI product closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -118,6 +120,8 @@ fn neutral_assets_have_no_toolkit_in_their_production_closure() {
     };
     for forbidden in [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -135,6 +139,8 @@ fn neutral_assets_have_no_toolkit_in_their_production_closure() {
 fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
     let forbidden_for_non_gpui = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -153,7 +159,7 @@ fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
         };
 
         if expects_gpui {
-            for toolkit in ["gpui-kit", "gpui-base", "gpui-pre"] {
+            for toolkit in ["gpui", "gpui_platform"] {
                 assert!(
                     closure.contains(toolkit),
                     "GPUI all-target dev closure lost {toolkit}: {closure:?}"
@@ -163,10 +169,10 @@ fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
                 closure.contains("taskmanager-gpui"),
                 "GPUI all-target dev closure lost taskmanager-gpui: {closure:?}"
             );
-            for disabled_layer in ["gpui-component", "gpui-kit-assets"] {
+            for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
-                    !closure.contains(disabled_layer),
-                    "GPUI all-target dev closure unexpectedly enabled {disabled_layer}: {closure:?}"
+                    !closure.contains(retired_lineage),
+                    "GPUI all-target dev closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -187,6 +193,8 @@ fn neutral_assets_have_no_toolkit_in_their_all_target_dev_closure() {
     };
     for forbidden in [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -220,6 +228,8 @@ fn bevy_frontend_closures_keep_the_read_only_composition_boundary() {
     ];
     let forbidden = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -253,7 +263,8 @@ fn bevy_frontend_closures_keep_the_read_only_composition_boundary() {
 fn all_gui_frontends_strictly_exclude_x11_in_production_closure() {
     // Architectural charter: GUI frontends on Linux strictly support Wayland only.
     // X11 is deprecated and excluded from production closures; terminal environments
-    // are served by taskforest-t.
+    // are served by taskforest-t. ADR-065 exception: taskmanager-nsh is not
+    // listed — gpui-fast-platform links x11rb through the GPUI host layer.
     let forbidden_x11 = [
         "x11",
         "x11rb",
@@ -276,6 +287,89 @@ fn all_gui_frontends_strictly_exclude_x11_in_production_closure() {
             assert!(
                 !closure.contains(forbidden),
                 "{package} production closure reached forbidden X11 crate {forbidden}: {closure:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
+    // ADR-065: GPUI serves NSH through gpui-fast (`nsh-platform-gpui`).
+    // The NSH product must carry the NSH/gpui-fast host chain and must not
+    // reach the gpui-pre lineage, sibling frontend products, or the
+    // JS/webview runtime parts (pure-Rust root, default-features off).
+    let required = [
+        "taskmanager-nsh",
+        "nsh-platform-gpui",
+        "nsh-core",
+        "nsh-base",
+        "gpui-fast",
+        "taskmanager-cli",
+        "taskmanager-app-host",
+        "taskmanager-application",
+        "taskmanager-shell",
+        "taskforest-core",
+        "zhuge-ui-core",
+        "taskmanager-theme",
+        "taskmanager-assets",
+    ];
+    let forbidden = [
+        "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
+        "gpui-kit",
+        "gpui-pre",
+        "gpui-base",
+        "gpui-component",
+        "taskmanager-gpui",
+        "taskmanager-ui",
+        "taskmanager-iced",
+        "taskmanager-tui",
+        "taskmanager-bevy-ui",
+        "webkit6",
+        "gtk4",
+        "nsh-updater",
+    ];
+    // The all-targets dev graph (`--edges all`) also traverses dev edges
+    // of dependencies: gpui-fast's own dev graph reaches gpui-pre. The
+    // gpui-pre lineage ban therefore applies at full strength to the
+    // production closure; the dev graph keeps the bans that must hold
+    // regardless of edge kind.
+    let dev_forbidden = [
+        "gpui_platform",
+        "gpui_platform_linux",
+        "gpui-kit",
+        "gpui-base",
+        "gpui-component",
+        "taskmanager-gpui",
+        "taskmanager-ui",
+        "taskmanager-iced",
+        "taskmanager-tui",
+        "taskmanager-bevy-ui",
+        "webkit6",
+        "gtk4",
+        "nsh-updater",
+    ];
+
+    for (edges, all_targets) in [("no-dev", false), ("all", true)] {
+        let Some(closure) = cargo_tree_packages("taskmanager-nsh", edges, all_targets) else {
+            return;
+        };
+        for package in required {
+            assert!(
+                closure.contains(package),
+                "NSH {edges} closure lost required package {package}: {closure:?}"
+            );
+        }
+        let banned: &[&str] = if all_targets {
+            &dev_forbidden
+        } else {
+            &forbidden
+        };
+        for package in banned.iter().copied() {
+            assert!(
+                !closure.contains(package),
+                "NSH {edges} closure reached forbidden package {package}: {closure:?}"
             );
         }
     }

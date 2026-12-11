@@ -13,12 +13,12 @@ use taskmanager_application::{
 use taskforest_core::core::identity::ProviderId;
 use taskforest_core::core::process_telemetry::{
     ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
-    IsolationKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind, NamespaceAuditEntry,
-    NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities, ProcessConnection,
-    ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice, ProcessGpuSnapshot,
-    ProcessIdentity, ProcessIsolation, ProcessNetworkSnapshot, ProcessOpenFiles,
-    ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads,
-    ResourceGroupMembership, ThreadState,
+    IsolationKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind, MemoryRegion,
+    NamespaceAuditEntry, NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities,
+    ProcessConnection, ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice,
+    ProcessGpuSnapshot, ProcessIdentity, ProcessIsolation, ProcessMemoryMaps,
+    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot,
+    ProcessThreadInfo, ProcessThreads, ResourceGroupMembership, ThreadState,
 };
 
 use taskforest_core::core::device_state::DeviceState;
@@ -46,6 +46,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Established,
                     provider_key: Some(424_242.into()),
                     rtt_ms: Some(12.4),
+                    send_queue_bytes: Some(4_096),
+                    recv_queue_bytes: Some(1_024),
                 },
                 ProcessConnection {
                     transport: ConnectionTransport::Udp,
@@ -55,6 +57,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Unconnected,
                     provider_key: Some(424_243.into()),
                     rtt_ms: None,
+                    send_queue_bytes: None,
+                    recv_queue_bytes: None,
                 },
                 ProcessConnection {
                     transport: ConnectionTransport::Local,
@@ -64,6 +68,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Listen,
                     provider_key: Some("fixture-local-token".to_string().into()),
                     rtt_ms: None,
+                    send_queue_bytes: None,
+                    recv_queue_bytes: None,
                 },
             ],
             rx_bytes_per_sec: None,
@@ -179,24 +185,35 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     kind: OpenFileKind::File,
                     target: Some("/dev/null".into()),
                     deleted: false,
+                    seals: None,
                 },
                 OpenFileEntry {
                     fd: 3,
                     kind: OpenFileKind::Socket,
                     target: Some("socket:[424242]".into()),
                     deleted: false,
+                    seals: None,
                 },
                 OpenFileEntry {
                     fd: 7,
                     kind: OpenFileKind::File,
                     target: Some("/var/log/telemetry.log".into()),
                     deleted: false,
+                    seals: None,
                 },
                 OpenFileEntry {
                     fd: 9,
                     kind: OpenFileKind::Other,
                     target: None,
                     deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 11,
+                    kind: OpenFileKind::File,
+                    target: Some("/memfd:telemetry (deleted)".into()),
+                    deleted: true,
+                    seals: Some(0x7),
                 },
             ],
         },
@@ -219,6 +236,45 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
             ],
             truncated_count: 0,
         },
+        memory_maps: ProcessMemoryMaps {
+            state: DeviceState::healthy(now_ms),
+            regions: vec![
+                MemoryRegion {
+                    start: 0x55_5000_0000,
+                    end: 0x55_5002_1000,
+                    readable: true,
+                    writable: false,
+                    executable: true,
+                    shared: false,
+                    file_offset: 0,
+                    inode: 424_242,
+                    pathname: Some("/opt/app/telemetry-main".into()),
+                },
+                MemoryRegion {
+                    start: 0x55_5021_0000,
+                    end: 0x55_5041_0000,
+                    readable: true,
+                    writable: true,
+                    executable: false,
+                    shared: false,
+                    file_offset: 0,
+                    inode: 0,
+                    pathname: Some("[heap]".into()),
+                },
+                MemoryRegion {
+                    start: 0x7f00_0000_0000,
+                    end: 0x7f00_0020_0000,
+                    readable: true,
+                    writable: true,
+                    executable: false,
+                    shared: true,
+                    file_offset: 0,
+                    inode: 777,
+                    pathname: Some("/dev/shm/taskforest-demo".into()),
+                },
+            ],
+            truncated_count: 0,
+        },
         threads: ProcessThreads {
             state: DeviceState::healthy(now_ms),
             threads: vec![
@@ -231,6 +287,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wchan: Some("poll".into()),
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: Some(1_234),
+                    involuntary_context_switches: Some(56),
                 },
                 ProcessThreadInfo {
                     tid: 4243,
@@ -241,6 +299,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wchan: None,
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: Some(77),
+                    involuntary_context_switches: None,
                 },
             ],
         },
@@ -302,6 +362,12 @@ pub fn process_insights_projection_from_snapshot(
             identity,
             snapshot.environment,
         )),
+        ProcessInsightFacetEvent::MemoryMaps(observation(
+            &target,
+            revision,
+            identity,
+            snapshot.memory_maps,
+        )),
     ] {
         let _ = tracker.apply(&event);
     }
@@ -359,6 +425,7 @@ pub fn seed_process_properties_observations(process: &mut ProcessItem) {
     process.mem_history = (0..60)
         .map(|index| (256 + index) as f32 * mib as f32)
         .collect();
+    process.handle_history = (0..60).map(|index| (128 + index) as f32).collect();
     process.disk_read_history = (0..60)
         .map(|index| (index % 9) as f32 * mib as f32)
         .collect();

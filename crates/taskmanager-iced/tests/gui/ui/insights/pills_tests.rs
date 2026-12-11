@@ -79,6 +79,8 @@ fn connection(state: ConnectionState, rtt_ms: Option<f32>) -> ProcessConnection 
         state,
         provider_key: None,
         rtt_ms,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     }
 }
 

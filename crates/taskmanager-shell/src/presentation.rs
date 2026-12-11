@@ -34,6 +34,7 @@ mod network;
 mod percent;
 pub mod privilege_center;
 mod process;
+pub mod process_lifecycle;
 mod service_exit;
 pub mod smart;
 pub mod smart_tool;
@@ -55,10 +56,18 @@ pub use graph_readout::*;
 pub use graph_window::*;
 pub use help::*;
 pub use history_replay::format_peak;
-pub use memory::{MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC, memory_usage_rate_is_visible};
+pub use memory::{
+    IPC_PRESSURE_RATIO, IPC_SATURATION_RATIO, MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC,
+    OOM_WARNING_AVAILABLE_RATIO, OOM_WATCH_AVAILABLE_RATIO, ipc_buffer_saturation,
+    memory_usage_rate_is_visible, oom_imminent_warning,
+};
 pub use network::*;
 pub use percent::{observed_percentage, observed_precise_percentage, scalar_text};
 pub use process::*;
+pub use process_lifecycle::{
+    MAX_PROCESS_LIFECYCLE_EVENTS, ProcessLifecycleEvent, ProcessLifecycleKind,
+    process_lifecycle_events,
+};
 pub use startup::{startup_impact_text, startup_source_text};
 pub use storage::*;
 use taskforest_core::core::metrics::ResourcePressure;

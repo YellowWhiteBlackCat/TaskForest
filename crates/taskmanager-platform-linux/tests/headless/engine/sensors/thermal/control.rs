@@ -99,6 +99,19 @@ fn denied_zone_field_is_typed_without_erasing_readable_siblings() {
     fs::write(root.join("policy"), "step_wise\n").expect("zone policy");
     fs::set_permissions(root.join("mode"), fs::Permissions::from_mode(0o000))
         .expect("deny mode field");
+    if fs::metadata(root.join("mode"))
+        .expect("read fixture metadata")
+        .permissions()
+        .mode()
+        & 0o777
+        != 0
+    {
+        eprintln!("skipping permission fixture on a filesystem that ignores mode bits");
+        fs::set_permissions(root.join("mode"), fs::Permissions::from_mode(0o600))
+            .expect("restore mode field");
+        fs::remove_dir_all(root).ok();
+        return;
+    }
     let type_name = Ok("fixture-zone".to_owned());
 
     let zone = collect_zone(

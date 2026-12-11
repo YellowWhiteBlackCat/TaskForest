@@ -89,3 +89,38 @@ fn reappeared_disk_generation_discards_cached_self_test_capability() {
     assert!(!state.smart_cache.contains_key(id));
     assert!(!state.smart_source_cache.contains_key(id));
 }
+
+#[test]
+fn disk_discard_scan_reads_whole_devices_and_skips_partitions() {
+    let root = fixture_root("discard-scan");
+    let nvme = root.join("nvme0n1/queue");
+    fs::create_dir_all(&nvme).expect("create nvme queue dir");
+    fs::write(nvme.join("discard_granularity"), "512\n").expect("write granularity");
+    fs::write(nvme.join("discard_max_bytes"), "2199023255040\n").expect("write max discard");
+    let sdb = root.join("sdb/queue");
+    fs::create_dir_all(&sdb).expect("create sdb queue dir");
+    fs::write(sdb.join("discard_granularity"), "0\n").expect("write zero granularity");
+    fs::write(sdb.join("discard_max_bytes"), "0\n").expect("write zero max");
+    let partition = root.join("nvme0n1p1/queue");
+    fs::create_dir_all(&partition).expect("create partition queue dir");
+    fs::write(root.join("nvme0n1p1/partition"), "1\n").expect("mark partition");
+    fs::write(partition.join("discard_granularity"), "512\n").expect("write partition granularity");
+    fs::write(partition.join("discard_max_bytes"), "2199023255040\n").expect("write partition max");
+    let bare = root.join("sr0");
+    fs::create_dir_all(&bare).expect("create bare device dir");
+
+    let discards = collect_disk_discards(&root);
+
+    assert_eq!(
+        discards
+            .iter()
+            .map(|readout| (
+                readout.device.as_str(),
+                readout.granularity_bytes,
+                readout.max_bytes
+            ))
+            .collect::<Vec<_>>(),
+        [("nvme0n1", 512, 2_199_023_255_040), ("sdb", 0, 0),],
+        "whole devices read verbatim; partitions and queue-less devices skip"
+    );
+}

@@ -1,0 +1,753 @@
+//! Live/demo session bridge between the shared shell and the NSH root.
+//!
+//! [`Session`] owns the renderer-independent `ShellApp` plus the app-host
+//! platform client. The shell is engine-thread affine (it carries `Rc`
+//! memos), so the session lives in an `Rc<RefCell<…>>` on the NSH engine
+//! thread: each tick performs the sanctioned bounded non-blocking drain
+//! (`try_drain` + fold), while collection itself stays on the platform
+//! runtime's threads behind the client. Demo mode seeds the shell's
+//! canonical fixture (`taskmanager_shell::fixture::demo_app`) and
+//! performs no host I/O. Unavailable facts stay `None` — never a
+//! fabricated zero.
+
+mod actions;
+mod alert_events;
+mod alert_rules;
+mod batch_history;
+mod captions;
+mod cells;
+pub(crate) mod columns;
+mod devices;
+mod health;
+use devices::LocalBar;
+mod hardware_tiles;
+mod hardware_view;
+mod input;
+mod notifications;
+mod overlay;
+mod perf;
+mod projections;
+mod properties;
+mod saved_views;
+mod series;
+mod service_details;
+mod settings_axes;
+mod startup;
+mod system;
+mod users;
+mod viewmodel;
+
+pub use alert_events::EventFilter;
+pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
+pub use cells::SidebarDeviceView;
+pub use columns::ColumnToggleView;
+pub use devices::HoverTexts;
+pub use hardware_view::HardwareView;
+use overlay::OverlayInfo;
+pub use perf::PerfDetailView;
+pub use perf::UsageEntryView;
+use projections::SettingsInfo;
+pub use projections::{ChartDialogInfo, ChartKind};
+pub use saved_views::SavedViewRowView;
+pub use series::GpuEngineLaneView;
+pub use service_details::ServiceFilter;
+pub use service_details::ServiceLogCopyFeedback;
+pub use startup::BootSegmentView;
+pub(crate) use system::{SYSTEM_SECTIONS, section_label_key, section_token};
+
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use taskforest_contract::RequestId;
+use taskforest_core::config::Config;
+use taskforest_core::core::appearance::DesktopAppearance;
+use taskforest_core::core::process::ProcessBatchHistory;
+use taskforest_core::core::services::ServiceAction;
+use taskforest_core::core::session::SessionControlAction;
+use taskforest_core::core::startup::BootTimeline;
+use taskmanager_shell::saved_views::{
+    SavedViewPreset, SavedViewTransferFeedback, default_built_in_presets,
+};
+
+/// Which selected-process field a Copy action writes (GPUI Win11-TM
+/// Copy group parity).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcCopyField {
+    Name,
+    Pid,
+    Cmdline,
+}
+
+impl ProcCopyField {
+    /// GPUI `finish_copy` noun used in the feedback line (verbatim
+    /// lowercase labels, matching the GPUI menu copy exactly).
+    #[must_use]
+    pub const fn what(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Pid => "PID",
+            Self::Cmdline => "command line",
+        }
+    }
+}
+use taskforest_core::core::smart::SmartSelfTestKind;
+use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
+use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
+use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
+use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::i18n::t;
+use taskmanager_application::snapshot_export::SnapshotExportSession;
+use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::system_timeline::SystemPageSection;
+use taskmanager_application::system_timeline::TimelineSelection;
+use taskmanager_application::{
+    AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
+};
+use taskmanager_shell::presentation::smart::self_test_intent;
+use taskmanager_shell::{ShellApp, StartupStatusFilter, queue_effect};
+
+/// Maximum process rows the root surface binds per tick.
+pub const MAX_ROWS: usize = 60;
+
+pub use devices::SessionStatus;
+
+/// The three pages the root surfaces today, mapped from `AppPage`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Applications,
+    Performance,
+    System,
+    Services,
+    Startup,
+    Users,
+    AppHistory,
+    Other,
+}
+
+/// One bound process row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcRow {
+    pub pid: u32,
+    pub name: String,
+    /// Pre-formatted data cells for every non-Name contract column, in
+    /// canonical token order. Missing facts render as the shared dash —
+    /// never a fabricated zero — mirroring GPUI's `RowCellText`.
+    pub cells: Vec<(&'static str, String)>,
+    /// Typed-zero flags aligned with `cells` (gray-zero dimming).
+    pub zero: Vec<bool>,
+    pub spark: String,
+}
+
+/// One visible process-table column resolved for the root surface:
+/// contract token, owner-locale label key, live width in points, and
+/// the contract's resize/alignment facts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColView {
+    pub token: &'static str,
+    pub label_key: &'static str,
+    pub width: f32,
+    pub resizable: bool,
+    pub numeric: bool,
+}
+
+/// One bound row on a list page (services, startup entries, sessions).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListRow {
+    pub key: String,
+    pub title: String,
+    pub detail: String,
+    /// Startup entries only: the current enabled state (toggle target).
+    pub enabled: bool,
+}
+
+/// The complete per-tick projection the root renders. Every field is a
+/// typed shell fact or an honest absence.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewModel {
+    pub status: SessionStatus,
+    pub error: Option<String>,
+    pub page: PageKind,
+    pub rows: Vec<ProcRow>,
+    pub services: Vec<ListRow>,
+    pub startup: Vec<ListRow>,
+    /// Active Startup status-filter token (`all`/`enabled`/`disabled`).
+    pub startup_filter: String,
+    /// Degraded-source explanation on the Startup page; `None` when every
+    /// source is Available/Empty.
+    pub startup_source_notice: Option<String>,
+    /// Whether the Startup source notice offers a Refresh retry (owner
+    /// retry policy, GPUI parity).
+    pub startup_source_retryable: bool,
+    /// Boot critical-chain timeline: untimed/collapsed text lines, the
+    /// total measured span, and graphical waterfall segments;
+    /// empty/`None` until typed evidence arrives.
+    pub startup_boot_lines: Vec<String>,
+    pub startup_boot_total_ms: Option<u64>,
+    pub startup_boot_segments: Vec<BootSegmentView>,
+    /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
+    pub service_filter: String,
+    /// Current service-log feed filter labels + pause state for the
+    /// details bar controls (GPUI pill labels).
+    pub service_log_level_label: String,
+    pub service_log_time_label: String,
+    pub service_log_paused: bool,
+    /// Whether the open feed follows (polls) new entries.
+    pub service_log_follow: bool,
+    /// Localized copy-outcome line for the service-log section while
+    /// a Copy press outcome is pending display; `None` otherwise.
+    pub service_log_copy_feedback: Option<String>,
+    /// Localized service-log export notice line while one is pending
+    /// display (nothing/exporting/exported/failed, GPUI parity).
+    pub service_log_export_notice: Option<String>,
+    /// Localized snapshot-export notice line (queued/busy/failed/done,
+    /// GPUI System page parity); `None` when idle.
+    pub snapshot_export_notice: Option<String>,
+    pub sessions: Vec<ListRow>,
+    /// Merged sessions-source banner text (GPUI generic source notice);
+    /// `None` when every sessions source answered.
+    pub sessions_source_notice: Option<String>,
+    /// Whether the sessions source notice offers a Refresh retry.
+    pub sessions_source_retryable: bool,
+    /// Users action-bar status line: typed session outcome feedback, or
+    /// the selection hint when no outcome is pending.
+    pub session_status_line: String,
+    /// Active System-page section token (`dashboard`/`hardware`/`health`,
+    /// GPUI pill order) and its text body.
+    pub system_section: String,
+    pub system_body: String,
+    /// Structured Hardware body for the graphical card rendering
+    /// while the Hardware section is active; `None` otherwise (the
+    /// text body above stays the copy/export source).
+    pub hardware_view: Option<HardwareView>,
+    /// Active dashboard history window pill id (`history-15m` …) and
+    /// its localized coverage line (GPUI window-controls row).
+    pub dashboard_window: String,
+    pub dashboard_coverage: String,
+    /// Per-metric dashboard history samples for the active window
+    /// (CPU/Memory %, Disk/Network MiB/s), tail-applied like the
+    /// Performance series.
+    pub dashboard_cpu_series: Vec<f32>,
+    pub dashboard_memory_series: Vec<f32>,
+    pub dashboard_disk_series: Vec<f32>,
+    pub dashboard_network_series: Vec<f32>,
+    /// Dashboard metric window + readout selection tokens (GPUI
+    /// `DashboardMetricWindow` + `TimelineSelection` parity): the
+    /// visible metric ids in product order, paging availability, and
+    /// the selected metric/statistic ids.
+    pub dashboard_visible_metrics: Vec<String>,
+    pub dashboard_can_page_previous: bool,
+    pub dashboard_can_page_next: bool,
+    pub dashboard_selection_metric: String,
+    pub dashboard_selection_latest: bool,
+    pub overlay: Option<OverlayInfo>,
+    pub list_cursor: usize,
+    /// System-information text while the frontend-local About surface is
+    /// open (mirrors GPUI `WindowSurface::SystemAbout`); `None` when closed.
+    pub about: Option<String>,
+    /// Replay rows of the AppHistory page (empty until samples persist).
+    pub history_rows: Vec<ListRow>,
+    /// Localized status copy for the AppHistory empty state.
+    pub history_status: Option<String>,
+    /// Settings surface state while the frontend-local Settings bar is
+    /// open; `None` when closed.
+    pub settings: Option<SettingsInfo>,
+    /// Persisted skin token from the owner configuration snapshot; the
+    /// root applies the matching owner palette when it changes.
+    /// Combined `skin|ui_font|mono_font` theme key from the snapshot.
+    pub theme_key: String,
+    /// Owner UI-size body font size and row-density line height.
+    pub ui_font_size: f32,
+    pub density_line_height: f32,
+    /// Persisted motion token for dialog animation selection.
+    pub motion_token: String,
+    /// Persisted text-rendering token (owner config vocabulary).
+    pub text_rendering: String,
+    /// Visible process-table columns in canonical order (hidden-column
+    /// config applied, drag preview widths resolved).
+    pub columns: Vec<ColView>,
+    /// Column-visibility toggles while the columns bar is open
+    /// (`None` closed; GPUI columns-dropdown parity).
+    pub column_toggles: Option<Vec<ColumnToggleView>>,
+    /// Total table content width in points for the horizontal band.
+    pub table_width: f32,
+    /// Dim typed-zero numeric cells (owner `gray_zero_values` pref).
+    pub gray_zero_values: bool,
+    /// Performance graph category visibility (owner `show_*` prefs).
+    pub show_cpu: bool,
+    pub show_memory: bool,
+    pub show_disks: bool,
+    pub show_network: bool,
+    pub show_gpus: bool,
+    /// Visible Performance sidebar devices (persisted order applied).
+    pub sidebar_devices: Vec<SidebarDeviceView>,
+    /// Resolved sidebar width in points.
+    pub sidebar_width: f32,
+    /// Selected sidebar device key, when one is chosen.
+    pub selected_device: Option<String>,
+    /// Sidebar edit mode: show hidden devices with visibility and
+    /// reorder affordances.
+    pub sidebar_edit: bool,
+    /// Shared chart hover sample index across chart surfaces.
+    pub chart_hover: Option<usize>,
+    /// Per-chart hover readout texts at the hover index.
+    pub hover_texts: Option<HoverTexts>,
+    /// Disk chart currently shows a selected device's activity %
+    /// (peak 100) instead of the aggregate MiB/s rate.
+    pub disk_peak100: bool,
+    /// Folded process-properties text while the shared ProcessProperties
+    /// surface is open for a still-live target; `None` when closed.
+    /// Containers surface text while its bar is open.
+    pub containers: Option<String>,
+    /// System-health surface text while its bar is open.
+    pub health: Option<String>,
+    pub properties: Option<String>,
+    /// Active-alert rows while the frontend-local Alerts surface is
+    /// open; `None` when closed.
+    pub alerts: Option<Vec<ListRow>>,
+    /// Alert-rules manager rows while its bar is open; `None` when closed.
+    pub alert_rules: Option<Vec<AlertRuleRowView>>,
+    /// Localized alert-rule transfer feedback line while pending
+    /// display (export/import outcome); `None` when idle.
+    pub alert_transfer_feedback: Option<String>,
+    /// Alert event-center rows while its bar is open (`None` closed),
+    /// the active filter token, and the unread count past the
+    /// read-through cursor (GPUI Events panel parity).
+    pub alert_events: Option<Vec<String>>,
+    pub alert_events_filter: String,
+    pub alert_events_unread: usize,
+    /// Saved-view rows while its bar is open (`None` closed), the
+    /// transfer feedback line, and the save-error notice (GPUI
+    /// SavedViews panel parity).
+    pub saved_views: Option<Vec<SavedViewRowView>>,
+    pub saved_view_transfer_feedback: Option<String>,
+    pub saved_view_notice: Option<String>,
+    /// Disk inventory rows for the Performance page (SMART targets).
+    pub disk_rows: Vec<ListRow>,
+    /// GPU and network device rows for the Performance page.
+    pub device_rows: Vec<ListRow>,
+    /// Current process-table sort label with direction arrow.
+    pub sort_text: String,
+    /// First-run setup text while its bar is open.
+    pub first_run: Option<String>,
+    /// Diagnostic-bundle review/export text while its bar is open.
+    pub diagnostic: Option<String>,
+    /// Product-about text while the frontend-local About bar is open.
+    pub about_app: Option<String>,
+    /// Command-help text while the frontend-local Help bar is open.
+    pub help: Option<String>,
+    /// Selected-service details text while the ServiceDetails bar is open.
+    pub service_details: Option<String>,
+    /// Run-task draft, its typed submission error, and affinity state text.
+    pub run_task_active: bool,
+    pub run_draft: String,
+    pub run_error: Option<String>,
+    pub affinity: Option<String>,
+    pub affinity_draft: String,
+    pub selected_pid: Option<u32>,
+    pub selected_summary: Option<String>,
+    pub selected_detail: Option<String>,
+    pub search_query: String,
+    pub search_active: bool,
+    /// Active Applications process-status filter token
+    /// (`all`/`running`/`sleeping`/`stopped`/`zombie`/`other`).
+    pub proc_status_filter: String,
+    /// Transient process-action feedback line (copy outcome / no-name
+    /// search) for the Applications action bar; `None` when idle.
+    pub proc_action_feedback: Option<String>,
+    pub cpu_spark: String,
+    pub mem_spark: String,
+    /// Raw 60-minute timeline samples feeding the Performance canvases.
+    pub cpu_series: Vec<f32>,
+    pub mem_series: Vec<f32>,
+    /// Session-local first-GPU utilization history (percent samples).
+    /// Modal chart dialog projection while one is open.
+    pub chart_dialog: Option<ChartDialogInfo>,
+    pub gpu_series: Vec<f32>,
+    /// Selected-GPU memory-utilization history samples (percent,
+    /// NaN gaps) for the compact GPU memory chart; empty unless a GPU
+    /// device is selected and a memory counter pair was observed.
+    pub gpu_memory_series: Vec<f32>,
+    /// Session-local aggregate network throughput history (bytes/sec).
+    pub net_series: Vec<f32>,
+    /// Aggregate disk throughput history (MiB/sec timeline samples).
+    pub disk_series: Vec<f32>,
+    /// Selected-disk read/write throughput lanes (decimal MB/s graph
+    /// coordinates); empty unless a disk device is selected.
+    pub disk_read_series: Vec<f32>,
+    pub disk_write_series: Vec<f32>,
+    /// Selected-adapter receive/transmit lanes (decimal MB/s); empty
+    /// unless a network device is selected.
+    pub net_rx_series: Vec<f32>,
+    pub net_tx_series: Vec<f32>,
+    /// Shared lane ceilings (GPUI dual-headline max): the greater finite
+    /// peak floored at 1.0, with the network link-speed ceiling when
+    /// dynamic scaling is off.
+    pub disk_lane_peak: f32,
+    pub net_lane_peak: f32,
+    /// Swap-usage percentage series (memory swap headline lane) and its
+    /// presence gate (swap total observed above zero).
+    pub swap_series: Vec<f32>,
+    pub has_swap: bool,
+    /// Per-logical-core utilization tails for the CPU per-core grid.
+    pub per_core_series: Vec<Vec<f32>>,
+    /// Selected battery capacity % / power W and selected fan RPM /
+    /// companion temperature series (empty unless that device is selected).
+    pub battery_series: Vec<f32>,
+    pub battery_power_series: Vec<f32>,
+    pub fan_series: Vec<f32>,
+    pub fan_temperature_series: Vec<f32>,
+    /// Fan headline peak: greatest finite RPM sample floored at 1000.
+    pub fan_peak: f32,
+    /// Per-engine GPU lanes for the selected GPU.
+    pub gpu_engine_series: Vec<GpuEngineLaneView>,
+    /// Aggregate throughput lane for the selected disk (dual headline).
+    pub disk_aggregate_series: Vec<f32>,
+    /// Partition panel body lines for the selected disk (GPUI lower band).
+    pub disk_partition_lines: Vec<String>,
+    /// Directory-usage panel body lines for the selected disk.
+    pub disk_usage_lines: Vec<String>,
+    /// Directory-usage scan controls for the selected disk: visible mount
+    /// targets, whether its own scan is running, and drillable entries.
+    pub disk_usage_mounts: Vec<String>,
+    pub disk_usage_scanning: bool,
+    pub disk_usage_entries: Vec<UsageEntryView>,
+    /// SMART details dialog text while its bar is open; `None` when closed.
+    pub smart_details: Option<String>,
+    /// Whether the selected disk's SMART section is visible (dialog gate).
+    pub smart_visible: bool,
+    /// Selected-device detail-page projection (title/vital/stats/footer).
+    pub perf_detail: Option<PerfDetailView>,
+    pub total_processes: Option<usize>,
+    /// Process-page aggregate diagnostic line (uninterruptible-sleep
+    /// count and share) mirroring the GPUI page subtitle; `None` when
+    /// the inventory has not arrived or is empty.
+    pub uninterruptible_summary: Option<String>,
+    pub cpu_percent: Option<f32>,
+    pub mem_used_percent: Option<f32>,
+    pub uptime_secs: Option<u64>,
+}
+
+pub use devices::{SharedSession, borrow_session};
+
+/// One frontend session: shared shell state machine plus (live mode) the
+/// platform client feeding it batches.
+pub struct Session {
+    shell: ShellApp,
+    platform: Option<PlatformClient>,
+    demo: bool,
+    failed: Option<String>,
+    list_cursor: usize,
+    appearance: DesktopAppearance,
+    history: HistoryFrontendRuntime,
+    config: Option<ConfigClient>,
+    config_snapshot: Arc<Config>,
+    local_bar: LocalBar,
+    run_draft: String,
+    run_error: Option<String>,
+    affinity_draft: String,
+    first_run: FirstRunController,
+    diag_session: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
+    diag_state: Option<DiagnosticBundleUiState>,
+    service_log_export: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
+    service_log_export_notice: Option<String>,
+    snapshot_export: Option<SnapshotExportSession<SnapshotExportClient>>,
+    snapshot_export_notice: Option<String>,
+    proc_action_feedback: Option<String>,
+    batch_history: ProcessBatchHistory,
+    last_recorded_batch_request: Option<RequestId>,
+    alert_transfer_feedback: Option<String>,
+    events_filter: EventFilter,
+    events_read_through: Option<taskforest_core::core::alerts::AlertEventId>,
+    saved_views: Vec<SavedViewPreset>,
+    next_saved_view_id: u64,
+    saved_view_transfer_feedback: Option<SavedViewTransferFeedback>,
+    saved_view_notice: Option<String>,
+    gpu_history: std::collections::VecDeque<f32>,
+    net_history: std::collections::VecDeque<f32>,
+    gpu_memory_histories: std::collections::HashMap<String, std::collections::VecDeque<f32>>,
+    last_perf_stamp: u64,
+    chart: Option<ChartKind>,
+    col_drag: Option<columns::ColDrag>,
+    col_preview: Option<(&'static str, f32)>,
+    local_time_rules: LocalTimeRulesObservation,
+    startup_page_applied: bool,
+    service_filter: ServiceFilter,
+    startup_filter: StartupStatusFilter,
+    startup_query: String,
+    startup_boot_baseline: Option<BootTimeline>,
+    service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
+    system_section: SystemPageSection,
+    dashboard_window: SystemHistoryWindow,
+    dashboard_first_metric: usize,
+    dashboard_selection: TimelineSelection,
+    selected_device: Option<String>,
+    sidebar_drag: Option<(f32, f32)>,
+    sidebar_preview: Option<f32>,
+    chart_hover: Option<usize>,
+    sidebar_edit: bool,
+}
+
+impl Session {
+    fn with_defaults(
+        shell: ShellApp,
+        platform: Option<PlatformClient>,
+        demo: bool,
+        failed: Option<String>,
+    ) -> Self {
+        Self {
+            shell,
+            platform,
+            demo,
+            failed,
+            list_cursor: 0,
+            appearance: DesktopAppearance::default(),
+            history: HistoryFrontendRuntime::default(),
+            config: None,
+            config_snapshot: Arc::new(Config::default()),
+            local_bar: LocalBar::None,
+            run_draft: String::new(),
+            run_error: None,
+            affinity_draft: String::new(),
+            first_run: FirstRunController::from_observation(None),
+            diag_session: None,
+            diag_state: None,
+            service_log_export: None,
+            service_log_export_notice: None,
+            snapshot_export: None,
+            snapshot_export_notice: None,
+            proc_action_feedback: None,
+            batch_history: ProcessBatchHistory::default(),
+            last_recorded_batch_request: None,
+            alert_transfer_feedback: None,
+            events_filter: EventFilter::All,
+            events_read_through: None,
+            saved_views: default_built_in_presets(),
+            next_saved_view_id: 4,
+            saved_view_transfer_feedback: None,
+            saved_view_notice: None,
+            gpu_history: std::collections::VecDeque::new(),
+            net_history: std::collections::VecDeque::new(),
+            gpu_memory_histories: std::collections::HashMap::new(),
+            last_perf_stamp: 0,
+            chart: None,
+            col_drag: None,
+            col_preview: None,
+            local_time_rules: LocalTimeRulesObservation::unsupported(0),
+            startup_page_applied: false,
+            service_filter: ServiceFilter::All,
+            startup_filter: StartupStatusFilter::All,
+            startup_query: String::new(),
+            startup_boot_baseline: None,
+            service_log_copy_feedback: None,
+            system_section: SystemPageSection::Dashboard,
+            dashboard_window: SystemHistoryWindow::FifteenMinutes,
+            dashboard_first_metric: 0,
+            dashboard_selection: TimelineSelection::default(),
+            selected_device: None,
+            sidebar_drag: None,
+            sidebar_preview: None,
+            chart_hover: None,
+            sidebar_edit: false,
+        }
+    }
+
+    pub const fn live_enabled(&self) -> bool {
+        !self.demo && self.failed.is_none()
+    }
+
+    /// Fold every pending platform batch into the shell. Live mode only;
+    /// bounded and non-blocking by construction (`try_drain`).
+    pub fn drain(&mut self) {
+        projections::record_perf_sample(
+            &self.shell,
+            &mut self.gpu_history,
+            &mut self.net_history,
+            &mut self.gpu_memory_histories,
+            &mut self.last_perf_stamp,
+        );
+        if let Some(result) = self
+            .diag_session
+            .as_mut()
+            .and_then(|session| session.drain().into_iter().next())
+            && let Some(state) = self.diag_state.as_mut()
+        {
+            state.complete(result);
+        }
+        if let Some(result) = self
+            .service_log_export
+            .as_mut()
+            .and_then(|session| session.drain().into_iter().next())
+        {
+            self.service_log_export_notice = Some(match result.result {
+                Ok(()) => t("svc.logs_exported")
+                    .replace("{path}", &result.destination.display().to_string()),
+                Err(error) => format!("{}: {}", t("svc.logs_export_failed"), error),
+            });
+        }
+        self.drain_snapshot_export();
+        self.history.drain_connector();
+        self.history.drain_replay();
+        self.history.drain_changes();
+        self.drain_config();
+        let Some(platform) = self.platform.as_mut() else {
+            return;
+        };
+        self.shell
+            .apply_capability_snapshot(platform.capabilities().snapshot());
+        match platform.try_drain() {
+            Ok(batch) => {
+                self.first_run.fold_batch(&batch);
+                if let Some(event) = batch.desktop_appearance_events.last() {
+                    let DesktopAppearanceEvent::Snapshot(snapshot) = &event.event;
+                    self.appearance = snapshot.value;
+                }
+                self.shell.apply_platform_batch(batch);
+            }
+            Err(_error) => {}
+        }
+        if !self.shell.paused() {
+            platform.set_telemetry_interval(self.shell.telemetry_interval());
+            let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
+        }
+        self.drain_alert_notifications();
+        self.record_completed_batch();
+        self.poll_service_log_follow();
+    }
+
+    fn close_bar(&mut self, bar: LocalBar) {
+        if self.local_bar == bar {
+            self.local_bar = LocalBar::None;
+        }
+    }
+
+    /// Apply one shell action and queue its platform effect, if any.
+    pub fn act(&mut self, action: AppAction) {
+        if action == AppAction::OpenAlerts {
+            self.local_bar = LocalBar::Alerts;
+        }
+        if let AppAction::SelectPage(page) = action {
+            let token = settings_axes::page_token(page);
+            self.mutate_config(|config| config.last_page = token.to_owned());
+        }
+        let effect = self.shell.apply_action(action);
+        if let Some(effect) = effect
+            && let Some(platform) = self.platform.as_mut()
+        {
+            queue_effect(&mut self.shell, platform, effect);
+        }
+        self.open_history_if_needed();
+    }
+
+    /// Arm the shared end-task confirmation for the selected row.
+    pub fn request_end_task(&mut self) {
+        self.act(AppAction::RequestEndTask);
+    }
+
+    /// Arm the SMART self-test confirmation for the cursor disk. The
+    /// owner intent freeze rejects unsupported or stale-generation
+    /// devices; confirmation then runs the shared overlay flow.
+    pub fn request_smart_test(&mut self) {
+        let Some(disk) = self
+            .shell
+            .projection()
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.disks.get(self.list_cursor))
+            .cloned()
+        else {
+            return;
+        };
+        if let Some(intent) = self_test_intent(&disk, SmartSelfTestKind::Short) {
+            let _ = self.shell.arm_smart_self_test(intent);
+        }
+    }
+
+    /// Move the list-page mouse cursor (services / startup / sessions).
+    pub fn select_list_row(&mut self, index: usize) {
+        self.list_cursor = index;
+    }
+
+    /// Current list-page cursor (root marker + action target).
+    #[must_use]
+    pub const fn list_cursor(&self) -> usize {
+        self.list_cursor
+    }
+
+    /// Arm the gated confirmation for `action` on the cursor service.
+    /// Read-only rows (empty provider id) arm nothing, by shell contract.
+    pub fn request_service_control(&mut self, action: ServiceAction) {
+        let Some(service) = self.shell.visible_service_at(self.list_cursor).cloned() else {
+            return;
+        };
+        if self.shell.select_service_control(&service, action) {
+            self.act(AppAction::RequestServiceControl);
+        }
+    }
+
+    /// Arm the gated enable/disable confirmation for the cursor startup
+    /// entry, freezing the exact clicked row. The cursor indexes the
+    /// filtered projection the user sees (sort + status filter + query),
+    /// never the raw provider order.
+    pub fn request_startup_toggle(&mut self) {
+        let Some(entry) = startup::filtered_startup_entries(
+            &self.shell,
+            self.startup_filter,
+            &self.startup_query,
+        )
+        .get(self.list_cursor)
+        .map(|entry| (*entry).clone()) else {
+            return;
+        };
+        let enabled = !entry.enabled;
+        let effect = self.shell.request_startup_control_for(entry, enabled);
+        self.queue(effect);
+    }
+
+    /// Arm the gated Disconnect/Lock confirmation for the cursor
+    /// session. The shell gate accepts only a session whose complete
+    /// identity is present and unique in the current rows (GPUI parity);
+    /// anything else arms nothing.
+    pub fn request_session_control(&mut self, action: SessionControlAction) {
+        let Some(session) = users::unique_session_at(&self.shell, self.list_cursor) else {
+            return;
+        };
+        let _ = self.shell.select_session_control(&session, action);
+    }
+
+    /// Confirm the pending shared overlay, routing by kind to the one
+    /// shell confirm seam per kind (the only path to a platform effect).
+    pub fn confirm_overlay(&mut self) {
+        match self.shell.confirmation_kind() {
+            Some(ConfirmationKind::EndTask) => self.act(AppAction::ConfirmEndTask),
+            Some(ConfirmationKind::ServiceControl) => {
+                self.act(AppAction::ConfirmServiceControl);
+            }
+            Some(ConfirmationKind::ProcessBatch) => {
+                let effect = self.shell.confirm_process_batch();
+                self.queue(effect);
+            }
+            Some(ConfirmationKind::StartupControl) => {
+                let effect = self.shell.confirm_startup_control();
+                self.queue(effect);
+            }
+            Some(ConfirmationKind::SessionControl) => {
+                let effect = self.shell.confirm_session_control();
+                self.queue(effect);
+            }
+            Some(ConfirmationKind::SmartSelfTest) => {
+                let effect = self.shell.confirm_smart_self_test();
+                self.queue(effect);
+            }
+            None => {}
+        }
+    }
+
+    /// Dismiss the pending shared overlay without submitting anything.
+    pub fn dismiss_overlay(&mut self) {
+        self.act(AppAction::DismissOverlay);
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/headless/bridge_tests.rs"]
+mod tests;

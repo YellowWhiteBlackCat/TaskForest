@@ -25,8 +25,12 @@ pub use storage::StorageTelemetryObservation;
 use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
-use super::memory::MemoryMetrics;
-use super::network::NetworkMetrics;
+use super::memory::{MemoryMetrics, SysvShmSegment};
+use super::network::{ListeningSocket, NetworkMetrics};
+use super::{
+    DiskDiscardReadout, FdPoolReadout, FileLockReadout, GpuClientProcess, GpuLinkReadout,
+    GpuResetReadout, MessageQueueInventory, SemaphoreInventory,
+};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -94,6 +98,42 @@ pub struct SystemSnapshot {
     pub pressure: Option<super::SystemPressureSnapshot>,
     /// Raw and logical-processor-normalized host load averages.
     pub load_average: Option<super::SystemLoadAverage>,
+    /// Listening-socket inventory from the network domain observation:
+    /// bound TCP listeners and bound UDP sockets with owning-process
+    /// attribution when the provider could establish it. Empty when the
+    /// provider collected no inventory — absence is not zero sockets
+    /// proven, it is simply uncollected.
+    pub listening_sockets: Vec<ListeningSocket>,
+    /// System V shared-memory inventory from the memory domain
+    /// observation: kernel segments with owners and attachment
+    /// counts. Empty when the provider collected no inventory.
+    pub sysv_shm_segments: Vec<SysvShmSegment>,
+    /// GPU client-process inventory from the GPU domain observation:
+    /// processes holding contexts on render devices with attributed
+    /// memory when the provider could read it. Empty when the
+    /// provider collected no inventory.
+    pub gpu_clients: Vec<GpuClientProcess>,
+    /// Kernel GPU reset-counter readouts from the GPU domain
+    /// observation. Empty when the provider collected none.
+    pub gpu_resets: Vec<GpuResetReadout>,
+    /// PCIe link readouts from the GPU domain observation. Empty
+    /// when the provider collected none.
+    pub gpu_links: Vec<GpuLinkReadout>,
+    /// File-descriptor pool occupancy from the memory domain
+    /// observation. `None` when the provider collected none.
+    pub fd_pool: Option<FdPoolReadout>,
+    /// Per-device discard (TRIM) capability readouts from the
+    /// storage domain observation. Empty when uncollected.
+    pub disk_discards: Vec<DiskDiscardReadout>,
+    /// Message-queue inventory from the memory domain observation.
+    /// Empty when uncollected.
+    pub msg_queues: MessageQueueInventory,
+    /// Named-semaphore inventory from the memory domain
+    /// observation. Empty when uncollected.
+    pub semaphores: SemaphoreInventory,
+    /// Active kernel file locks from the memory domain
+    /// observation. Empty when uncollected.
+    pub file_locks: Vec<FileLockReadout>,
 }
 
 impl SystemSnapshot {
@@ -211,6 +251,16 @@ impl SystemSnapshot {
             threads,
             pressure: host.pressure.current_value().copied(),
             load_average: host.load_average.current_value().copied(),
+            listening_sockets: domains.network.listening_sockets().to_vec(),
+            sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
+            gpu_clients: domains.gpu.gpu_clients().to_vec(),
+            gpu_resets: domains.gpu.gpu_resets().to_vec(),
+            gpu_links: domains.gpu.gpu_links().to_vec(),
+            fd_pool: domains.memory.fd_pool(),
+            disk_discards: domains.storage.disk_discards().to_vec(),
+            msg_queues: domains.memory.msg_queues().clone(),
+            semaphores: domains.memory.semaphores().clone(),
+            file_locks: domains.memory.file_locks().to_vec(),
         })
     }
 }

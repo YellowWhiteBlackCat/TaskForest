@@ -295,13 +295,21 @@ fn memory_observation_always_carries_all_granular_sources() {
     let system = System::new_all().expect("sysinfo memory fixture");
     let mut previous_used = None;
     let mut previous_swap_activity = None;
+    let mut previous_direct_scan = None;
+    let mut previous_compact_stall = None;
+    let mut previous_thp_fault_alloc = None;
     let first_at = Instant::now();
     let observation = collect_memory(
         &system,
-        &mut previous_used,
-        &mut previous_swap_activity,
-        first_at,
-        100,
+        MemoryCollectionState {
+            previous_used: &mut previous_used,
+            previous_swap_activity: &mut previous_swap_activity,
+            previous_direct_scan: &mut previous_direct_scan,
+            previous_compact_stall: &mut previous_compact_stall,
+            previous_thp_fault_alloc: &mut previous_thp_fault_alloc,
+            now: first_at,
+            now_ms: 100,
+        },
     );
     let providers: Vec<&str> = observation
         .sources
@@ -352,13 +360,27 @@ fn memory_observation_always_carries_all_granular_sources() {
             .availability(),
         ScalarAvailability::Unavailable(FailureKind::TemporarilyUnavailable)
     );
+    assert_eq!(
+        observation
+            .value
+            .scalar_observations()
+            .direct_scan_pages_per_sec
+            .availability(),
+        ScalarAvailability::Unavailable(FailureKind::TemporarilyUnavailable),
+        "a direct-scan rate needs two counter readings"
+    );
 
     let second = collect_memory(
         &system,
-        &mut previous_used,
-        &mut previous_swap_activity,
-        first_at + std::time::Duration::from_secs(1),
-        200,
+        MemoryCollectionState {
+            previous_used: &mut previous_used,
+            previous_swap_activity: &mut previous_swap_activity,
+            previous_direct_scan: &mut previous_direct_scan,
+            previous_compact_stall: &mut previous_compact_stall,
+            previous_thp_fault_alloc: &mut previous_thp_fault_alloc,
+            now: first_at + std::time::Duration::from_secs(1),
+            now_ms: 200,
+        },
     );
     assert_eq!(
         second.value.current_used_rate_mib_per_sec(),
@@ -373,6 +395,31 @@ fn memory_observation_always_carries_all_granular_sources() {
             .last_success_ms(),
         Some(200)
     );
+    assert!(
+        second
+            .value
+            .scalar_observations()
+            .direct_scan_pages_per_sec
+            .current_value()
+            .is_some(),
+        "second sample derives the direct-scan rate from the vmstat counter"
+    );
+    assert!(
+        second.value.current_dirty_bytes().is_some(),
+        "meminfo Dirty is carried as a typed optional quantity"
+    );
+    assert!(
+        second.value.current_writeback_bytes().is_some(),
+        "meminfo Writeback is carried as a typed optional quantity"
+    );
+    assert!(
+        second.value.current_compaction_stall_per_sec().is_some(),
+        "second sample derives the compaction-stall rate from vmstat"
+    );
+    assert!(
+        second.value.current_thp_fault_alloc_per_sec().is_some(),
+        "second sample derives the THP fault-alloc rate from vmstat"
+    );
 }
 
 #[test]
@@ -383,6 +430,29 @@ fn swap_activity_parser_requires_both_cumulative_counters() {
     );
     assert_eq!(parse_swap_activity("pswpin 12\n"), None);
     assert_eq!(parse_swap_activity("pswpin nope\npswpout 34\n"), None);
+}
+
+#[test]
+fn vmstat_counter_parser_reads_only_the_named_counter() {
+    assert_eq!(
+        parse_vmstat_counter(
+            "pgscan_kswapd 900\npgscan_direct 42\npgsteal_direct 40\n",
+            "pgscan_direct"
+        ),
+        Some(42)
+    );
+    assert_eq!(
+        parse_vmstat_counter("compact_stall 7\ncompact_fail 3\n", "compact_stall"),
+        Some(7)
+    );
+    assert_eq!(
+        parse_vmstat_counter("pgscan_kswapd 900\n", "pgscan_direct"),
+        None
+    );
+    assert_eq!(
+        parse_vmstat_counter("pgscan_direct nope\n", "pgscan_direct"),
+        None
+    );
 }
 
 #[test]

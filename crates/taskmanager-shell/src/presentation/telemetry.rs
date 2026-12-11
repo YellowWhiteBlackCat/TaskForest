@@ -3,7 +3,7 @@
 
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    PressureWindow, ResourcePressure, SystemLoadAverage, SystemSnapshot,
+    PressureWindow, ResourcePressure, SystemLoadAverage, SystemPressureSnapshot, SystemSnapshot,
 };
 use taskforest_core::core::process::detect_process_anomalies;
 use taskforest_core::core::process_telemetry::NetworkConnectionCounters;
@@ -490,6 +490,42 @@ pub fn health_score_summary(score: &SystemHealthScore) -> String {
         deductions,
         suffix
     )
+}
+
+/// USE-methodology bottleneck attribution over the shared PSI
+/// snapshot: the resource whose `some` stall average (10s window) is
+/// highest names the bottleneck. Ties break in cpu → memory → io
+/// order. Returns `None` when no resource pressure is observed — a
+/// missing attribution is never fabricated as a zero bottleneck.
+#[must_use]
+pub fn use_bottleneck_summary(pressure: &SystemPressureSnapshot) -> Option<String> {
+    let candidates = [
+        (
+            "common.cpu",
+            pressure.cpu.current_value().map(|p| p.some.avg10),
+        ),
+        (
+            "common.memory",
+            pressure.memory.current_value().map(|p| p.some.avg10),
+        ),
+        (
+            "dashboard.disk_io",
+            pressure.io.current_value().map(|p| p.some.avg10),
+        ),
+    ];
+    let (label_key, value) = candidates
+        .into_iter()
+        .filter_map(|(key, value)| value.map(|value| (key, value)))
+        .max_by(|left, right| {
+            left.1
+                .partial_cmp(&right.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+    Some(format!(
+        "{} {}",
+        i18n::t(label_key),
+        precise_percent_text(value)
+    ))
 }
 
 /// Render the process executable/`argv[0]` mismatch warning using the shared

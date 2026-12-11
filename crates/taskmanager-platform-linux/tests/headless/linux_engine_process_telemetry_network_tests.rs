@@ -32,6 +32,31 @@ fn parses_ipv4_endpoints_state_and_inode() {
 }
 
 #[test]
+fn parses_socket_queue_depths_from_tx_rx_columns() {
+    let text = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1F90 0200000A:01BB 01 00001000:00000400 00:00000000 00000000  1000        0 424242 1 0000000000000000\n";
+    let rows = parse_socket_table(
+        text,
+        ConnectionTransport::Tcp,
+        ConnectionAddressFamily::Ipv4,
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].send_queue_bytes, None,
+        "colon-joined values are not the procfs shape and stay typed absences"
+    );
+
+    let text = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1F90 0200000A:01BB 01 00001000 00000400 00:00000000 00000000  1000        0 424242 1 0000000000000000\n";
+    let rows = parse_socket_table(
+        text,
+        ConnectionTransport::Tcp,
+        ConnectionAddressFamily::Ipv4,
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].send_queue_bytes, Some(0x1000));
+    assert_eq!(rows[0].recv_queue_bytes, Some(0x400));
+}
+
+#[test]
 fn parses_ipv6_without_encoding_family_in_transport() {
     let rows = parse_socket_table(
         TCP6,

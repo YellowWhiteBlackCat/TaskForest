@@ -6,8 +6,9 @@ use taskmanager_application::{
     PlatformEvent, ProcessAffinityControlRequest, ProcessAffinityEvent, ProcessAffinityRequest,
     ProcessEnvironmentRequest, ProcessEvent, ProcessGpuRequest, ProcessInsightFacetEvent,
     ProcessInsightObservation, ProcessIsolationRequest, ProcessListRequest,
-    ProcessNetworkEscalationRequest, ProcessNetworkRequest, ProcessOpenFilesRequest,
-    ProcessResourceControlRequest, ProcessResourcesRequest, ProcessThreadsRequest,
+    ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest, ProcessNetworkRequest,
+    ProcessOpenFilesRequest, ProcessResourceControlRequest, ProcessResourcesRequest,
+    ProcessThreadsRequest,
 };
 
 use super::{ProcessControlLanes, ProcessExecutors, ProcessObservationLanes, ProcessRuntimeLanes};
@@ -36,6 +37,7 @@ pub fn spawn_process_lanes(
                 affinity,
                 open_files,
                 environment,
+                memory_maps,
             },
         controls:
             ProcessControlLanes {
@@ -59,6 +61,7 @@ pub fn spawn_process_lanes(
         network_escalation: mut execute_network_escalation,
         open_files: execute_open_files,
         environment: execute_environment,
+        memory_maps: execute_memory_maps,
     } = executors;
 
     spawn_lazy_observation_lane(
@@ -193,6 +196,26 @@ pub fn spawn_process_lanes(
             },
             |observation| {
                 PlatformEvent::ProcessInsightFacet(ProcessInsightFacetEvent::Environment(Box::new(
+                    observation,
+                )))
+            },
+        )?;
+    }
+    if let (Some(memory_maps), Some(mut execute_memory_maps)) = (memory_maps, execute_memory_maps) {
+        spawn_lazy_observation_lane(
+            workers,
+            memory_maps,
+            events.clone(),
+            move |ProcessMemoryMapsRequest { target, revision }| {
+                let snapshot = execute_memory_maps(target.clone(), clock_ms())?;
+                Ok(ProcessInsightObservation {
+                    target,
+                    revision,
+                    snapshot,
+                })
+            },
+            |observation| {
+                PlatformEvent::ProcessInsightFacet(ProcessInsightFacetEvent::MemoryMaps(Box::new(
                     observation,
                 )))
             },

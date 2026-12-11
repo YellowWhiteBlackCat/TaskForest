@@ -235,45 +235,54 @@ pub(super) fn open_main_window(
 ) {
     let shared_builder = Rc::new(RefCell::new(Some(root_builder)));
     let shared_entity = Rc::new(RefCell::new(None::<Entity<RootView>>));
-    let mut open_window = |options: WindowOptions| {
-        let builder = shared_builder.clone();
-        let entity = shared_entity.clone();
-        cx.open_window(options, move |window, cx| {
-            let build = { builder.borrow_mut().take() };
-            if let Some(build) = build {
-                let root = build(window, cx);
-                *entity.borrow_mut() = Some(root.clone());
-                root
-            } else if let Some(root) = { entity.borrow().clone() } {
-                root
-            } else {
-                cx.quit();
-                cx.new(|cx| RootView::new_demo(fallback_theme, cx))
-            }
-        })
-    };
-    let initial_result = open_window(options);
-    let window_result = match initial_result {
-        Err(error)
-            if fallback_options.is_some()
-                && crate::window_presentation::should_fallback_to_normal_window(
-                    presentation,
-                    error.as_ref(),
-                ) =>
-        {
-            warn!(%error, "Wayland layer-shell is unavailable; opening a normal GPUI window");
-            if let Some(options) = fallback_options.take() {
-                open_window(options)
-            } else {
-                Err(error)
-            }
+    let make_open = {
+        let shared_builder = shared_builder.clone();
+        let shared_entity = shared_entity.clone();
+        move |cx: &mut App, options: WindowOptions| {
+            let builder = shared_builder.clone();
+            let entity = shared_entity.clone();
+            cx.open_window(options, move |window, cx| {
+                let build = { builder.borrow_mut().take() };
+                if let Some(build) = build {
+                    let root = build(window, cx);
+                    *entity.borrow_mut() = Some(root.clone());
+                    root
+                } else if let Some(root) = { entity.borrow().clone() } {
+                    root
+                } else {
+                    cx.quit();
+                    cx.new(|cx| RootView::new_demo(fallback_theme, cx))
+                }
+            })
         }
-        result => result,
     };
-    drop(open_window);
-    if let Err(error) = window_result {
-        error!(%error, "main GPUI window failed to open");
-        cx.quit();
-    }
+    let initial_result = make_open(cx, options);
+    let presentation = presentation.clone();
+    cx.spawn(async move |cx| {
+        let window_result = match initial_result.await {
+            Err(error) => {
+                let retry = fallback_options.is_some()
+                    && crate::window_presentation::should_fallback_to_normal_window(
+                        &presentation,
+                        error.as_ref(),
+                    );
+                if retry {
+                    warn!(%error, "Wayland layer-shell is unavailable; opening a normal GPUI window");
+                    match fallback_options.take() {
+                        Some(fallback) => cx.update(|cx| make_open(cx, fallback)).await,
+                        None => Err(error),
+                    }
+                } else {
+                    Err(error)
+                }
+            }
+            result => result,
+        };
+        if let Err(error) = window_result {
+            error!(%error, "main GPUI window failed to open");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
     cx.activate(true);
 }

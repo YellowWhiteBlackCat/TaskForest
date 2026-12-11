@@ -1,8 +1,8 @@
 //! Complete identity-matched process insight review, including honest partial states.
 
 use super::super::details::{
-    InsightDetail, environment_summary, gpu_summary, isolation_rows, network_summary,
-    open_files_summary, threads_summary, unavailable_text,
+    InsightDetail, environment_summary, gpu_summary, isolation_rows, memory_maps_summary,
+    network_summary, open_files_summary, threads_summary, unavailable_text,
 };
 use taskforest_core::core::FailureKind;
 use taskmanager_application::{
@@ -58,6 +58,9 @@ pub(super) fn insight_rows(
         }),
         ProcessInsightFacet::Environment => rows(projection.map(|p| &p.environment), facet, |v| {
             one(environment_summary(v, detail))
+        }),
+        ProcessInsightFacet::MemoryMaps => rows(projection.map(|p| &p.memory_maps), facet, |v| {
+            one(memory_maps_summary(v, detail))
         }),
         ProcessInsightFacet::OpenFiles => {
             let resources = projection.and_then(|p| match &p.resources {

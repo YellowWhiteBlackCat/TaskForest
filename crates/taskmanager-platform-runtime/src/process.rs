@@ -7,15 +7,15 @@ use taskforest_core::core::process::{
 };
 use taskforest_core::core::process_telemetry::{
     ProcessEnvironment, ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation,
-    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessThreads,
-    ResourceGroupLimitRequest,
+    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
+    ProcessThreads, ResourceGroupLimitRequest,
 };
 use taskmanager_application::{
     ProcessAffinityControlRequest, ProcessAffinityRequest, ProcessControlRequest,
     ProcessEnvironmentRequest, ProcessEvent, ProcessGpuRequest, ProcessIsolationRequest,
-    ProcessListRequest, ProcessNetworkEscalationRequest, ProcessNetworkRequest,
-    ProcessOpenFilesRequest, ProcessResourceControlRequest, ProcessResourcesRequest,
-    ProcessThreadsRequest,
+    ProcessListRequest, ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest,
+    ProcessNetworkRequest, ProcessOpenFilesRequest, ProcessResourceControlRequest,
+    ProcessResourcesRequest, ProcessThreadsRequest,
 };
 
 use crate::Queued;
@@ -66,6 +66,12 @@ type EnvironmentExecutor = dyn FnMut(
         FrozenProcessIdentity,
         u64,
     ) -> Result<ProcessInsightSnapshot<ProcessEnvironment>, ProviderFailure>
+    + Send
+    + 'static;
+type MemoryMapsExecutor = dyn FnMut(
+        FrozenProcessIdentity,
+        u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure>
     + Send
     + 'static;
 type AffinityExecutor =
@@ -120,6 +126,7 @@ pub struct ProcessExecutors {
     control: Box<ControlExecutor>,
     open_files: Option<Box<OpenFilesExecutor>>,
     environment: Option<Box<EnvironmentExecutor>>,
+    memory_maps: Option<Box<MemoryMapsExecutor>>,
 }
 
 /// Read-only process executors that may run on independent observation lanes.
@@ -133,6 +140,7 @@ pub struct ProcessObservationExecutors {
     affinity: Box<AffinityExecutor>,
     open_files: Option<Box<OpenFilesExecutor>>,
     environment: Option<Box<EnvironmentExecutor>>,
+    memory_maps: Option<Box<MemoryMapsExecutor>>,
 }
 
 impl ProcessObservationExecutors {
@@ -195,6 +203,7 @@ impl ProcessObservationExecutors {
             affinity: Box::new(affinity),
             open_files: None,
             environment: None,
+            memory_maps: None,
         }
     }
 
@@ -230,6 +239,23 @@ impl ProcessObservationExecutors {
             + 'static,
     {
         self.environment = Some(Box::new(environment));
+        self
+    }
+
+    /// Attach the optional MemoryMaps observation executor. Native adapters
+    /// without this facet leave it absent; the runtime spawns no lane and the
+    /// application port stays `None` (typed `Unsupported` on submission).
+    #[must_use]
+    pub fn with_memory_maps<F>(mut self, memory_maps: F) -> Self
+    where
+        F: FnMut(
+                FrozenProcessIdentity,
+                u64,
+            ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure>
+            + Send
+            + 'static,
+    {
+        self.memory_maps = Some(Box::new(memory_maps));
         self
     }
 }
@@ -285,6 +311,7 @@ impl ProcessExecutors {
             affinity,
             open_files,
             environment,
+            memory_maps,
         } = observations;
         let ProcessControlExecutors {
             affinity_control,
@@ -306,6 +333,7 @@ impl ProcessExecutors {
             network_escalation,
             open_files,
             environment,
+            memory_maps,
         }
     }
 }
@@ -331,6 +359,7 @@ pub struct PendingProcessObservationLanes {
     pub affinity_rx: Option<Receiver<Queued<ProcessAffinityRequest>>>,
     pub open_files_rx: Option<Receiver<Queued<ProcessOpenFilesRequest>>>,
     pub environment_rx: Option<Receiver<Queued<ProcessEnvironmentRequest>>>,
+    pub memory_maps_rx: Option<Receiver<Queued<ProcessMemoryMapsRequest>>>,
 }
 
 pub struct PendingProcessControlLanes {
@@ -436,6 +465,7 @@ impl PendingProcessRuntimeLanes {
                     affinity_rx: Some(affinity),
                     open_files_rx,
                     environment_rx,
+                    memory_maps_rx,
                 },
             controls:
                 PendingProcessControlLanes {
@@ -459,6 +489,7 @@ impl PendingProcessRuntimeLanes {
                 affinity,
                 open_files: open_files_rx,
                 environment: environment_rx,
+                memory_maps: memory_maps_rx,
             },
             ProcessControlLanes::new(
                 affinity_control,
@@ -486,6 +517,7 @@ struct ProcessObservationLanes {
     affinity: Receiver<Queued<ProcessAffinityRequest>>,
     open_files: Option<Receiver<Queued<ProcessOpenFilesRequest>>>,
     environment: Option<Receiver<Queued<ProcessEnvironmentRequest>>>,
+    memory_maps: Option<Receiver<Queued<ProcessMemoryMapsRequest>>>,
 }
 
 struct ProcessControlLanes {

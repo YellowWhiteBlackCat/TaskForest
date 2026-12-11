@@ -30,6 +30,8 @@ fn populated_threads() -> ProcessThreads {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             // A thread whose `stat` lacked parseable CPU counters: the row
             // is kept with cpu_time_secs = None and must render an explicit
@@ -43,6 +45,8 @@ fn populated_threads() -> ProcessThreads {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
         ],
     }
@@ -77,6 +81,8 @@ fn format_thread_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let line = format_thread(&thread);
     assert!(line.contains("[futex_wait_queue_me]"));
@@ -149,6 +155,8 @@ fn oversized_thread_list_renders_through_the_capped_path(cx: &mut TestAppContext
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             })
             .collect(),
     };
@@ -212,6 +220,8 @@ fn a_second_page_paints_real_rows_beyond_the_materialization_limit(cx: &mut Test
             wchan: None,
             run_queue_wait_ns: None,
             wait_kind: None,
+            voluntary_context_switches: None,
+            involuntary_context_switches: None,
         })
         .collect();
     let window = cx.add_window(move |_, _| ThreadsCardView {

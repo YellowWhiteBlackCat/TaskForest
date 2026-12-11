@@ -25,7 +25,7 @@
   `1.0.0`、`external`。
   版本号是**交付窗口**，不是发现版本；发现缺陷时写进下一窗口，不允许“先记着不排期”。
 - `kind`：`bug`、`arch-risk`、`feature`、`refactor`、`test`、`docs`、`release`、`infra`。
-- `target`：`core`、`gpui`、`iced`、`tui`、`bevy`、`platform-linux`、
+- `target`：`core`、`gpui`、`nsh`、`iced`、`tui`、`bevy`、`platform-linux`、
   `platform-windows`、`platform-macos`、`platform`、`zhuge-ui-core`、
   `zhuge-ui-tokens`、`zhuge-ui-kit`、`zhuge-ui-kit-bevy`、`zhuge-ui-kit-iced`、
   `zhuge-ui-kit-gpui`、`zhuge-ui-kit-ratatui`、`infra`。

@@ -675,8 +675,8 @@ fn failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order() {
     }
     let before = store.status();
 
-    std::fs::remove_dir_all(&root).expect("remove backing directory");
-    std::fs::write(&root, b"not a directory").expect("block backing path");
+    let blocked_series = root.join(format!("{}.jsonl", key.file_stem()));
+    std::fs::create_dir(&blocked_series).expect("block series path");
     let error = store.flush(10_000).expect_err("append must fail");
     assert!(
         matches!(
@@ -693,8 +693,7 @@ fn failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order() {
         before.samples_dropped_backpressure
     );
 
-    std::fs::remove_file(&root).expect("unblock backing path");
-    std::fs::create_dir_all(&root).expect("restore backing directory");
+    std::fs::remove_dir(&blocked_series).expect("unblock series path");
     store.flush(10_001).expect("retry bounded queue");
     let read = store
         .query()

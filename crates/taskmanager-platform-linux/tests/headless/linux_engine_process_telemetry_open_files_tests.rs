@@ -59,3 +59,18 @@ fn collect_from_proc_dir_classifies_each_descriptor_and_preserves_order() {
     assert_eq!(stale.state.status, DeviceStatus::Stale);
     assert!(stale.entries.is_empty());
 }
+
+#[test]
+fn memfd_seals_parser_reads_the_fdinfo_mask() {
+    assert_eq!(
+        parse_memfd_seals("pos: 0\nflags: 0100002\nseals: 0x7\n"),
+        Some(0x7)
+    );
+    assert_eq!(parse_memfd_seals("seals:\t0xf\n"), Some(0xf));
+    assert_eq!(
+        parse_memfd_seals("pos: 0\n"),
+        None,
+        "no seals line stays uncollected"
+    );
+    assert_eq!(parse_memfd_seals("seals: nope\n"), None);
+}

@@ -230,6 +230,8 @@ fn collect_threads_from_proc_dir_inner<'a>(
             wchan.as_deref(),
             run_queue_wait_ns,
         );
+        let (voluntary_context_switches, involuntary_context_switches) =
+            read_context_switches(&task_dir.join(tid.to_string()).join("status"));
         threads.push(ProcessThreadInfo {
             tid,
             comm: fields.comm,
@@ -239,6 +241,8 @@ fn collect_threads_from_proc_dir_inner<'a>(
             wchan,
             run_queue_wait_ns,
             wait_kind,
+            voluntary_context_switches,
+            involuntary_context_switches,
         });
     }
 
@@ -266,6 +270,25 @@ fn read_run_queue_wait_ns(path: &Path) -> Option<u64> {
         .split_whitespace()
         .nth(1)
         .and_then(|value| value.parse::<u64>().ok())
+}
+
+/// Read the cumulative voluntary/involuntary context-switch counters
+/// from a task `status` file. Either counter is `None` when the file
+/// or its line is absent or unparseable — never a fabricated zero.
+fn read_context_switches(path: &Path) -> (Option<u64>, Option<u64>) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (None, None);
+    };
+    let mut voluntary = None;
+    let mut involuntary = None;
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix("voluntary_ctxt_switches:") {
+            voluntary = value.trim().parse::<u64>().ok();
+        } else if let Some(value) = line.strip_prefix("nonvoluntary_ctxt_switches:") {
+            involuntary = value.trim().parse::<u64>().ok();
+        }
+    }
+    (voluntary, involuntary)
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-ui-contract"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -10,8 +10,8 @@ repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-ui-contract"
 
 [dependencies]
-taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
-taskmanager-application = { path = "../taskmanager-application", version = "0.6.1" }
+taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
 taskforest-contract = { path = "../taskforest-contract", version = "0.6.1" }
 
 [lib]

@@ -99,7 +99,7 @@ fn the_product_policy_is_green_on_the_achieved_shape() {
     let ledger = evidenced_ledger(&sources);
     assert_eq!(
         ledger.len(),
-        4 * FeatureId::ALL.len() * PlatformAxis::ALL.len()
+        FrontendShape::ALL.len() * FeatureId::ALL.len() * PlatformAxis::ALL.len()
     );
     let findings = feature_platform_gate_findings(&ledger, &sources, &PLATFORM_GATE_POLICY);
     assert!(findings.is_empty(), "{findings:?}");
@@ -544,11 +544,11 @@ fn the_unregistered_baseline_is_an_exact_live_census() {
 fn the_missing_ceilings_are_a_live_census_of_the_declared_gaps() {
     for frontend in FrontendShape::ALL {
         let ceiling = PLATFORM_GATE_BASELINE.missing_ceiling(frontend);
-        assert!(
-            ceiling > 0,
-            "{}: every shape declares gaps today",
-            frontend.name()
-        );
+        // A shape that delivered every declared gap would legitimately
+        // reach a zero ceiling; none has. The census stays exact
+        // because G6 fails the moment the live count exceeds the
+        // recorded ceiling, and each frontend's own gate test asserts
+        // the live `Missing` count against this number.
         assert_eq!(
             ceiling % PlatformAxis::ALL.len(),
             0,
@@ -645,6 +645,11 @@ fn the_committed_feature_evidence_table_is_structurally_clean() {
 /// the per-process swap charge rendered by all four shapes. Iced and TUI were
 /// anchored in W28-A; W28-P closed the initial GPUI and Bevy pending gaps with
 /// tests that assert the observed charge and the honest dash for missing data.
+/// The NSH batch (ADR-065) anchors the six census features on the fifth
+/// shape's real delivered surfaces (properties open-files/threads facets,
+/// fd-limit saturation, ancestor lineage, service lifecycle confirm round
+/// trip, and the correlated dependency projection), growing the census by
+/// six rows in the same change.
 #[test]
 fn the_first_anchor_batch_is_a_conscious_census() {
     let table = PLATFORM_GATE_POLICY.feature_evidence();
@@ -667,7 +672,7 @@ fn the_first_anchor_batch_is_a_conscious_census() {
     }
     assert_eq!(
         table.anchored_count(),
-        220,
+        226,
         "the anchored batch census moved"
     );
     for (frontend, anchored) in [
@@ -675,6 +680,7 @@ fn the_first_anchor_batch_is_a_conscious_census() {
         (FrontendShape::Iced, 55),
         (FrontendShape::Tui, 55),
         (FrontendShape::Bevy, 55),
+        (FrontendShape::Nsh, 6),
     ] {
         assert_eq!(
             table

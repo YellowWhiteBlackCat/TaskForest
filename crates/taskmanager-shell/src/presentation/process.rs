@@ -6,8 +6,9 @@ use taskforest_core::ProcessItem;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::process::{format_ancestor_lineage, process_ancestor_lineage};
-use taskforest_core::core::process_telemetry::OpenFileEntry;
-use taskforest_core::core::process_telemetry::ProcessResourceSnapshot;
+use taskforest_core::core::process_telemetry::{
+    OpenFileEntry, ProcessResourceSnapshot, ProcessThreadInfo, ThreadState, ThreadWaitKind,
+};
 use taskmanager_application::{ProcessInsightFacet, i18n, i18n::t, project_process_resources};
 
 /// Retrieve and format the ancestor lineage for a target PID from a process inventory.
@@ -72,6 +73,132 @@ pub fn uninterruptible_process_summary(processes: Option<&[ProcessItem]>) -> Opt
     ))
 }
 
+/// Zombie-thread diagnostic for one process's thread facet: a
+/// measured zero (or an empty thread list) yields no line — the
+/// caller omits it instead of claiming a leak that is not there.
+/// Only `Z` threads count; stopped/traced/dead states are distinct
+/// lifecycle facts rendered per row by the facet itself.
+#[must_use]
+pub fn zombie_thread_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    let count = threads
+        .iter()
+        .filter(|thread| thread.state == ThreadState::Zombie)
+        .count();
+    (count > 0).then(|| format!("{}: {count}", i18n::t("proc_insights.zombie_threads")))
+}
+
+/// Off-CPU blocking breakdown over one process's threads: per
+/// wait kind (runqueue, kernel lock, uninterruptible I/O, other),
+/// the blocked-thread count and summed run-queue wait when sampled.
+/// Kinds with no threads are omitted; no classified waits at all
+/// yields no line.
+#[must_use]
+pub fn off_cpu_blocking_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    const KINDS: [ThreadWaitKind; 4] = [
+        ThreadWaitKind::RunQueue,
+        ThreadWaitKind::KernelLock,
+        ThreadWaitKind::UninterruptibleIo,
+        ThreadWaitKind::Other,
+    ];
+    let mut parts: Vec<String> = Vec::new();
+    for kind in KINDS {
+        let mut count = 0usize;
+        let mut total_ns: u64 = 0;
+        let mut sampled = false;
+        for thread in threads
+            .iter()
+            .filter(|thread| thread.wait_kind == Some(kind))
+        {
+            count += 1;
+            if let Some(ns) = thread.run_queue_wait_ns {
+                sampled = true;
+                total_ns = total_ns.saturating_add(ns);
+            }
+        }
+        if count == 0 {
+            continue;
+        }
+        parts.push(if sampled {
+            format!(
+                "{} {count} · {:.1}ms",
+                kind.as_str(),
+                total_ns as f64 / 1_000_000.0
+            )
+        } else {
+            format!("{} {count}", kind.as_str())
+        });
+    }
+    (!parts.is_empty()).then(|| {
+        format!(
+            "{}: {}",
+            i18n::t("proc_insights.off_cpu"),
+            parts.join(" · ")
+        )
+    })
+}
+
+/// Long-term memory trend over one process's shared history samples
+/// (bytes): compares the first-third and last-third finite-sample
+/// means. A relative move of at least 5% classifies as growing or
+/// shrinking; anything smaller is stable. Fewer than six finite
+/// samples (or a non-positive first-third mean) have no trend — the
+/// caller omits the row instead of fabricating a verdict.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrendDirection {
+    Growing,
+    Shrinking,
+    Stable,
+}
+
+/// Shared first-third vs last-third classifier behind the trend
+/// summaries: fewer than six finite samples (or a non-positive
+/// first-third mean) have no trend.
+fn trend_direction(samples: &[f32]) -> Option<TrendDirection> {
+    let finite: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.len() < 6 {
+        return None;
+    }
+    let third = finite.len() / 3;
+    let mean = |part: &[f32]| part.iter().sum::<f32>() / part.len() as f32;
+    let first = mean(&finite[..third]);
+    let last = mean(&finite[finite.len() - third..]);
+    if first <= 0.0 {
+        return None;
+    }
+    let delta = (last - first) / first;
+    Some(if delta >= 0.05 {
+        TrendDirection::Growing
+    } else if delta <= -0.05 {
+        TrendDirection::Shrinking
+    } else {
+        TrendDirection::Stable
+    })
+}
+
+#[must_use]
+pub fn memory_leak_trend_summary(samples: &[f32]) -> Option<String> {
+    let key = match trend_direction(samples)? {
+        TrendDirection::Growing => "proc_insights.memory_trend_growing",
+        TrendDirection::Shrinking => "proc_insights.memory_trend_shrinking",
+        TrendDirection::Stable => "proc_insights.memory_trend_stable",
+    };
+    Some(i18n::t(key).to_owned())
+}
+
+/// Descriptor/handle trend over one process's shared history
+/// samples (counts): the same first-third vs last-third
+/// classifier as the memory trend, so a monotonic handle leak
+/// reads Growing while churn-flat counts stay Stable.
+#[must_use]
+pub fn handle_leak_trend_summary(samples: &[f32]) -> Option<String> {
+    let key = match trend_direction(samples)? {
+        TrendDirection::Growing => "proc_insights.handle_trend_growing",
+        TrendDirection::Shrinking => "proc_insights.handle_trend_shrinking",
+        TrendDirection::Stable => "proc_insights.handle_trend_stable",
+    };
+    Some(i18n::t(key).to_owned())
+}
+
 /// Format the open-file descriptor count against the process's soft/hard limits
 /// from the shared resource projection.
 ///
@@ -134,6 +261,7 @@ pub fn process_insight_facet_label(facet: ProcessInsightFacet) -> &'static str {
         ProcessInsightFacet::Threads => "proc_insights.threads",
         ProcessInsightFacet::OpenFiles => "proc_insights.open_files",
         ProcessInsightFacet::Environment => "prop.environment",
+        ProcessInsightFacet::MemoryMaps => "proc_insights.memory_maps",
     })
 }
 
@@ -258,7 +386,7 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         .target
         .clone()
         .unwrap_or_else(|| unreadable.to_string());
-    if entry.deleted {
+    let mut row = if entry.deleted {
         format!(
             "fd {} [{}] → {} [deleted]",
             entry.fd,
@@ -267,5 +395,38 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         )
     } else {
         format!("fd {} [{}] → {}", entry.fd, entry.resolved_kind(), target)
+    };
+    if let Some(seals) = entry.seals {
+        let names = memfd_seal_names(seals);
+        let decoded = if names.is_empty() {
+            i18n::t("proc_insights.seals_none")
+        } else {
+            names.as_str()
+        };
+        row.push_str(&format!(" · {} {decoded}", i18n::t("proc_insights.seals")));
     }
+    row
+}
+
+/// Decode an `F_SEAL_*` bitmask into seal names joined by `+`.
+/// Unknown bits render as their hex value so nothing is silently
+/// dropped; a zero mask yields an empty string.
+#[must_use]
+pub fn memfd_seal_names(seals: u32) -> String {
+    const KNOWN: [(u32, &str); 4] = [
+        (0x0001, "F_SEAL_WRITE"),
+        (0x0002, "F_SEAL_SHRINK"),
+        (0x0004, "F_SEAL_GROW"),
+        (0x0008, "F_SEAL_SEAL"),
+    ];
+    let mut parts: Vec<String> = KNOWN
+        .iter()
+        .filter(|(bit, _)| seals & bit != 0)
+        .map(|(_, name)| (*name).to_owned())
+        .collect();
+    let unknown = seals & !0x000f;
+    if unknown != 0 {
+        parts.push(format!("0x{unknown:x}"));
+    }
+    parts.join("+")
 }

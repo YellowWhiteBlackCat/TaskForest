@@ -26,12 +26,20 @@ impl ShellApp {
                 self.data.system_revision = self.data.system_revision.saturating_add(1);
             }
             ProjectionSeedFact::Processes(value) => {
-                self.data.processes = value.map(Arc::new);
-                self.data.processes_observed_at_ms = self
+                let observed_at_ms = self
                     .data
                     .snapshot
                     .as_ref()
                     .map_or(0, |snapshot| snapshot.timestamp_ms);
+                if let Some(processes) = &value {
+                    super::batch_fold::processes::record_process_lifecycle(
+                        &mut self.data,
+                        processes,
+                        observed_at_ms,
+                    );
+                }
+                self.data.processes = value.map(Arc::new);
+                self.data.processes_observed_at_ms = observed_at_ms;
                 self.data.process_revision = self.data.process_revision.saturating_add(1);
             }
             ProjectionSeedFact::Services(value) => {

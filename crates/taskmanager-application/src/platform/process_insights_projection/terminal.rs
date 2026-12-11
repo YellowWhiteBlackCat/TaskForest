@@ -10,8 +10,8 @@ use super::{ProcessInsightFacetState, ProcessInsightUnavailable};
 use taskforest_contract::SubmissionErrorKind;
 use taskforest_core::{
     DeviceState, DeviceStatus, FailureKind, ProcessEnvironment, ProcessGpuSnapshot,
-    ProcessIsolation, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceObservations,
-    ProcessResourceSnapshot, ProcessThreads, ResourceObservation,
+    ProcessIsolation, ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles,
+    ProcessResourceObservations, ProcessResourceSnapshot, ProcessThreads, ResourceObservation,
 };
 
 pub(super) fn terminal_network(
@@ -137,6 +137,22 @@ pub(super) fn terminal_environment(
             ProcessEnvironment {
                 state: unavailable_state(*reason),
                 ..ProcessEnvironment::default()
+            },
+            false,
+        ),
+    }
+}
+
+pub(super) fn terminal_memory_maps(
+    state: &ProcessInsightFacetState<ProcessMemoryMaps>,
+) -> (ProcessMemoryMaps, bool) {
+    match state {
+        ProcessInsightFacetState::Pending => (ProcessMemoryMaps::default(), false),
+        ProcessInsightFacetState::Current(value) => (value.clone(), true),
+        ProcessInsightFacetState::Unavailable(reason) => (
+            ProcessMemoryMaps {
+                state: unavailable_state(*reason),
+                ..ProcessMemoryMaps::default()
             },
             false,
         ),

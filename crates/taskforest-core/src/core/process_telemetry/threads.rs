@@ -166,6 +166,16 @@ pub struct ProcessThreadInfo {
     /// Typed classification of the observed wait channel/state.
     #[serde(default)]
     pub wait_kind: Option<ThreadWaitKind>,
+    /// Cumulative voluntary context switches (`voluntary_ctxt_switches`).
+    /// `None` when the provider does not expose the counter; never a
+    /// fabricated zero.
+    #[serde(default)]
+    pub voluntary_context_switches: Option<u64>,
+    /// Cumulative involuntary context switches
+    /// (`nonvoluntary_ctxt_switches`). `None` under the same contract
+    /// as the voluntary counter.
+    #[serde(default)]
+    pub involuntary_context_switches: Option<u64>,
 }
 
 /// The per-thread facet.

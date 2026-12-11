@@ -39,9 +39,8 @@ impl RootView {
         let Some(request) = self.detachable_chart() else {
             return;
         };
-        if let Ok(window) = open_detached_chart(cx, &mut self.detached_chart, request) {
-            self.detached_chart_window = Some(window);
-        }
+        let weak = cx.weak_entity();
+        open_detached_chart(cx, weak, request);
         cx.notify();
     }
 

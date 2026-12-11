@@ -26,6 +26,563 @@
   Docker、Podman、Kubernetes、Flatpak 四种。
 - **依赖**：无；与 `GLASS-08` 独立。
 
+### NSH-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: nsh]：NSH 逐页对齐 GPUI 发布面（自底向上分阶段落实）
+- 波次：0.7.0 NSH 落实（ADR-065 Tier-1 后继面）
+- **背景**：Stage 0 已完成 GPUI 发布面迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
+  三处 `open_window` 改为 spawn 任务）并落地第五前端 `crates/taskmanager-nsh`
+  （`nsh-platform-gpui` 宿主、纯 Rust 根、共享 shell/application 投影）；
+  Stage 1 已按 GPUI census 复刻进程属性面（18 个 Overview 字段、七个 insight
+  facet、owner formatter 拼写、Pending/Unavailable 语义）；Stage 2 已完成
+  Performance 侧栏双行 caption 与选中设备详情投影（标题/副标题/vital line/
+  有序统计行/状态 footer/逐核心 label）、磁盘读写与网络收发方向通道；
+  Stage 2b 已把 Performance 改版为 GPUI 单设备页（选中设备主图 + swap/
+  逐核心/GPU 引擎迷你图 + 电池功率/风扇温度 secondary 通道）；Stage 2c 已补
+  分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）。
+  分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）；Stage 2d 已补
+  SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与 GPUI 一致）。
+  Stage 2e 已补 CPU 详情的包功率与 MSR 子区投影（只读，Ready 才有行）
+  及 MSR 热状态 spec 行。
+  尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互，
+  Stage 3a 已完成 Services 页第一遍对齐（类型化状态行/周期成员标记、
+  状态过滤器、详情行序与诊断行/依赖截断）。
+  Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
+  开流/快照填充/feed 过滤/1Hz follow 轮询，详情文本含日志区，控制条含
+  Refresh/Follow/Pause/Level/Time；Copy/Export 未接）。
+  Stage 4a 已完成 Startup 页第一遍对齐（GPUI 五列 census 文本行：状态/影响
+  证据/来源/命令、shell 所有的状态过滤器与前端本地查询、降级来源说明、
+  启动关键链时间线文本投影；图形瀑布与基线增量未接）。
+  Stage 5a 已完成 Users 页第一遍对齐（GPUI 六列 census 文本行：会话/用户/
+  席位/TTY/家族/登录时间、合并来源通知、Disconnect/Lock 唯一身份门控的
+  确认链与操作反馈状态行；来源通知的重试按钮未接）。
+  Stage 6a 已完成 System 页分区骨架（Dashboard/Hardware/Health 页签与
+  前端本地分区状态、Hardware 分区 owner 系统信息分组文本、Health 分区
+  复用系统健康投影；图形卡片/内存清单/复制 affordance 未接）。
+  Stage 6b 已完成 System Dashboard 分区正文（进程/活跃告警计数行 + 四指标
+  Latest/Peak owner 时间线读数文本，沿用 GPUI 历史卡标签与单位拼写；
+  图形历史网格/窗口选择/指标分页未接）。
+  Stage 7a 已完成目录用量扫描交互（挂载点扫描 pill、扫描中取消、
+  条目钻取，全部经 shell 所有的目录用量效果车道；GPUI 扫描状态门控
+  与钻取根拼接拼写一致）。
+  Stage 7b 已完成来源通知重试按钮（Users 与 Startup 通知行，可重试类
+  失败才出现 Refresh，经共享 shell 刷新车道定向刷新；不可重试类保留
+  retry-after-change 策略行）。
+  Stage 7c 已完成 Services 日志 Copy（可见行文本经平台剪贴板写出，
+  Copied/NoData 类型化反馈行）。
+  Stage 7d 已完成 Services 日志 Export（可见条目 pretty JSON 经诊断包
+  文件运行时写出 `taskmanager-{name}-logs.json`，Nothing/Exporting/
+  Exported/Failed 类型化通知行，drain 轮询完成态）。
+  Stage 8 已完成 Startup 启动时间线图形条（GPUI 瀑布行：段名 + 按
+  `fraction_of_total` 宽度条（最小 2px）+ 时长，untimed/collapsed 仍为
+  文本行；基线增量无 baseline 源未接）。
+  Stage 9a 已完成进程菜单动作组（结束进程树/Kill/Suspend/Resume 经
+  shell 单一确认门，Copy 名称/PID/命令行经平台剪贴板 + 类型化反馈行）。
+  Stage 9b 已完成进程菜单尾组（打开位置 RevealResource、在线搜索
+  OpenUrl（空名类型化反馈）、Linux 信号组经能力门 + 冻结身份提交）。
+  Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
+  偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
+  Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
+  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页/事件面板未接）。
+  Stage 12 已完成告警规则管理器（Alerts 面 Manage 入口、规则行：启停/
+  严重度循环/删除、阈值±5、持续±5s、迟滞±1 步进、磁盘目标循环、
+  默认规则新增，全部经 shell 托管规则编辑缝；规则导入/导出未接）。
+  Stage 13 已完成覆盖声明诚实性审计（15 项特征由 Divergent 升级 Ported：
+  服务日志流/库存状态/单元文件状态、RAPL 功率、GPU 枚举与内存读数、
+  存储挂载审计、磁盘 IOPS/队列/延迟、电池与风扇清单、热区传感器、
+  CPU 频率/缓存拓扑/异构核、换页吞吐速率——均有专用行/通道/面板面渲染）。
+  Stage 14 已完成 Dashboard 指标窗口与统计选择（每页 2 指标的 owner
+  分页规则、上一页/下一页 pill、每图 Latest/Peak 选择 pill；读数行
+  随窗口收敛；事件面板/已保存视图未接）。
+  Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
+  经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
+  Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
+  全部已读与清空，Alerts 面入口带未读计数；与 GPUI 面板同语义）。
+  Stage 17 已完成 Applications 进程状态过滤 pill（All/Running/Sleeping/
+  Stopped/Zombie/Other 六桶经 shell 所有的 `ProcessStatusFilter`，
+  VM 暴露 key token；为已保存视图提供状态维度）。
+  Stage 18 已完成已保存视图面板（内置三预设 + 自定义保存/应用/删除、
+  状态过滤/排序/隐藏列恢复、剪贴板 JSON 导入导出、配置快照恢复
+  与回写，Alerts 面入口）。
+  Stage 19 已完成 Hardware 分区事实行（owner 分组之后追加 GPUI
+  Device 额外事实/CPU 身份与时钟缓存/Memory 模块事实/Storage/
+  Graphics 清单，GPUI 行序与拼写；图形 hero/tiles、SMBIOS 内存
+  清单卡、NPU 清单行与复制 affordance 未接）。
+  Stage 20 已完成 Startup 基线增量行（经 core `segment_deltas`
+  的逐单元 ±ms 增量，基线缺席或单元无对照时不渲染；生产基线源
+  与 GPUI 同为未接线的 opt-in 启动历史通道，共享
+  boot-comparison client 待立项，不在此虚构数据）。
+  Stage 21 已完成 Hardware 的 SMBIOS 内存清单行（shell 所有的
+  请求会话 + owner 行投影，非 Ready 状态不渲染、授权走既有
+  权限中心）、NPU 清单行（成功库存的身份/利用率/引擎/拆分内存
+  行）与 Hardware 复制条（复制渲染正文）；`SmbiosMemorySlots` 与
+  `NpuTelemetry` 升级 Ported，平台门 NSH 缺口基线 105→102。
+  Stage 22 已完成系统页导出快照（当前快照 + 进程表经 app-host
+  快照导出会话写出 `taskmanager-snapshot`，queued/busy/failed/
+  success 类型化通知行与 drain 完成折叠；无会话或无快照时为
+  类型化不可用）。头部动作审计：About/SystemAbout/Diagnostics
+  已由全局菜单覆盖，图表 detach-to-window 为 GPUI 多窗能力，
+  NSH 单根架构以模态图对话框覆盖查看面（分离窗口不移植）。
+  Stage 23 已完成 Hardware 参数磁贴行（GPUI `build_tiles` 文本
+  镜像：CPU 紧凑品牌 + 物理/逻辑核与基频、内存容量 + 模块类型
+  或速度、存储总量、图形首卡 + 显存，四行常驻、缺失为诚实破折
+  号；hero 卡为既有事实的图形排版，仍未接）。
+  Stage 24 已完成 Hardware hero 身份行（GPUI hero 卡文本镜像：
+  产品名/主机名标题、主机名·系统·内核副标题、虚拟化徽章行，
+  置于正文之首；卡片图形几何仍未接，实机 capture 走单列
+  `RECV-0703`）。
+  Stage 25 已形式化 GPUI 0.3 离线回归矩阵（`NSH-0702`）：GPUI 侧
+  scoped nextest（gpui/ui-contract/ui）1205/1205 全绿、NSH 115/115
+  全绿，逐页 census 对照表写入 `crates/taskmanager-nsh/README.md`；
+  本条保持 `OPEN`（standard 档环境项与实机 capture 仍单列）。
+  Stage 26 已完成硬切换前审计（结论：不切换）：按 STANDARDS §8
+  八问核查——平台中立代码 + GPUI host（本机仅 x86_64 实证，
+  发布矩阵仍排除 NSH，packaging 已 stage-verified）、单一 owner
+  与零伪造数据经守卫全绿、quick gate 全绿（standard 档未跑）；
+  抽查修复一处真缺口（CpuInstructionFeatures 未渲染 → CPU 分区
+  补指令集行），并与 FirmwareSecureBoot 一同升级 Ported（锁定
+  断言齐备）；BatteryRemainingTimeEstimate/MemoryCompressionZswap
+  已有专用行但无锁定测试，保持 Divergent 待补测。图形卡片几何、
+  SUMMARY_ONLY 余项、standard 门禁与实机 capture 未闭环前 GPUI
+  保持发布面（ADR-065）。
+  Stage 27 已补齐审计遗留的锁定测试并升级声明：
+  BatteryRemainingTimeEstimate（time_to_full/time_to_empty 行随
+  类型化观测出现/消失）与 MemoryCompressionZswap（压缩比与
+  zswap 开关行随观测出现/消失）由 Divergent 升级 Ported；
+  `perf::{dynamic,memory}` 模块为测试可见性放宽至 pub(crate)。
+  Stage 28 已完成设置面对照审计：GPUI settings 十四个分区
+  （appearance/fonts/density/ui_size/rendering/history/
+  notifications/privilege_center/refresh/shortcuts/devices/
+  graphs/units/zero_values）的每一轴在 NSH 都有对应开关或循环
+  并经同一 config 快照持久化；新增完整性 census 测试逐轴锁定
+  （布尔翻转 + token 循环 + 安静时段），快捷键图例由 owner
+  `command_help` 行覆盖。形态差异仅呈现形式（全页表单 vs
+  文本条），事实与 token 一致。
+  Stage 29 已完成对话框/菜单面审计：GPUI 十一类窗口面
+  （Settings/Help/SystemAbout/About/FirstRun/RunTask/
+  DiagnosticBundle/ServiceDetails/DiskSmart/DashboardPanel/
+  ProcessAffinity）在 NSH LocalBar 均有对应面；审计发现真缺口
+  并已补齐——Applications 列可见性下拉（Choose columns）：
+  十六列逐列开关经 config 快照持久化（GPUI dropdown 文本镜像，
+  身份列不可隐藏、Swap 策略隐藏时禁用，session 双重门控）。
+  Stage 30 已完成 Hardware 图形卡片渲染：桥梁侧结构化
+  `HardwareView`（hero 块 + 参数磁贴行 + 分区卡片组，GPUI 页序）
+  驱动根视图卡片块渲染，文本正文由同一结构 flatten 以保持复制/
+  导出与卡片一致；实机视觉对比仍单列 `RECV-0703`，不阻塞本条。
+  Stage 31 已运行 standard 门禁并如实记录（`NSH-0702`）：115 档
+  中 114 PASS、SKIP 为已退役探针与无 capture 收据的 presentation
+  项，唯一 FAIL 为 `ui-route`——UI 边界自基线 `ff8ddf` 变更后
+  要求 `--with-gui` 四前端交互验收（240m 驱动，属既定环境项，
+  非 NSH 回归），fail-fast 位于末档故全档实际执行完毕。本条与
+  `NSH-0702` 保持 `OPEN` 至该验收跑通（或所有者将其改判 manual）。
+  Stage 32 已完成 SUMMARY_ONLY 余项抽查收口：抽查
+  StorageTrimDiscardSupport/MemoryChannelSymmetry/
+  CpuThermalBoostStatus/ProcessFreezeThawControl/
+  DirtyWritebackFlow/UserServiceAggregation/PowerProfilesDaemon
+  七项——NSH 均无专用渲染面，GPUI 同为 summary 级声明（无 core
+  事实或同级未交付），声明诚实、无廉价升级项；余项属共享
+  vocabulary 缺口而非 NSH 独有遗漏，逐项交付须各自专用面 +
+  锁定测试独立立项，不在本追赶线内虚报 Ported。
+  Stage 33 已完成第二批抽查升级：ThermalThrottleEvents（CPU
+  详情热节流行随 package/core 计数观测）与 GpuThrottleReasons
+  （GPU 详情节流原因行随类型化观测）补锁定测试；前者由
+  Divergent 升级 Ported（GPUI 同级为 reference 渲染面），后者由
+  Unsupported 修正为 Divergent summary 级（与 GPUI 声明层级
+  一致，行已渲染）；平台门 NSH 缺口基线 102→99。
+  Stage 34 已完成第三批抽查升级：CpuCStateAnalysis（CPU 详情
+  空闲状态行随类型化 residency 观测，与 GPUI 同一 owner 摘要）、
+  ServiceFailureDiagnosis（服务详情 result/exit 诊断行）、
+  ServiceRestartChurn（restart_count 行）补锁定测试并由
+  Divergent 升级 Ported（三项 GPUI 同为 reference 渲染面）。
+  NetworkRollingBandwidth/MultiFormatExport/ProcessWakeupFrequency
+  本批未达升级门槛（渲染深度或事实面不足），保持声明待后续。
+  Stage 35 已完成第四批抽查升级：ServiceTimerSchedule（next
+  trigger 行）、ServiceSocketActivation（triggered_by 套接字行）
+  补锁定测试并升级 Ported；ProcessEfficiencyMode 补齐菜单项
+  （经 shell batch 门，单选直提不 arm 确认，锁定测试断言该语义）
+  并升级 Ported。
+  Stage 36 已完成第五批抽查升级：PsiMultiWindowTelemetry（CPU
+  详情 some/full 多窗口 PSI 行）、PressureLoadAverageNormalized
+  （归一化负载行）、CpuInterruptAffinityBalance（中断行）补
+  锁定测试并由 Divergent 升级 Ported（三项 GPUI 同为 reference
+  渲染面，同一 owner 摘要）。
+  Stage 37 已完成第六批抽查升级：PressureSaturationGrade 与
+  MemoryThrashingHealthScore 由 Hardware 设备区既有健康分数行
+  覆盖（同一 owner 摘要含饱和等级与 MemoryFullStall 扣分）；
+  补锁定测试（种子化内存 full-stall 压力断言扣分种类与正文
+  逐字摘要）并升级 Ported。PressureDStateRatio/
+  VirtualMemoryFsCapacity/RaidPoolTopology/NetworkRollingBandwidth/
+  MultiFormatExport 本批查无 NSH 专用行，保持声明待后续。
+  Stage 38 已完成第七批抽查升级：ServiceCgroupResourceLimits
+  （服务详情 cgroup 内存上限行，current/max owner 格式）与
+  StorageTopAccessedFiles（目录用量面板 Top 条目行，owner 尺寸
+  格式断言强化既有测试）补锁定测试并升级 Ported。
+  StorageIoStallDiagnosis/StorageSpaceDepletionCountdown 本批
+  查无专用行，保持声明待后续。
+  Stage 39 已完成批量历史导出面：shell 组合轨在 batch 会话状态
+  中保留已接受的终态结果（owner 权威），NSH drain 后按 request
+  id 恰好一次折叠进有界 ProcessBatchHistory（core owner），呈现
+  GPUI 同款本地化回执并刷新进程页；Applications 操作条新增
+  批量历史复制按钮（JSON 序列化经剪贴板，typed 失败行回显），
+  MultiFormatExport 补锁定测试（回执拼写、导出载荷与 owner
+  序列化逐字一致）并升级 Ported。NetworkRollingBandwidth 本批
+  查无 GPUI/NSH 滚动窗口渲染面，保持声明待后续。
+  Stage 40 已完成第八批抽查升级：DiskReadOnlyFailureAlert（System
+  健康面只读文件系统行，seed_shell_health 夹具锁定挂载点/类型/
+  状态标签）与 PressureNativeAlertIntegration（新增桌面通知
+  drain：shell typed 队列经平台原生通知端口以 GPUI 同款
+  severity 前缀标题投递，demo 无平台仍排空队列；即时 CPU 规则
+  触发后队列被 NSH 消费的锁定测试）补锁定测试并升级 Ported。
+  ProcessOwnerCredentials/ProcessCoreDump/ProcessIoPriority/
+  ProcessTrimWorkingSet/ProcessFreezeThawControl/ServiceStateMachine/
+  ProcessCustomLabel/ProcessAutoRestartRule/CpuThermalBoostStatus/
+  GlobalFdPoolCapacity（NSH 仅逐进程 open-files 饱和行，非系统
+  级 FD 池）/HardwareTopologyTree（仅拓扑汇总行，非 socket→NUMA
+  →core→thread 树）等本批查无专用渲染面，保持声明待后续。
+  Stage 41 已完成第九批抽查升级：DiskDeviceTopology（存储面
+  设备行与分区面板行同源投影，种子化磁盘锁定设备身份行 +
+  分区设备/挂载点/类型行）补锁定测试并升级 Ported。本批另查
+  OomImminentWarning（无系统级预警面，仅 health-score 扣分行）、
+  ThreadSchedulingNiceAffinity（NSH 仅逐进程 Nice 列，非逐线程
+  控制面）、ThreadZombieDetection（NSH 仅进程级 zombie 状态
+  过滤，非逐线程诊断面），及 smaps/memfd/epoll/futex/TLS/
+  allocator 等 token 均无渲染痕迹；SUMMARY_ONLY 余项（约 110
+  项）经各批抽查均无 NSH 专用渲染面，保持诚实声明，待逐项
+  交付而非批量升级。
+  Stage 42 已完成第十批抽查升级：ProcessOwnerCredentials
+  （Applications 表 User 列与属性 Overview User 字段均读 canonical
+  owner 元数据，缺失为诚实破折号；种子化 opaque owner 锁定
+  双面渲染）补锁定测试并升级 Ported。ProcessCgroupResourceLimiting
+  （需 cgroup v2 限额配置面）、UserServiceAggregation（投影无
+  scope 字段）、EnterprisePrivacyRedaction（无历史合规面）、
+  MemoryDirtyPagePressure（无 owner 计算面）本批查无可绑定
+  渲染，保持声明待后续。
+  Stage 43 已完成内存通道填充判定面：Hardware 内存清单在
+  owner 槽位行（locator 即 ChannelA/ChannelB 分配）之后，
+  按已填充模块的 Channel* locator 前缀派生通道判定行
+  （distinct 通道计数与列表；无通道标识符时诚实缺席、绝不
+  编造），新增 system.memory_channels 双语词条；种子化清单
+  锁定双通道判定与双 locator 行，MemoryChannelSymmetry
+  升级 Ported。
+  Stage 44 已刷新 NSH-0702 回归矩阵证据：GPUI scoped 批次
+  于 0.3 线上重跑仍 1205/1205 全绿（无漂移），NSH census
+  134/134；NSH README 快照计数与模块图同步到当前模块面
+  （batch_history/notifications/hardware_view 等）。
+  Stage 45 已完成 GPU 节流原因声明升级：Performance GPU 详情
+  的 gpu.throttling 专用行（owner throttle-reason 文本、无原因
+  时整行缺席、绝不编造）及 Stage 33 既有锁定测试（有原因/
+  无原因双面）齐备，GpuThrottleReasons 由 Divergent 升级
+  Ported（GPUI 参考面同为 Reference）。DirtyWritebackFlow/
+  StorageIoStallDiagnosis/HeterogeneousInterconnectArchitecture/
+  OffCpuBlockingAnalysis 本批查无 owner 数据面，保持声明。
+  Stage 46 已补齐优先级变更动作面：复核发现 ProcessPriorityMapping
+  既有 Ported 声明仅由渲染面支撑（Nice 列/调度策略），而规格
+  含 typed priority-change action；Applications 操作条新增
+  High/Normal/Low 三档按钮（core PriorityTier::ALL 顺序与词条，
+  经同一 shell batch gate 单行立即提交不 arm 确认门），census
+  测试扩展断言，声明自此两面齐备。
+  Stage 47 已审计既有 Ported 声明的规格完整性并修正一处过宽
+  声明：ProcessSchedulerPolicy 规格含 typed policy-change
+  action，但 owner 无调度策略变更 API（shell process_requests
+  与 GPUI 参考面均仅渲染 SchedPolicy 字段），NSH 既有 Ported
+  仅由渲染半面支撑，现降级 Divergent 待 owner 动作面落地
+  后重新升级（平台门基线 99 不变）。同批复核 ProcessAffinityMask
+  （亲和性读写动作齐备）、ProcessTreeKill、ProcessLogicalPhysicalIo
+  声明与规格相符，保持不变。
+  Stage 48 已补齐服务生命周期动作面：复核发现 ServiceLifecycleControl
+  既有 Ported 声明下 NSH 服务栏仅提供 Stop/Restart，而规格要求
+  start/stop/restart 加 enable/disable 五动作；现按 GPUI 顺序补
+  Start/Enable/Disable 按钮（经同一 shell 确认门，overlay 新增
+  start/enable 专属双语确认词条，此前误用 stop 文案）、抽
+  service_control_button helper 至 bars/service_details.rs，
+  新增锁定测试断言三动作各自 arm 专属标题，声明自此五面齐备。
+  Stage 49 已完成两阶段终止声明审计与通知状态面锁定：
+  ProcessTwoPhaseTermination 规格含 bounded-timeout 后升级
+  SIGKILL，但已核 Linux 平台 End 仅单次 SIGTERM（其
+  finish_with_escalation 系权限升级而非终止升级），Windows/
+  macOS 未见等待后升级实现，owner 两阶段语义不存在，声明
+  由 Ported 降级 Divergent 待平台面落地（基线 99 不变，GPUI
+  Reference 同为渲染侧声明）。同时锁定 PressureNativeAlertIntegration
+  后半句：投递禁用时即时 CPU 规则仍触发告警、队列为空且
+  Alerts 面行可见（136 测）。SandboxEnvironmentDetection
+  渲染面（properties 沙箱指标+详情摘要）复核相符。
+  Stage 50 已完成 Ported 声明规格审计收口：全部 Ported 特征
+  规格经动作半句与第二分句双扫复核，Stage 46–49 三处修正
+  （优先级动作补齐、调度策略与两阶段终止降级）之外余项均
+  相符；BatteryPowerInventory 补双面锁定测试（capacity/power/
+  voltage/cycles/health 五字段 typed 观察跟随 + 未观察缺席），
+  ProcessCompoundFilter 限定符语法由 shell 共享解析器权威
+  拥有、MemoryBreakdownRssPss 派生共享列在册，审计闭环。
+  Stage 51 已完成 NUMA 内存分布面：CPU 详情新增逐包
+  NUMA 行（主节点本地内存容量 + 命中率，owner quantity/
+  percent 格式，未观察不渲染、主节点缺失回退包标识），
+  新增 cpu.numa_* 双语词条；锁定测试断言夹具双行与清空后
+  缺席，NumaMemoryDistribution 由 Unsupported 升级 Ported
+  （GPUI 参考面该项仍 Unsupported，NSH 超出参考面交付），
+  平台门 NSH 缺口基线 99→96 并同步 pinned Unsupported 集。
+  Stage 52 已完成历史百分位聚合面：Dashboard 读数行在
+  Latest/Peak 之外新增 P50/P90/P99（对共享 TimelineSeries
+  samples 的 nearest-rank 纯折叠，空序列为 typed 不可用），
+  新增 dashboard.p50/p90/p99 双语词条；锁定测试从同一
+  samples 独立计算 P50 并断言渲染，TelemetryPercentileAggregation
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  平台门基线 96→93 并同步 pinned 集。
+  Stage 53 已完成逐进程 GPU 归因声明升级：复核发现 properties
+  GPU facet 早已双面渲染（逐设备 utilization + VRAM 内存归因、
+  逐引擎 usage + 累计时间）且 census 测试以夹具行锁定
+  （VRAM:/render 38% 8.0s/video 0% 1.5s），渲染与证据齐备，
+  ProcessGpuAttribution 由 Unsupported 升级 Ported（GPUI
+  参考面仍 Unsupported），平台门基线 93→90 并同步 pinned 集。
+  ListeningPortTopology/UnresponsiveAppDetection 本批查无
+  可绑定渲染面（监听拓扑无专用行、响应性投影无进程标记），
+  保持声明。
+  Stage 54 已完成 Ported 字段级审计并修正 NUMA 键控：
+  全部 Ported 规格反引号字段与 NSH 源码存在性双扫，仅
+  NumaMemoryDistribution 的 numa_node_ids 与
+  ThermalThrottleEvents 的 count 字段未在 NSH 出现——后者
+  由 owner 汇总函数消费（Stage 33 锁定）属正常绑定；前者
+  为真缺口：多节点包（SNC/NPS）的行现按全部节点标识键控
+  （容量仍为包总计，绝不编造逐节点拆分），测试断言
+  "0, 1" 键控行。
+  Stage 55 已完成剩余池发掘扫描收口：对 Divergent/Unsupported
+  余项做第三轮系统扫描（owner 数据 token、规格字段存在性、
+  平台语义核查三法并用），MemoryLeakTrend（无 owner 趋势规则，
+  前端自创阈值属错层）、ListeningPortTopology（无系统级套接字
+  聚合投影）、ThreadContextSwitchRates（ProcessThreadInfo 无
+  上下文切换计数）、NpuInferenceTelemetry（NpuDevice 无队列/
+  延迟字段）、UseBottleneckAttribution（无 owner USE 计算）等
+  均无可绑定数据面，声明维持；特征计数定格 80 Ported /115
+  Divergent /30 Unsupported，README 已知差距段与矩阵快照
+  同步刷新（NSH 139/139）。
+  Stage 56 已完成内存泄漏趋势跨层交付（首个 owner 规则新建
+  项）：shell presentation 新增 memory_leak_trend_summary
+  纯规则（首末三分之一均值相对差 ≥5% 判增长/下降，否则平稳；
+  <6 有限样本无趋势行、绝不编造），NSH 属性面绑定趋势行
+  （proc_insights.memory_trend 双语词条组）；shell 与 NSH
+  双层锁定测试（上升/下降/平稳/稀疏/NaN 过滤），
+  MemoryLeakTrend 由 Unsupported 升级 Ported（GPUI 参考面
+  仍 Unsupported），平台门基线 90→87 并同步 pinned 集。
+  Stage 57 已完成逐线程上下文切换跨层交付：
+  ProcessThreadInfo 新增 voluntary/involuntary 累计计数
+  （serde 默认缺省=typed 缺席），Linux provider 从任务
+  status 文件填充（解析器锁定测试），NSH threads facet
+  行尾渲染 vol/invol 计数（单侧缺失为共享破折号，双语
+  proc_insights.ctx_switches 词条）；ThreadContextSwitchRates
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 87→84 并同步 pinned 集。注：计数为累计值而非速率
+  （速率需采样区间折算，留待 shell 历史折叠层）。
+  Stage 58 已完成套接字队列深度跨层交付：
+  ProcessConnection 新增 send/recv queue 字节字段（手动
+  wire 同款条件序列化、旧载荷缺省缺席），Linux provider
+  从 socket 表 tx/rx 列填充（解析器锁定测试含畸形列形），
+  NSH 连接行渲染 queue send/recv（单侧缺失破折号，双语
+  proc_insights.queue_backlog 词条）；SocketQueueBacklog
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 84→81 并同步 pinned 集。顺带补齐 Stage 57 漏检的
+  iced 三处 ProcessThreadInfo 字面量。
+  Stage 59 已完成 USE 瓶颈归因跨层交付（第三个 owner 规则
+  新建项）：shell presentation 新增 use_bottleneck_summary
+  纯规则（PSI some avg10 最高资源命名瓶颈，cpu→memory→io
+  破平，无观察为 None 不编造），NSH 健康面绑定归因行
+  （system.use_bottleneck 双语词条）；shell 与 NSH 双层
+  锁定测试，UseBottleneckAttribution 由 Unsupported 升级
+  Ported（GPUI 参考面仍 Unsupported），基线 81→78 并同步
+  pinned 集。
+  Stage 60 已完成监听端口拓扑跨层交付：core 新增
+  ListeningSocket typed fact 与 SystemSnapshot.listening_sockets
+  字段（由 network observation 携带，旧 payload serde default
+  空清单），Linux network domain collector 从
+  /proc/net/{tcp,tcp6,udp,udp6} 解析 TCP listener 与 bound UDP
+  并按 socket inode 扫描 /proc/<pid>/fd 归属进程（无归属诚实
+  pid None，256 上限确定性排序），NSH 网络详情追加监听端口行
+  （归属 pid/名称、双 pid 同端口冲突标注，双语词条
+  net.listening_ports/net.port_conflict）；Linux 假 proc 树锁定
+  测试与 NSH demo fixture 渲染测试，ListeningPortTopology 由
+  Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），基线
+  78→75 并同步 pinned 集。
+  Stage 61 已完成 Unix 套接字对端拓扑交付：NSH 网络 facet 在
+  常规连接行之外追加本地套接字拓扑段（proc_insights.unix_sockets
+  双语词条），按 listener/connected 状态渲染路径或 inode
+  （provider_key 无数字 inode 时破折号），数据面即已交付的
+  ProcessNetworkSnapshot 本地连接行（Linux /proc/net/unix +
+  fd inode 过滤）；UdsPeerTopology 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 75→72 并同步 pinned 集。
+  Stage 62 已完成 VMA 内存映射 facet 跨层交付（新增第八 facet）：
+  core 新增 MemoryRegion/ProcessMemoryMaps typed fact（512 上限、
+  truncated_count、is_shared_memory 判定），application 新增
+  MemoryMaps facet 事件/请求端口（绑定既有 memory.vma-map
+  capability）、投影与终局物化、platform-runtime lane/spawn/
+  binding 接线，Linux provider 从 /proc/<pid>/maps 解析并按
+  start_token 锁定身份（假 proc 树锁定测试含畸形行过滤），
+  NSH/GPUI/Iced/Bevy 四前端各有诚实 facet 渲染（NSH 同步
+  8/8 census）；MemoryVmaMap 由 Unsupported 升级 Ported，
+  基线 72→69 并同步 pinned 集。顺带清除 bridge.rs 的
+  ProcessBatchAction 跨 crate pub use 转发（Stage 39 遗留，
+  重导出门禁）与 Iced 选择器计数。
+  Stage 63 已完成 SysV 共享内存系统清单跨层交付：core 新增
+  SysvShmSegment typed fact（kernel pid 0 诚实 None）与
+  SystemSnapshot.sysv_shm_segments 字段（memory observation
+  携带，旧 payload serde default 空），Linux memory domain
+  collector 解析 /proc/sysvipc/shm（256 上限按 id 排序，Stale
+  携带上次清单），NSH 内存详情追加共享内存段行（大小/连接数/
+  属主 pid，双语词条）；Linux 解析锁定测试与 NSH demo 渲染
+  测试，SharedMemorySegments 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 69→66 并同步 pinned 集。
+  Stage 64 已完成 GPU 详情面审计升级（声明审计）：NSH GPU
+  详情页已渲染逐引擎利用率（含 VideoDecode/VideoEncode  codec
+  引擎）、核心温度、功耗、核心时钟、驱动/VBIOS 与
+  OpenGL/Vulkan 运行时版本六面，逐项核对语义规格后将
+  GpuEngineUtilization/GpuTemperatureReadout/GpuPowerDraw/
+  GpuCoreClockFrequency/GpuCodecUtilization/GpuFirmwareApiRuntime
+  六项由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 66→48 并同步 pinned 集；新增详情锁定测试覆盖温度/
+  时钟/VBIOS/API 行与种子注入的功耗与逐引擎行（测试拆入
+  bridge_detail_tests.rs）。
+  Stage 65 已完成 GPU 客户端清单跨层交付：core 新增
+  GpuClientProcess typed fact（pid/comm/渲染设备/client-id/
+  fdinfo 显存，读不到诚实 None）与 SystemSnapshot.gpu_clients
+  字段（GPU observation 携带，旧 payload serde default 空），
+  Linux GPU domain collector 扫描 /proc/*/fd 的 /dev/dri/* 设备
+  fd 并解析 fdinfo（drm-client-id 与 drm-vram-memory/drm-memory/
+  drm-gtt-memory 优先序，256 上限确定性排序，Stale 携带上次
+  清单），NSH GPU 详情追加客户端行（首适配器承载、行带设备
+  节点，双语词条 gpu.clients）；假 proc 树锁定测试与 NSH demo
+  渲染测试，GpuProcessClients 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 48→45 并同步 pinned 集。
+  Stage 66 已完成进程生命周期追踪跨层交付：shell presentation
+  新增纯差分规则 process_lifecycle_events（按 pid+start-token
+  身份判定 started/exited/exec，pid 复用同刻报 exit+start，
+  同 token 改名报 exec，无 token 时按 pid+name 诚实差分），
+  store 在每次进程快照替换前派生并保留 256 条有界追踪
+  （live fold 与 fixture seed 双通道同走该派生），NSH 事件面在
+  告警行之后追加追踪行（trace.* 双语词条，分区各自预算）；
+  shell 差分单元测试与 NSH 事件面锁定测试，
+  ProcessEventTrace 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 45→42 并同步 pinned 集。
+  Stage 67 已完成 GPU reset 计数清单跨层交付：core 新增
+  GpuResetReadout typed fact（设备/来源/计数原样，驱动不暴露
+  计数器时无行不编造 0）与 SystemSnapshot.gpu_resets 字段
+  （GPU observation 携带，serde default 空），Linux GPU domain
+  collector 扫描 /sys/class/drm/card<N>/device 的 reset_count/
+  gpu_reset_count/engine_reset_count 与 i915 error 文件
+  Reset count 行（连接器目录跳过，64 上限确定性排序），NSH
+  GPU 详情追加 reset 行（gpu.resets 双语词条）；假 sysfs 树
+  锁定测试与 NSH demo 渲染测试，GpuResetTdrLogs 由 Unsupported
+  升级 Ported（GPUI 参考面仍 Unsupported），基线 42→39 并
+  同步 pinned 集。
+  Stage 68–89 继续按同一自底向上节奏交付，二十二个阶段各自独立提交推送
+  （`611a7775` 起至 `9d32ed4b`）：GPU PCIe 链路读数与降级判定、OOM 预警、
+  dirty/writeback 流量、全局 FD 池、D 状态计数与占比、虚拟文件系统 backing
+  分类、服务状态机/EPP/拓扑树/滚动带宽审计升级、逐设备 TRIM、SysV 与 POSIX
+  消息队列、内存规整停顿与 THP 缺页、命名信号量、内核文件锁、IPC 缓冲饱和
+  判定、MAC 标签审计升级、僵尸线程判定、句柄泄漏趋势、off-CPU 阻塞分解、
+  memfd seals 解码。其中 Stage 80–89 均为 Divergent→Ported 升级或新事实交付。
+  **基线记账更正**：Stage 69–79 每阶段把平台门 NSH `Missing` 基线下调三格
+  直至 0，但这些阶段全是 `Divergent`→`Ported` 升级——`Divergent` 折叠为
+  `Partial`、从不产生 `Missing` 单元，NSH 的十二个 `Unsupported` 声明自
+  Stage 68 起从未减少（十二特性 × 三平台 = 36 单元）。基线因此被错误记到 0，
+  NSH 自己的门禁测试自 Stage 69 起一直以
+  `MissingCeilingExceeded { counted: 36, ceiling: 0 }` 失败；`ef3235c7` 把
+  基线恢复为实况 36 并在注释与 NSH README 写明“只有真正交付
+  `Unsupported` 声明才能下调该基线”。覆盖声明的实况为 225 特性中
+  120 `Ported` / 93 `Divergent` / 12 `Unsupported`。
+  Stage 74 新增的 tmpfs fixture 条目遗漏了三处计数断言与三处 capture marker
+  的 `== 3` 判定（后者使 storage-health / sensor-center 抓拍场景永不 ready），
+  `6007a4f7` 一并修正。`2b60f397` 把 NSH bridge 四处内联 owner 路径改为
+  模块边界 `use`（inline-path 门禁由 FAIL 转 PASS）。
+  尚未完成：
+  对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
+  Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
+  目检、SUMMARY_ONLY 余项）。
+- **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
+  语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
+  census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口
+  关闭的前置。
+- **验收依据**：每一页的 GPUI pure builder（caption/stats/vital/footer）在 NSH
+  census 测试中有对应断言；未渲染的面在 `feature_coverage.rs` 保持
+  `Divergent`/`Unsupported` 诚实声明，渲染后才升级；NSH 测试全绿且 quick gate
+  该阶段 scoped 子集干净。
+- **明确不做**：不 fork 词典、design token 或图标语义（ADR-063 单一权威）；不让
+  NSH 直读 OS 源；全部页面 parity 完成前不做 GPUI→NSH 硬切换、不进 release
+  matrix（ADR-065）。
+
+### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
+- 波次：0.7.0 GPUI 0.3 迁移收口
+- **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
+  窗口打开站点已改为 spawned async task；后续 NSH 各阶段都会触碰共享投影与
+  图表面，需要一条在 0.3 线上可重复的全页回归证据链，防止迁移回退或共享面漂移。
+  Stage 25 已形式化矩阵：GPUI scoped nextest 1205/1205 全绿（2026-12-11
+  离线运行）、NSH 同 fixture census 115/115 全绿、逐页对照表落
+  `crates/taskmanager-nsh/README.md`；本条保持 `OPEN` 至 standard 档
+  环境项记录闭环（实机 capture 仍走 `RECV-0703`）。
+  Stage 31 已跑 standard 全档：114/115 PASS（SKIP 为退役探针与无
+  收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 四前端交互验收
+  （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
+  Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
+  矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
+  Stage 41 分区拓扑升级后 132/132 全绿；
+  Stage 42 所有者凭据升级后 133/133 全绿；
+  Stage 43 内存通道判定升级后 134/134 全绿；
+  Stage 44 矩阵重验：GPUI scoped 1205/1205、NSH 134/134；
+  Stage 45 GPU 节流原因升级后仍 134/134 全绿；
+  Stage 46 优先级动作补齐后仍 134/134 全绿；
+  Stage 47 调度策略声明审计修正后仍 134/134、ui-contract
+  207/207 全绿；
+  Stage 48 服务生命周期动作补齐后 135/135 全绿；
+  Stage 49 两阶段终止审计修正 + 通知状态面锁定后 136/136
+  全绿；
+  Stage 50 声明审计收口（电池 inventory 锁定）后 137/137
+  全绿；
+  Stage 51 NUMA 分布交付后 138/138、ui-contract 207/207
+  全绿（基线 96）；
+  Stage 52 百分位聚合后 139/139、ui-contract 207/207 全绿
+  （基线 93）；
+  Stage 53 GPU 归因升级后 139/139、ui-contract 207/207 全绿
+  （基线 90）；
+  Stage 54 字段级审计与 NUMA 多节点键控修正后仍 139/139
+  全绿；
+  Stage 55 发掘扫描收口与计数同步（无代码变更，139/139）；
+  Stage 56 内存泄漏趋势交付后 NSH 140/140、shell 390/390、
+  ui-contract 207/207 全绿（基线 87）；
+  Stage 57 上下文切换交付后 NSH 141/141、ui-contract
+  207/207 全绿（基线 84）；
+  Stage 58 队列深度交付后 NSH 142/142、ui-contract 207/207
+  全绿（基线 81）；
+  Stage 59 USE 瓶颈归因交付后 NSH 143/143、shell/ui-contract
+  全绿（三包 741 测试，基线 78）；
+  Stage 60 监听端口交付后 NSH/core/ui-contract/shell 四包
+  1429 测试全绿、Linux 网络域锁定测试通过（基线 75）；
+  Stage 61 Unix 对端拓扑交付后 NSH/ui-contract/shell 三包
+  743 测试全绿（基线 72）；
+  Stage 62 VMA 映射交付后全仓 7738 测试中本阶段相关全绿
+  （余 8 项为 polkit 探针/权限/文件系统等宿主环境失败，
+  与本阶段无关；基线 69）；
+  Stage 63 SysV 清单交付后 NSH/core/shell/Linux/ui-contract
+  五包 2366 测试通过（4 项既知 Linux 环境失败除外；基线 66）；
+  Stage 64 GPU 审计升级后 NSH/ui-contract 355 测试全绿（基线 48）；
+  Stage 65 GPU 客户端清单交付后五包 2369 测试通过（4 项既知
+  Linux 环境失败除外；基线 45）；
+  Stage 66 进程追踪交付后 shell/NSH/ui-contract 750 测试全绿
+  （基线 42）；
+  Stage 67 GPU reset 清单交付后五包 2374 测试通过（4 项既知
+  Linux 环境失败除外；基线 39）；
+  Stage 68–89 期间 NSH 自身测试保持全绿（Stage 89 实测
+  `taskmanager-nsh` 169/169、`taskmanager-ui-contract` 207/207）；
+  官方 `gpui` 0.3.0 迁移（`52acffec`、`531323c3`）落地后的
+  GPUI scoped 批次已重新跑完，`taskmanager-gpui` +
+  `taskmanager-ui-contract` + `taskmanager-ui` 为 1205/1205 全绿；
+  NSH 后端链（`nsh-platform-gpui` → `gpui-fast` 0.1.22 → `gpui-pre`
+  0.3.16）仍钉在上游，crates.io 上 `gpui-fast` 尚无官方 0.3 版本，
+  NSH 后端迁移官方 0.3 仍属外部阻塞；前端 GPUI 0.3 迁移本身已有
+  离线回归证据。
+  本条仍 `OPEN`。
+- **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
+  System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
+  窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走
+  `RECV-0703` 单列，不阻塞本条。
+- **验收依据**：GPUI 侧 scoped nextest（gpui/ui-contract/ui）全绿；NSH 对同一
+  fixture 的 census 断言与 GPUI pure builder 逐行一致；quick gate standard 档的
+  已知环境项（`--with-gui` capture、lockfile advisory）如实记录，不冒充通过。
+- **依赖**：`NSH-0701` 各阶段提交；与 `GPUI-0701`（0.7 平台新事实参考面接线）同线推进。
+
 ### CORE-61 `OPEN` [line: mainline] [version: 0.7.0] [kind: release] [target: core]：`taskforest-*` 首次 crates.io 发布
 - 波次：0.7.0 独立库发布
 - **背景**：0.6.0 已完成 `taskforest-*` 命名空间硬切断与 20/20 semver 通过，但 crates.io

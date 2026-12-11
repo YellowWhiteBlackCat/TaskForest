@@ -212,6 +212,21 @@ receipt_hash() {
         "$RECEIPT"
 }
 
+mode_bits_enforced() {
+    # Probe once whether this filesystem enforces POSIX permission bits at
+    # all. exFAT/NTFS mounts (fuseblk) report a fixed mode regardless of
+    # chmod, so comparing stat against the manifest mode there produces a
+    # permanent false mismatch; ownership below is still enforced for real
+    # host transactions.
+    local probe
+    probe="$(mktemp "$1/.mode-probe.XXXXXX")" || return 1
+    chmod 600 "$probe" 2>/dev/null || { rm -f "$probe"; return 1; }
+    local seen
+    seen="$(stat -c '%a' "$probe")"
+    rm -f "$probe"
+    [[ "$seen" == "600" ]]
+}
+
 metadata_is_expected() {
     local path="$1"
     local mode="$2"
@@ -221,9 +236,17 @@ metadata_is_expected() {
         # NTFS under Git Bash/MSYS does not preserve POSIX executable bits in
         # the same way as the Linux CI staging filesystem. Content and file
         # type are still checked; real host transactions always require mode.
+        # The same applies to any mount that provably ignores mode bits
+        # (fuseblk/exFAT): only a stated staging transaction may proceed,
+        # and only when the probe showed the bits are not enforceable here.
         case "$(uname -s)" in
             MINGW* | MSYS* | CYGWIN*) [[ "$STAGING" == "1" ]] || return 1 ;;
-            *) return 1 ;;
+            *)
+                [[ "$STAGING" == "1" ]] || return 1
+                # Only a mount that provably ignores mode bits may waive
+                # the comparison; enforced filesystems keep the contract.
+                mode_bits_enforced "$(dirname -- "$path")" && return 1
+                ;;
         esac
     fi
     # A repository-local staging tree is also used by Git Bash on Windows,
