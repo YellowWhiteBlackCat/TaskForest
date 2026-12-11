@@ -47,12 +47,12 @@ use taskmanager_application::PlatformEffect;
 use taskmanager_application::{
     DirectoryUsageRequest, RefreshRequest, ResourceRevealRequest, UrlOpenRequest,
 };
+#[cfg(target_os = "linux")]
+use taskmanager_shell::ProcessControlAvailability;
 use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
 use taskmanager_shell::presentation::smart::smart_section_visible;
-use taskmanager_shell::{
-    ProcessControlAvailability, ShellApp, SortCol, StartupStatusFilter, queue_effect,
-};
+use taskmanager_shell::{ShellApp, SortCol, StartupStatusFilter, queue_effect};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -669,6 +669,7 @@ impl Session {
 
     /// Frozen exact identity of the selected row (menu-action target
     /// authority; `None` without a validated start token).
+    #[cfg(target_os = "linux")]
     fn selected_frozen_process(&self) -> Option<FrozenProcessIdentity> {
         self.selected_process_item()
             .and_then(|item| FrozenProcessIdentity::from_process(&item))

@@ -172,7 +172,7 @@ pub(crate) fn proc_action_rows(
             let press_search = bar_search;
             let feedback_model = bar_model;
             move || {
-                let mut tail_row = view()
+                let tail_row = view()
                     .flex_row()
                     .gap_2()
                     .child(
@@ -210,23 +210,23 @@ pub(crate) fn proc_action_rows(
                             ),
                     );
                 #[cfg(target_os = "linux")]
-                {
-                    for (label, signal) in [
-                        ("Send SIGHUP", ProcessSignal::Hangup),
-                        ("Send SIGINT", ProcessSignal::Interrupt),
-                        ("Send SIGUSR1", ProcessSignal::User1),
-                        ("Send SIGUSR2", ProcessSignal::User2),
-                    ] {
-                        tail_row = tail_row.child(proc_signal_button(
-                            label,
-                            signal,
-                            press_session.clone(),
-                            press_model,
-                            press_rows,
-                            press_search,
-                        ));
-                    }
-                }
+                let tail_row = [
+                    ("Send SIGHUP", ProcessSignal::Hangup),
+                    ("Send SIGINT", ProcessSignal::Interrupt),
+                    ("Send SIGUSR1", ProcessSignal::User1),
+                    ("Send SIGUSR2", ProcessSignal::User2),
+                ]
+                .into_iter()
+                .fold(tail_row, |row, (label, signal)| {
+                    row.child(proc_signal_button(
+                        label,
+                        signal,
+                        press_session.clone(),
+                        press_model,
+                        press_rows,
+                        press_search,
+                    ))
+                });
                 view()
                     .flex_col()
                     .gap_2()
