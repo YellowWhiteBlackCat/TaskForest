@@ -173,6 +173,14 @@
   要求 `--with-gui` 四前端交互验收（240m 驱动，属既定环境项，
   非 NSH 回归），fail-fast 位于末档故全档实际执行完毕。本条与
   `NSH-0702` 保持 `OPEN` 至该验收跑通（或所有者将其改判 manual）。
+  Stage 32 已完成 SUMMARY_ONLY 余项抽查收口：抽查
+  StorageTrimDiscardSupport/MemoryChannelSymmetry/
+  CpuThermalBoostStatus/ProcessFreezeThawControl/
+  DirtyWritebackFlow/UserServiceAggregation/PowerProfilesDaemon
+  七项——NSH 均无专用渲染面，GPUI 同为 summary 级声明（无 core
+  事实或同级未交付），声明诚实、无廉价升级项；余项属共享
+  vocabulary 缺口而非 NSH 独有遗漏，逐项交付须各自专用面 +
+  锁定测试独立立项，不在本追赶线内虚报 Ported。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
