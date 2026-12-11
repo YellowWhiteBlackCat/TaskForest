@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use crate::core::metrics::{
-    FdPoolReadout, MessageQueueInventory, SemaphoreInventory, SysvShmSegment,
+    FdPoolReadout, FileLockReadout, MessageQueueInventory, SemaphoreInventory, SysvShmSegment,
 };
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
@@ -33,6 +33,11 @@ pub struct MemoryTelemetryObservation {
     /// as an empty (uncollected) inventory.
     #[serde(default)]
     semaphores: SemaphoreInventory,
+    /// Active kernel file locks collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    file_locks: Vec<FileLockReadout>,
 }
 
 impl MemoryTelemetryObservation {
@@ -44,6 +49,7 @@ impl MemoryTelemetryObservation {
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -60,6 +66,7 @@ impl MemoryTelemetryObservation {
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -76,6 +83,7 @@ impl MemoryTelemetryObservation {
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -87,6 +95,7 @@ impl MemoryTelemetryObservation {
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
+            file_locks: Vec::new(),
         }
     }
 
@@ -149,6 +158,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub fn semaphores(&self) -> &SemaphoreInventory {
         &self.semaphores
+    }
+
+    /// Attach the active file-lock inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_file_locks(mut self, locks: Vec<FileLockReadout>) -> Self {
+        self.file_locks = locks;
+        self
+    }
+
+    /// The active file locks carried by this observation (empty
+    /// when uncollected).
+    #[must_use]
+    pub fn file_locks(&self) -> &[FileLockReadout] {
+        &self.file_locks
     }
 
     #[must_use]

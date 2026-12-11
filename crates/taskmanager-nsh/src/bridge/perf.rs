@@ -14,9 +14,9 @@
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
     CpuFrequencySource, CpuMetrics, DiskDiscardReadout, DiskMetrics, FdPoolReadout,
-    GpuClientProcess, GpuLinkReadout, GpuMetrics, GpuResetReadout, ListeningSocket, MemoryMetrics,
-    MessageQueueInventory, NetworkAdapterType, NetworkMetrics, SemaphoreInventory, SystemSnapshot,
-    SysvShmSegment,
+    FileLockReadout, GpuClientProcess, GpuLinkReadout, GpuMetrics, GpuResetReadout,
+    ListeningSocket, MemoryMetrics, MessageQueueInventory, NetworkAdapterType, NetworkMetrics,
+    SemaphoreInventory, SystemSnapshot, SysvShmSegment,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -103,6 +103,7 @@ pub(super) fn perf_detail(
                 snap.fd_pool,
                 &snap.msg_queues,
                 &snap.semaphores,
+                &snap.file_locks,
             ))
         }
         "disk" => {

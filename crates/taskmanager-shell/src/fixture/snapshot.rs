@@ -411,6 +411,26 @@ pub(super) fn snapshot() -> SystemSnapshot {
             }],
             posix_names: vec!["telemetry-lock".into()],
         },
+        file_locks: vec![
+            taskforest_core::core::metrics::FileLockReadout {
+                lock_type: "POSIX".into(),
+                lock_class: "ADVISORY".into(),
+                mode: "WRITE".into(),
+                pid: 4242,
+                device_inode: "00:23:20391520".into(),
+                start: 0,
+                end: None,
+            },
+            taskforest_core::core::metrics::FileLockReadout {
+                lock_type: "FLOCK".into(),
+                lock_class: "ADVISORY".into(),
+                mode: "READ".into(),
+                pid: 7777,
+                device_inode: "00:2a:1048576".into(),
+                start: 4096,
+                end: Some(8191),
+            },
+        ],
     }
 }
 

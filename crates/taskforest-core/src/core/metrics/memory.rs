@@ -103,6 +103,21 @@ pub struct SemaphoreInventory {
     pub posix_names: Vec<String>,
 }
 
+/// One active kernel file lock from `/proc/locks`: lock type and
+/// class verbatim (`POSIX`/`ADVISORY`/...), access mode, owner pid,
+/// device:inode identity, and the locked byte range (`None` end is
+/// the kernel's `EOF` — to end of file).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileLockReadout {
+    pub lock_type: String,
+    pub lock_class: String,
+    pub mode: String,
+    pub pid: u32,
+    pub device_inode: String,
+    pub start: u64,
+    pub end: Option<u64>,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;

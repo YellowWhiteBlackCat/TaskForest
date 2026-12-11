@@ -231,6 +231,7 @@ fn minimal_snapshot() -> SystemSnapshot {
         disk_discards: Vec::new(),
         msg_queues: Default::default(),
         semaphores: Default::default(),
+        file_locks: Vec::new(),
     }
 }
 

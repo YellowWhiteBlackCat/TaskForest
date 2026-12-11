@@ -163,6 +163,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PosixSysvMessageQueues
         | FeatureId::MemoryCompactionStall
         | FeatureId::NamedSemaphoresInventory
+        | FeatureId::FileLocksAudit
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -171,7 +172,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::FileLocksAudit
         | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessIoPriority

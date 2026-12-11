@@ -28,8 +28,8 @@ use super::gpu::GpuMetrics;
 use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
 use super::{
-    DiskDiscardReadout, FdPoolReadout, GpuClientProcess, GpuLinkReadout, GpuResetReadout,
-    MessageQueueInventory, SemaphoreInventory,
+    DiskDiscardReadout, FdPoolReadout, FileLockReadout, GpuClientProcess, GpuLinkReadout,
+    GpuResetReadout, MessageQueueInventory, SemaphoreInventory,
 };
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
@@ -131,6 +131,9 @@ pub struct SystemSnapshot {
     /// Named-semaphore inventory from the memory domain
     /// observation. Empty when uncollected.
     pub semaphores: SemaphoreInventory,
+    /// Active kernel file locks from the memory domain
+    /// observation. Empty when uncollected.
+    pub file_locks: Vec<FileLockReadout>,
 }
 
 impl SystemSnapshot {
@@ -257,6 +260,7 @@ impl SystemSnapshot {
             disk_discards: domains.storage.disk_discards().to_vec(),
             msg_queues: domains.memory.msg_queues().clone(),
             semaphores: domains.memory.semaphores().clone(),
+            file_locks: domains.memory.file_locks().to_vec(),
         })
     }
 }

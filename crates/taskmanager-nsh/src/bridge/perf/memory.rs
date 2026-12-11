@@ -9,6 +9,7 @@ pub(crate) fn memory_detail(
     fd_pool: Option<FdPoolReadout>,
     msg_queues: &MessageQueueInventory,
     semaphores: &SemaphoreInventory,
+    file_locks: &[FileLockReadout],
 ) -> PerfDetailView {
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
@@ -218,6 +219,24 @@ pub(crate) fn memory_detail(
             rows.push(StatRow::text(
                 name.clone(),
                 Some(t("mem.msg_posix").to_owned()),
+            ));
+        }
+    }
+    if !file_locks.is_empty() {
+        rows.push(StatRow::text(
+            t("mem.file_locks"),
+            Some(file_locks.len().to_string()),
+        ));
+        for lock in file_locks.iter().take(16) {
+            let end = lock
+                .end
+                .map_or_else(|| "EOF".to_owned(), |end| end.to_string());
+            rows.push(StatRow::text(
+                format!("{} {}", lock.lock_type, lock.pid),
+                Some(format!(
+                    "{} {} {} {}..{end}",
+                    lock.lock_class, lock.mode, lock.device_inode, lock.start
+                )),
             ));
         }
     }

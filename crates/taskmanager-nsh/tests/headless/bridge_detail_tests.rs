@@ -334,6 +334,16 @@ fn memory_detail_renders_message_queue_inventory() {
         Some(t("mem.msg_posix")),
         "POSIX semaphore enumerates by name"
     );
+    assert_eq!(
+        row(t("mem.file_locks")).as_deref(),
+        Some("2"),
+        "file-lock header carries the active lock count"
+    );
+    assert!(
+        row("POSIX 4242").is_some_and(|value| value.contains("WRITE") && value.ends_with("0..EOF")),
+        "active POSIX lock renders owner, mode, and open range: {:?}",
+        row("POSIX 4242")
+    );
 }
 
 #[test]

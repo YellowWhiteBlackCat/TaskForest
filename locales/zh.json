@@ -507,6 +507,7 @@
   "mem.msg_max_bytes": "单队列字节上限",
   "mem.msg_max_msg_bytes": "单条消息上限",
   "mem.semaphores": "信号量",
+  "mem.file_locks": "文件锁",
   "mem.compaction_stall": "压缩停滞/秒",
   "mem.thp_fault_alloc": "THP 缺页分配/秒",
   "disk.discard": "TRIM/丢弃",

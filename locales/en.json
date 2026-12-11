@@ -507,6 +507,7 @@
   "mem.msg_max_bytes": "Queue bytes ceiling",
   "mem.msg_max_msg_bytes": "Message bytes ceiling",
   "mem.semaphores": "Semaphores",
+  "mem.file_locks": "File locks",
   "mem.compaction_stall": "Compaction stalls/s",
   "mem.thp_fault_alloc": "THP fault allocs/s",
   "disk.discard": "TRIM/discard",

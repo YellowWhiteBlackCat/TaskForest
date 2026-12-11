@@ -419,6 +419,7 @@ fn detail_and_service_surface_features_declare_ported() {
         PosixSysvMessageQueues,
         MemoryCompactionStall,
         NamedSemaphoresInventory,
+        FileLocksAudit,
     ] {
         let entry = declaration
             .entries

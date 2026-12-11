@@ -99,6 +99,45 @@ fn semaphore_collection_reads_posix_names_from_shm_root() {
 }
 
 #[test]
+fn file_lock_table_parses_types_modes_ranges_and_eof() {
+    let text = "1: POSIX ADVISORY WRITE 4242 00:23:20391520 0 EOF\n\
+         2: FLOCK ADVISORY READ 7777 00:2a:1048576 4096 8191\n\
+         3: OFD POSX WRITE 0 00:23:99 10 20\n\
+         malformed row\n";
+    let locks = parse_file_locks(text);
+    assert_eq!(locks.len(), 3, "malformed rows never fabricate locks");
+    // Sorted by (pid, device_inode, start): pid 0 OFD first.
+    assert_eq!(locks[0].lock_type, "OFD");
+    assert_eq!(locks[0].pid, 0);
+    assert_eq!(locks[0].end, Some(20));
+    assert_eq!(locks[1].lock_type, "POSIX");
+    assert_eq!(locks[1].mode, "WRITE");
+    assert_eq!(locks[1].device_inode, "00:23:20391520");
+    assert_eq!(locks[1].start, 0);
+    assert_eq!(locks[1].end, None, "kernel EOF stays the open-ended marker");
+    assert_eq!(locks[2].lock_type, "FLOCK");
+    assert_eq!(locks[2].end, Some(8191));
+}
+
+#[test]
+fn file_lock_collection_reads_a_fake_proc_root() {
+    let root = crate::test_support::repo_temp_dir().join("file-locks-proc");
+    std::fs::create_dir_all(&root).expect("create fake proc root");
+    std::fs::write(
+        root.join("locks"),
+        "1: POSIX ADVISORY WRITE 4242 00:23:1 0 EOF\n",
+    )
+    .expect("write locks table");
+    let locks = collect_file_locks(&root);
+    assert_eq!(locks.len(), 1);
+    assert_eq!(locks[0].pid, 4242);
+    assert!(
+        collect_file_locks(&root.join("missing")).is_empty(),
+        "absent tables stay uncollected"
+    );
+}
+
+#[test]
 fn fd_pool_parser_reads_allocated_unused_and_maximum() {
     assert_eq!(
         parse_fd_pool("16477\t0\t2097152\n"),

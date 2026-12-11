@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use sysinfo::System;
 use taskforest_core::core::metrics::{
-    FdPoolReadout, MessageQueueInventory, SemaphoreInventory, SysvMessageQueue, SysvSemaphoreSet,
-    SysvShmSegment,
+    FdPoolReadout, FileLockReadout, MessageQueueInventory, SemaphoreInventory, SysvMessageQueue,
+    SysvSemaphoreSet, SysvShmSegment,
 };
 use taskforest_core::{
     FailureKind, MemoryMetrics, MemoryTelemetryObservation, ProviderId, SourceOutcome, SourceStatus,
@@ -36,6 +36,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     last_fd_pool: Option<FdPoolReadout>,
     last_msg_queues: MessageQueueInventory,
     last_semaphores: SemaphoreInventory,
+    last_file_locks: Vec<FileLockReadout>,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -58,6 +59,7 @@ impl LinuxMemoryTelemetryCollector {
             last_fd_pool: None,
             last_msg_queues: MessageQueueInventory::default(),
             last_semaphores: SemaphoreInventory::default(),
+            last_file_locks: Vec::new(),
         }
     }
 
@@ -91,7 +93,8 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             .with_sysv_shm_segments(self.last_sysv_shm.clone())
             .with_fd_pool(self.last_fd_pool)
             .with_msg_queues(self.last_msg_queues.clone())
-            .with_semaphores(self.last_semaphores.clone());
+            .with_semaphores(self.last_semaphores.clone())
+            .with_file_locks(self.last_file_locks.clone());
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -108,6 +111,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
         let fd_pool = collect_fd_pool(Path::new("/proc"));
         let msg_queues = collect_msg_queues(Path::new("/proc"), Path::new("/dev/mqueue"));
         let semaphores = collect_semaphores(Path::new("/proc"), Path::new("/dev/shm"));
+        let file_locks = collect_file_locks(Path::new("/proc"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
         }
@@ -119,11 +123,13 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
                 self.last_semaphores.clone_from(&semaphores);
+                self.last_file_locks.clone_from(&file_locks);
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
                     .with_sysv_shm_segments(segments)
                     .with_fd_pool(fd_pool)
                     .with_msg_queues(msg_queues)
                     .with_semaphores(semaphores)
+                    .with_file_locks(file_locks)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
@@ -131,6 +137,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
                 self.last_semaphores.clone_from(&semaphores);
+                self.last_file_locks.clone_from(&file_locks);
                 MemoryTelemetryObservation::partial(
                     snapshot.value,
                     now_ms,
@@ -141,6 +148,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 .with_fd_pool(fd_pool)
                 .with_msg_queues(msg_queues)
                 .with_semaphores(semaphores)
+                .with_file_locks(file_locks)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
@@ -149,6 +157,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                         .with_fd_pool(self.last_fd_pool)
                         .with_msg_queues(self.last_msg_queues.clone())
                         .with_semaphores(self.last_semaphores.clone())
+                        .with_file_locks(self.last_file_locks.clone())
                 },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
@@ -161,10 +170,67 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     .with_fd_pool(self.last_fd_pool)
                     .with_msg_queues(self.last_msg_queues.clone())
                     .with_semaphores(self.last_semaphores.clone())
+                    .with_file_locks(self.last_file_locks.clone())
                 },
             ),
         }
     }
+}
+
+/// Upper bound on file locks carried by one observation.
+const MAX_FILE_LOCKS: usize = 256;
+
+/// Read active kernel file locks from `<proc_root>/locks`. Absent
+/// or malformed tables yield an empty inventory — uncollected,
+/// never a fabricated "no locks" claim beyond what the kernel
+/// table itself reports.
+fn collect_file_locks(proc_root: &Path) -> Vec<FileLockReadout> {
+    let Ok(text) = std::fs::read_to_string(proc_root.join("locks")) else {
+        return Vec::new();
+    };
+    parse_file_locks(&text)
+}
+
+fn parse_file_locks(text: &str) -> Vec<FileLockReadout> {
+    let mut locks: Vec<FileLockReadout> = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            // Leading token is the lock id (`1:`); blocked-lock
+            // continuation rows carry the same shape.
+            let _id = fields.next()?;
+            let lock_type = fields.next()?.to_owned();
+            let lock_class = fields.next()?.to_owned();
+            let mode = fields.next()?.to_owned();
+            let pid = fields.next()?.parse::<u32>().ok()?;
+            let device_inode = fields.next()?.to_owned();
+            let start = fields.next()?.parse::<u64>().ok()?;
+            let end_token = fields.next()?;
+            let end = if end_token == "EOF" {
+                None
+            } else {
+                Some(end_token.parse::<u64>().ok()?)
+            };
+            Some(FileLockReadout {
+                lock_type,
+                lock_class,
+                mode,
+                pid,
+                device_inode,
+                start,
+                end,
+            })
+        })
+        .collect();
+    locks.sort_by(|left, right| {
+        (left.pid, &left.device_inode, left.start).cmp(&(
+            right.pid,
+            &right.device_inode,
+            right.start,
+        ))
+    });
+    locks.truncate(MAX_FILE_LOCKS);
+    locks
 }
 
 /// Upper bound on System V semaphore sets carried by one observation.
