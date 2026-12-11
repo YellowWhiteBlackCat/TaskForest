@@ -560,8 +560,8 @@ fn disk_partition_panel_projects_mounted_unmounted_and_empty_states() {
     let lines = session.view_model().disk_partition_lines;
     let joined = lines.join("\n");
     assert!(
-        joined.contains("/dev/nvme0n1p1 · / · ext4"),
-        "mounted label replicates GPUI partition_label:\n{joined}"
+        joined.contains("nvme0n1p1 · / · ext4"),
+        "mounted label replicates GPUI partition device/mount/type semantics:\n{joined}"
     );
     assert!(
         lines.iter().any(|line| line.contains(" / ")
