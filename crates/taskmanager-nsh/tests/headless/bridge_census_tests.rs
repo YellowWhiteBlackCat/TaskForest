@@ -643,6 +643,16 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
         ),
     }
 
+    // Efficiency mode is non-destructive at single-row reach: the
+    // shell gate submits immediately without arming confirmation
+    // (GPUI submit_batch_or_single parity).
+    session.request_process_batch(ProcessBatchAction::SetEfficiencyMode(true));
+    assert_eq!(
+        session.shell.confirmation_kind(),
+        None,
+        "single-row efficiency mode never arms the confirmation gate"
+    );
+
     // Tree end resolves the selected row identity into the same gate.
     session.request_process_tree_end();
     if session.shell.confirmation_kind() == Some(ConfirmationKind::ProcessBatch) {
@@ -991,4 +1001,43 @@ fn service_details_render_failure_diagnosis_and_restart_count() {
         text.contains(&format!("{}:", t("svc.exit_status"))),
         "exit-status diagnosis row renders:\n{text}"
     );
+}
+
+#[test]
+fn service_details_render_timer_and_socket_activation_rows() {
+    use taskforest_core::core::services::ServiceDiagnostics;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    for service in &mut services {
+        service.diagnostics = ServiceDiagnostics {
+            next_trigger_realtime: Some("Thu 2026-12-11 12:00:00 UTC".to_owned()),
+            triggers: vec!["backup.timer".to_owned()],
+            triggered_by: vec!["sshd.socket".to_owned()],
+            ..ServiceDiagnostics::default()
+        };
+    }
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    for needle in [
+        format!("{}: Thu 2026-12-11 12:00:00 UTC", t("svc.next_trigger")),
+        format!("{}: sshd.socket", t("svc.triggered_by")),
+    ] {
+        assert!(text.contains(&needle), "missing {needle:?} in:\n{text}");
+    }
 }

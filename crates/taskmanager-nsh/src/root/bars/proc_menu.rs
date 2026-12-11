@@ -241,6 +241,14 @@ pub(crate) fn proc_action_rows(
                                 press_model,
                                 press_rows,
                                 press_search,
+                            ))
+                            .child(proc_batch_button(
+                                ProcessBatchAction::SetEfficiencyMode(true),
+                                "proc.efficiency_mode",
+                                press_session.clone(),
+                                press_model,
+                                press_rows,
+                                press_search,
                             )),
                     )
                     .child(

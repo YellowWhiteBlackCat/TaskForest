@@ -387,6 +387,9 @@ fn detail_and_service_surface_features_declare_ported() {
         CpuCStateAnalysis,
         ServiceFailureDiagnosis,
         ServiceRestartChurn,
+        ServiceTimerSchedule,
+        ServiceSocketActivation,
+        ProcessEfficiencyMode,
     ] {
         let entry = declaration
             .entries

@@ -194,6 +194,11 @@
   Divergent 升级 Ported（三项 GPUI 同为 reference 渲染面）。
   NetworkRollingBandwidth/MultiFormatExport/ProcessWakeupFrequency
   本批未达升级门槛（渲染深度或事实面不足），保持声明待后续。
+  Stage 35 已完成第四批抽查升级：ServiceTimerSchedule（next
+  trigger 行）、ServiceSocketActivation（triggered_by 套接字行）
+  补锁定测试并升级 Ported；ProcessEfficiencyMode 补齐菜单项
+  （经 shell batch 门，单选直提不 arm 确认，锁定测试断言该语义）
+  并升级 Ported。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机

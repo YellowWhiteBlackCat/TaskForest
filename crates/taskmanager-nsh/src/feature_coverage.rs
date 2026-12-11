@@ -116,15 +116,15 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::CpuCStateAnalysis
         | FeatureId::ServiceFailureDiagnosis
         | FeatureId::ServiceRestartChurn
+        | FeatureId::ServiceTimerSchedule
+        | FeatureId::ServiceSocketActivation
+        | FeatureId::ProcessEfficiencyMode
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
-        FeatureId::ProcessEfficiencyMode
-        | FeatureId::DiskDeviceTopology
+        FeatureId::DiskDeviceTopology
         | FeatureId::HardwareTopologyTree
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::ServiceTimerSchedule
-        | FeatureId::ServiceSocketActivation
         | FeatureId::PsiMultiWindowTelemetry
         | FeatureId::MemoryThrashingHealthScore
         | FeatureId::PressureLoadAverageNormalized
