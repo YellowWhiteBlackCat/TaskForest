@@ -770,6 +770,12 @@ fi
 if maybe doc-governance; then
     run_stage doc-governance quick run_py scripts/quality/doc_governance_guard.py
 fi
+if maybe telemetry-manifest-self; then
+    run_stage telemetry-manifest-self quick run_py scripts/quality/telemetry_manifest_guard.py --self-test
+fi
+if maybe telemetry-manifest; then
+    run_stage telemetry-manifest quick run_py scripts/quality/telemetry_manifest_guard.py
+fi
 if maybe coverage-gate-self; then
     run_stage coverage-gate-self quick run_py scripts/quality/per_crate_coverage_gate.py --self-test
 fi
