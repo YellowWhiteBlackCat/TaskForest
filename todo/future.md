@@ -211,6 +211,12 @@
   逐字摘要）并升级 Ported。PressureDStateRatio/
   VirtualMemoryFsCapacity/RaidPoolTopology/NetworkRollingBandwidth/
   MultiFormatExport 本批查无 NSH 专用行，保持声明待后续。
+  Stage 38 已完成第七批抽查升级：ServiceCgroupResourceLimits
+  （服务详情 cgroup 内存上限行，current/max owner 格式）与
+  StorageTopAccessedFiles（目录用量面板 Top 条目行，owner 尺寸
+  格式断言强化既有测试）补锁定测试并升级 Ported。
+  StorageIoStallDiagnosis/StorageSpaceDepletionCountdown 本批
+  查无专用行，保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机

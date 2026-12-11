@@ -124,6 +124,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::CpuInterruptAffinityBalance
         | FeatureId::PressureSaturationGrade
         | FeatureId::MemoryThrashingHealthScore
+        | FeatureId::ServiceCgroupResourceLimits
+        | FeatureId::StorageTopAccessedFiles
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::DiskDeviceTopology
@@ -136,7 +138,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ProcessOwnerCredentials
         | FeatureId::ServiceStateMachine
-        | FeatureId::ServiceCgroupResourceLimits
         | FeatureId::NetworkRollingBandwidth
         | FeatureId::DirtyWritebackFlow
         | FeatureId::VirtualMemoryFsCapacity
@@ -165,7 +166,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessCustomLabel
         | FeatureId::StorageSpaceDepletionCountdown
         | FeatureId::StorageIoStallDiagnosis
-        | FeatureId::StorageTopAccessedFiles
         | FeatureId::RaidPoolTopology
         | FeatureId::ProcessWakeupFrequency
         | FeatureId::SleepInhibitLocks

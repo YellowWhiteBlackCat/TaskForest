@@ -229,3 +229,85 @@ fn hardware_health_score_renders_saturation_grade_and_thrashing_deduction() {
         "hardware body renders the owner health summary verbatim:\n{body}"
     );
 }
+
+#[test]
+fn service_details_render_cgroup_memory_limit_row() {
+    use taskforest_core::core::services::ServiceDiagnostics;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    use taskmanager_shell::presentation::bytes;
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    for service in &mut services {
+        service.diagnostics = ServiceDiagnostics {
+            memory_current_bytes: Some(268_435_456),
+            memory_max_bytes: Some(1_073_741_824),
+            ..ServiceDiagnostics::default()
+        };
+    }
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    let expected = format!(
+        "{}: {} / {}",
+        t("svc.memory_limit"),
+        bytes(268_435_456),
+        bytes(1_073_741_824)
+    );
+    assert!(
+        text.contains(&expected),
+        "cgroup memory limit row renders owner format:\n{text}"
+    );
+}
+
+#[test]
+fn service_details_render_timer_and_socket_activation_rows() {
+    use taskforest_core::core::services::ServiceDiagnostics;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    for service in &mut services {
+        service.diagnostics = ServiceDiagnostics {
+            next_trigger_realtime: Some("Thu 2026-12-11 12:00:00 UTC".to_owned()),
+            triggers: vec!["backup.timer".to_owned()],
+            triggered_by: vec!["sshd.socket".to_owned()],
+            ..ServiceDiagnostics::default()
+        };
+    }
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    for needle in [
+        format!("{}: Thu 2026-12-11 12:00:00 UTC", t("svc.next_trigger")),
+        format!("{}: sshd.socket", t("svc.triggered_by")),
+    ] {
+        assert!(text.contains(&needle), "missing {needle:?} in:\n{text}");
+    }
+}

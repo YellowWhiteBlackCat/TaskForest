@@ -649,6 +649,15 @@ fn directory_usage_panel_projects_totals_entries_and_targeting() {
             .any(|line| line.contains("proc") && line.contains(t("disk.usage_unreadable"))),
         "unreadable entry renders the typed line, not zero:\n{joined}"
     );
+    // The largest scanned entry renders as a top-entry line with its
+    // owner-formatted size (StorageTopAccessedFiles surface).
+    use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
+    let largest =
+        UnitPreferences::default().format_quantity(50 * GIB, QuantityFamily::Drive, false);
+    assert!(
+        lines.iter().any(|line| line.contains(&largest)),
+        "largest entry renders with owner size format:\n{joined}"
+    );
 
     // A snapshot rooted outside every mount of this disk is not its own.
     let mut foreign = DirectoryUsageSnapshot {

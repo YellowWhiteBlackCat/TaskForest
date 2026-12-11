@@ -395,6 +395,8 @@ fn detail_and_service_surface_features_declare_ported() {
         CpuInterruptAffinityBalance,
         PressureSaturationGrade,
         MemoryThrashingHealthScore,
+        ServiceCgroupResourceLimits,
+        StorageTopAccessedFiles,
     ] {
         let entry = declaration
             .entries
