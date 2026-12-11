@@ -80,14 +80,15 @@ cargo nextest run --locked -p taskmanager-nsh -j 4
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
 
-Snapshot of record (Stages 25/31/44/55): GPUI scoped batch 1205/1205 green across
-`taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui` (re-verified
-Stage 44, no drift on the 0.3 line); NSH 139/139 green. The three migrated window-open sites stay spawned tasks
-(Stage 0); a synchronous `open_window` call there is a regression this
-matrix exists to catch. Standard gate (Stage 31): 114/115 stages pass;
-the sole failure is `ui-route`, which requires the `--with-gui`
-four-frontend interaction acceptance whenever the UI boundary moves
-past its base — the recorded environment item, not an NSH regression.
+Snapshot of record (Stage 89, headless only): `taskmanager-nsh` 169/169
+green and `taskmanager-ui-contract` 207/207 green; the earlier recorded
+GPUI scoped batch (1205/1205 across `taskmanager-gpui` +
+`taskmanager-ui-contract` + `taskmanager-ui`) was last re-verified at
+Stage 44 and has not been re-run end to end since the official `gpui`
+0.3.0 migration landed. Real-device capture parity stays the separate
+manual ledger `RECV-0703`; nothing in this matrix claims it. The three
+migrated window-open sites stay spawned tasks (Stage 0); a synchronous
+`open_window` call there is a regression this matrix exists to catch.
 
 ## Module map
 
@@ -146,13 +147,19 @@ src/theme_binding.rs   taskmanager-theme palette → NSH token binding
   of claiming an effect. Density binds row leading, motion binds
   dialog animation, and interface size binds the root text size.
 - Feature coverage is declared in `src/feature_coverage.rs` (225 features:
-  80 `Ported`, 115 `Divergent`, 30 `Unsupported` as of Stage 55): the six
-  census features (handle/thread enumeration, fd-limit saturation, ancestor
-  lineage, service lifecycle control, dependency DAG) are `Ported` with
-  committed evidence anchors; most remaining facets render through the
-  shared properties/text projections and are declared `Divergent` until
-  their dedicated GPUI surfaces are replicated; the nine GPU-detail
-  features and the twenty-one shared roadmap gaps are `Unsupported`.
+  120 `Ported`, 93 `Divergent`, 12 `Unsupported` as of Stage 89). A feature
+  is `Ported` only when this crate renders the shared projection facet that
+  backs it with matching semantics; a fact that reaches NSH only through a
+  summary text projection stays `Divergent`; the twelve `Unsupported`
+  features (`NpuInferenceTelemetry`, `HandleReversePathSearch`,
+  `UnresponsiveAppDetection`, `DbusServiceTopology`, `DbusIntrospection`,
+  `PipeDeadlockDiagnosis`, `PmuCounterAbstraction`,
+  `SyscallDistributionProfiling`, `SlowSyscallTrap`, `CpuFlameGraph`,
+  `TimeTravelScrubber`, `HistoryChartImageExport`) have no NSH surface yet.
+  Those twelve declarations are the whole NSH `Missing` census: twelve
+  features times the three platform axes are the 36 cells the platform
+  gate's NSH ceiling records. A `Divergent` -> `Ported` promotion moves a
+  cell from `Partial` to `Ready`; it never changes that ceiling.
   Three systematic sweeps (owner-data token greps, spec-field presence,
   provider-semantics checks) found no remaining `Divergent`/`Unsupported`
   feature with a bindable owner data lane — each promotion above was

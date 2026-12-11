@@ -544,10 +544,11 @@ fn the_unregistered_baseline_is_an_exact_live_census() {
 fn the_missing_ceilings_are_a_live_census_of_the_declared_gaps() {
     for frontend in FrontendShape::ALL {
         let ceiling = PLATFORM_GATE_BASELINE.missing_ceiling(frontend);
-        // A shape that has delivered every declared gap legitimately
-        // reaches a zero ceiling (NSH at Stage 79); the census stays
-        // exact either way because G6 fails the moment the live count
-        // exceeds the recorded ceiling.
+        // A shape that delivered every declared gap would legitimately
+        // reach a zero ceiling; none has. The census stays exact
+        // because G6 fails the moment the live count exceeds the
+        // recorded ceiling, and each frontend's own gate test asserts
+        // the live `Missing` count against this number.
         assert_eq!(
             ceiling % PlatformAxis::ALL.len(),
             0,

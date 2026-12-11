@@ -784,26 +784,17 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   process lifecycle trace lowered it by three more to 42; the
 ///   NSH Stage 67 GPU reset counters lowered it by three more
 ///   to 39; the NSH Stage 68 GPU link readouts lowered it by
-///   three more to 36; the NSH Stage 69 PCIe link degradation
-///   lowered it by three more to 33; the NSH Stage 70 OOM-imminent
-///   warning lowered it by three more to 30.
-///   the NSH Stage 71 dirty/writeback quantities lowered it by
-///   three more to 27; the NSH Stage 72 global FD pool lowered
-///   it by three more to 24.
-///   the NSH Stage 73 D-state ratio lowered it by three more
-///   to 21.
-///   the NSH Stage 74 virtual-filesystem backing lowered it by
-///   three more to 18.
-///   the NSH Stage 75 service state machine audit lowered it
-///   by three more to 15.
-///   the NSH Stage 76 EPP/governor audit lowered it by three
-///   more to 12.
-///   the NSH Stage 77 boost-state rows lowered it by three
-///   more to 9.
-///   the NSH Stage 78 topology-tree and rolling-bandwidth
-///   audits lowered it by three more per feature to 3.
-///   the NSH Stage 79 discard capability lowered it by three
-///   more to 0.
+///   three more to 36, which is the live value.
+///
+///   Stages 69-79 recorded further lowerings (33 down to 0) that
+///   were bookkeeping errors, not deliveries: each of those stages
+///   moved a `Divergent` declaration to `Ported`, and a `Divergent`
+///   narrowing surfaces as `Partial`, never as a `Missing` cell, so
+///   it cannot move this ceiling. The NSH `Unsupported` set stayed
+///   at twelve features across those stages; twelve features times
+///   the three platform axes are the 36 cells below. The ceiling
+///   drops again only when an `Unsupported` declaration is really
+///   delivered.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -821,7 +812,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 0),
+        (FrontendShape::Nsh, 36),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,
