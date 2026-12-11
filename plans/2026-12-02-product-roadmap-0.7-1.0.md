@@ -89,7 +89,8 @@
 - `UIFRAME-154` / `UIFRAME-155` 阴影/Card 角色与响应式 label-width 收口。
 - `ICED-055` summary 尺寸词汇；`BEVY-194` 光学硬件复证与焦点边界。
 - `CORE-19` Linux Flatpak/AppImage；`CORE-27` 长驻留浸泡。
-- `CORE-63` manifest/feature registry/parity 账同步；`DEP-0701` 依赖锁步升级。
+- `CORE-63` manifest/feature registry/parity 账同步；`INFRA-0704` 遥测清单逐行能力映射与
+  三平台防漂移门禁；`DEP-0701` 依赖锁步升级。
 - `INFRA-0703` 行数预算门禁收口（六个文件超预算，按 `foo.rs` + `foo/` 拆分）；
   本轮已登记两项已知红灯：line-guard 与 FUSE 宿主权限夹具失败。
 - `UIFRAME-153` 0.7.0 UIKIT 子集（001..020 / 041..060）销账与窗口关闭核对。
