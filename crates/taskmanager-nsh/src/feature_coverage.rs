@@ -148,6 +148,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessEventTrace
         | FeatureId::GpuResetTdrLogs
         | FeatureId::GpuLinkTopology
+        | FeatureId::PcieLinkSpeedDegradation
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -208,7 +209,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::OrphanSocketLeakDetection
         | FeatureId::ProcessNumaMemoryPolicy
         | FeatureId::NumaThrashingAlert
-        | FeatureId::PcieLinkSpeedDegradation
         | FeatureId::CpuThermalBoostStatus
         | FeatureId::HeterogeneousInterconnectArchitecture
         | FeatureId::DbusTrafficMonitoring

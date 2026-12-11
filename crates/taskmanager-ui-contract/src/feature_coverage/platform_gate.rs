@@ -784,7 +784,8 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   process lifecycle trace lowered it by three more to 42; the
 ///   NSH Stage 67 GPU reset counters lowered it by three more
 ///   to 39; the NSH Stage 68 GPU link readouts lowered it by
-///   three more to 36.
+///   three more to 36; the NSH Stage 69 PCIe link degradation
+///   lowered it by three more to 33.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -802,7 +803,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 36),
+        (FrontendShape::Nsh, 33),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

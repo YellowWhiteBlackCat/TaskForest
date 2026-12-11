@@ -636,6 +636,8 @@
   "gpu.clients": "GPU 客户端",
   "gpu.resets": "GPU 重置",
   "gpu.links": "GPU 链路",
+  "gpu.link_max": "上限",
+  "gpu.link_degraded": "低于上限",
   "trace.started": "已启动",
   "trace.exited": "已退出",
   "trace.exec": "已执行",

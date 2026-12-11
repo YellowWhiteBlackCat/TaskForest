@@ -187,11 +187,19 @@ fn collect_gpu_links(sys_root: &Path) -> Vec<GpuLinkReadout> {
         };
         let link_speed = read_trimmed("current_link_speed");
         let link_width = read_trimmed("current_link_width");
-        if link_speed.is_some() || link_width.is_some() {
+        let max_link_speed = read_trimmed("max_link_speed");
+        let max_link_width = read_trimmed("max_link_width");
+        if link_speed.is_some()
+            || link_width.is_some()
+            || max_link_speed.is_some()
+            || max_link_width.is_some()
+        {
             readouts.push(GpuLinkReadout {
                 device: name,
                 link_speed,
                 link_width,
+                max_link_speed,
+                max_link_width,
             });
         }
     }

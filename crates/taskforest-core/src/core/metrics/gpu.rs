@@ -109,15 +109,23 @@ pub struct GpuResetReadout {
 }
 
 /// One DRM device's PCIe link readout as the kernel reports it:
-/// current link speed and width verbatim (for example
-/// `16.0 GT/s PCIe` and `x16`). A side the kernel does not expose
-/// stays `None`; a device exposing neither contributes no readout.
+/// negotiated link speed and width verbatim (for example
+/// `16.0 GT/s PCIe` and `x16`) beside the device maximums from
+/// `max_link_speed`/`max_link_width`. A side the kernel does not
+/// expose stays `None`; a device exposing none of the four files
+/// contributes no readout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GpuLinkReadout {
     /// DRM card name (`card0`).
     pub device: String,
     pub link_speed: Option<String>,
     pub link_width: Option<String>,
+    /// Device maximum link speed verbatim when exposed.
+    #[serde(default)]
+    pub max_link_speed: Option<String>,
+    /// Device maximum link width verbatim when exposed.
+    #[serde(default)]
+    pub max_link_width: Option<String>,
 }
 
 /// One finite per-engine utilization value retained by correlated history.

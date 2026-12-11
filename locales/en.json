@@ -636,6 +636,8 @@
   "gpu.clients": "GPU clients",
   "gpu.resets": "GPU resets",
   "gpu.links": "GPU links",
+  "gpu.link_max": "max",
+  "gpu.link_degraded": "below max",
   "trace.started": "started",
   "trace.exited": "exited",
   "trace.exec": "exec",

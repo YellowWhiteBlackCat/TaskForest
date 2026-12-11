@@ -2,6 +2,50 @@
 
 use super::*;
 
+/// Leading numeric rate of a verbatim kernel speed string
+/// (`16.0 GT/s PCIe` -> 16.0); placeholders such as `Unknown`
+/// have no numeric rate and never compare.
+fn link_speed_value(text: &str) -> Option<f64> {
+    let prefix: String = text
+        .trim()
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
+        .collect();
+    prefix.parse().ok()
+}
+
+/// Lane count of a verbatim kernel width string (`x16`/`16` -> 16).
+fn link_width_value(text: &str) -> Option<u64> {
+    let trimmed = text.trim();
+    let digits = trimmed
+        .strip_prefix('x')
+        .or_else(|| trimmed.strip_prefix('X'))
+        .unwrap_or(trimmed);
+    digits.parse().ok()
+}
+
+/// Whether the negotiated link sits below the device maximum on a
+/// comparable axis (speed or width). An absent or unparsable side
+/// never flags degradation: kernel placeholder values stay plain
+/// readouts, not verdicts.
+fn link_below_max(readout: &GpuLinkReadout) -> bool {
+    let speed_below = match (
+        readout.link_speed.as_deref().and_then(link_speed_value),
+        readout.max_link_speed.as_deref().and_then(link_speed_value),
+    ) {
+        (Some(current), Some(max)) => current < max,
+        _ => false,
+    };
+    let width_below = match (
+        readout.link_width.as_deref().and_then(link_width_value),
+        readout.max_link_width.as_deref().and_then(link_width_value),
+    ) {
+        (Some(current), Some(max)) => current < max,
+        _ => false,
+    };
+    speed_below || width_below
+}
+
 pub(crate) fn gpu_detail(
     g: &GpuMetrics,
     index: usize,
@@ -241,6 +285,26 @@ pub(crate) fn gpu_detail(
                 readout.device.clone(),
                 Some(format!("{speed} · {width}")),
             ));
+            if readout.max_link_speed.is_some() || readout.max_link_width.is_some() {
+                let max_speed = readout
+                    .max_link_speed
+                    .as_deref()
+                    .map_or_else(missing_value, ToOwned::to_owned);
+                let max_width = readout
+                    .max_link_width
+                    .as_deref()
+                    .map_or_else(missing_value, ToOwned::to_owned);
+                stats.push(StatRow::text(
+                    format!("{} · {}", readout.device, t("gpu.link_max")),
+                    Some(format!("{max_speed} · {max_width}")),
+                ));
+            }
+            if link_below_max(readout) {
+                stats.push(StatRow::text(
+                    format!("{} · {}", readout.device, t("gpu.link_degraded")),
+                    Some(format!("{speed} · {width}")),
+                ));
+            }
         }
     }
     detail(

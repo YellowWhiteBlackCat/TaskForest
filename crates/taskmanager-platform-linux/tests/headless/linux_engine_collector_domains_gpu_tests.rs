@@ -90,9 +90,12 @@ fn gpu_link_scan_reads_pcie_speed_and_width_verbatim() {
     std::fs::create_dir_all(&card0).expect("create fake card0 device dir");
     std::fs::write(card0.join("current_link_speed"), "16.0 GT/s PCIe\n").expect("write link speed");
     std::fs::write(card0.join("current_link_width"), "x16\n").expect("write link width");
+    std::fs::write(card0.join("max_link_speed"), "16.0 GT/s PCIe\n").expect("write max speed");
+    std::fs::write(card0.join("max_link_width"), "x16\n").expect("write max width");
     let card1 = root.join("class/drm/card1/device");
     std::fs::create_dir_all(&card1).expect("create fake card1 device dir");
     std::fs::write(card1.join("current_link_width"), "x8\n").expect("write width only");
+    std::fs::write(card1.join("max_link_width"), "x16\n").expect("write max width only");
     let card2 = root.join("class/drm/card2/device");
     std::fs::create_dir_all(&card2).expect("create fake card2 device dir");
 
@@ -112,4 +115,8 @@ fn gpu_link_scan_reads_pcie_speed_and_width_verbatim() {
         "unexposed speed stays honestly absent"
     );
     assert_eq!(links[1].link_width.as_deref(), Some("x8"));
+    assert_eq!(links[0].max_link_speed.as_deref(), Some("16.0 GT/s PCIe"));
+    assert_eq!(links[0].max_link_width.as_deref(), Some("x16"));
+    assert_eq!(links[1].max_link_speed, None);
+    assert_eq!(links[1].max_link_width.as_deref(), Some("x16"));
 }

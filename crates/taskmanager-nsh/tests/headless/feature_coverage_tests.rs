@@ -404,6 +404,7 @@ fn detail_and_service_surface_features_declare_ported() {
         ProcessEventTrace,
         GpuResetTdrLogs,
         GpuLinkTopology,
+        PcieLinkSpeedDegradation,
     ] {
         let entry = declaration
             .entries

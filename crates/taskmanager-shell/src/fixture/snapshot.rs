@@ -337,11 +337,15 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 device: "card0".into(),
                 link_speed: Some("16.0 GT/s PCIe".into()),
                 link_width: Some("x16".into()),
+                max_link_speed: Some("16.0 GT/s PCIe".into()),
+                max_link_width: Some("x16".into()),
             },
             GpuLinkReadout {
                 device: "card1".into(),
                 link_speed: None,
                 link_width: Some("x8".into()),
+                max_link_speed: Some("8.0 GT/s PCIe".into()),
+                max_link_width: Some("x16".into()),
             },
         ],
     }

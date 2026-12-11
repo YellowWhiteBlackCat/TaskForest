@@ -298,3 +298,43 @@ fn gpu_detail_renders_pcie_link_readouts() {
         row("card1")
     );
 }
+
+#[test]
+fn gpu_detail_flags_pcie_link_below_maximum() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .key
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    let max_label = |device: &str| format!("{device} · {}", t("gpu.link_max"));
+    let degraded_label = |device: &str| format!("{device} · {}", t("gpu.link_degraded"));
+    assert_eq!(
+        row(&max_label("card0")).as_deref(),
+        Some("16.0 GT/s PCIe · x16"),
+        "device maximum renders beside the negotiated link"
+    );
+    assert!(
+        row(&degraded_label("card0")).is_none(),
+        "negotiated link at maximum is not flagged"
+    );
+    assert!(
+        row(&degraded_label("card1")).is_some_and(|value| value.ends_with("· x8")),
+        "width below the device maximum is flagged degraded: {:?}",
+        row(&degraded_label("card1"))
+    );
+}
