@@ -11,6 +11,23 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0609 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS/Windows portability clippy 未覆盖 NSH ViewModel 投影边界
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 提交 `42c13316` 的 macOS compile + lib tests run
+  `48829825124` 在 `taskmanager-nsh` 的 clippy 阶段失败：
+  `crates/taskmanager-nsh/src/bridge/viewmodel.rs:44:5` 的 `Session::view_model`
+  共 610 行，超过 CI 的 `clippy::too_many_lines` 上限 500 行。Linux 路径已有
+  精确的投影边界说明，但 macOS/Windows 路径没有同等的 lint 处置，因此跨平台 CI
+  继续暴露同一个共享投影函数。
+- **范围**：为共享的跨平台 ViewModel 投影边界补齐合规的、带理由的条件 lint 处置，
+  保持 `-D warnings` 下 Linux/macOS/Windows 三端行为一致；不降低 clippy 命令、不跳过
+  `taskmanager-nsh`、不改变 ViewModel 字段或产品投影语义。
+- **验收依据**：macOS compile + lib tests 全部通过；Windows native safety receipt
+  的 workspace lib nextest 与 clippy 继续通过；Linux clippy 继续通过；lint 豁免使用
+  仓库要求的 scoped `cfg_attr(...)` 和 reason，不增加裸 `#[allow]`。
+- **证据**：GitHub Actions run `48829825124`；job `150141107168`；失败日志明确为
+  `this function has too many lines (610/500)`。
+
 ### BUG-0608 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH sidebar 分区断言继续硬编码 `/dev/` 前缀
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：修复 `BUG-0607` 后的新 Windows native receipt
