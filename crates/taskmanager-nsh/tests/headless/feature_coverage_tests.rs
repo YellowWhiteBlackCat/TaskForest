@@ -410,6 +410,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GlobalFdPoolCapacity,
         PressureDStateRatio,
         VirtualMemoryFsCapacity,
+        ServiceStateMachine,
     ] {
         let entry = declaration
             .entries

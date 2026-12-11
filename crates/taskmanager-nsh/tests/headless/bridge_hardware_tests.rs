@@ -313,6 +313,41 @@ fn service_details_render_timer_and_socket_activation_rows() {
 }
 
 #[test]
+fn service_details_render_the_supervisor_state_machine() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    services[0].load_state = "loaded".to_owned();
+    services[0].active_state = "active".to_owned();
+    services[0].sub_state = "running".to_owned();
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    for needle in [
+        format!("{}: loaded", t("svc.load_state")),
+        format!("{}: active", t("svc.active_state")),
+        format!("{}: running", t("svc.sub_state")),
+    ] {
+        assert!(text.contains(&needle), "missing {needle:?} in:\n{text}");
+    }
+}
+
+#[test]
 fn health_surface_renders_read_only_filesystem_row_when_seeded() {
     use taskmanager_application::i18n::t;
     use taskmanager_application::system_timeline::SystemPageSection;

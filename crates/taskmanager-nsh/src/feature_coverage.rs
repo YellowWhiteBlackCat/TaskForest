@@ -154,6 +154,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GlobalFdPoolCapacity
         | FeatureId::PressureDStateRatio
         | FeatureId::VirtualMemoryFsCapacity
+        | FeatureId::ServiceStateMachine
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -161,7 +162,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ProcessFreezeThawControl
-        | FeatureId::ServiceStateMachine
         | FeatureId::NetworkRollingBandwidth
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon
