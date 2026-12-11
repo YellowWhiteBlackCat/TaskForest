@@ -130,6 +130,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DiskReadOnlyFailureAlert
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::DiskDeviceTopology
+        | FeatureId::ProcessOwnerCredentials
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -137,7 +138,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
         | FeatureId::ProcessFreezeThawControl
-        | FeatureId::ProcessOwnerCredentials
         | FeatureId::ServiceStateMachine
         | FeatureId::NetworkRollingBandwidth
         | FeatureId::DirtyWritebackFlow

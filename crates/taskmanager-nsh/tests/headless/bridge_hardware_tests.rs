@@ -446,3 +446,43 @@ fn storage_surface_renders_device_and_partition_topology_when_seeded() {
         "storage section renders the seeded device identity:\n{body}"
     );
 }
+
+#[test]
+fn process_surfaces_render_owner_credentials_from_canonical_metadata() {
+    use taskforest_core::core::process::{ProcessMetadataObservations, ProcessOwner};
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_processes;
+
+    let mut session = Session::demo();
+    edit_processes(&mut session.shell, |processes| {
+        let processes = processes.as_mut().expect("demo processes");
+        processes[0].apply_metadata_observations(ProcessMetadataObservations::current(
+            ProcessOwner::opaque("alice"),
+            None,
+            42_000,
+        ));
+    });
+
+    let row = &session.view_model().rows[0];
+    let user_cell = row
+        .cells
+        .iter()
+        .find(|(token, _)| *token == "User")
+        .map(|(_, value)| value.as_str());
+    assert_eq!(
+        user_cell,
+        Some("alice"),
+        "table User column renders the canonical owner label"
+    );
+
+    session.select_row(0);
+    session.open_properties();
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!("{}: alice", t("common.user"))),
+        "properties overview renders the owning user:\n{text}"
+    );
+}

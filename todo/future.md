@@ -247,6 +247,14 @@
   allocator 等 token 均无渲染痕迹；SUMMARY_ONLY 余项（约 110
   项）经各批抽查均无 NSH 专用渲染面，保持诚实声明，待逐项
   交付而非批量升级。
+  Stage 42 已完成第十批抽查升级：ProcessOwnerCredentials
+  （Applications 表 User 列与属性 Overview User 字段均读 canonical
+  owner 元数据，缺失为诚实破折号；种子化 opaque owner 锁定
+  双面渲染）补锁定测试并升级 Ported。ProcessCgroupResourceLimiting
+  （需 cgroup v2 限额配置面）、UserServiceAggregation（投影无
+  scope 字段）、EnterprisePrivacyRedaction（无历史合规面）、
+  MemoryDirtyPagePressure（无 owner 计算面）本批查无可绑定
+  渲染，保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -278,6 +286,7 @@
   Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
   矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
   Stage 41 分区拓扑升级后 132/132 全绿；
+  Stage 42 所有者凭据升级后 133/133 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

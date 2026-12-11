@@ -401,6 +401,7 @@ fn detail_and_service_surface_features_declare_ported() {
         DiskReadOnlyFailureAlert,
         PressureNativeAlertIntegration,
         DiskDeviceTopology,
+        ProcessOwnerCredentials,
     ] {
         let entry = declaration
             .entries
