@@ -714,6 +714,56 @@ fn applications_status_filter_narrows_rows_through_the_shell() {
 }
 
 #[test]
+fn columns_bar_toggles_visibility_through_config_snapshot() {
+    use taskmanager_shell::presentation::swap_column_visible;
+    use taskmanager_ui_contract::PROCESS_COLUMNS;
+    let mut session = Session::demo();
+    assert!(session.view_model().column_toggles.is_none());
+    session.open_columns();
+    let toggles = session.view_model().column_toggles.expect("bar open");
+    assert_eq!(toggles.len(), PROCESS_COLUMNS.len());
+    let name = toggles
+        .iter()
+        .find(|toggle| toggle.token == "Name")
+        .expect("Name row");
+    assert!(name.disabled && !name.hidden, "identity column cannot hide");
+    let swap = toggles
+        .iter()
+        .find(|toggle| toggle.token == "Swap")
+        .expect("Swap row");
+    let snapshot = session.shell.projection().snapshot.clone();
+    assert_eq!(
+        swap.disabled,
+        !swap_column_visible(snapshot.as_ref()),
+        "swap disabled exactly when policy-hidden"
+    );
+
+    // Name toggle is a no-op in the session guard.
+    session.toggle_column("Name");
+    assert!(session.config_snapshot.process_hidden_columns.is_empty());
+
+    // CPU toggles out of the visible band and back, persisted as tokens.
+    session.toggle_column("CPU");
+    assert_eq!(
+        session.config_snapshot.process_hidden_columns,
+        vec!["CPU".to_owned()]
+    );
+    assert!(session.config_snapshot.process_hidden_columns_configured);
+    assert!(session.columns().iter().all(|column| column.token != "CPU"));
+    let toggles = session.view_model().column_toggles.expect("bar still open");
+    let cpu = toggles
+        .iter()
+        .find(|toggle| toggle.token == "CPU")
+        .expect("CPU row");
+    assert!(cpu.hidden && !cpu.disabled);
+    session.toggle_column("CPU");
+    assert!(session.config_snapshot.process_hidden_columns.is_empty());
+    assert!(session.columns().iter().any(|column| column.token == "CPU"));
+    session.close_columns();
+    assert!(session.view_model().column_toggles.is_none());
+}
+
+#[test]
 fn saved_views_panel_applies_saves_removes_and_transfers() {
     use taskmanager_application::AppPage;
     use taskmanager_application::i18n::t;

@@ -12,11 +12,14 @@
 use std::collections::HashSet;
 
 use taskforest_core::config::{ColumnWidthConfig, Config};
+use taskmanager_application::i18n::t;
 use taskmanager_shell::SortCol;
-use taskmanager_shell::saved_views::{hidden_from_tokens, sort_from_token};
+use taskmanager_shell::presentation::swap_column_visible;
+use taskmanager_shell::saved_views::{hidden_from_tokens, hidden_tokens, sort_from_token};
 use taskmanager_ui_contract::columns::width_from_drag;
 use taskmanager_ui_contract::{ColumnResizePolicy, PROCESS_COLUMNS};
 
+use super::devices::LocalBar;
 use super::{ColView, Session};
 
 /// The resizable Applications columns keep stable persisted tokens for
@@ -48,6 +51,37 @@ fn resolved(config: &Config, token: &str) -> f32 {
         .iter()
         .find(|entry| entry.column == token && entry.width.is_finite() && entry.width >= policy.min)
         .map_or_else(|| spec_default(token), |entry| policy.clamp(entry.width))
+}
+
+/// One column-visibility toggle row (GPUI columns-dropdown mirror):
+/// owner label, live hidden state, and the GPUI disabled rule
+/// (non-hideable identity column, or Swap auto-hidden by policy).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnToggleView {
+    pub token: &'static str,
+    pub label: String,
+    pub hidden: bool,
+    pub disabled: bool,
+}
+
+/// Every contract column in canonical order with its toggle state.
+/// `swap_auto_hidden` is the caller's policy fold (GPUI page metrics).
+#[must_use]
+pub(crate) fn column_toggles(config: &Config, swap_auto_hidden: bool) -> Vec<ColumnToggleView> {
+    let hidden = hidden_columns(config);
+    PROCESS_COLUMNS
+        .iter()
+        .map(|spec| {
+            let column = sort_from_token(spec.id);
+            let auto_hidden = column == Some(SortCol::Swap) && swap_auto_hidden;
+            ColumnToggleView {
+                token: spec.id,
+                label: t(label_key(spec.id)).to_owned(),
+                hidden: column.is_some_and(|col| hidden.contains(&col)),
+                disabled: !spec.hideable || auto_hidden,
+            }
+        })
+        .collect()
 }
 
 /// Header label copy key per column token, mirroring GPUI's
@@ -142,6 +176,42 @@ impl Session {
     #[must_use]
     pub(super) fn current_hidden_columns(&self) -> HashSet<SortCol> {
         hidden_columns(&self.config_snapshot)
+    }
+
+    /// Open the column-visibility bar (GPUI columns dropdown parity).
+    pub fn open_columns(&mut self) {
+        self.local_bar = LocalBar::Columns;
+    }
+
+    /// Close the column-visibility bar.
+    pub fn close_columns(&mut self) {
+        self.close_bar(LocalBar::Columns);
+    }
+
+    /// Toggle one column's visibility through the config snapshot
+    /// (GPUI dropdown item mirror): the identity column never hides,
+    /// and Swap stays policy-hidden while no swap is configured.
+    pub fn toggle_column(&mut self, token: &'static str) {
+        let Some(column) = sort_from_token(token) else {
+            return;
+        };
+        if column == SortCol::Name {
+            return;
+        }
+        if column == SortCol::Swap
+            && !swap_column_visible(self.shell.projection().snapshot.as_ref())
+        {
+            return;
+        }
+        let mut hidden = self.current_hidden_columns();
+        if !hidden.insert(column) {
+            hidden.remove(&column);
+        }
+        let tokens = hidden_tokens(&hidden);
+        self.mutate_config(|config| {
+            config.process_hidden_columns = tokens;
+            config.process_hidden_columns_configured = true;
+        });
     }
 
     /// Resolved width of one column token (preview-aware).

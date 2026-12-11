@@ -37,6 +37,7 @@ mod viewmodel;
 pub use alert_events::EventFilter;
 pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
+pub use columns::ColumnToggleView;
 pub use devices::HoverTexts;
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
@@ -255,6 +256,9 @@ pub struct ViewModel {
     /// Visible process-table columns in canonical order (hidden-column
     /// config applied, drag preview widths resolved).
     pub columns: Vec<ColView>,
+    /// Column-visibility toggles while the columns bar is open
+    /// (`None` closed; GPUI columns-dropdown parity).
+    pub column_toggles: Option<Vec<ColumnToggleView>>,
     /// Total table content width in points for the horizontal band.
     pub table_width: f32,
     /// Dim typed-zero numeric cells (owner `gray_zero_values` pref).

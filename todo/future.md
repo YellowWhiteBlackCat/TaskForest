@@ -156,6 +156,13 @@
   （布尔翻转 + token 循环 + 安静时段），快捷键图例由 owner
   `command_help` 行覆盖。形态差异仅呈现形式（全页表单 vs
   文本条），事实与 token 一致。
+  Stage 29 已完成对话框/菜单面审计：GPUI 十一类窗口面
+  （Settings/Help/SystemAbout/About/FirstRun/RunTask/
+  DiagnosticBundle/ServiceDetails/DiskSmart/DashboardPanel/
+  ProcessAffinity）在 NSH LocalBar 均有对应面；审计发现真缺口
+  并已补齐——Applications 列可见性下拉（Choose columns）：
+  十六列逐列开关经 config 快照持久化（GPUI dropdown 文本镜像，
+  身份列不可隐藏、Swap 策略隐藏时禁用，session 双重门控）。
   尚未完成：
   Hardware 图形卡片渲染，以及对话框、
   菜单、设置面的逐项对比还原。

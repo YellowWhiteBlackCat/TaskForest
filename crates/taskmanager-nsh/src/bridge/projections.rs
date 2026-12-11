@@ -42,10 +42,8 @@ pub fn sparkline(samples: &[f32]) -> String {
         samples
     };
     let mut peak = 0.0_f32;
-    for sample in window {
-        if *sample > peak {
-            peak = *sample;
-        }
+    for &sample in window {
+        peak = peak.max(sample);
     }
     if peak <= 0.0 {
         return RAMP[0].to_string().repeat(window.len());
@@ -622,6 +620,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         motion_token: String::new(),
         text_rendering: String::new(),
         columns,
+        column_toggles: None,
         table_width,
         gray_zero_values: defaults.gray_zero_values,
         show_cpu: defaults.show_cpu,

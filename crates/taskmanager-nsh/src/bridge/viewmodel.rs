@@ -13,6 +13,7 @@ use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
+use taskmanager_shell::presentation::swap_column_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::saved_views::feedback_text;
 use taskmanager_shell::{SearchSlot, SortDir};
@@ -484,6 +485,9 @@ impl Session {
             motion_token: self.config_snapshot.motion.clone(),
             text_rendering: self.config_snapshot.text_rendering.clone(),
             columns,
+            column_toggles: (self.local_bar == LocalBar::Columns).then(|| {
+                columns::column_toggles(&self.config_snapshot, !swap_column_visible(snapshot))
+            }),
             table_width,
             gray_zero_values: self.config_snapshot.gray_zero_values,
             show_cpu: self.config_snapshot.show_cpu,
