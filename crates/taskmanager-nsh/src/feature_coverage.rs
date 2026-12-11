@@ -149,6 +149,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuCodecUtilization
         | FeatureId::GpuFirmwareApiRuntime
         | FeatureId::GpuProcessClients
+        | FeatureId::ProcessEventTrace
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -283,7 +284,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PmuCounterAbstraction
         | FeatureId::SyscallDistributionProfiling
         | FeatureId::SlowSyscallTrap
-        | FeatureId::ProcessEventTrace
         | FeatureId::CpuFlameGraph
         | FeatureId::TimeTravelScrubber
         | FeatureId::HistoryChartImageExport => Unsupported {

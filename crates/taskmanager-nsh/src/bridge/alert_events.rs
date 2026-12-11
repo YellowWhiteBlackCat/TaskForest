@@ -5,6 +5,7 @@
 
 use taskforest_core::core::alerts::{AlertEvent, AlertEventId, AlertEventKind};
 use taskmanager_application::i18n::{alert_metric_label, t};
+use taskmanager_shell::presentation::ProcessLifecycleEvent;
 
 use super::Session;
 use super::devices::LocalBar;
@@ -84,6 +85,37 @@ pub(super) fn event_row_text(event: &AlertEvent) -> String {
         event.alert.threshold,
         event.observed_at_ms,
     )
+}
+
+/// One lifecycle trace row: kind · pid · name · observed stamp. The
+/// trace trails the alert history in the same event surface; every
+/// row is spelled from the shell-owned derivation, never re-diffed
+/// in the frontend.
+pub(super) fn trace_row_text(event: &ProcessLifecycleEvent) -> String {
+    format!(
+        "{} · {} · {} · {} ms",
+        t(event.kind.i18n_key()),
+        event.pid,
+        event.name,
+        event.observed_at_ms,
+    )
+}
+
+/// Events-bar rows: filtered alert history first, then the newest
+/// lifecycle trace rows; each section keeps its own `cap` budget.
+pub(super) fn event_rows(
+    events: &[AlertEvent],
+    filter: EventFilter,
+    trace: &[ProcessLifecycleEvent],
+    cap: usize,
+) -> Vec<String> {
+    let mut rows: Vec<String> = visible_events(events, filter)
+        .iter()
+        .take(cap)
+        .map(event_row_text)
+        .collect();
+    rows.extend(trace.iter().rev().take(cap).map(trace_row_text));
+    rows
 }
 
 impl Session {

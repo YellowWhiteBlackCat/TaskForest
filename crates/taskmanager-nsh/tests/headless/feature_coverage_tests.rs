@@ -62,7 +62,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
             "tracing.slow-syscall-trap",
-            "tracing.process-event-trace",
             "tracing.cpu-flame-graph",
             "history.time-travel-scrubber",
             "history.chart-image-export",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuCodecUtilization,
         GpuFirmwareApiRuntime,
         GpuProcessClients,
+        ProcessEventTrace,
     ] {
         let entry = declaration
             .entries

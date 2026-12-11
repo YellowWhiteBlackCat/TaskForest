@@ -447,6 +447,16 @@
   节点，双语词条 gpu.clients）；假 proc 树锁定测试与 NSH demo
   渲染测试，GpuProcessClients 由 Unsupported 升级 Ported
   （GPUI 参考面仍 Unsupported），基线 48→45 并同步 pinned 集。
+  Stage 66 已完成进程生命周期追踪跨层交付：shell presentation
+  新增纯差分规则 process_lifecycle_events（按 pid+start-token
+  身份判定 started/exited/exec，pid 复用同刻报 exit+start，
+  同 token 改名报 exec，无 token 时按 pid+name 诚实差分），
+  store 在每次进程快照替换前派生并保留 256 条有界追踪
+  （live fold 与 fixture seed 双通道同走该派生），NSH 事件面在
+  告警行之后追加追踪行（trace.* 双语词条，分区各自预算）；
+  shell 差分单元测试与 NSH 事件面锁定测试，
+  ProcessEventTrace 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 45→42 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -519,6 +529,8 @@
   Stage 64 GPU 审计升级后 NSH/ui-contract 355 测试全绿（基线 48）；
   Stage 65 GPU 客户端清单交付后五包 2369 测试通过（4 项既知
   Linux 环境失败除外；基线 45）；
+  Stage 66 进程追踪交付后 shell/NSH/ui-contract 750 测试全绿
+  （基线 42）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

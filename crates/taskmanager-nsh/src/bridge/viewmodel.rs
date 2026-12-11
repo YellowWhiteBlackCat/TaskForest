@@ -525,11 +525,12 @@ impl Session {
             }),
             alert_transfer_feedback: self.alert_transfer_feedback.clone(),
             alert_events: (self.local_bar == LocalBar::Events).then(|| {
-                alert_events::visible_events(store.alert_center.event_history(), self.events_filter)
-                    .iter()
-                    .take(MAX_ROWS)
-                    .map(alert_events::event_row_text)
-                    .collect()
+                alert_events::event_rows(
+                    store.alert_center.event_history(),
+                    self.events_filter,
+                    &self.shell.process_lifecycle_events(),
+                    MAX_ROWS,
+                )
             }),
             alert_events_filter: self.events_filter.token().to_owned(),
             alert_events_unread: alert_events::unread_count(

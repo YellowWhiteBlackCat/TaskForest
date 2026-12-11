@@ -174,3 +174,53 @@ fn gpu_detail_renders_client_process_inventory() {
         row("7777 other-daemon")
     );
 }
+
+#[test]
+fn events_surface_renders_process_lifecycle_trace() {
+    use taskforest_core::core::process::ProcessItem;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+
+    let mut session = Session::demo();
+    let baseline = session
+        .shell
+        .projection()
+        .processes
+        .clone()
+        .expect("demo processes seed the baseline inventory");
+    let mut next = (*baseline).clone();
+    let vanished_pid = next.pop().expect("baseline has rows").pid;
+    next[0].name = format!("{}-exec", next[0].name);
+    next.push(ProcessItem::new(9999, "trace-new-worker"));
+
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Processes(Some(next)),
+    );
+    session.open_alert_events();
+    let rows = session
+        .view_model()
+        .alert_events
+        .expect("events bar projects rows");
+    let joined = rows.join("\n");
+    assert!(
+        rows.iter().any(
+            |row| row.starts_with(&format!("{} · 9999 · trace-new-worker", t("trace.started")))
+        ),
+        "new pid renders a started trace row:\n{joined}"
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.starts_with(&format!("{} · {vanished_pid} ·", t("trace.exited")))),
+        "vanished pid renders an exited trace row:\n{joined}"
+    );
+    assert!(
+        rows.iter().any(|row| row.contains(&format!(
+            "{} · {} · {}-exec",
+            t("trace.exec"),
+            baseline[0].pid,
+            baseline[0].name
+        ))),
+        "renamed pid under the same identity renders an exec trace row:\n{joined}"
+    );
+}
