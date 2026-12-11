@@ -31,6 +31,7 @@ use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskmanager_application::PlatformEffect;
+use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::{ShellApp, SortCol, queue_effect};
 
 impl Session {
@@ -124,6 +125,33 @@ impl Session {
     /// Close the System Health surface.
     pub fn close_health(&mut self) {
         self.close_bar(LocalBar::SystemHealth);
+    }
+
+    /// Open the frontend-local SMART details surface for the selected
+    /// disk, only when its SMART section is visible (GPUI enables the
+    /// dialog affordance under the same gate).
+    pub fn open_smart_details(&mut self) {
+        let (Some(key), Some(snapshot)) = (
+            self.selected_device.clone(),
+            self.shell.projection().snapshot.clone(),
+        ) else {
+            return;
+        };
+        let Some(disk) = snapshot
+            .disks
+            .iter()
+            .find(|disk| format!("disk:{}", disk.device_id) == key)
+        else {
+            return;
+        };
+        if smart_section_visible(disk) {
+            self.local_bar = LocalBar::SmartDetails;
+        }
+    }
+
+    /// Close the SMART details surface.
+    pub fn close_smart_details(&mut self) {
+        self.close_bar(LocalBar::SmartDetails);
     }
 
     /// Open the frontend-local Run Task bar.

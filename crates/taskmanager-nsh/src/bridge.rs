@@ -254,6 +254,10 @@ pub struct ViewModel {
     pub disk_partition_lines: Vec<String>,
     /// Directory-usage panel body lines for the selected disk.
     pub disk_usage_lines: Vec<String>,
+    /// SMART details dialog text while its bar is open; `None` when closed.
+    pub smart_details: Option<String>,
+    /// Whether the selected disk's SMART section is visible (dialog gate).
+    pub smart_visible: bool,
     /// Selected-device detail-page projection (title/vital/stats/footer).
     pub perf_detail: Option<PerfDetailView>,
     pub total_processes: Option<usize>,

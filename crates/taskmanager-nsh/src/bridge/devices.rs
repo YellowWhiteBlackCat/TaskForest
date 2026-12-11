@@ -235,6 +235,7 @@ pub(super) enum LocalBar {
     FirstRun,
     Containers,
     SystemHealth,
+    SmartDetails,
 }
 
 /// Per-chart hover readout texts (owner formatters; bridge-computed

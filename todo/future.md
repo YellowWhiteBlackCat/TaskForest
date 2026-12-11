@@ -38,9 +38,11 @@
   Stage 2b 已把 Performance 改版为 GPUI 单设备页（选中设备主图 + swap/
   逐核心/GPU 引擎迷你图 + 电池功率/风扇温度 secondary 通道）；Stage 2c 已补
   分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）。
-  尚未完成：SMART 对话框、GPU 内存构成条、CPU MSR/包功率子区、目录扫描
-  触发与钻取交互，以及 Services / Startup / Users / System 逐页与对话框、
-  菜单、设置面的逐项对比还原。
+  分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）；Stage 2d 已补
+  SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与 GPUI 一致）。
+  尚未完成：GPU 内存构成条、CPU MSR/包功率子区、目录扫描触发与钻取交互，
+  以及 Services / Startup / Users / System 逐页与对话框、菜单、设置面的
+  逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
   census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口
