@@ -1046,6 +1046,7 @@
   "proc_insights.unreadable": "unreadable",
   "proc_insights.threads": "Threads",
   "proc_insights.ctx_switches": "ctx switches",
+  "proc_insights.queue_backlog": "queue",
   "proc_insights.no_threads": "No threads",
   "proc_insights.thread_cpu_time": "CPU time",
   "proc_insights.thread_cpu_percent": "CPU %",

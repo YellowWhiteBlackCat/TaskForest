@@ -94,8 +94,22 @@ fn format_connection(connection: &ProcessConnection) -> String {
         .map_or_else(String::new, |value| {
             format!(" · {} {value:.1} ms", i18n::t("net.rtt"))
         });
+    let queue = if connection.send_queue_bytes.is_some() || connection.recv_queue_bytes.is_some() {
+        let send = connection
+            .send_queue_bytes
+            .map_or_else(missing_value, |value| value.to_string());
+        let recv = connection
+            .recv_queue_bytes
+            .map_or_else(missing_value, |value| value.to_string());
+        format!(
+            " · {} {send}/{recv}",
+            i18n::t("proc_insights.queue_backlog")
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "{transport} [{} · {scope}]  {} → {}{rtt}",
+        "{transport} [{} · {scope}]  {} → {}{rtt}{queue}",
         connection.state, connection.local, connection.remote
     )
 }

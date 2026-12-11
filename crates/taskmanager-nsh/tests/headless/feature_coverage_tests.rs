@@ -54,7 +54,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "memory.vma-map",
             "handles.reverse-path-search",
             "network.listening-port-topology",
-            "network.socket-queue-backlog",
             "gpu.engine-utilization",
             "gpu.temperature-readout",
             "gpu.power-draw",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         ProcessGpuAttribution,
         MemoryLeakTrend,
         ThreadContextSwitchRates,
+        SocketQueueBacklog,
     ] {
         let entry = declaration
             .entries

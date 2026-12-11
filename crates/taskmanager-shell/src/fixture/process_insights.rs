@@ -46,6 +46,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Established,
                     provider_key: Some(424_242.into()),
                     rtt_ms: Some(12.4),
+                    send_queue_bytes: Some(4_096),
+                    recv_queue_bytes: Some(1_024),
                 },
                 ProcessConnection {
                     transport: ConnectionTransport::Udp,
@@ -55,6 +57,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Unconnected,
                     provider_key: Some(424_243.into()),
                     rtt_ms: None,
+                    send_queue_bytes: None,
+                    recv_queue_bytes: None,
                 },
                 ProcessConnection {
                     transport: ConnectionTransport::Local,
@@ -64,6 +68,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     state: ConnectionState::Listen,
                     provider_key: Some("fixture-local-token".to_string().into()),
                     rtt_ms: None,
+                    send_queue_bytes: None,
+                    recv_queue_bytes: None,
                 },
             ],
             rx_bytes_per_sec: None,

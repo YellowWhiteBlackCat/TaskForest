@@ -824,3 +824,35 @@ fn threads_facet_renders_context_switch_counts() {
         "an unobserved counter side renders the shared dash:\n{text}"
     );
 }
+
+#[test]
+fn connection_lines_render_socket_queue_depths() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::process_insights::{
+        process_insights_projection_from_snapshot, process_insights_snapshot,
+    };
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+
+    let mut session = Session::demo();
+    session.select_row(0);
+    session.open_properties();
+    let target = session
+        .shell
+        .process_properties_target()
+        .expect("demo row freezes a properties target");
+    let projection =
+        process_insights_projection_from_snapshot(target.clone(), process_insights_snapshot())
+            .expect("fixture snapshot projects for the frozen target");
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::ProcessInsights(Box::new(Some(projection))),
+    );
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!("{} 4096/1024", t("proc_insights.queue_backlog"))),
+        "send/receive queue depths render on the TCP connection line:\n{text}"
+    );
+}

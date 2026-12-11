@@ -126,6 +126,8 @@ fn format_connection_renders_socket_inventory_and_rtt() {
         state: ConnectionState::Established,
         provider_key: None,
         rtt_ms: Some(14.8),
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     };
     let line = formatting::format_connection(&connection);
     assert!(line.contains("TCP"), "must render TCP transport");

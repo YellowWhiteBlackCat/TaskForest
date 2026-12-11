@@ -369,6 +369,15 @@
   由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
   基线 87→84 并同步 pinned 集。注：计数为累计值而非速率
   （速率需采样区间折算，留待 shell 历史折叠层）。
+  Stage 58 已完成套接字队列深度跨层交付：
+  ProcessConnection 新增 send/recv queue 字节字段（手动
+  wire 同款条件序列化、旧载荷缺省缺席），Linux provider
+  从 socket 表 tx/rx 列填充（解析器锁定测试含畸形列形），
+  NSH 连接行渲染 queue send/recv（单侧缺失破折号，双语
+  proc_insights.queue_backlog 词条）；SocketQueueBacklog
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 84→81 并同步 pinned 集。顺带补齐 Stage 57 漏检的
+  iced 三处 ProcessThreadInfo 字面量。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -425,6 +434,8 @@
   ui-contract 207/207 全绿（基线 87）；
   Stage 57 上下文切换交付后 NSH 141/141、ui-contract
   207/207 全绿（基线 84）；
+  Stage 58 队列深度交付后 NSH 142/142、ui-contract 207/207
+  全绿（基线 81）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

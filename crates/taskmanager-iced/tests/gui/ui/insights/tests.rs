@@ -96,6 +96,8 @@ fn thread_cpu_helpers_keep_a_missing_value_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let warm = ProcessThreadInfo {
         tid: 4242,
@@ -106,6 +108,8 @@ fn thread_cpu_helpers_keep_a_missing_value_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     assert_eq!(cpu_time_text(gap.cpu_time_secs), "—");
     assert_eq!(cpu_percent_text(gap.cpu_percent), "—");
@@ -167,6 +171,8 @@ fn thread_rows_vm_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(process_telemetry::ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let rows = thread_rows_vm(&[thread], PREVIEW_CAP);
     assert_eq!(rows[0].wait, "lock 2.5ms");
@@ -356,6 +362,8 @@ mod connection_tests {
             state: ConnectionState::Established,
             provider_key: None,
             rtt_ms: None,
+            send_queue_bytes: None,
+            recv_queue_bytes: None,
         }
     }
 

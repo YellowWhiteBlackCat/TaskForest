@@ -751,6 +751,8 @@ fn network_summary_formats_rates_endpoints_and_escalation() {
                 state: ConnectionState::Established,
                 provider_key: None,
                 rtt_ms: None,
+                send_queue_bytes: None,
+                recv_queue_bytes: None,
             },
             ProcessConnection {
                 transport: ConnectionTransport::Local,
@@ -762,6 +764,8 @@ fn network_summary_formats_rates_endpoints_and_escalation() {
                 state: ConnectionState::Established,
                 provider_key: None,
                 rtt_ms: None,
+                send_queue_bytes: None,
+                recv_queue_bytes: None,
             },
         ],
         rx_bytes_per_sec: Some(1024 * 1024),
