@@ -66,6 +66,8 @@ fn frontend_production_closures_match_toolkit_boundaries() {
     // provably gpui-free.
     let forbidden_for_non_gpui = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -84,7 +86,7 @@ fn frontend_production_closures_match_toolkit_boundaries() {
         };
 
         if expects_gpui {
-            for toolkit in ["gpui-kit", "gpui-base", "gpui-pre"] {
+            for toolkit in ["gpui", "gpui_platform"] {
                 assert!(
                     closure.contains(toolkit),
                     "GPUI product closure lost {toolkit}: {closure:?}"
@@ -94,10 +96,10 @@ fn frontend_production_closures_match_toolkit_boundaries() {
                 closure.contains("taskmanager-ui"),
                 "GPUI product closure lost taskmanager-ui: {closure:?}"
             );
-            for disabled_layer in ["gpui-component", "gpui-kit-assets"] {
+            for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
-                    !closure.contains(disabled_layer),
-                    "GPUI product closure unexpectedly enabled {disabled_layer}: {closure:?}"
+                    !closure.contains(retired_lineage),
+                    "GPUI product closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -118,6 +120,8 @@ fn neutral_assets_have_no_toolkit_in_their_production_closure() {
     };
     for forbidden in [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -135,6 +139,8 @@ fn neutral_assets_have_no_toolkit_in_their_production_closure() {
 fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
     let forbidden_for_non_gpui = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -153,7 +159,7 @@ fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
         };
 
         if expects_gpui {
-            for toolkit in ["gpui-kit", "gpui-base", "gpui-pre"] {
+            for toolkit in ["gpui", "gpui_platform"] {
                 assert!(
                     closure.contains(toolkit),
                     "GPUI all-target dev closure lost {toolkit}: {closure:?}"
@@ -163,10 +169,10 @@ fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
                 closure.contains("taskmanager-gpui"),
                 "GPUI all-target dev closure lost taskmanager-gpui: {closure:?}"
             );
-            for disabled_layer in ["gpui-component", "gpui-kit-assets"] {
+            for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
-                    !closure.contains(disabled_layer),
-                    "GPUI all-target dev closure unexpectedly enabled {disabled_layer}: {closure:?}"
+                    !closure.contains(retired_lineage),
+                    "GPUI all-target dev closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -187,6 +193,8 @@ fn neutral_assets_have_no_toolkit_in_their_all_target_dev_closure() {
     };
     for forbidden in [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -220,6 +228,8 @@ fn bevy_frontend_closures_keep_the_read_only_composition_boundary() {
     ];
     let forbidden = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -305,6 +315,8 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
     ];
     let forbidden = [
         "gpui",
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-pre",
         "gpui-base",
@@ -324,6 +336,8 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
     // production closure; the dev graph keeps the bans that must hold
     // regardless of edge kind.
     let dev_forbidden = [
+        "gpui_platform",
+        "gpui_platform_linux",
         "gpui-kit",
         "gpui-base",
         "gpui-component",

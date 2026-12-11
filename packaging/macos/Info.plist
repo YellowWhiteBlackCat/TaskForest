@@ -3,9 +3,10 @@
 <!--
   TaskForestG.app bundle descriptor.
 
-  Mechanism (verified from GPUI 0.3.9 source): gpui's macOS backend calls
+  Mechanism (verified from GPUI source, lineage carried into official
+  gpui 0.3.0): gpui's macOS backend calls
   NSApplication::setActivationPolicy(Regular) in did_finish_launching
-  (gpui-pre-macos/src/platform.rs), which gives the process a Dock tile
+  (gpui_platform_macos/src/platform.rs), which gives the process a Dock tile
   and menu bar. gpui NEVER calls setApplicationIconImage, so the Dock /
   Launchpad icon is supplied entirely by LaunchServices: at launch time it
   reads CFBundleIconFile from this plist and resolves it against

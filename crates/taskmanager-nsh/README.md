@@ -60,7 +60,8 @@ CLI harness as values only (ADR-051).
 
 ### GPUI 0.3 offline regression matrix (NSH-0702)
 
-GPUI Kit 0.13 / `gpui-pre` 0.3.16 line, headless evidence only; real-device
+GPUI frontend on official `gpui` 0.3.0; NSH backend chain (`gpui-fast`
+0.1.22) still on the `gpui-pre` 0.3.16 line. Headless evidence only; real-device
 capture parity is the separate manual ledger `RECV-0703` and never blocks
 this matrix. Re-run:
 
