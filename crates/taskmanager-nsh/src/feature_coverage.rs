@@ -126,6 +126,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryThrashingHealthScore
         | FeatureId::ServiceCgroupResourceLimits
         | FeatureId::StorageTopAccessedFiles
+        | FeatureId::MultiFormatExport
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::DiskDeviceTopology
@@ -134,7 +135,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
         | FeatureId::PressureNativeAlertIntegration
-        | FeatureId::MultiFormatExport
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ProcessOwnerCredentials
         | FeatureId::ServiceStateMachine

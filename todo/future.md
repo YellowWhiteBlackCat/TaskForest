@@ -217,6 +217,14 @@
   格式断言强化既有测试）补锁定测试并升级 Ported。
   StorageIoStallDiagnosis/StorageSpaceDepletionCountdown 本批
   查无专用行，保持声明待后续。
+  Stage 39 已完成批量历史导出面：shell 组合轨在 batch 会话状态
+  中保留已接受的终态结果（owner 权威），NSH drain 后按 request
+  id 恰好一次折叠进有界 ProcessBatchHistory（core owner），呈现
+  GPUI 同款本地化回执并刷新进程页；Applications 操作条新增
+  批量历史复制按钮（JSON 序列化经剪贴板，typed 失败行回显），
+  MultiFormatExport 补锁定测试（回执拼写、导出载荷与 owner
+  序列化逐字一致）并升级 Ported。NetworkRollingBandwidth 本批
+  查无 GPUI/NSH 滚动窗口渲染面，保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -245,6 +253,8 @@
   Stage 31 已跑 standard 全档：114/115 PASS（SKIP 为退役探针与无
   收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 四前端交互验收
   （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
+  Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
+  矩阵证据链继续累积；本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
   窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走

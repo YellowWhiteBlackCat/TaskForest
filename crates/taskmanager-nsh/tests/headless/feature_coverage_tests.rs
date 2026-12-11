@@ -397,6 +397,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MemoryThrashingHealthScore,
         ServiceCgroupResourceLimits,
         StorageTopAccessedFiles,
+        MultiFormatExport,
     ] {
         let entry = declaration
             .entries

@@ -84,6 +84,51 @@ fn proc_copy_button(
         .child(text(t(label_key)).text_color(move || theme().foreground))
 }
 
+/// Applications batch-history copy button (GPUI process-menu
+/// batch-history export parity): serializes the bounded audit
+/// history as JSON for the platform clipboard, or folds the typed
+/// export-failure line.
+fn proc_batch_history_button(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                let exported = {
+                    let guard = borrow_session(&press_session);
+                    guard.export_batch_history_text()
+                };
+                match exported {
+                    Ok(text) => {
+                        let done_session = press_session.clone();
+                        let feedback = format!("{}: {}", t("hint.copied"), t("proc.batch_history"));
+                        spawn(async move {
+                            let _ = set_clipboard_text(text).await;
+                            {
+                                let mut guard = borrow_session(&done_session);
+                                guard.set_proc_action_feedback(Some(feedback));
+                            }
+                            publish(&done_session, bar_model, bar_rows, bar_search);
+                        });
+                    }
+                    Err(error) => {
+                        let mut guard = borrow_session(&press_session);
+                        guard.set_proc_action_feedback(Some(format!(
+                            "{}: {error}",
+                            t("proc.batch_history_export_failed")
+                        )));
+                        publish(&press_session, bar_model, bar_rows, bar_search);
+                    }
+                }
+            }
+        })
+        .child(text(t("proc.batch_history")).text_color(move || theme().foreground))
+}
+
 /// Linux signal button (GPUI `Send SIG…` group parity; platform-axis
 /// gate only, labels verbatim from GPUI).
 #[cfg(target_os = "linux")]
@@ -245,6 +290,12 @@ pub(crate) fn proc_action_rows(
                             .child(proc_batch_button(
                                 ProcessBatchAction::SetEfficiencyMode(true),
                                 "proc.efficiency_mode",
+                                press_session.clone(),
+                                press_model,
+                                press_rows,
+                                press_search,
+                            ))
+                            .child(proc_batch_history_button(
                                 press_session.clone(),
                                 press_model,
                                 press_rows,

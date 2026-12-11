@@ -13,6 +13,7 @@
 mod actions;
 mod alert_events;
 mod alert_rules;
+mod batch_history;
 mod captions;
 mod cells;
 pub(crate) mod columns;
@@ -56,9 +57,11 @@ pub(crate) use system::{SYSTEM_SECTIONS, section_label_key, section_token};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use taskforest_contract::RequestId;
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::DesktopAppearance;
 pub use taskforest_core::core::process::ProcessBatchAction;
+use taskforest_core::core::process::ProcessBatchHistory;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::SessionControlAction;
 use taskforest_core::core::startup::BootTimeline;
@@ -446,6 +449,8 @@ pub struct Session {
     snapshot_export: Option<SnapshotExportSession<SnapshotExportClient>>,
     snapshot_export_notice: Option<String>,
     proc_action_feedback: Option<String>,
+    batch_history: ProcessBatchHistory,
+    last_recorded_batch_request: Option<RequestId>,
     alert_transfer_feedback: Option<String>,
     events_filter: EventFilter,
     events_read_through: Option<taskforest_core::core::alerts::AlertEventId>,
@@ -507,6 +512,8 @@ impl Session {
             snapshot_export: None,
             snapshot_export_notice: None,
             proc_action_feedback: None,
+            batch_history: ProcessBatchHistory::default(),
+            last_recorded_batch_request: None,
             alert_transfer_feedback: None,
             events_filter: EventFilter::All,
             events_read_through: None,
@@ -598,6 +605,7 @@ impl Session {
             platform.set_telemetry_interval(self.shell.telemetry_interval());
             let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
         }
+        self.record_completed_batch();
         self.poll_service_log_follow();
     }
 

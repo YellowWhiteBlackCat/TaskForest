@@ -1002,3 +1002,62 @@ fn service_details_render_failure_diagnosis_and_restart_count() {
         "exit-status diagnosis row renders:\n{text}"
     );
 }
+
+#[test]
+fn completed_batch_result_records_history_feedback_and_json_export() {
+    use taskforest_core::core::failure::FailureKind;
+    use taskforest_core::core::process::{
+        FrozenProcessIdentity, ProcessBatchAction, ProcessBatchHistoryFormat, ProcessBatchIntent,
+        ProcessBatchResult, ProcessBatchTargetResult, export_process_batch_history,
+    };
+    use taskmanager_application::i18n::{control_error_detail, t};
+
+    let mut session = Session::demo();
+    let applied_identity =
+        FrozenProcessIdentity::from_authoritative_parts(42, "worker", 123, 1_230)
+            .expect("fixture identity");
+    let failed_identity = FrozenProcessIdentity::from_authoritative_parts(43, "helper", 123, 1_231)
+        .expect("fixture identity");
+    let result = ProcessBatchResult {
+        intent: ProcessBatchIntent {
+            collateral: Default::default(),
+            action: ProcessBatchAction::Suspend,
+            scope: Default::default(),
+            targets: vec![applied_identity.clone(), failed_identity.clone()],
+        },
+        targets: vec![
+            (applied_identity, ProcessBatchTargetResult::Applied),
+            (
+                failed_identity,
+                ProcessBatchTargetResult::Failed(FailureKind::PermissionDenied),
+            ),
+        ],
+    };
+    session.record_batch_result(result);
+
+    let expected_summary = format!(
+        "{}: {}",
+        t("proc.batch_result")
+            .replace("{applied}", "1")
+            .replace("{skipped}", "0")
+            .replace("{failed}", "1"),
+        control_error_detail(FailureKind::PermissionDenied),
+    );
+    assert_eq!(
+        session.view_model().proc_action_feedback.as_deref(),
+        Some(expected_summary.as_str())
+    );
+    assert_eq!(session.batch_history.len(), 1);
+
+    let exported = session
+        .export_batch_history_text()
+        .expect("recorded history exports");
+    let expected =
+        export_process_batch_history(&session.batch_history, ProcessBatchHistoryFormat::Json)
+            .expect("owner serializer");
+    assert_eq!(exported, expected);
+    assert!(
+        exported.contains("\"worker\""),
+        "export names the applied target:\n{exported}"
+    );
+}
