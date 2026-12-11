@@ -63,7 +63,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "gpu.temperature-readout",
             "gpu.power-draw",
             "gpu.core-clock-frequency",
-            "gpu.perfcap-reasons",
             "gpu.codec-utilization",
             "gpu.process-clients",
             "accelerator.npu-inference",
@@ -384,6 +383,7 @@ fn detail_and_service_surface_features_declare_ported() {
         CpuInstructionFeatures,
         BatteryRemainingTimeEstimate,
         MemoryCompressionZswap,
+        ThermalThrottleEvents,
     ] {
         let entry = declaration
             .entries

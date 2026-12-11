@@ -181,6 +181,12 @@
   事实或同级未交付），声明诚实、无廉价升级项；余项属共享
   vocabulary 缺口而非 NSH 独有遗漏，逐项交付须各自专用面 +
   锁定测试独立立项，不在本追赶线内虚报 Ported。
+  Stage 33 已完成第二批抽查升级：ThermalThrottleEvents（CPU
+  详情热节流行随 package/core 计数观测）与 GpuThrottleReasons
+  （GPU 详情节流原因行随类型化观测）补锁定测试；前者由
+  Divergent 升级 Ported（GPUI 同级为 reference 渲染面），后者由
+  Unsupported 修正为 Divergent summary 级（与 GPUI 声明层级
+  一致，行已渲染）；平台门 NSH 缺口基线 102→99。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机

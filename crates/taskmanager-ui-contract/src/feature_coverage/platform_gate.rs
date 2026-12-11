@@ -757,7 +757,9 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   `power.thermal-throttle-events` delivery lowered each shape's ceiling by
 ///   three (one cell per platform axis); the NSH Stage 21 Hardware
 ///   deliveries (SMBIOS memory slots + NPU telemetry rows) lowered the
-///   NSH ceiling by a further three to 102.
+///   NSH ceiling by a further three to 102; the Stage 33 throttle
+///   deliveries (thermal-throttle-events promoted to Ported) lowered
+///   it by three more to 99.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -775,7 +777,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 102),
+        (FrontendShape::Nsh, 99),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

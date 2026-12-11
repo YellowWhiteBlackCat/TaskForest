@@ -112,13 +112,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::CpuInstructionFeatures
         | FeatureId::BatteryRemainingTimeEstimate
         | FeatureId::MemoryCompressionZswap
+        | FeatureId::ThermalThrottleEvents
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessEfficiencyMode
         | FeatureId::DiskDeviceTopology
         | FeatureId::HardwareTopologyTree
-        | FeatureId::ThermalThrottleEvents
         | FeatureId::CpuCStateAnalysis
+        | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ServiceFailureDiagnosis
         | FeatureId::ServiceRestartChurn
@@ -254,7 +255,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuTemperatureReadout
         | FeatureId::GpuPowerDraw
         | FeatureId::GpuCoreClockFrequency
-        | FeatureId::GpuThrottleReasons
         | FeatureId::GpuFirmwareApiRuntime
         | FeatureId::GpuResetTdrLogs
         | FeatureId::GpuCodecUtilization

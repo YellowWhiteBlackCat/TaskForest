@@ -846,3 +846,74 @@ fn memory_compression_rows_follow_typed_observations() {
         "zswap cache-enabled row follows the typed observation"
     );
 }
+
+#[test]
+fn thermal_throttle_row_follows_package_counters() {
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::presentation::cpu_thermal_throttle_summary;
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        if let Some(package) = snapshot.cpu.packages.first_mut() {
+            package.package_throttle_count = Some(7);
+            package.core_throttle_count = Some(3);
+        }
+    });
+    let expected = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .and_then(|snapshot| cpu_thermal_throttle_summary(&snapshot.cpu))
+        .expect("owner throttle summary");
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    assert_eq!(
+        row_value(&detail.stats, "cpu.thermal_throttle"),
+        Some(expected.as_str()),
+        "throttle row renders the owner package/core summary"
+    );
+}
+
+#[test]
+fn gpu_throttle_reason_row_follows_typed_reasons() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::GpuThrottleReason;
+    use taskmanager_shell::fixture::edit_snapshot;
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .map(|device| device.key.clone())
+        .find(|key| key.starts_with("gpu:"))
+        .expect("demo gpu device");
+    session.select_device(&gpu_key);
+    let before = session.view_model().perf_detail.expect("gpu detail");
+    assert!(
+        row_value(&before.stats, "gpu.throttling").is_none(),
+        "no throttle reasons, no fabricated row"
+    );
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        if let Some(gpu) = snapshot.gpu.first_mut() {
+            gpu.apply_throttle_observation(ScalarObservation::available(
+                vec![GpuThrottleReason::SoftwarePowerLimit],
+                1_000,
+            ));
+        }
+    });
+    let expected = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .and_then(|snapshot| snapshot.gpu.first())
+        .and_then(|gpu| gpu.current_throttle_reason_text())
+        .expect("owner throttle text");
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    assert_eq!(
+        row_value(&detail.stats, "gpu.throttling"),
+        Some(expected.as_str()),
+        "throttle row renders the owner reason text"
+    );
+}
