@@ -790,6 +790,8 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   the NSH Stage 71 dirty/writeback quantities lowered it by
 ///   three more to 27; the NSH Stage 72 global FD pool lowered
 ///   it by three more to 24.
+///   the NSH Stage 73 D-state ratio lowered it by three more
+///   to 21.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -807,7 +809,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 24),
+        (FrontendShape::Nsh, 21),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

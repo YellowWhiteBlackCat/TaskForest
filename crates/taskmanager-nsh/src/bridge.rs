@@ -418,6 +418,10 @@ pub struct ViewModel {
     /// Selected-device detail-page projection (title/vital/stats/footer).
     pub perf_detail: Option<PerfDetailView>,
     pub total_processes: Option<usize>,
+    /// Process-page aggregate diagnostic line (uninterruptible-sleep
+    /// count and share) mirroring the GPUI page subtitle; `None` when
+    /// the inventory has not arrived or is empty.
+    pub uninterruptible_summary: Option<String>,
     pub cpu_percent: Option<f32>,
     pub mem_used_percent: Option<f32>,
     pub uptime_secs: Option<u64>,

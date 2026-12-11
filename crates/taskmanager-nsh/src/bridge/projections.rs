@@ -695,6 +695,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         cpu_series: Vec::new(),
         mem_series: Vec::new(),
         total_processes: None,
+        uninterruptible_summary: None,
         cpu_percent: None,
         mem_used_percent: None,
         uptime_secs: None,

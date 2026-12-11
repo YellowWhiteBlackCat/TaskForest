@@ -152,13 +152,13 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::OomImminentWarning
         | FeatureId::DirtyWritebackFlow
         | FeatureId::GlobalFdPoolCapacity
+        | FeatureId::PressureDStateRatio
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
         | FeatureId::ProcessSchedulerPolicy
         | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::PressureDStateRatio
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ServiceStateMachine
         | FeatureId::NetworkRollingBandwidth

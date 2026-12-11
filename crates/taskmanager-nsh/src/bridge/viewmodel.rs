@@ -649,6 +649,10 @@ impl Session {
             hover_texts,
             disk_peak100: is_device("disk"),
             total_processes: store.processes.as_ref().map(|rows| rows.len()),
+            uninterruptible_summary:
+                taskmanager_shell::presentation::uninterruptible_process_summary(
+                    store.processes.as_ref().map(|rows| rows.as_slice()),
+                ),
             cpu_percent: snapshot.and_then(|s| s.cpu.current_global_usage_pct()),
             mem_used_percent,
             uptime_secs: snapshot.map(|s| s.uptime_secs),

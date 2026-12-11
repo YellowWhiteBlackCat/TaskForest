@@ -33,6 +33,9 @@ pub(super) fn header_text(model: &ViewModel) -> String {
             .total_processes
             .map_or_else(|| "—".to_owned(), |n| n.to_string())
     );
+    if let Some(summary) = &model.uninterruptible_summary {
+        out.push_str(&format!("\n{summary}"));
+    }
     if model.rows.is_empty() {
         out.push_str(&format!(
             "\n{}",

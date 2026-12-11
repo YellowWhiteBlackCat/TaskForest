@@ -1035,3 +1035,30 @@ fn network_detail_renders_listening_ports_with_conflict_callout() {
         "unattributed UDP listener still renders:\n{joined}"
     );
 }
+
+#[test]
+fn processes_page_projects_uninterruptible_sleep_share() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_processes;
+    use taskmanager_shell::presentation::uninterruptible_process_summary;
+
+    let mut session = Session::demo();
+    let mut expected = None;
+    edit_processes(&mut session.shell, |processes| {
+        let processes = processes.as_mut().expect("demo processes");
+        for (index, process) in processes.iter_mut().enumerate() {
+            process.status = if index == 0 { "D" } else { "S" }.to_owned();
+        }
+        expected = uninterruptible_process_summary(Some(processes.as_slice()));
+    });
+    let expected = expected.expect("owner D-state summary");
+    assert!(
+        expected.starts_with(&format!("{} 1 ·", t("proc.d_state"))),
+        "exactly one fixture process sits in D state: {expected}"
+    );
+    assert_eq!(
+        session.view_model().uninterruptible_summary.as_deref(),
+        Some(expected.as_str()),
+        "processes page projection carries the owner D-state diagnostic"
+    );
+}

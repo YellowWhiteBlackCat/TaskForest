@@ -408,6 +408,7 @@ fn detail_and_service_surface_features_declare_ported() {
         OomImminentWarning,
         DirtyWritebackFlow,
         GlobalFdPoolCapacity,
+        PressureDStateRatio,
     ] {
         let entry = declaration
             .entries
