@@ -11,6 +11,35 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0603 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：CI semver 门发现四个公开库的破坏性 API 变化未完成版本迁移
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 的 Linux public API semver gate run `48801883478` 以
+  `origin/main` 基线 `ff8ddf107b14dd2226efac6b701f268eff814497` 检查 20 个可发布库，
+  其中 `taskforest-core`、`taskmanager-application`、`taskmanager-platform-linux`、
+  `taskmanager-platform-runtime` 分别出现 `constructible_struct_adds_field`，
+  以及 application 的 `enum_variant_added`。当前版本仍为 `0.6.1`，因此 CI 正确拒绝了
+  未登记的破坏性公开 API 变化。
+- **范围**：按仓库 0.x SemVer 规则为实际发生破坏性变化的公开库完成版本迁移，更新所有
+  受影响的内部版本约束、锁文件和发布文档；不添加兼容 facade，不放宽 semver 门。
+- **验收依据**：semver gate 对同一基线全绿；`cargo metadata --locked` 成功；公开库的版本
+  与内部依赖约束一致；变更后的 API 继续通过 workspace 行为测试。
+- **证据**：`.tmp/semver.log`；GitHub Actions run `48801883478`。
+
+### BUG-0604 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows history-store 失败 flush 夹具错误地重命名仍被打开的目录
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 的 Windows native safety receipt run `48801883483` 在
+  `taskmanager-history-store::headless::persistence::failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order`
+  失败。测试在 store 仍持有 backing directory 相关句柄时执行
+  `rename(&root, &blocked_root)`，Windows 返回 `Access is denied`，所以还没有验证
+  flush 失败后的 requeue 与按序重试行为。
+- **范围**：改造跨平台失败注入或测试夹具，使 backing failure 在 Windows 与 Linux 都能
+  稳定复现；保留真实的失败、requeue、恢复和 retry 断言；生产持久化行为保持由现有实现驱动。
+- **验收依据**：该 nextest 测试在 Linux 与 Windows 原生 runner 均通过；不跳过 Windows，
+  不使用 PowerShell，不用 host-specific 成功值掩盖失败。
+- **证据**：`.tmp/windows.log`；GitHub Actions run `48801883483`；原始错误为
+  `crates/taskmanager-history-store/tests/headless/persistence.rs:679:43` 的
+  `PermissionDenied (Access is denied)`。
+
 ### BUG-0602 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：遥测清单四处 Windows 单元格与已交付能力目录相反
 - 波次：0.6.2 文档真值回归
 - **背景**：`docs/TELEMETRY_MANIFEST.md` 是全仓唯一的跨平台数据源权威清单，但其中四个
