@@ -421,6 +421,7 @@ fn detail_and_service_surface_features_declare_ported() {
         NamedSemaphoresInventory,
         FileLocksAudit,
         IpcBufferSaturation,
+        MandatoryAccessControlLabels,
     ] {
         let entry = declaration
             .entries

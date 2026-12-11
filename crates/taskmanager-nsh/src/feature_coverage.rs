@@ -165,6 +165,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NamedSemaphoresInventory
         | FeatureId::FileLocksAudit
         | FeatureId::IpcBufferSaturation
+        | FeatureId::MandatoryAccessControlLabels
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -176,7 +177,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessIoPriority
-        | FeatureId::MandatoryAccessControlLabels
         | FeatureId::UserServiceAggregation
         | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::ProcessCgroupResourceLimiting
