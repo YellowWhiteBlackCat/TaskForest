@@ -79,9 +79,9 @@ cargo nextest run --locked -p taskmanager-nsh -j 4
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
 
-Snapshot of record (Stages 25/31/44): GPUI scoped batch 1205/1205 green across
+Snapshot of record (Stages 25/31/44/55): GPUI scoped batch 1205/1205 green across
 `taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui` (re-verified
-Stage 44, no drift on the 0.3 line); NSH 134/134 green. The three migrated window-open sites stay spawned tasks
+Stage 44, no drift on the 0.3 line); NSH 139/139 green. The three migrated window-open sites stay spawned tasks
 (Stage 0); a synchronous `open_window` call there is a regression this
 matrix exists to catch. Standard gate (Stage 31): 114/115 stages pass;
 the sole failure is `ui-route`, which requires the `--with-gui`
@@ -144,13 +144,18 @@ src/theme_binding.rs   taskmanager-theme palette → NSH token binding
   The settings bar says so via the owner unavailable-mode copy instead
   of claiming an effect. Density binds row leading, motion binds
   dialog animation, and interface size binds the root text size.
-- Feature coverage is declared in `src/feature_coverage.rs`: the six census
-  features (handle/thread enumeration, fd-limit saturation, ancestor
+- Feature coverage is declared in `src/feature_coverage.rs` (225 features:
+  80 `Ported`, 115 `Divergent`, 30 `Unsupported` as of Stage 55): the six
+  census features (handle/thread enumeration, fd-limit saturation, ancestor
   lineage, service lifecycle control, dependency DAG) are `Ported` with
   committed evidence anchors; most remaining facets render through the
   shared properties/text projections and are declared `Divergent` until
-  their dedicated GPUI surfaces are replicated; the twelve GPU-detail/NPU
-  features and the twenty-three shared roadmap gaps are `Unsupported`.
+  their dedicated GPUI surfaces are replicated; the nine GPU-detail
+  features and the twenty-one shared roadmap gaps are `Unsupported`.
+  Three systematic sweeps (owner-data token greps, spec-field presence,
+  provider-semantics checks) found no remaining `Divergent`/`Unsupported`
+  feature with a bindable owner data lane — each promotion above was
+  locked by a dedicated-surface test before its declaration moved.
   Sidebar device icons bind the owner SVG assets; their tint follows the
   backend's `currentColor` handling, which headless rendering cannot
   visually verify.

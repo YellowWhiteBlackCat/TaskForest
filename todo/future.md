@@ -342,6 +342,16 @@
   为真缺口：多节点包（SNC/NPS）的行现按全部节点标识键控
   （容量仍为包总计，绝不编造逐节点拆分），测试断言
   "0, 1" 键控行。
+  Stage 55 已完成剩余池发掘扫描收口：对 Divergent/Unsupported
+  余项做第三轮系统扫描（owner 数据 token、规格字段存在性、
+  平台语义核查三法并用），MemoryLeakTrend（无 owner 趋势规则，
+  前端自创阈值属错层）、ListeningPortTopology（无系统级套接字
+  聚合投影）、ThreadContextSwitchRates（ProcessThreadInfo 无
+  上下文切换计数）、NpuInferenceTelemetry（NpuDevice 无队列/
+  延迟字段）、UseBottleneckAttribution（无 owner USE 计算）等
+  均无可绑定数据面，声明维持；特征计数定格 80 Ported /115
+  Divergent /30 Unsupported，README 已知差距段与矩阵快照
+  同步刷新（NSH 139/139）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -393,6 +403,7 @@
   （基线 90）；
   Stage 54 字段级审计与 NUMA 多节点键控修正后仍 139/139
   全绿；
+  Stage 55 发掘扫描收口与计数同步（无代码变更，139/139）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
