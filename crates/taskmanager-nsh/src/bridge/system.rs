@@ -435,6 +435,17 @@ fn cpu_section_rows(
             ));
         }
     }
+    if !hardware.instruction_features.is_empty() {
+        rows.push((
+            t("system.field.instruction_features").to_owned(),
+            hardware
+                .instruction_features
+                .iter()
+                .map(|feature| feature.label().to_string())
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ));
+    }
     rows
 }
 

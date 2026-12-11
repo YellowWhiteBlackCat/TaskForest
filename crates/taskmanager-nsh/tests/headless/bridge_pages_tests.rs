@@ -941,6 +941,7 @@ fn startup_boot_segments_carry_baseline_deltas_only_with_a_baseline() {
 
 #[test]
 fn hardware_body_carries_gpui_section_facts_beyond_owner_groups() {
+    use taskforest_core::core::CpuInstructionFeature;
     use taskforest_core::core::metrics::{DiskMetrics, GpuMetrics};
     use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
     use taskmanager_application::system_timeline::SystemPageSection;
@@ -960,6 +961,8 @@ fn hardware_body_carries_gpui_section_facts_beyond_owner_groups() {
         hardware.secure_boot = Some(true);
         hardware.sockets = Some(2);
         hardware.base_freq_mhz = Some(3400);
+        hardware.instruction_features =
+            vec![CpuInstructionFeature::Avx2, CpuInstructionFeature::AesNi];
     });
     edit_snapshot(&mut session.shell, |snapshot| {
         let snapshot = snapshot.as_mut().expect("demo snapshot");
@@ -996,6 +999,12 @@ fn hardware_body_carries_gpui_section_facts_beyond_owner_groups() {
             "{}: {}",
             t("common.l1_data_cache"),
             UnitPreferences::default().format_quantity(48 * 1024, QuantityFamily::Memory, false)
+        ),
+        format!(
+            "{}: {} · {}",
+            t("system.field.instruction_features"),
+            CpuInstructionFeature::Avx2.label(),
+            CpuInstructionFeature::AesNi.label()
         ),
         t("system.section.storage").to_owned(),
         "DemoSSD 990 · NVMe".to_owned(),

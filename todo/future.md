@@ -133,6 +133,16 @@
   scoped nextest（gpui/ui-contract/ui）1205/1205 全绿、NSH 115/115
   全绿，逐页 census 对照表写入 `crates/taskmanager-nsh/README.md`；
   本条保持 `OPEN`（standard 档环境项与实机 capture 仍单列）。
+  Stage 26 已完成硬切换前审计（结论：不切换）：按 STANDARDS §8
+  八问核查——平台中立代码 + GPUI host（本机仅 x86_64 实证，
+  发布矩阵仍排除 NSH，packaging 已 stage-verified）、单一 owner
+  与零伪造数据经守卫全绿、quick gate 全绿（standard 档未跑）；
+  抽查修复一处真缺口（CpuInstructionFeatures 未渲染 → CPU 分区
+  补指令集行），并与 FirmwareSecureBoot 一同升级 Ported（锁定
+  断言齐备）；BatteryRemainingTimeEstimate/MemoryCompressionZswap
+  已有专用行但无锁定测试，保持 Divergent 待补测。图形卡片几何、
+  SUMMARY_ONLY 余项、standard 门禁与实机 capture 未闭环前 GPUI
+  保持发布面（ADR-065）。
   尚未完成：
   Hardware 图形卡片渲染，以及对话框、
   菜单、设置面的逐项对比还原。

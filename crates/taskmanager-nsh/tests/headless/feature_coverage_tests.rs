@@ -380,6 +380,8 @@ fn detail_and_service_surface_features_declare_ported() {
         ServiceUnitFileState,
         SmbiosMemorySlots,
         NpuTelemetry,
+        FirmwareSecureBoot,
+        CpuInstructionFeatures,
     ] {
         let entry = declaration
             .entries
