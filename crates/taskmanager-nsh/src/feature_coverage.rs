@@ -132,10 +132,10 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DiskDeviceTopology
         | FeatureId::ProcessOwnerCredentials
         | FeatureId::MemoryChannelSymmetry
+        | FeatureId::GpuThrottleReasons
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
-        | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
         | FeatureId::ProcessFreezeThawControl

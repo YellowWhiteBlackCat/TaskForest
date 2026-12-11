@@ -403,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         DiskDeviceTopology,
         ProcessOwnerCredentials,
         MemoryChannelSymmetry,
+        GpuThrottleReasons,
     ] {
         let entry = declaration
             .entries

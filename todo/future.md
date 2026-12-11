@@ -266,6 +266,13 @@
   于 0.3 线上重跑仍 1205/1205 全绿（无漂移），NSH census
   134/134；NSH README 快照计数与模块图同步到当前模块面
   （batch_history/notifications/hardware_view 等）。
+  Stage 45 已完成 GPU 节流原因声明升级：Performance GPU 详情
+  的 gpu.throttling 专用行（owner throttle-reason 文本、无原因
+  时整行缺席、绝不编造）及 Stage 33 既有锁定测试（有原因/
+  无原因双面）齐备，GpuThrottleReasons 由 Divergent 升级
+  Ported（GPUI 参考面同为 Reference）。DirtyWritebackFlow/
+  StorageIoStallDiagnosis/HeterogeneousInterconnectArchitecture/
+  OffCpuBlockingAnalysis 本批查无 owner 数据面，保持声明。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -300,6 +307,7 @@
   Stage 42 所有者凭据升级后 133/133 全绿；
   Stage 43 内存通道判定升级后 134/134 全绿；
   Stage 44 矩阵重验：GPUI scoped 1205/1205、NSH 134/134；
+  Stage 45 GPU 节流原因升级后仍 134/134 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
