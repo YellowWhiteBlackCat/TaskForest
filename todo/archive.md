@@ -14,6 +14,28 @@
 
 ## mainline
 
+### BUG-0603 ~ BUG-0611 `DONE`（2026-12-12）[line: mainline] [version: 0.6.2]：NSH/G PUI 跨平台 CI 收口与公开 API/门禁修复
+
+本批次关闭九项已由代码、台账和完整跨平台 CI 验证的问题：
+
+- `BUG-0603`：四个 publishable crate 的破坏性 API 已按 0.x SemVer 规则迁移到
+  `0.7.0`，内部约束与 `Cargo.lock` 同步。
+- `BUG-0604`：Windows history-store 失败 flush 测试改用稳定的 append failure 夹具，
+  保留 requeue、恢复和顺序重试断言。
+- `BUG-0605`：Linux CI 安装步骤补齐 `libxkbcommon-x11-dev`。
+- `BUG-0606`：NSH Linux-only action 和可变绑定补齐精确条件编译。
+- `BUG-0607`、`BUG-0608`：Windows NSH 存储和 sidebar 测试改为验证跨平台拓扑语义，
+  不再硬编码 Linux 设备路径形态。
+- `BUG-0609`：NSH ViewModel 投影边界补齐带理由的桌面平台 `cfg_attr` clippy 处置。
+- `BUG-0610`：保持该处置的同时将源码行预算恢复到 line-guard 硬上限以下。
+- `BUG-0611`：提交 rustfmt 规范布局，消除 `viewmodel.rs:151` 的格式漂移。
+
+验证依据：`local-gates.sh quick` 109 stages、0 failed；最新提交
+`25a82a9a` 的 CI run `48841563179` 与 Portability run `48841562903` 全部通过，
+包括 Linux fast policy、clippy、workspace tests/doctests、release smoke、rustdoc、
+semver、Windows native safety receipt、Windows 四前端产品检查和 macOS compile/lib tests。
+本批次未声称真实设备逐页面 parity 已完成；该项仍需独立实机回执。
+
 ### CORE-29 ~ CORE-43 `DONE`（2026-10-18）[line: mainline]：TaskForest v0.3.0 架构升级与系统守护进程全链路正式发版
 
 **涵盖任务**：

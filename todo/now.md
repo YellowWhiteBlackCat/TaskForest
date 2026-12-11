@@ -11,7 +11,7 @@
 
 ## 0.6.2 补丁窗口
 
-### BUG-0611 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：NSH ViewModel lint 修复提交遗漏 rustfmt 结果
+### BUG-0611 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：NSH ViewModel lint 修复提交遗漏 rustfmt 结果
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：提交 `e938a040` 的 Linux fast policy gate 重跑 `48840184204` 在
   `fmt` 阶段失败。`crates/taskmanager-nsh/src/bridge/viewmodel.rs:151` 的
@@ -24,7 +24,7 @@
 - **证据**：GitHub Actions run `48840184204`；job `150177887579`；
   日志明确指出 `viewmodel.rs:151` 的 rustfmt diff。
 
-### BUG-0610 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：跨平台 lint 修复把 NSH ViewModel 文件推过 line-guard 硬上限
+### BUG-0610 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：跨平台 lint 修复把 NSH ViewModel 文件推过 line-guard 硬上限
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：提交 `ef49032f` 修复 macOS/Windows 的 `clippy::too_many_lines` 后，
   Linux fast policy gate run `48835859527` 在 `line-guard` 阶段失败。
@@ -40,7 +40,7 @@
   日志为 `Rust line guard: scanned=3155 failures=1` 和
   `crates/taskmanager-nsh/src/bridge/viewmodel.rs: 650`。
 
-### BUG-0609 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS/Windows portability clippy 未覆盖 NSH ViewModel 投影边界
+### BUG-0609 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS/Windows portability clippy 未覆盖 NSH ViewModel 投影边界
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `42c13316` 的 macOS compile + lib tests run
   `48829825124` 在 `taskmanager-nsh` 的 clippy 阶段失败：
@@ -57,7 +57,7 @@
 - **证据**：GitHub Actions run `48829825124`；job `150141107168`；失败日志明确为
   `this function has too many lines (610/500)`。
 
-### BUG-0608 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH sidebar 分区断言继续硬编码 `/dev/` 前缀
+### BUG-0608 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH sidebar 分区断言继续硬编码 `/dev/` 前缀
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：修复 `BUG-0607` 后的新 Windows native receipt
   `48825558525` 继续在 NSH workspace lib nextest 失败，唯一失败为
@@ -72,7 +72,7 @@
 - **证据**：`.tmp/ci-windows-native-latest.log`；GitHub Actions run `48825558525`；
   job `150125980315`。
 
-### BUG-0607 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH 存储分区测试硬编码 Linux 设备名形态
+### BUG-0607 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH 存储分区测试硬编码 Linux 设备名形态
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `982fb1c2` 的 Windows native safety receipt run
   `48819092523` 在 workspace lib nextest 中失败。唯一失败为
@@ -87,7 +87,7 @@
 - **证据**：`.tmp/ci-windows-native-full.log`；GitHub Actions run `48819092523`；
   job `150102860353`。
 
-### BUG-0606 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS workspace lib test 暴露 NSH Linux-only action 的未使用代码
+### BUG-0606 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS workspace lib test 暴露 NSH Linux-only action 的未使用代码
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `fa6153cc` 的 macOS compile + lib tests run
   `48812868923` 在 `taskmanager-nsh` lib test 编译时因 `-D warnings` 失败：
@@ -103,7 +103,7 @@
 - **证据**：`.tmp/ci-macos-failed.log`；GitHub Actions run `48812868923`；
   job `150081189562`。
 
-### BUG-0605 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：workspace CI 未安装 NSH GPUI 后端需要的 xkbcommon X11 链接库
+### BUG-0605 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：workspace CI 未安装 NSH GPUI 后端需要的 xkbcommon X11 链接库
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 新提交 `7d3ae761` 的 Linux workspace tests run
   `48809242290` 在编译 `taskmanager-nsh` 的 lib test 时失败。`nsh-platform-gpui
@@ -120,7 +120,7 @@
   `cargo tree -i xkbcommon --package taskmanager-nsh --locked`；
   `nsh-platform-gpui-0.9.0/Cargo.toml` 的平台 feature 声明。
 
-### BUG-0603 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：CI semver 门发现四个公开库的破坏性 API 变化未完成版本迁移
+### BUG-0603 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：CI semver 门发现四个公开库的破坏性 API 变化未完成版本迁移
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 的 Linux public API semver gate run `48801883478` 以
   `origin/main` 基线 `ff8ddf107b14dd2226efac6b701f268eff814497` 检查 20 个可发布库，
@@ -134,7 +134,7 @@
   与内部依赖约束一致；变更后的 API 继续通过 workspace 行为测试。
 - **证据**：`.tmp/semver.log`；GitHub Actions run `48801883478`。
 
-### BUG-0604 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows history-store 失败 flush 夹具错误地重命名仍被打开的目录
+### BUG-0604 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows history-store 失败 flush 夹具错误地重命名仍被打开的目录
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 的 Windows native safety receipt run `48801883483` 在
   `taskmanager-history-store::headless::persistence::failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order`
