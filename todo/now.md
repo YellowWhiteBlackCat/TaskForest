@@ -11,6 +11,21 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0608 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH sidebar 分区断言继续硬编码 `/dev/` 前缀
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：修复 `BUG-0607` 后的新 Windows native receipt
+  `48825558525` 继续在 NSH workspace lib nextest 失败，唯一失败为
+  `bridge::tests::sidebar_tests::disk_partition_panel_projects_mounted_unmounted_and_empty_states`
+  （`bridge_sidebar_tests.rs:562`）。实际 Windows 输出包含
+  `nvme0n1p1 · / · ext4`、`nvme0n1p2 · /boot · vfat` 和
+  `Unmounted: nvme0n1p3`，测试仍要求 Linux 形式的 `/dev/nvme0n1p1`。
+- **范围**：将该测试改为独立验证设备名、挂载点、文件系统类型、容量事实、不可用用量和
+  unmounted 状态；保持 GPUI 文本语义和状态覆盖，不按平台路径前缀作假失败。
+- **验收依据**：Windows native workspace lib nextest 通过；Linux 同一 sidebar 测试继续
+  通过；mounted/unmounted/empty 三种语义均有断言。
+- **证据**：`.tmp/ci-windows-native-latest.log`；GitHub Actions run `48825558525`；
+  job `150125980315`。
+
 ### BUG-0607 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：Windows NSH 存储分区测试硬编码 Linux 设备名形态
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `982fb1c2` 的 Windows native safety receipt run
