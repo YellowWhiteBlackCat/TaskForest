@@ -52,15 +52,9 @@ fn the_unsupported_feature_set_is_pinned() {
         unsupported,
         [
             "handles.reverse-path-search",
-            "gpu.engine-utilization",
-            "gpu.temperature-readout",
-            "gpu.power-draw",
-            "gpu.core-clock-frequency",
-            "gpu.codec-utilization",
             "gpu.process-clients",
             "accelerator.npu-inference",
             "gpu.link-topology",
-            "gpu.driver-firmware-api",
             "gpu.reset-tdr-logs",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
@@ -404,6 +398,12 @@ fn detail_and_service_surface_features_declare_ported() {
         UdsPeerTopology,
         MemoryVmaMap,
         SharedMemorySegments,
+        GpuEngineUtilization,
+        GpuTemperatureReadout,
+        GpuPowerDraw,
+        GpuCoreClockFrequency,
+        GpuCodecUtilization,
+        GpuFirmwareApiRuntime,
     ] {
         let entry = declaration
             .entries

@@ -1,0 +1,131 @@
+//! Performance detail-page tests split from the main bridge test file
+//! by the line guard.
+
+use super::Session;
+
+#[test]
+fn memory_detail_renders_sysv_shared_memory_segments() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("mem.shm_segments")).as_deref(),
+        Some("2"),
+        "segment header carries the fixture inventory count"
+    );
+    assert!(
+        row("shm 327681")
+            .is_some_and(|value| value.contains("2 attached") && value.contains("4242 pid")),
+        "creator-attached segment renders size, attachments, owner pid: {:?}",
+        row("shm 327681")
+    );
+    assert!(
+        row("shm 327682").is_some_and(|value| value.contains("7777 pid")),
+        "ownerless-creator segment falls back to last-operator pid: {:?}",
+        row("shm 327682")
+    );
+}
+
+#[test]
+fn gpu_detail_renders_temperature_power_clock_engines_and_firmware() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{GpuEngine, GpuEngineKind, GpuScalarObservations};
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_snapshot;
+
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .key
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("common.temperature")).as_deref(),
+        Some("48 °C"),
+        "observed die temperature renders from the fixture scalar"
+    );
+    assert_eq!(
+        row(t("common.clock")).as_deref(),
+        Some("900 MHz"),
+        "observed core clock renders from the fixture scalar"
+    );
+    assert_eq!(
+        row(t("gpu.vbios_version")).as_deref(),
+        Some("101.0.0.0"),
+        "VBIOS version renders from the fixture identity"
+    );
+    assert!(
+        row(t("gpu.opengl_version")).is_some_and(|value| value.contains("4.6")),
+        "OpenGL runtime version renders: {:?}",
+        row(t("gpu.opengl_version"))
+    );
+
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        let gpu = &mut snapshot.gpu[0];
+        gpu.apply_scalar_observations(GpuScalarObservations {
+            utilization_pct: ScalarObservation::available(18.0, 1_785_292_800_000),
+            idle_residency_pct: ScalarObservation::available(78.0, 1_785_292_800_000),
+            temperature_c: ScalarObservation::available(48.0, 1_785_292_800_000),
+            frequency_mhz: ScalarObservation::available(900, 1_785_292_800_000),
+            power_w: ScalarObservation::available(18.8, 1_785_292_800_000),
+            ..Default::default()
+        });
+        gpu.engines = vec![
+            GpuEngine {
+                name: "Render".into(),
+                kind: GpuEngineKind::Render,
+                usage_pct: 18.0,
+            },
+            GpuEngine {
+                name: "VideoDecode".into(),
+                kind: GpuEngineKind::VideoDecode,
+                usage_pct: 7.0,
+            },
+        ];
+    });
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("common.power")).as_deref(),
+        Some("18.8 W"),
+        "observed power draw renders once the provider reports it"
+    );
+    assert!(
+        row("Render").is_some_and(|value| value.contains("18%")),
+        "per-engine utilization renders the render engine: {:?}",
+        row("Render")
+    );
+    assert!(
+        row("VideoDecode").is_some_and(|value| value.contains("7%")),
+        "codec decode engine utilization renders: {:?}",
+        row("VideoDecode")
+    );
+}

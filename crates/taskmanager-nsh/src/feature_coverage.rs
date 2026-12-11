@@ -142,6 +142,12 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::UdsPeerTopology
         | FeatureId::MemoryVmaMap
         | FeatureId::SharedMemorySegments
+        | FeatureId::GpuEngineUtilization
+        | FeatureId::GpuTemperatureReadout
+        | FeatureId::GpuPowerDraw
+        | FeatureId::GpuCoreClockFrequency
+        | FeatureId::GpuCodecUtilization
+        | FeatureId::GpuFirmwareApiRuntime
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -262,17 +268,11 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
-        FeatureId::GpuEngineUtilization
-        | FeatureId::GpuTemperatureReadout
-        | FeatureId::GpuPowerDraw
-        | FeatureId::GpuCoreClockFrequency
-        | FeatureId::GpuFirmwareApiRuntime
-        | FeatureId::GpuResetTdrLogs
-        | FeatureId::GpuCodecUtilization
-        | FeatureId::GpuProcessClients
-        | FeatureId::GpuLinkTopology => Unsupported {
-            reason: GPU_DETAIL_ABSENT,
-        },
+        FeatureId::GpuResetTdrLogs | FeatureId::GpuProcessClients | FeatureId::GpuLinkTopology => {
+            Unsupported {
+                reason: GPU_DETAIL_ABSENT,
+            }
+        }
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH surface renders per-inference attribution",
         },

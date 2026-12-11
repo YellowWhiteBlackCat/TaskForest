@@ -426,6 +426,16 @@
   属主 pid，双语词条）；Linux 解析锁定测试与 NSH demo 渲染
   测试，SharedMemorySegments 由 Unsupported 升级 Ported
   （GPUI 参考面仍 Unsupported），基线 69→66 并同步 pinned 集。
+  Stage 64 已完成 GPU 详情面审计升级（声明审计）：NSH GPU
+  详情页已渲染逐引擎利用率（含 VideoDecode/VideoEncode  codec
+  引擎）、核心温度、功耗、核心时钟、驱动/VBIOS 与
+  OpenGL/Vulkan 运行时版本六面，逐项核对语义规格后将
+  GpuEngineUtilization/GpuTemperatureReadout/GpuPowerDraw/
+  GpuCoreClockFrequency/GpuCodecUtilization/GpuFirmwareApiRuntime
+  六项由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 66→48 并同步 pinned 集；新增详情锁定测试覆盖温度/
+  时钟/VBIOS/API 行与种子注入的功耗与逐引擎行（测试拆入
+  bridge_detail_tests.rs）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -495,6 +505,7 @@
   与本阶段无关；基线 69）；
   Stage 63 SysV 清单交付后 NSH/core/shell/Linux/ui-contract
   五包 2366 测试通过（4 项既知 Linux 环境失败除外；基线 66）；
+  Stage 64 GPU 审计升级后 NSH/ui-contract 355 测试全绿（基线 48）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
