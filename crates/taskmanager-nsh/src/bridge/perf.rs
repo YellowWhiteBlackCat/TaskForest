@@ -32,10 +32,11 @@ use taskmanager_shell::presentation::{
     GraphSummaryItem, cpu_idle_state_summary, cpu_interrupt_summary, cpu_power_limits_summary,
     cpu_thermal_throttle_summary, cpu_topology_summary, device_action_i18n_key,
     device_status_i18n_key, effective_smart_status, gigahertz, gpu_display_identity, graph_summary,
-    graph_summary_item_label, graph_summary_text, has_smart_fields, load_average_basis_summary,
-    load_average_values_compact_summary, memory_usage_rate_is_visible, missing_value,
-    observed_percentage, oom_imminent_warning, pressure_window_values_compact_summary,
-    smart_availability_i18n_key, temperature_c, wifi_signal_quality_percent,
+    graph_summary_item_label, graph_summary_text, has_smart_fields, ipc_buffer_saturation,
+    load_average_basis_summary, load_average_values_compact_summary, memory_usage_rate_is_visible,
+    missing_value, observed_percentage, oom_imminent_warning,
+    pressure_window_values_compact_summary, smart_availability_i18n_key, temperature_c,
+    wifi_signal_quality_percent,
 };
 use taskmanager_shell::viewmodel::StatRow;
 

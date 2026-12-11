@@ -240,6 +240,9 @@ pub(crate) fn memory_detail(
             ));
         }
     }
+    if let Some(verdict) = ipc_buffer_saturation(msg_queues, fd_pool) {
+        rows.push(StatRow::text(t("mem.ipc_saturation"), Some(verdict)));
+    }
     if let Some(rate) = memory.current_compaction_stall_per_sec() {
         rows.push(StatRow::text(
             t("mem.compaction_stall"),

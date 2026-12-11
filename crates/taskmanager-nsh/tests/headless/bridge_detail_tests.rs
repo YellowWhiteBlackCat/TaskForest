@@ -344,6 +344,27 @@ fn memory_detail_renders_message_queue_inventory() {
         "active POSIX lock renders owner, mode, and open range: {:?}",
         row("POSIX 4242")
     );
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.fd_pool = Some(taskforest_core::core::metrics::FdPoolReadout {
+            allocated: 950_000,
+            unused: 0,
+            max: 1_048_576,
+        });
+    });
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("mem.ipc_saturation")).as_deref(),
+        Some(t("mem.ipc_saturated")),
+        "FD occupancy past ninety percent renders the saturated verdict"
+    );
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! `mem.usage_rate`, so the floor and its predicate live here rather than in
 //! a renderer.
 
-use taskforest_core::core::metrics::MemoryMetrics;
+use taskforest_core::core::metrics::{FdPoolReadout, MemoryMetrics, MessageQueueInventory};
 use taskmanager_application::i18n;
 
 /// Absolute used-rate floor, in MiB/s, below which the row reports absence.
@@ -50,6 +50,49 @@ pub fn oom_imminent_warning(memory: &MemoryMetrics) -> Option<String> {
         "mem.oom_warning"
     } else if ratio <= OOM_WATCH_AVAILABLE_RATIO && (scanning || swapping) {
         "mem.oom_watch"
+    } else {
+        return None;
+    };
+    Some(i18n::t(key).to_owned())
+}
+
+/// Filling ratio at or above which an IPC channel reports saturated.
+pub const IPC_SATURATION_RATIO: f64 = 0.90;
+
+/// Filling ratio at or above which an IPC channel reports pressure.
+pub const IPC_PRESSURE_RATIO: f64 = 0.75;
+
+/// IPC buffer saturation verdict over the observed inventories:
+/// the worst filling ratio across message-queue byte occupancy
+/// (against the kernel per-queue ceiling, when known) and global
+/// file-descriptor occupancy (against the kernel maximum, when
+/// known). Channels without a known ceiling do not participate;
+/// no participating channel yields no verdict, and a calm worst
+/// ratio yields none either — the caller omits the row.
+#[must_use]
+pub fn ipc_buffer_saturation(
+    queues: &MessageQueueInventory,
+    fd_pool: Option<FdPoolReadout>,
+) -> Option<String> {
+    let mut worst: f64 = 0.0;
+    let mut seen = false;
+    if let Some(max_bytes) = queues.max_bytes.filter(|value| *value > 0) {
+        for queue in &queues.sysv {
+            seen = true;
+            worst = worst.max(queue.bytes as f64 / max_bytes as f64);
+        }
+    }
+    if let Some(fd_pool) = fd_pool.filter(|pool| pool.max > 0) {
+        seen = true;
+        worst = worst.max(fd_pool.allocated as f64 / fd_pool.max as f64);
+    }
+    if !seen {
+        return None;
+    }
+    let key = if worst >= IPC_SATURATION_RATIO {
+        "mem.ipc_saturated"
+    } else if worst >= IPC_PRESSURE_RATIO {
+        "mem.ipc_pressure"
     } else {
         return None;
     };

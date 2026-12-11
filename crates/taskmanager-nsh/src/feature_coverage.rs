@@ -164,6 +164,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryCompactionStall
         | FeatureId::NamedSemaphoresInventory
         | FeatureId::FileLocksAudit
+        | FeatureId::IpcBufferSaturation
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -198,7 +199,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::BinarySignatureVerification
         | FeatureId::SoftirqSaturationAnalysis
         | FeatureId::FilesystemLockLatency
-        | FeatureId::IpcBufferSaturation
         | FeatureId::DnsReverseLookup
         | FeatureId::GeoIpAsnLookup
         | FeatureId::SocketConnectionAuditFeed

@@ -420,6 +420,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MemoryCompactionStall,
         NamedSemaphoresInventory,
         FileLocksAudit,
+        IpcBufferSaturation,
     ] {
         let entry = declaration
             .entries
