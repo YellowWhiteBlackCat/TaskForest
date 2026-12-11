@@ -26,6 +26,45 @@
   Docker、Podman、Kubernetes、Flatpak 四种。
 - **依赖**：无；与 `GLASS-08` 独立。
 
+### NSH-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: nsh]：NSH 逐页对齐 GPUI 发布面（自底向上分阶段落实）
+- 波次：0.7.0 NSH 落实（ADR-065 Tier-1 后继面）
+- **背景**：Stage 0 已完成 GPUI 发布面迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
+  三处 `open_window` 改为 spawn 任务）并落地第五前端 `crates/taskmanager-nsh`
+  （`nsh-platform-gpui` 宿主、纯 Rust 根、共享 shell/application 投影）；
+  Stage 1 已按 GPUI census 复刻进程属性面（18 个 Overview 字段、七个 insight
+  facet、owner formatter 拼写、Pending/Unavailable 语义）；Stage 2 已完成
+  Performance 侧栏双行 caption 与选中设备详情投影（标题/副标题/vital line/
+  有序统计行/状态 footer/逐核心 label）以及磁盘读写、网络收发方向通道。
+  尚未完成：Performance 单设备页改版（当前为全量图栈 + 详情面板并存，GPUI 是
+  单设备页）、swap 曲线、逐核心曲线网格、GPU 引擎网格、电池/风扇 secondary
+  曲线、分区与目录用量面板、SMART 对话框，以及 Services / Startup / Users /
+  System 逐页与对话框、菜单、设置面的逐项对比还原。
+- **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
+  语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
+  census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口
+  关闭的前置。
+- **验收依据**：每一页的 GPUI pure builder（caption/stats/vital/footer）在 NSH
+  census 测试中有对应断言；未渲染的面在 `feature_coverage.rs` 保持
+  `Divergent`/`Unsupported` 诚实声明，渲染后才升级；NSH 测试全绿且 quick gate
+  该阶段 scoped 子集干净。
+- **明确不做**：不 fork 词典、design token 或图标语义（ADR-063 单一权威）；不让
+  NSH 直读 OS 源；全部页面 parity 完成前不做 GPUI→NSH 硬切换、不进 release
+  matrix（ADR-065）。
+
+### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
+- 波次：0.7.0 GPUI 0.3 迁移收口
+- **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
+  窗口打开站点已改为 spawned async task；后续 NSH 各阶段都会触碰共享投影与
+  图表面，需要一条在 0.3 线上可重复的全页回归证据链，防止迁移回退或共享面漂移。
+- **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
+  System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
+  窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走
+  `RECV-0703` 单列，不阻塞本条。
+- **验收依据**：GPUI 侧 scoped nextest（gpui/ui-contract/ui）全绿；NSH 对同一
+  fixture 的 census 断言与 GPUI pure builder 逐行一致；quick gate standard 档的
+  已知环境项（`--with-gui` capture、lockfile advisory）如实记录，不冒充通过。
+- **依赖**：`NSH-0701` 各阶段提交；与 `GPUI-0701`（0.7 平台新事实参考面接线）同线推进。
+
 ### CORE-61 `OPEN` [line: mainline] [version: 0.7.0] [kind: release] [target: core]：`taskforest-*` 首次 crates.io 发布
 - 波次：0.7.0 独立库发布
 - **背景**：0.6.0 已完成 `taskforest-*` 命名空间硬切断与 20/20 semver 通过，但 crates.io

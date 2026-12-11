@@ -1,0 +1,221 @@
+//! GPU detail-page projection: identity title, VRAM vital line, and ordered stat rows mirroring GPUI `gpu_stats`.
+
+use super::*;
+
+pub(crate) fn gpu_detail(g: &GpuMetrics, index: usize, units: UnitPreferences) -> PerfDetailView {
+    let identity = gpu_display_identity(g);
+    let title = identity
+        .headline
+        .map_or_else(|| format!("{} {index}", t("common.gpu")), str::to_owned);
+    let subtitle = identity.qualifier.unwrap_or_default().to_owned();
+    let pair = |used: Option<u64>, total: Option<u64>| match (used, total) {
+        (Some(used), Some(total)) if total > 0 => {
+            Some(units.format_quantity_pair(used, total, QuantityFamily::Memory, false))
+        }
+        _ => None,
+    };
+    let mut stats: Vec<StatRow> = vec![
+        StatRow::text(
+            t("device.status"),
+            Some(t(device_status_i18n_key(g.device_state.status)).to_owned()),
+        ),
+        StatRow::text(
+            t("common.utilization"),
+            g.current_utilization_pct().map(percent_text),
+        ),
+    ];
+    if let Some(name) = g
+        .marketing_name
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
+        stats.push(StatRow::text(
+            t("gpu.marketing_name"),
+            Some(name.to_owned()),
+        ));
+    }
+    if let Some(api) = &g.graphics_api {
+        if let Some(version) = api
+            .opengl_version
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            stats.push(StatRow::text(
+                t("gpu.opengl_version"),
+                Some(version.to_owned()),
+            ));
+        }
+        if let Some(version) = api
+            .vulkan_version
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            stats.push(StatRow::text(
+                t("gpu.vulkan_version"),
+                Some(version.to_owned()),
+            ));
+        }
+        if let Some(version) = api
+            .mesa_version
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            stats.push(StatRow::text(
+                t("gpu.mesa_version"),
+                Some(version.to_owned()),
+            ));
+        }
+    }
+    if let Some(width) = g.memory_bus_width_bits.filter(|width| *width > 0) {
+        stats.push(StatRow::text(
+            t("gpu.memory_bus_width"),
+            Some(format!("{width} bit")),
+        ));
+    }
+    if let Some(bandwidth) = g
+        .memory_bandwidth_gbps
+        .filter(|value| value.is_finite() && *value > 0.0)
+    {
+        stats.push(StatRow::text(
+            t("gpu.memory_bandwidth"),
+            Some(format!("{bandwidth:.1} GB/s")),
+        ));
+    }
+    if let Some(depth) = g.queue_depth {
+        stats.push(StatRow::text(t("gpu.queue_depth"), Some(depth.to_string())));
+    }
+    if let Some(mhz) = g.current_frequency_mhz() {
+        stats.push(StatRow::text(t("common.clock"), Some(format!("{mhz} MHz"))));
+    }
+    if let Some(mhz) = g.current_max_frequency_mhz() {
+        stats.push(StatRow::text(
+            t("gpu.max_clock"),
+            Some(format!("{mhz} MHz")),
+        ));
+    }
+    if let Some(percentage) = g.current_idle_residency_pct() {
+        stats.push(StatRow::text(
+            t("gpu.idle_residency"),
+            Some(observed_percentage(Some(percentage))),
+        ));
+    }
+    if let Some(w) = g.current_power_w() {
+        stats.push(StatRow::text(t("common.power"), Some(format!("{w:.1} W"))));
+    }
+    if let Some(limit) = g
+        .power_limit_w
+        .filter(|value| value.is_finite() && *value > 0.0)
+    {
+        stats.push(StatRow::text(
+            t("gpu.power_limit"),
+            Some(format!("{limit:.1} W")),
+        ));
+    }
+    if let Some(rpm) = g.current_fan_speed_rpm() {
+        stats.push(StatRow::text(t("fan.rpm"), Some(format!("{rpm} RPM"))));
+    }
+    if let Some(pct) = g.current_fan_speed_pct().filter(|value| value.is_finite()) {
+        stats.push(StatRow::text(t("fan.pwm"), Some(percent_text(pct))));
+    }
+    if let Some(d) = &g.driver {
+        stats.push(StatRow::text(t("common.driver"), Some(d.clone())));
+    }
+    if let Some(version) = g
+        .driver_version
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
+        stats.push(StatRow::text(
+            t("gpu.driver_version"),
+            Some(version.to_owned()),
+        ));
+    }
+    if let Some(version) = g.vbios_version.as_deref().filter(|value| !value.is_empty()) {
+        stats.push(StatRow::text(
+            t("gpu.vbios_version"),
+            Some(version.to_owned()),
+        ));
+    }
+    if let Some(value) = g.current_temperature_c() {
+        stats.push(StatRow::text(
+            t("common.temperature"),
+            Some(format!("{:.0} °C", value.round())),
+        ));
+    }
+    if let Some(value) = pair(
+        g.current_dedicated_vram_used_bytes(),
+        g.current_dedicated_vram_total_bytes(),
+    ) {
+        stats.push(StatRow::pair(t("gpu.dedicated_vram"), Some(value)));
+    }
+    if let Some(value) = pair(
+        g.current_shared_vram_used_bytes(),
+        g.current_shared_vram_total_bytes(),
+    ) {
+        stats.push(StatRow::pair(t("gpu.shared_vram"), Some(value)));
+    }
+    if let Some(value) = pair(
+        g.current_memory_used_bytes(),
+        g.current_memory_total_bytes(),
+    ) {
+        stats.push(StatRow::pair(t("gpu.vram"), Some(value)));
+    }
+    for engine in &g.engines {
+        stats.push(StatRow::text(
+            engine.name.clone(),
+            Some(observed_percentage(Some(engine.usage_pct))),
+        ));
+    }
+    if let Some(reason) = g
+        .current_throttle_reason_text()
+        .filter(|reason| !reason.is_empty())
+    {
+        stats.push(StatRow::text(t("gpu.throttling"), Some(reason)));
+    }
+    if let Some(slot) = g.pci_slot.as_deref().filter(|slot| !slot.trim().is_empty()) {
+        stats.push(StatRow::text(t("gpu.pci_slot"), Some(slot.to_owned())));
+    }
+    if let Some(connected) = g.display_connected {
+        stats.push(StatRow::text(
+            t("gpu.display_output"),
+            Some(t(if connected { "common.yes" } else { "common.no" }).to_owned()),
+        ));
+    }
+    detail(
+        &format!("gpu:{}", g.device_id),
+        title,
+        subtitle,
+        gpu_vram_vital_line(g, units),
+        stats,
+        status_footer(g.device_state.status),
+    )
+}
+
+fn gpu_vram_vital_line(g: &GpuMetrics, units: UnitPreferences) -> Option<String> {
+    let (dedicated_used, dedicated_total) = (
+        g.current_dedicated_vram_used_bytes()?,
+        g.current_dedicated_vram_total_bytes()?,
+    );
+    let (shared_used, shared_total) = (
+        g.current_shared_vram_used_bytes()?,
+        g.current_shared_vram_total_bytes()?,
+    );
+    if dedicated_total == 0 && shared_total == 0 {
+        return None;
+    }
+    let dedicated_used = dedicated_used.min(dedicated_total);
+    let shared_used = shared_used.min(shared_total);
+    let mut segments = vec![format!(
+        "{} / {}",
+        units.format_quantity(dedicated_used, QuantityFamily::Memory, false),
+        units.format_quantity(dedicated_total, QuantityFamily::Memory, false)
+    )];
+    if shared_total > 0 {
+        segments.push(format!(
+            "{} / {}",
+            units.format_quantity(shared_used, QuantityFamily::Memory, false),
+            units.format_quantity(shared_total, QuantityFamily::Memory, false)
+        ));
+    }
+    Some(segments.join(" · "))
+}

@@ -118,6 +118,44 @@ fn the_census_features_declare_ported() {
     }
 }
 
+/// The process-properties census replicated in Stage 1 (all-engine facet
+/// rows plus the Overview page-fault/THP/OOM fields) backs these sixteen
+/// features with dedicated NSH surfaces, so each declares Ported.
+#[test]
+fn the_properties_census_features_declare_ported() {
+    let declaration = feature_coverage_declaration();
+    for feature in [
+        FeatureId::MemoryPageFaults,
+        FeatureId::MemoryTransparentHugePages,
+        FeatureId::HandleTypeClassification,
+        FeatureId::DeletedFileHandleWatch,
+        FeatureId::ThreadRunqueueLatency,
+        FeatureId::ThreadUninterruptibleSleepDiagnosis,
+        FeatureId::ThreadWaitChannelClassification,
+        FeatureId::SocketInventory,
+        FeatureId::SocketStateTracking,
+        FeatureId::SocketRttMetrics,
+        FeatureId::ProcessOomScore,
+        FeatureId::LinuxNamespaceAudit,
+        FeatureId::PosixCapabilitiesAudit,
+        FeatureId::SeccompFilterAudit,
+        FeatureId::SecurityNoNewPrivs,
+        FeatureId::SandboxEnvironmentDetection,
+    ] {
+        let entry = declaration
+            .entries
+            .iter()
+            .find(|entry| entry.feature == feature)
+            .expect("census feature is declared");
+        assert_eq!(
+            entry.support,
+            CapabilitySupport::Ported,
+            "{}: the properties-census feature must declare Ported",
+            feature.id()
+        );
+    }
+}
+
 /// P5 M3.4 hard gate against the REAL layer-B declaration of the selected
 /// native adapter, with the committed feature-level evidence anchors attached.
 ///

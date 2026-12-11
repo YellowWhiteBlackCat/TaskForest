@@ -76,6 +76,8 @@
 |---|---|---|
 | `UIFRAME-156` | core | 新事实的共享词汇、FeatureId、场景 Token、布局预算与 capture 路由 |
 | `GPUI-0701` | gpui | 参考面接入显示、服务日志、打开文件、exact identity 与容器运行时图标 |
+| `NSH-0701` | nsh | 第五前端逐页对齐 GPUI 发布面：Stage 0 GPUI Kit 0.13 迁移 + NSH 落地、Stage 1 属性 census、Stage 2 Performance 侧栏/详情投影与方向通道，续余页与单设备页改版 |
+| `NSH-0702` | gpui | GPUI 0.3 发布面全页离线回归矩阵（六页 census、图表分离窗口、旧 `open_window` 不得回退） |
 | `ICED-0701` | iced | Iced 同场景消费，新增行进入 198 场景矩阵 |
 | `TUI-0701` | tui | 终端表格/详情/状态行承载同一事实，保持键盘与 dirty draw |
 | `BEVY-0701` | bevy | 官方 UI 控件接入，新增行进入 230 行矩阵 |
@@ -108,6 +110,7 @@
 |---|---|---|
 | `RECV-0701` | macOS 实机回执批次（`PLAT-0701`/`0704`/`0705`/`0707`） | 拿到 macOS 主机后跑一次回执批次并归档 |
 | `RECV-0702` | Windows 实机回执批次（`PLAT-0702`/`0703`） | 拿到 Windows 主机后跑一次回执批次并归档；Wine 不替代 |
+| `RECV-0703` | NSH 实机目检批次（`NSH-0701`/`NSH-0702`） | 三平台桌面会话逐页 capture 与 GPUI 同场景对比签字后归档 |
 | `INFRA-0702` | 三平台实机回执环境与批次编排 | 所有者提供 Windows/macOS 实机或自托管 runner 通道 |
 
 纪律：**任何版本窗口的退出条件都不得以人工验证台账条目为前置**。缺设备的实机回执与

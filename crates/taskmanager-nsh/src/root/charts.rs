@@ -13,11 +13,26 @@ use nsh_core::geometry::{px, size};
 use nsh_core::prelude::*;
 use nsh_core::{MouseEvent, SvgPaint};
 use taskmanager_application::i18n::t;
+use taskmanager_shell::presentation::missing_value;
 use zhuge_ui_core::value::interval_fraction;
 
 use super::publish;
 use super::sidebar::device_sidebar;
-use crate::bridge::{ChartKind, PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
+use crate::bridge::{
+    ChartKind, HoverTexts, PageKind, PerfDetailView, ProcRow, SharedSession, ViewModel,
+    borrow_session,
+};
+
+fn hover_readout(model: &ViewModel, kind: ChartKind) -> Option<&str> {
+    let texts = model.hover_texts.as_ref()?;
+    Some(match kind {
+        ChartKind::Cpu => texts.cpu.as_str(),
+        ChartKind::Memory => texts.memory.as_str(),
+        ChartKind::Gpu => texts.gpu.as_str(),
+        ChartKind::Network => texts.network.as_str(),
+        ChartKind::Disk => texts.disk.as_str(),
+    })
+}
 
 fn chart_button(
     bar_session: SharedSession,
@@ -38,26 +53,20 @@ fn chart_button(
         .child(text(t(label_key)).text_color(move || theme().foreground))
 }
 
-fn hover_readout(model: &ViewModel, kind: ChartKind) -> Option<&str> {
-    let texts = model.hover_texts.as_ref()?;
-    Some(match kind {
-        ChartKind::Cpu => texts.cpu.as_str(),
-        ChartKind::Memory => texts.memory.as_str(),
-        ChartKind::Gpu => texts.gpu.as_str(),
-        ChartKind::Network => texts.network.as_str(),
-        ChartKind::Disk => texts.disk.as_str(),
-    })
-}
-
-/// One performance chart's bindings: its label, kind, peak and series
-/// projections, visibility predicate, and stroke color.
+/// One performance chart's bindings: its label, peak and series
+/// projections, visibility predicate, stroke color, and hover readout.
 struct ChartSpec {
     label_key: &'static str,
-    kind: ChartKind,
     peak: fn(&ViewModel) -> f32,
     series: fn(&ViewModel) -> &Vec<f32>,
     visible: fn(&ViewModel) -> bool,
     stroke: fn() -> nsh_core::element::AdaptiveColor,
+    /// Hover readout selector (lane blocks read their own lane text).
+    readout: fn(&HoverTexts) -> &str,
+    /// Detached-chart kind when the label opens a window; lane blocks
+    /// share their family's main series dialog, so they carry `None`
+    /// and render as a plain label.
+    dialog: Option<ChartKind>,
 }
 
 fn chart_block(
@@ -69,11 +78,12 @@ fn chart_block(
 ) -> impl IntoElement {
     let ChartSpec {
         label_key,
-        kind,
         peak,
         series,
         visible,
         stroke,
+        readout,
+        dialog,
     } = spec;
     let chart_model = bar_model;
     when(move || visible(&chart_model.get()), {
@@ -82,56 +92,59 @@ fn chart_block(
         let block_rows = bar_rows;
         let block_search = bar_search;
         move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(chart_button(
+            let heading: AnyElement = match dialog {
+                Some(dialog_kind) => chart_button(
                     block_session.clone(),
                     block_model,
                     block_rows,
                     block_search,
                     label_key,
-                    kind,
-                ))
-                .child(
-                    canvas(move || {
-                        let bound = chart_model.get();
-                        draw_series_with_hover(
-                            series(&bound),
-                            peak(&bound),
-                            CHART_W,
-                            CHART_H,
-                            bound.chart_hover,
-                            hover_readout(&bound, kind),
-                        )
-                    })
-                    .w(px(CHART_W))
-                    .h(px(CHART_H))
-                    .bg(move || theme().card)
-                    .text_color(stroke)
-                    .on_mouse_move({
-                        let hover_session = block_session.clone();
-                        move |event: &MouseEvent| {
-                            let len = series(&block_model.get()).len();
-                            let index = hover_index(event.position.x.0, CHART_W, len);
-                            {
-                                let mut guard = borrow_session(&hover_session);
-                                guard.set_chart_hover(index);
-                            }
-                            publish(&hover_session, block_model, block_rows, block_search);
-                        }
-                    })
-                    .on_mouse_leave({
-                        let hover_session = block_session.clone();
-                        move |_event: &MouseEvent| {
-                            {
-                                let mut guard = borrow_session(&hover_session);
-                                guard.set_chart_hover(None);
-                            }
-                            publish(&hover_session, block_model, block_rows, block_search);
-                        }
-                    }),
+                    dialog_kind,
                 )
+                .into_element(),
+                None => text(t(label_key))
+                    .text_color(move || theme().foreground)
+                    .into_element(),
+            };
+            view().flex_col().gap_2().child(heading).child(
+                canvas(move || {
+                    let bound = chart_model.get();
+                    draw_series_with_hover(
+                        series(&bound),
+                        peak(&bound),
+                        CHART_W,
+                        CHART_H,
+                        bound.chart_hover,
+                        bound.hover_texts.as_ref().map(readout),
+                    )
+                })
+                .w(px(CHART_W))
+                .h(px(CHART_H))
+                .bg(move || theme().card)
+                .text_color(stroke)
+                .on_mouse_move({
+                    let hover_session = block_session.clone();
+                    move |event: &MouseEvent| {
+                        let len = series(&block_model.get()).len();
+                        let index = hover_index(event.position.x.0, CHART_W, len);
+                        {
+                            let mut guard = borrow_session(&hover_session);
+                            guard.set_chart_hover(index);
+                        }
+                        publish(&hover_session, block_model, block_rows, block_search);
+                    }
+                })
+                .on_mouse_leave({
+                    let hover_session = block_session.clone();
+                    move |_event: &MouseEvent| {
+                        {
+                            let mut guard = borrow_session(&hover_session);
+                            guard.set_chart_hover(None);
+                        }
+                        publish(&hover_session, block_model, block_rows, block_search);
+                    }
+                }),
+            )
         }
     })
 }
@@ -165,11 +178,12 @@ pub(super) fn performance_charts(
                             bar_search,
                             ChartSpec {
                                 label_key: "common.cpu",
-                                kind: ChartKind::Cpu,
                                 peak: |_| 100.0,
                                 series: |model| &model.cpu_series,
                                 visible: |model| model.show_cpu,
                                 stroke: || theme().chart_1,
+                                readout: |texts| &texts.cpu,
+                                dialog: Some(ChartKind::Cpu),
                             },
                         ))
                         .child(chart_block(
@@ -179,11 +193,12 @@ pub(super) fn performance_charts(
                             bar_search,
                             ChartSpec {
                                 label_key: "common.memory",
-                                kind: ChartKind::Memory,
                                 peak: |_| 100.0,
                                 series: |model| &model.mem_series,
                                 visible: |model| model.show_memory,
                                 stroke: || theme().chart_2,
+                                readout: |texts| &texts.memory,
+                                dialog: Some(ChartKind::Memory),
                             },
                         ))
                         .child(chart_block(
@@ -193,11 +208,12 @@ pub(super) fn performance_charts(
                             bar_search,
                             ChartSpec {
                                 label_key: "common.gpu",
-                                kind: ChartKind::Gpu,
                                 peak: |_| 100.0,
                                 series: |model| &model.gpu_series,
                                 visible: |model| model.show_gpus,
                                 stroke: || theme().chart_3,
+                                readout: |texts| &texts.gpu,
+                                dialog: Some(ChartKind::Gpu),
                             },
                         ))
                         .child(chart_block(
@@ -207,11 +223,42 @@ pub(super) fn performance_charts(
                             bar_search,
                             ChartSpec {
                                 label_key: "common.network",
-                                kind: ChartKind::Network,
                                 peak: |_| 0.0,
                                 series: |model| &model.net_series,
                                 visible: |model| model.show_network,
                                 stroke: || theme().chart_4,
+                                readout: |texts| &texts.network,
+                                dialog: Some(ChartKind::Network),
+                            },
+                        ))
+                        .child(chart_block(
+                            bar_session.clone(),
+                            bar_model,
+                            bar_rows,
+                            bar_search,
+                            ChartSpec {
+                                label_key: "net.receive",
+                                peak: |model| model.net_lane_peak,
+                                series: |model| &model.net_rx_series,
+                                visible: |model| !model.net_rx_series.is_empty(),
+                                stroke: || theme().chart_4,
+                                readout: |texts| &texts.net_rx,
+                                dialog: None,
+                            },
+                        ))
+                        .child(chart_block(
+                            bar_session.clone(),
+                            bar_model,
+                            bar_rows,
+                            bar_search,
+                            ChartSpec {
+                                label_key: "net.send",
+                                peak: |model| model.net_lane_peak,
+                                series: |model| &model.net_tx_series,
+                                visible: |model| !model.net_tx_series.is_empty(),
+                                stroke: || theme().chart_4,
+                                readout: |texts| &texts.net_tx,
+                                dialog: None,
                             },
                         ))
                         .child(chart_block(
@@ -221,16 +268,94 @@ pub(super) fn performance_charts(
                             bar_search,
                             ChartSpec {
                                 label_key: "common.disk",
-                                kind: ChartKind::Disk,
                                 peak: |model| if model.disk_peak100 { 100.0 } else { 0.0 },
                                 series: |model| &model.disk_series,
                                 visible: |model| model.show_disks,
                                 stroke: || theme().chart_5,
+                                readout: |texts| &texts.disk,
+                                dialog: Some(ChartKind::Disk),
+                            },
+                        ))
+                        .child(chart_block(
+                            bar_session.clone(),
+                            bar_model,
+                            bar_rows,
+                            bar_search,
+                            ChartSpec {
+                                label_key: "disk.read",
+                                peak: |model| model.disk_lane_peak,
+                                series: |model| &model.disk_read_series,
+                                visible: |model| !model.disk_read_series.is_empty(),
+                                stroke: || theme().chart_5,
+                                readout: |texts| &texts.disk_read,
+                                dialog: None,
+                            },
+                        ))
+                        .child(chart_block(
+                            bar_session.clone(),
+                            bar_model,
+                            bar_rows,
+                            bar_search,
+                            ChartSpec {
+                                label_key: "disk.write",
+                                peak: |model| model.disk_lane_peak,
+                                series: |model| &model.disk_write_series,
+                                visible: |model| !model.disk_write_series.is_empty(),
+                                stroke: || theme().chart_5,
+                                readout: |texts| &texts.disk_write,
+                                dialog: None,
                             },
                         )),
                 )
+                .child(perf_detail_panel(bar_model))
         }
     })
+}
+
+/// Pinned right detail panel (GPUI's stats rail): the selected device's
+/// title, subtitle, vital line, ordered stat rows, per-core labels, and
+/// typed footer as one text surface.
+fn perf_detail_panel(bar_model: Signal<ViewModel>) -> impl IntoElement {
+    let panel_model = bar_model;
+    when(
+        move || panel_model.get().perf_detail.is_some(),
+        move || {
+            text(move || {
+                panel_model
+                    .get()
+                    .perf_detail
+                    .as_ref()
+                    .map_or_else(String::new, perf_detail_text)
+            })
+            .w(px(320.0))
+            .text_color(move || theme().foreground)
+        },
+    )
+}
+
+fn perf_detail_text(detail: &PerfDetailView) -> String {
+    let mut out = detail.title.clone();
+    if !detail.subtitle.is_empty() {
+        out.push_str(&format!("\n{}", detail.subtitle));
+    }
+    if let Some(vital) = detail.vital.as_ref() {
+        out.push_str(&format!("\n{vital}"));
+    }
+    let missing = missing_value();
+    for row in &detail.stats {
+        out.push_str(&format!(
+            "\n{}: {}",
+            row.label(),
+            row.value().unwrap_or(missing.as_str())
+        ));
+    }
+    for (index, label) in detail.core_labels.iter().enumerate() {
+        out.push_str(&format!("\n{} {}: {label}", t("common.cores"), index + 1));
+    }
+    if let Some(footer) = detail.footer.as_ref() {
+        out.push_str(&format!("\n{footer}"));
+    }
+    out
 }
 
 /// Detached chart window (the NSH equivalent of GPUI's detached chart

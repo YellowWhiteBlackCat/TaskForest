@@ -74,9 +74,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::HistoryLttbDownsampling
         | FeatureId::ProcessAncestorLineage
         | FeatureId::ProcessTwoPhaseTermination
-        | FeatureId::HandleFdLimitSaturation => Ported,
-        // -- facts rendered only as summary text projections --------------
-        FeatureId::ProcessEfficiencyMode
+        | FeatureId::HandleFdLimitSaturation
         | FeatureId::MemoryPageFaults
         | FeatureId::MemoryTransparentHugePages
         | FeatureId::HandleTypeClassification
@@ -87,6 +85,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SocketInventory
         | FeatureId::SocketStateTracking
         | FeatureId::SocketRttMetrics
+        | FeatureId::ProcessOomScore
+        | FeatureId::LinuxNamespaceAudit
+        | FeatureId::PosixCapabilitiesAudit
+        | FeatureId::SeccompFilterAudit
+        | FeatureId::SecurityNoNewPrivs
+        | FeatureId::SandboxEnvironmentDetection => Ported,
+        // -- facts rendered only as summary text projections --------------
+        FeatureId::ProcessEfficiencyMode
         | FeatureId::DiskDeviceTopology
         | FeatureId::DiskIopsQueueLatency
         | FeatureId::StorageFilesystemMountAudit
@@ -102,11 +108,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThermalThrottleEvents
         | FeatureId::CpuCStateAnalysis
         | FeatureId::BatteryPowerInventory
-        | FeatureId::LinuxNamespaceAudit
-        | FeatureId::PosixCapabilitiesAudit
-        | FeatureId::SeccompFilterAudit
-        | FeatureId::SecurityNoNewPrivs
-        | FeatureId::SandboxEnvironmentDetection
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ServiceLogStream
         | FeatureId::ServiceFailureDiagnosis
@@ -123,7 +124,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PressureDStateRatio
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::MultiFormatExport
-        | FeatureId::ProcessOomScore
         | FeatureId::CpuInstructionFeatures
         | FeatureId::SmbiosMemorySlots
         | FeatureId::BatteryRemainingTimeEstimate
