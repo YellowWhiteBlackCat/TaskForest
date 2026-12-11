@@ -27,12 +27,12 @@ hardware-all = []
 test-support = []
 
 [dependencies]
-taskmanager-application = { path = "../taskmanager-application", version = "0.6.1" }
-taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
+taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
 taskforest-contract = { path = "../taskforest-contract", version = "0.6.1" }
 taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.1" }
 taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.1" }
-taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.6.1" }
+taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.7.0" }
 # Shared spec -> muda menu bridge (also used by the Windows adapter).
 taskmanager-tray-muda = { path = "../taskmanager-tray-muda", version = "0.6.1" }
 

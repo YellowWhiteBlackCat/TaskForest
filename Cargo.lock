@@ -10857,7 +10857,7 @@ dependencies = [
 
 [[package]]
 name = "taskforest-core"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -10937,7 +10937,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-application"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "atomicwrites",
  "crossbeam-channel",
@@ -11200,7 +11200,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-linux"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "bitflags 2.13.2",
  "crossbeam-channel",
@@ -11296,7 +11296,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-runtime"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",

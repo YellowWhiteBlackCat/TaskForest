@@ -10,8 +10,8 @@ repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
 documentation = "https://docs.rs/taskmanager-test-support"
 
 [dependencies]
-taskmanager-application = { path = "../taskmanager-application", version = "0.6.1" }
-taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
+taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
 taskforest-contract = { path = "../taskforest-contract", version = "0.6.1" }
 
 [lib]

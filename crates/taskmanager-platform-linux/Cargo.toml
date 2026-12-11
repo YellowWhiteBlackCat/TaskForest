@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-platform-linux"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -45,8 +45,8 @@ sysinfo = { version = "0.40", default-features = false, features = [
     "system",
 ] }
 zbus = { version = "5.19", features = ["blocking-api"] }
-taskmanager-application = { path = "../taskmanager-application", version = "0.6.1" }
-taskforest-core = { path = "../taskforest-core", version = "0.6.1" }
+taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
+taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
 # Per-feature escalation seam (ADR-023): consulted at the Intel PMU denial point
 # to type a perf_event_open EACCES as RequiresEscalation(IntelPmu) rather than a
 # bare PermissionDenied. Pure safe-Rust leaf, no transitive capability grant.
@@ -54,7 +54,7 @@ taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.6.1"
 taskforest-contract = { path = "../taskforest-contract", version = "0.6.1" }
 taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.1" }
 taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.1" }
-taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.6.1" }
+taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.7.0" }
 # ONE authority for SMBIOS record parsing (ADR-023 C1): this unprivileged
 # raw-DMI probe and the pkexec-escalated `taskmanager-smbios-helper` decode
 # Memory Device records through the same pure parser so the two readers can
