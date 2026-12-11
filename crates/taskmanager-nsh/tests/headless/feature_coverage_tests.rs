@@ -411,6 +411,7 @@ fn detail_and_service_surface_features_declare_ported() {
         PressureDStateRatio,
         VirtualMemoryFsCapacity,
         ServiceStateMachine,
+        CpuEnergyPerformancePreference,
     ] {
         let entry = declaration
             .entries

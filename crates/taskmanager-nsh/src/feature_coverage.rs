@@ -155,6 +155,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PressureDStateRatio
         | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::ServiceStateMachine
+        | FeatureId::CpuEnergyPerformancePreference
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -175,7 +176,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::ProcessCgroupResourceLimiting
         | FeatureId::EnergyImpactScore
-        | FeatureId::CpuEnergyPerformancePreference
         | FeatureId::ServiceUnitFileDropIns
         | FeatureId::NamedSemaphoresInventory
         | FeatureId::PipeGraphVisualization

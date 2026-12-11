@@ -115,6 +115,38 @@ fn memory_detail_renders_dirty_and_writeback_quantities() {
 }
 
 #[test]
+fn cpu_detail_renders_governor_and_energy_preference() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_snapshot;
+
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.cpu.performance_policy.active_policy = Some("powersave".to_owned());
+        snapshot.cpu.performance_policy.energy_preference = Some("balance_power".to_owned());
+    });
+    session.select_device("cpu");
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("cpu.cpufreq_governor")).as_deref(),
+        Some("powersave"),
+        "active scaling governor renders from the performance policy"
+    );
+    assert_eq!(
+        row(t("cpu.power_preference")).as_deref(),
+        Some("balance_power"),
+        "active energy-versus-performance preference renders beside it"
+    );
+}
+
+#[test]
 fn memory_detail_renders_global_fd_pool_occupancy() {
     use taskmanager_application::i18n::t;
 
