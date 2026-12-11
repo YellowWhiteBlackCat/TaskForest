@@ -543,6 +543,10 @@ pub(super) fn threads_facet_text(
         return format!("{title}: {}", t("proc_insights.no_threads"));
     }
     let mut out = format!("{title} · {}", threads.threads.len());
+    if let Some(summary) = taskmanager_shell::presentation::zombie_thread_summary(&threads.threads)
+    {
+        out.push_str(&format!("\n{summary}"));
+    }
     out.push_str(&format!(
         "\n{}  {}  {}  {}  {}  {}",
         t("proc_insights.thread_id_fallback"),

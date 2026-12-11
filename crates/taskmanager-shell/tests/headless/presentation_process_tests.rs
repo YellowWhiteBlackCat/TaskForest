@@ -1,5 +1,6 @@
 use super::*;
 use taskforest_core::LimitValue;
+use taskforest_core::core::process_telemetry::{ProcessThreadInfo, ThreadState};
 
 #[test]
 fn format_open_files_saturation_variants() {
@@ -70,6 +71,41 @@ fn uninterruptible_ratio_uses_the_observed_inventory_and_keeps_real_zero() {
     );
     assert_eq!(uninterruptible_process_ratio(Some(&[])), None);
     assert_eq!(uninterruptible_process_summary(None), None);
+}
+
+#[test]
+fn zombie_thread_summary_counts_only_zombie_threads() {
+    let thread = |tid: u32, state: ThreadState| ProcessThreadInfo {
+        tid,
+        comm: "worker".into(),
+        state,
+        cpu_time_secs: None,
+        cpu_percent: None,
+        wchan: None,
+        run_queue_wait_ns: None,
+        wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
+    };
+    assert_eq!(zombie_thread_summary(&[]), None, "empty fleet, no verdict");
+    assert_eq!(
+        zombie_thread_summary(&[
+            thread(1, ThreadState::Sleep),
+            thread(2, ThreadState::Stopped),
+            thread(3, ThreadState::Dead),
+        ]),
+        None,
+        "measured zero zombies yields no leak line"
+    );
+    assert_eq!(
+        zombie_thread_summary(&[
+            thread(1, ThreadState::Zombie),
+            thread(2, ThreadState::Sleep),
+            thread(3, ThreadState::Zombie),
+        ])
+        .as_deref(),
+        Some(format!("{}: 2", t("proc_insights.zombie_threads")).as_str())
+    );
 }
 
 #[test]

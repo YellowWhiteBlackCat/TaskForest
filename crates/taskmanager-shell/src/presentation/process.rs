@@ -6,8 +6,9 @@ use taskforest_core::ProcessItem;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::process::{format_ancestor_lineage, process_ancestor_lineage};
-use taskforest_core::core::process_telemetry::OpenFileEntry;
-use taskforest_core::core::process_telemetry::ProcessResourceSnapshot;
+use taskforest_core::core::process_telemetry::{
+    OpenFileEntry, ProcessResourceSnapshot, ProcessThreadInfo, ThreadState,
+};
 use taskmanager_application::{ProcessInsightFacet, i18n, i18n::t, project_process_resources};
 
 /// Retrieve and format the ancestor lineage for a target PID from a process inventory.
@@ -70,6 +71,20 @@ pub fn uninterruptible_process_summary(processes: Option<&[ProcessItem]>) -> Opt
         i18n::t("proc.d_state"),
         precise_percent_text(ratio)
     ))
+}
+
+/// Zombie-thread diagnostic for one process's thread facet: a
+/// measured zero (or an empty thread list) yields no line — the
+/// caller omits it instead of claiming a leak that is not there.
+/// Only `Z` threads count; stopped/traced/dead states are distinct
+/// lifecycle facts rendered per row by the facet itself.
+#[must_use]
+pub fn zombie_thread_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    let count = threads
+        .iter()
+        .filter(|thread| thread.state == ThreadState::Zombie)
+        .count();
+    (count > 0).then(|| format!("{}: {count}", i18n::t("proc_insights.zombie_threads")))
 }
 
 /// Long-term memory trend over one process's shared history samples

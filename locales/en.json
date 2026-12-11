@@ -1082,6 +1082,7 @@
   "proc_insights.no_memory_regions": "No memory regions observed",
   "proc_insights.unreadable": "unreadable",
   "proc_insights.threads": "Threads",
+  "proc_insights.zombie_threads": "Zombie threads",
   "proc_insights.ctx_switches": "ctx switches",
   "proc_insights.queue_backlog": "queue",
   "proc_insights.unix_sockets": "Unix sockets",

@@ -166,6 +166,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::FileLocksAudit
         | FeatureId::IpcBufferSaturation
         | FeatureId::MandatoryAccessControlLabels
+        | FeatureId::ThreadZombieDetection
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -234,7 +235,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThreadSchedulingNiceAffinity
         | FeatureId::ThreadPoolWorkerHeuristics
         | FeatureId::ThreadSuspendResumeControl
-        | FeatureId::ThreadZombieDetection
         | FeatureId::MemorySmapsRollupTiering
         | FeatureId::SharedMemorySegmentCrossAudit
         | FeatureId::MemoryDirtyPagePressure

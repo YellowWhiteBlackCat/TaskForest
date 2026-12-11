@@ -422,6 +422,7 @@ fn detail_and_service_surface_features_declare_ported() {
         FileLocksAudit,
         IpcBufferSaturation,
         MandatoryAccessControlLabels,
+        ThreadZombieDetection,
     ] {
         let entry = declaration
             .entries
