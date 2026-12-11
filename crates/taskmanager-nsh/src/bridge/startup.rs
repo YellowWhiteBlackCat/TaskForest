@@ -5,12 +5,18 @@
 //! frontend-local status filter and search query through the shared
 //! shell matchers. The degraded-source explanation and the boot
 //! critical-chain timeline replicate GPUI's pure gates in text form;
-//! baseline deltas stay deferred (NSH-0701).
+//! baseline deltas mirror GPUI's chip rule through the core
+//! `segment_deltas` owner. The production baseline source is the
+//! same opt-in boot-history lane GPUI has today: no shared
+//! boot-comparison client feeds it yet, so the session baseline
+//! stays `None` outside fixtures (NSH-0701).
+
+use std::collections::HashMap;
 
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::startup::{
     BootTimeline, DEFAULT_BOOT_TIMELINE_MAX_SEGMENTS, DEFAULT_BOOT_TIMELINE_MAX_UNTIMED,
-    StartupBootEvidenceSnapshot, StartupEntry,
+    StartupBootEvidenceSnapshot, StartupEntry, segment_deltas,
 };
 use taskmanager_application::i18n::t;
 use taskmanager_application::merge_source_lines;
@@ -137,14 +143,20 @@ pub struct BootSegmentView {
     pub unit: String,
     pub duration_ms: u64,
     pub fraction: f32,
+    /// Signed delta against the previous boot's same-unit segment
+    /// (`current - previous`); `None` without a baseline or without
+    /// a measured counterpart in both boots (GPUI chip rule).
+    pub delta_ms: Option<i64>,
 }
 
 /// Boot critical-chain timeline as (untimed/collapsed text lines,
 /// total span, graphical segments). GPUI's pure gate: a typed chain
 /// failure or an empty chain renders nothing; untimed units are
-/// listed, never placed on the axis.
+/// listed, never placed on the axis. `baseline` adds per-unit deltas
+/// through the core owner; without one every delta stays `None`.
 pub(super) fn startup_boot_timeline(
     evidence: Option<&StartupBootEvidenceSnapshot>,
+    baseline: Option<&BootTimeline>,
 ) -> (Vec<String>, Option<u64>, Vec<BootSegmentView>) {
     let Some(evidence) = evidence else {
         return (Vec::new(), None, Vec::new());
@@ -160,6 +172,14 @@ pub(super) fn startup_boot_timeline(
     if timeline.segments.is_empty() && timeline.untimed_count == 0 {
         return (Vec::new(), None, Vec::new());
     }
+    let deltas: HashMap<String, i64> = baseline
+        .map(|baseline| {
+            segment_deltas(&timeline, baseline)
+                .into_iter()
+                .map(|delta| (delta.unit, delta.delta_ms))
+                .collect()
+        })
+        .unwrap_or_default();
     let segments: Vec<BootSegmentView> = timeline
         .segments
         .iter()
@@ -167,6 +187,7 @@ pub(super) fn startup_boot_timeline(
             unit: segment.unit.clone(),
             duration_ms: segment.duration_ms,
             fraction: timeline.fraction_of_total(segment),
+            delta_ms: deltas.get(&segment.unit).copied(),
         })
         .collect();
     let mut lines: Vec<String> = Vec::new();

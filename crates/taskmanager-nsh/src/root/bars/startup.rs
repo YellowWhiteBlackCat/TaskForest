@@ -236,8 +236,15 @@ pub(crate) fn startup_boot_timeline_bar(
                                     .bg(move || theme().card),
                                 )
                                 .child(
-                                    text(move || format!("{} ms", item.get().duration_ms))
-                                        .text_color(move || theme().foreground),
+                                    text(move || {
+                                        let segment = item.get();
+                                        let delta =
+                                            segment.delta_ms.map_or_else(String::new, |delta| {
+                                                format!(" ({delta:+} ms)")
+                                            });
+                                        format!("{} ms{delta}", segment.duration_ms)
+                                    })
+                                    .text_color(move || theme().foreground),
                                 )
                         },
                     ))

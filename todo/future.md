@@ -106,8 +106,12 @@
   Device 额外事实/CPU 身份与时钟缓存/Memory 模块事实/Storage/
   Graphics 清单，GPUI 行序与拼写；图形 hero/tiles、SMBIOS 内存
   清单卡、NPU 清单行与复制 affordance 未接）。
+  Stage 20 已完成 Startup 基线增量行（经 core `segment_deltas`
+  的逐单元 ±ms 增量，基线缺席或单元无对照时不渲染；生产基线源
+  与 GPUI 同为未接线的 opt-in 启动历史通道，共享
+  boot-comparison client 待立项，不在此虚构数据）。
   尚未完成：
-  Startup 基线增量、Hardware 图形面（hero/tiles/卡片、SMBIOS
+  Hardware 图形面（hero/tiles/卡片、SMBIOS
   内存清单、NPU 行、复制），以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失

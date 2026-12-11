@@ -57,6 +57,7 @@ use taskforest_core::core::appearance::DesktopAppearance;
 pub use taskforest_core::core::process::ProcessBatchAction;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::SessionControlAction;
+use taskforest_core::core::startup::BootTimeline;
 use taskmanager_shell::saved_views::{
     SavedViewPreset, SavedViewTransferFeedback, default_built_in_presets,
 };
@@ -447,6 +448,7 @@ pub struct Session {
     service_filter: ServiceFilter,
     startup_filter: StartupStatusFilter,
     startup_query: String,
+    startup_boot_baseline: Option<BootTimeline>,
     service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
     system_section: SystemPageSection,
     dashboard_window: SystemHistoryWindow,
@@ -505,6 +507,7 @@ impl Session {
             service_filter: ServiceFilter::All,
             startup_filter: StartupStatusFilter::All,
             startup_query: String::new(),
+            startup_boot_baseline: None,
             service_log_copy_feedback: None,
             system_section: SystemPageSection::Dashboard,
             dashboard_window: SystemHistoryWindow::FifteenMinutes,

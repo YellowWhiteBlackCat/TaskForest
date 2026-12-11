@@ -364,7 +364,10 @@ impl Session {
             &self.startup_query,
         );
         let (startup_boot_lines, startup_boot_total_ms, startup_boot_segments) =
-            startup::startup_boot_timeline(store.startup_boot_evidence.as_ref());
+            startup::startup_boot_timeline(
+                store.startup_boot_evidence.as_ref(),
+                self.startup_boot_baseline.as_ref(),
+            );
         let (sessions_source_notice, sessions_source_retryable) =
             users::sessions_source_notice(store.sessions_source.as_deref().unwrap_or(&[]));
         let log_feed = self.shell.service_log.as_ref().map(|open| &open.feed);
