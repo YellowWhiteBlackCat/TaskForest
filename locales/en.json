@@ -624,6 +624,8 @@
   "net.retransmits": "retransmits",
   "net.master": "Bridge master",
   "net.peer": "Peer",
+  "net.listening_ports": "Listening ports",
+  "net.port_conflict": "port conflict",
   "system.health_score": "Health",
   "system.use_bottleneck": "USE bottleneck",
   "system.saturation_grade": "Saturation",

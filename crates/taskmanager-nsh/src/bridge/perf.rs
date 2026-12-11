@@ -13,8 +13,8 @@
 
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    CpuFrequencySource, CpuMetrics, DiskMetrics, GpuMetrics, MemoryMetrics, NetworkAdapterType,
-    NetworkMetrics, SystemSnapshot,
+    CpuFrequencySource, CpuMetrics, DiskMetrics, GpuMetrics, ListeningSocket, MemoryMetrics,
+    NetworkAdapterType, NetworkMetrics, SystemSnapshot,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -112,7 +112,7 @@ pub(super) fn perf_detail(
                 .networks
                 .iter()
                 .find(|net| format!("network:{}", net.device_id) == key)?;
-            Some(network_detail(net, units))
+            Some(network_detail(net, units, &snap.listening_sockets))
         }
         "gpu" => {
             let snap = snapshot?;

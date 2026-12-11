@@ -220,6 +220,7 @@ fn minimal_snapshot() -> SystemSnapshot {
         threads: None,
         pressure: None,
         load_average: None,
+        listening_sockets: Vec::new(),
     }
 }
 

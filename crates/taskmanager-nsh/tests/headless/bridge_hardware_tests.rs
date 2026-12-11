@@ -893,3 +893,46 @@ fn health_surface_renders_use_bottleneck_attribution() {
         "USE bottleneck line follows the owner attribution:\n{body}"
     );
 }
+
+#[test]
+fn network_detail_renders_listening_ports_with_conflict_callout() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let net_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("network:"))
+        .expect("demo network")
+        .key
+        .clone();
+    session.select_device(&net_key);
+    let detail = session.view_model().perf_detail.expect("network detail");
+    let rows: Vec<String> = detail
+        .stats
+        .iter()
+        .map(|row| format!("{} = {}", row.label(), row.value().unwrap_or("—")))
+        .collect();
+    let joined = rows.join("\n");
+    assert!(
+        rows.iter()
+            .any(|row| row.starts_with(&format!("{} = 3", t("net.listening_ports")))),
+        "inventory header carries the fixture listener count:\n{joined}"
+    );
+    assert!(
+        rows.iter().any(|row| row.contains("8080")
+            && row.contains("4242 telemetry-main")
+            && row.contains(t("net.port_conflict"))),
+        "first 8080 listener carries the conflict callout:\n{joined}"
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("8080") && row.contains("7777 other-daemon")),
+        "second 8080 listener surfaces its rival owner:\n{joined}"
+    );
+    assert!(
+        rows.iter().any(|row| row.contains("5353")),
+        "unattributed UDP listener still renders:\n{joined}"
+    );
+}

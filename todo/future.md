@@ -386,6 +386,18 @@
   锁定测试，UseBottleneckAttribution 由 Unsupported 升级
   Ported（GPUI 参考面仍 Unsupported），基线 81→78 并同步
   pinned 集。
+  Stage 60 已完成监听端口拓扑跨层交付：core 新增
+  ListeningSocket typed fact 与 SystemSnapshot.listening_sockets
+  字段（由 network observation 携带，旧 payload serde default
+  空清单），Linux network domain collector 从
+  /proc/net/{tcp,tcp6,udp,udp6} 解析 TCP listener 与 bound UDP
+  并按 socket inode 扫描 /proc/<pid>/fd 归属进程（无归属诚实
+  pid None，256 上限确定性排序），NSH 网络详情追加监听端口行
+  （归属 pid/名称、双 pid 同端口冲突标注，双语词条
+  net.listening_ports/net.port_conflict）；Linux 假 proc 树锁定
+  测试与 NSH demo fixture 渲染测试，ListeningPortTopology 由
+  Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），基线
+  78→75 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -446,6 +458,8 @@
   全绿（基线 81）；
   Stage 59 USE 瓶颈归因交付后 NSH 143/143、shell/ui-contract
   全绿（三包 741 测试，基线 78）；
+  Stage 60 监听端口交付后 NSH/core/ui-contract/shell 四包
+  1429 测试全绿、Linux 网络域锁定测试通过（基线 75）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

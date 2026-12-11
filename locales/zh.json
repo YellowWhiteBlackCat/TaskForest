@@ -624,6 +624,8 @@
   "net.retransmits": "重传",
   "net.master": "桥接主接口",
   "net.peer": "对端接口",
+  "net.listening_ports": "监听端口",
+  "net.port_conflict": "端口冲突",
   "system.health_score": "健康度",
   "system.use_bottleneck": "USE 瓶颈",
   "system.saturation_grade": "饱和度",

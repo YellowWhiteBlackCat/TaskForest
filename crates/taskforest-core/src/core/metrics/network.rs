@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{OptionalObservation, OptionalObservationState, ScalarAvailability, ScalarObservation};
 use crate::core::device_state::DeviceState;
+use crate::core::process_telemetry::{
+    ConnectionAddressFamily, ConnectionEndpoint, ConnectionTransport,
+};
 use crate::core::{DeviceGeneration, FailureKind};
 
 mod wire;
@@ -34,6 +37,19 @@ pub enum NetworkAdapterType {
     Loopback,
     /// A provider-recognized interface outside the shared baseline taxonomy.
     Other,
+}
+
+/// One bound listening socket from the shared socket inventory: a TCP
+/// listener or a bound (unconnected) UDP socket. Ownership is the
+/// attributing provider's fact — `pid: None` when no owner could be
+/// attributed, never a guessed owner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListeningSocket {
+    pub transport: ConnectionTransport,
+    pub family: ConnectionAddressFamily,
+    pub local: ConnectionEndpoint,
+    pub pid: Option<u32>,
+    pub process_name: Option<String>,
 }
 
 /// Authoritative typed truth for independently fallible network scalars.

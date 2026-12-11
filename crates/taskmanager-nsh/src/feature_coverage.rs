@@ -138,6 +138,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThreadContextSwitchRates
         | FeatureId::SocketQueueBacklog
         | FeatureId::UseBottleneckAttribution
+        | FeatureId::ListeningPortTopology
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -274,7 +275,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         },
         FeatureId::MemoryVmaMap
         | FeatureId::HandleReversePathSearch
-        | FeatureId::ListeningPortTopology
         | FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection

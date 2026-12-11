@@ -100,6 +100,8 @@ fn format_thread_row_keeps_missing_cpu_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let gap = ProcessThreadInfo {
         tid: 4243,
@@ -110,6 +112,8 @@ fn format_thread_row_keeps_missing_cpu_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let warm_line = format_thread_row(&warm);
     let gap_line = format_thread_row(&gap);
@@ -136,6 +140,8 @@ fn format_thread_row_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let line = format_thread_row(&thread);
     assert!(line.contains("[futex_wait_queue_me]"));
@@ -279,6 +285,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 101,
@@ -289,6 +297,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 102,
@@ -299,6 +309,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 103,
@@ -309,6 +321,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
         ],
     };

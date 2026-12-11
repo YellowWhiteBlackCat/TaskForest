@@ -26,7 +26,7 @@ use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
 use super::memory::MemoryMetrics;
-use super::network::NetworkMetrics;
+use super::network::{ListeningSocket, NetworkMetrics};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -94,6 +94,12 @@ pub struct SystemSnapshot {
     pub pressure: Option<super::SystemPressureSnapshot>,
     /// Raw and logical-processor-normalized host load averages.
     pub load_average: Option<super::SystemLoadAverage>,
+    /// Listening-socket inventory from the network domain observation:
+    /// bound TCP listeners and bound UDP sockets with owning-process
+    /// attribution when the provider could establish it. Empty when the
+    /// provider collected no inventory — absence is not zero sockets
+    /// proven, it is simply uncollected.
+    pub listening_sockets: Vec<ListeningSocket>,
 }
 
 impl SystemSnapshot {
@@ -211,6 +217,7 @@ impl SystemSnapshot {
             threads,
             pressure: host.pressure.current_value().copied(),
             load_average: host.load_average.current_value().copied(),
+            listening_sockets: domains.network.listening_sockets().to_vec(),
         })
     }
 }

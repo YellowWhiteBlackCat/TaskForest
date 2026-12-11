@@ -50,7 +50,8 @@ pub use msr_readout::{
     MsrPackageReadout, MsrReadoutFailure, MsrReadoutSnapshot, MsrThermalStatusReadout,
 };
 pub use network::{
-    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
+    ListeningSocket, NetworkAdapterType, NetworkMetrics, NetworkScalarObservations,
+    NetworkWirelessObservations,
 };
 pub use psi::{PressureWindow, ResourcePressure, SystemPressureSnapshot};
 pub use rapl_power::{RaplPackageRow, RaplPowerFailure, RaplPowerSnapshot};

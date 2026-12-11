@@ -2,7 +2,11 @@
 
 use super::*;
 
-pub(crate) fn network_detail(n: &NetworkMetrics, units: UnitPreferences) -> PerfDetailView {
+pub(crate) fn network_detail(
+    n: &NetworkMetrics,
+    units: UnitPreferences,
+    listening: &[ListeningSocket],
+) -> PerfDetailView {
     let is_wireless = n.adapter_type() == NetworkAdapterType::WiFi;
     let rate = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Network, true))
@@ -151,6 +155,38 @@ pub(crate) fn network_detail(n: &NetworkMetrics, units: UnitPreferences) -> Perf
             ));
         }
     }
+    if !listening.is_empty() {
+        stats.push(StatRow::text(
+            t("net.listening_ports"),
+            Some(listening.len().to_string()),
+        ));
+        let mut sorted: Vec<&ListeningSocket> = listening.iter().collect();
+        sorted.sort_by_key(|socket| {
+            (
+                socket.transport.to_string(),
+                socket.local.as_socket_addr().map_or(0, |addr| addr.port()),
+                socket.pid,
+            )
+        });
+        for socket in &sorted {
+            let owner = match socket.pid {
+                Some(pid) => match socket.process_name.as_deref() {
+                    Some(name) if !name.is_empty() => format!("{pid} {name}"),
+                    _ => format!("{pid} {}", missing_value()),
+                },
+                None => missing_value().to_owned(),
+            };
+            let value = if listening_port_conflicts(&sorted, socket) {
+                format!("{owner} · {}", t("net.port_conflict"))
+            } else {
+                owner
+            };
+            stats.push(StatRow::text(
+                format!("{} {}", socket.transport, socket.local),
+                Some(value),
+            ));
+        }
+    }
     let vital_segments = {
         let mut segments = vec![t(device_status_i18n_key(n.device_state.status)).to_owned()];
         if let Some(speed) = n.current_link_speed_mbps() {
@@ -204,4 +240,24 @@ pub(crate) fn network_link_speed_graph_max(network: &NetworkMetrics) -> Option<f
     let speed_mbps = u32::try_from(speed_mbps.min(u64::from(u32::MAX))).ok()?;
     let speed_mbps = u16::try_from(speed_mbps).ok()?;
     Some((f32::from(speed_mbps) / 8.0).max(1.0))
+}
+
+/// A listening socket conflicts when another socket bound to the
+/// same transport and local port carries a different owning pid —
+/// the classic "second daemon grabbed my port" ownership dispute.
+fn listening_port_conflicts(sorted: &[&ListeningSocket], socket: &ListeningSocket) -> bool {
+    let Some(port) = socket.local.as_socket_addr().map(|addr| addr.port()) else {
+        return false;
+    };
+    let Some(pid) = socket.pid else {
+        return false;
+    };
+    sorted.iter().any(|other| {
+        other.transport == socket.transport
+            && other.pid.is_some_and(|other_pid| other_pid != pid)
+            && other
+                .local
+                .as_socket_addr()
+                .is_some_and(|addr| addr.port() == port)
+    })
 }

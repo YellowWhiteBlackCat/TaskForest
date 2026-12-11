@@ -121,6 +121,8 @@ fn thread_rows_with_rates(
             wchan: None,
             run_queue_wait_ns: None,
             wait_kind: None,
+            voluntary_context_switches: None,
+            involuntary_context_switches: None,
         });
     }
     // Dead tids leave with the old map; live ones carried their baselines over.

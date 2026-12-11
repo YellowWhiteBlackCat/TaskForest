@@ -770,7 +770,9 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   Stage 57 per-thread context-switch counters lowered it by
 ///   three more to 84; the NSH Stage 58 socket queue depths
 ///   lowered it by three more to 81; the NSH Stage 59 USE
-///   bottleneck attribution lowered it by three more to 78.
+///   bottleneck attribution lowered it by three more to 78; the
+///   NSH Stage 60 listening-port topology lowered it by three
+///   more to 75.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -788,7 +790,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 78),
+        (FrontendShape::Nsh, 75),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

@@ -6,12 +6,13 @@ use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
     CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuGraphicsApi, GpuMetrics,
-    GpuScalarObservations, MemoryCompositionObservations, MemoryCompressionObservations,
-    MemoryMetrics, MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
-    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
-    OptionalObservation, ScalarObservation, ScalarObservationGroup, SystemLoadAverage,
-    SystemSnapshot, VirtualMemoryCommitObservations,
+    GpuScalarObservations, ListeningSocket, MemoryCompositionObservations,
+    MemoryCompressionObservations, MemoryMetrics, MemoryModuleObservations,
+    MemoryOptionalObservations, MemoryScalarObservations, NetworkAdapterType, NetworkMetrics,
+    NetworkScalarObservations, NetworkWirelessObservations, OptionalObservation, ScalarObservation,
+    ScalarObservationGroup, SystemLoadAverage, SystemSnapshot, VirtualMemoryCommitObservations,
 };
+use taskforest_core::core::process_telemetry::{ConnectionAddressFamily, ConnectionTransport};
 
 use super::cpu_topology::{
     core_usage_seed, cpu_types_seed, demo_cpu_topology, per_core_frequency_seed,
@@ -259,6 +260,29 @@ pub(super) fn snapshot() -> SystemSnapshot {
         threads: Some(2_816),
         pressure: None,
         load_average: SystemLoadAverage::from_raw(2.4, 1.8, 1.2, 8),
+        listening_sockets: vec![
+            ListeningSocket {
+                transport: ConnectionTransport::Tcp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 8080)).into(),
+                pid: Some(4242),
+                process_name: Some("telemetry-main".into()),
+            },
+            ListeningSocket {
+                transport: ConnectionTransport::Tcp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 8080)).into(),
+                pid: Some(7777),
+                process_name: Some("other-daemon".into()),
+            },
+            ListeningSocket {
+                transport: ConnectionTransport::Udp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 5353)).into(),
+                pid: None,
+                process_name: None,
+            },
+        ],
     }
 }
 
