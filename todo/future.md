@@ -143,6 +143,11 @@
   已有专用行但无锁定测试，保持 Divergent 待补测。图形卡片几何、
   SUMMARY_ONLY 余项、standard 门禁与实机 capture 未闭环前 GPUI
   保持发布面（ADR-065）。
+  Stage 27 已补齐审计遗留的锁定测试并升级声明：
+  BatteryRemainingTimeEstimate（time_to_full/time_to_empty 行随
+  类型化观测出现/消失）与 MemoryCompressionZswap（压缩比与
+  zswap 开关行随观测出现/消失）由 Divergent 升级 Ported；
+  `perf::{dynamic,memory}` 模块为测试可见性放宽至 pub(crate)。
   尚未完成：
   Hardware 图形卡片渲染，以及对话框、
   菜单、设置面的逐项对比还原。

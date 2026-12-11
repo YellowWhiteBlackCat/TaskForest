@@ -110,6 +110,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NpuTelemetry
         | FeatureId::FirmwareSecureBoot
         | FeatureId::CpuInstructionFeatures
+        | FeatureId::BatteryRemainingTimeEstimate
+        | FeatureId::MemoryCompressionZswap
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessEfficiencyMode
@@ -129,9 +131,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PressureDStateRatio
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::MultiFormatExport
-        | FeatureId::BatteryRemainingTimeEstimate
         | FeatureId::ProcessFreezeThawControl
-        | FeatureId::MemoryCompressionZswap
         | FeatureId::ProcessOwnerCredentials
         | FeatureId::ServiceStateMachine
         | FeatureId::ServiceCgroupResourceLimits

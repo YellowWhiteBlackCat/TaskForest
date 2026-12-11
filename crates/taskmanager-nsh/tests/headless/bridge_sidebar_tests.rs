@@ -772,3 +772,77 @@ fn cpu_detail_projects_msr_empty_section_and_thermal_segments() {
         "package-power section stays absent without an accepted payload"
     );
 }
+
+#[test]
+fn battery_time_rows_follow_typed_observations() {
+    use crate::bridge::perf::dynamic::battery_detail;
+    use taskforest_core::core::power::BatteryScalarObservations;
+    use taskforest_core::core::{BatteryInfo, ScalarObservation};
+    use taskmanager_shell::presentation::duration;
+    let mut battery = BatteryInfo::default();
+    let absent = battery_detail(&battery, 0);
+    assert!(
+        absent
+            .stats
+            .iter()
+            .all(|row| row.label() != t("battery.time_to_full")),
+        "unobserved time-to-full renders no fabricated row"
+    );
+    battery.apply_scalar_observations(BatteryScalarObservations {
+        time_to_full_secs: ScalarObservation::available(5400.0, 1_000),
+        time_to_empty_secs: ScalarObservation::available(1800.0, 1_000),
+        ..BatteryScalarObservations::default()
+    });
+    let detail = battery_detail(&battery, 0);
+    assert_eq!(
+        row_value(&detail.stats, "battery.time_to_full"),
+        Some(duration(5400).as_str()),
+        "time-to-full row follows the typed observation"
+    );
+    assert_eq!(
+        row_value(&detail.stats, "battery.time_to_empty"),
+        Some(duration(1800).as_str()),
+        "time-to-empty row follows the typed observation"
+    );
+}
+
+#[test]
+fn memory_compression_rows_follow_typed_observations() {
+    use crate::bridge::perf::memory::memory_detail;
+    use taskforest_core::core::metrics::{
+        MemoryCompressionObservations, MemoryMetrics, MemoryOptionalObservations,
+        MemoryScalarObservations, OptionalObservation,
+    };
+    use taskforest_core::core::units::UnitPreferences;
+    let empty = memory_detail(&MemoryMetrics::default(), UnitPreferences::default());
+    assert!(
+        empty
+            .stats
+            .iter()
+            .all(|row| row.label() != t("mem.compression_ratio") && row.label() != t("mem.zswap")),
+        "unobserved compression renders no fabricated rows"
+    );
+    let memory = MemoryMetrics::from_observations(
+        MemoryScalarObservations::default(),
+        MemoryOptionalObservations {
+            compression: MemoryCompressionObservations {
+                compressed_swap_original_bytes: OptionalObservation::present(3_000_000, 10),
+                compressed_swap_compressed_bytes: OptionalObservation::present(1_000_000, 10),
+                compressed_swap_cache_enabled: OptionalObservation::present(true, 10),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+    let detail = memory_detail(&memory, UnitPreferences::default());
+    assert_eq!(
+        row_value(&detail.stats, "mem.compression_ratio"),
+        Some("3.0:1"),
+        "ratio row folds original/compressed through the owner rule"
+    );
+    assert_eq!(
+        row_value(&detail.stats, "mem.zswap"),
+        Some(t("common.enabled")),
+        "zswap cache-enabled row follows the typed observation"
+    );
+}

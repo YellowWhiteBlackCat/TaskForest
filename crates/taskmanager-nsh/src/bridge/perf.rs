@@ -59,9 +59,9 @@ pub struct PerfDetailView {
 
 mod cpu;
 mod disk;
-mod dynamic;
+pub(crate) mod dynamic;
 mod gpu;
-mod memory;
+pub(crate) mod memory;
 mod network;
 
 pub(super) use self::cpu::cpu_detail;

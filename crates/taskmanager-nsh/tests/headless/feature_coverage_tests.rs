@@ -382,6 +382,8 @@ fn detail_and_service_surface_features_declare_ported() {
         NpuTelemetry,
         FirmwareSecureBoot,
         CpuInstructionFeatures,
+        BatteryRemainingTimeEstimate,
+        MemoryCompressionZswap,
     ] {
         let entry = declaration
             .entries
