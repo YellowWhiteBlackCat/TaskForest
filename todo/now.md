@@ -11,6 +11,22 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0610 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：跨平台 lint 修复把 NSH ViewModel 文件推过 line-guard 硬上限
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：提交 `ef49032f` 修复 macOS/Windows 的 `clippy::too_many_lines` 后，
+  Linux fast policy gate run `48835859527` 在 `line-guard` 阶段失败。
+  `crates/taskmanager-nsh/src/bridge/viewmodel.rs` 的非注释代码行数为 `650`，
+  命中仓库规定的 source hard limit；失败发生在编译、测试和其余策略门之前。
+- **范围**：保留跨平台、带理由的 scoped `cfg_attr(...)` lint 处置，同时将该注解恢复为
+  不增加文件预算的规范布局，使 ViewModel 投影文件回到 `650` 以下；不放宽
+  `scripts/quality/rust_line_guard.py` 的全仓阈值，不跳过 line-guard，不删除投影字段。
+- **验收依据**：`local-gates.sh quick` 的 line-guard 通过；Linux fast policy gate
+  通过并解除后续 Linux job 的跳过；macOS/Windows 原有 clippy 失败项仍由
+  `BUG-0609` 的跨平台注解解决。
+- **证据**：GitHub Actions run `48835859527`；job `150162465292`；
+  日志为 `Rust line guard: scanned=3155 failures=1` 和
+  `crates/taskmanager-nsh/src/bridge/viewmodel.rs: 650`。
+
 ### BUG-0609 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS/Windows portability clippy 未覆盖 NSH ViewModel 投影边界
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 提交 `42c13316` 的 macOS compile + lib tests run
