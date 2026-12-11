@@ -66,7 +66,7 @@ pub fn run(out: &Path) -> Result<(), String> {
     let local_time_rules = host.local_time_rules();
     let platform_factory = host.clone();
     let history_factory = host.clone();
-    gpui::application()
+    gpui_platform::application()
         .with_assets(TaskManagerAssets)
         .run(move |cx: &mut App| {
             if let Err(composition_error) = crate::gpui_app::init(
