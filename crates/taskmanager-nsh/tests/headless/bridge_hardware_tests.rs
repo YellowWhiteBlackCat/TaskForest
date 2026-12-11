@@ -581,3 +581,52 @@ fn alert_state_stays_visible_when_notification_delivery_disabled() {
         "the fired alert stays visible on the surface despite disabled delivery"
     );
 }
+
+#[test]
+fn battery_inventory_rows_follow_typed_observations() {
+    use crate::bridge::perf::dynamic::battery_detail;
+    use taskforest_core::core::percent::percent_text;
+    use taskforest_core::core::power::BatteryScalarObservations;
+    use taskforest_core::core::{BatteryInfo, ScalarObservation};
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::viewmodel::StatRow;
+
+    fn row_value<'a>(rows: &'a [StatRow], label_key: &'static str) -> Option<&'a str> {
+        let label = t(label_key);
+        rows.iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value())
+    }
+
+    let mut battery = BatteryInfo::default();
+    let absent = battery_detail(&battery, 0);
+    for key in [
+        "battery.voltage",
+        "battery.power",
+        "battery.cycles",
+        "battery.health",
+    ] {
+        assert_eq!(
+            row_value(&absent.stats, key),
+            None,
+            "unobserved {key} renders no fabricated row"
+        );
+    }
+    battery.apply_scalar_observations(BatteryScalarObservations {
+        voltage_uv: ScalarObservation::available(11_400_000, 1_000),
+        power_w: ScalarObservation::available(12.5, 1_000),
+        cycle_count: ScalarObservation::available(321, 1_000),
+        energy_full_uwh: ScalarObservation::available(45_000_000.0, 1_000),
+        energy_full_design_uwh: ScalarObservation::available(50_000_000.0, 1_000),
+        ..BatteryScalarObservations::default()
+    });
+    let detail = battery_detail(&battery, 0);
+    assert_eq!(row_value(&detail.stats, "battery.voltage"), Some("11.40 V"));
+    assert_eq!(row_value(&detail.stats, "battery.power"), Some("12.5 W"));
+    assert_eq!(row_value(&detail.stats, "battery.cycles"), Some("321"));
+    assert_eq!(
+        row_value(&detail.stats, "battery.health"),
+        Some(percent_text(90.0).as_str()),
+        "health row follows the owner degradation ratio"
+    );
+}

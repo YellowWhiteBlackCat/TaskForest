@@ -304,6 +304,13 @@
   后半句：投递禁用时即时 CPU 规则仍触发告警、队列为空且
   Alerts 面行可见（136 测）。SandboxEnvironmentDetection
   渲染面（properties 沙箱指标+详情摘要）复核相符。
+  Stage 50 已完成 Ported 声明规格审计收口：全部 Ported 特征
+  规格经动作半句与第二分句双扫复核，Stage 46–49 三处修正
+  （优先级动作补齐、调度策略与两阶段终止降级）之外余项均
+  相符；BatteryPowerInventory 补双面锁定测试（capacity/power/
+  voltage/cycles/health 五字段 typed 观察跟随 + 未观察缺席），
+  ProcessCompoundFilter 限定符语法由 shell 共享解析器权威
+  拥有、MemoryBreakdownRssPss 派生共享列在册，审计闭环。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -344,6 +351,8 @@
   207/207 全绿；
   Stage 48 服务生命周期动作补齐后 135/135 全绿；
   Stage 49 两阶段终止审计修正 + 通知状态面锁定后 136/136
+  全绿；
+  Stage 50 声明审计收口（电池 inventory 锁定）后 137/137
   全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
