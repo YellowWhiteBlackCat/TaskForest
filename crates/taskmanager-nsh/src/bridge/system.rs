@@ -40,6 +40,7 @@ use taskmanager_application::truncate_text;
 use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, MetricPaging};
 
 use super::Session;
+use super::hardware_tiles::tile_rows;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::{
     gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
@@ -110,6 +111,11 @@ pub(super) fn hardware_text(
         cpu_section_rows(hardware, snapshot, units),
     );
     if let Some(snapshot) = snapshot {
+        append_group(
+            &mut out,
+            t("system.title"),
+            tile_rows(hardware, snapshot, units),
+        );
         append_group(
             &mut out,
             t("system.section.memory"),

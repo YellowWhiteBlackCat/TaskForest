@@ -77,3 +77,28 @@ fn snapshot_export_without_session_records_typed_unavailable_notice() {
         Some(t("system.export_unavailable"))
     );
 }
+
+#[test]
+fn hardware_body_carries_parameter_tile_rows() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_application::truncate_text;
+    use taskmanager_shell::fixture::edit_hardware;
+    let mut session = Session::demo();
+    edit_hardware(&mut session.shell, |hardware| {
+        let hardware = hardware.as_mut().expect("demo hardware");
+        hardware.cpu_brand = Some("Demo (R) CPU-TM Extra Long Name Here".to_owned());
+    });
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    let compact = truncate_text("Demo CPU-TM Extra Long Name Here", 28);
+    for needle in [
+        t("system.title").to_owned(),
+        format!("{}: {}", t("common.cpu"), compact),
+        format!("{}:", t("common.memory")),
+        format!("{}:", t("system.storage")),
+        format!("{}:", t("common.gpu")),
+    ] {
+        assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
+    }
+}

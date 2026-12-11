@@ -121,8 +121,12 @@
   类型化不可用）。头部动作审计：About/SystemAbout/Diagnostics
   已由全局菜单覆盖，图表 detach-to-window 为 GPUI 多窗能力，
   NSH 单根架构以模态图对话框覆盖查看面（分离窗口不移植）。
+  Stage 23 已完成 Hardware 参数磁贴行（GPUI `build_tiles` 文本
+  镜像：CPU 紧凑品牌 + 物理/逻辑核与基频、内存容量 + 模块类型
+  或速度、存储总量、图形首卡 + 显存，四行常驻、缺失为诚实破折
+  号；hero 卡为既有事实的图形排版，仍未接）。
   尚未完成：
-  Hardware 图形面（hero/tiles/图形卡片），以及对话框、
+  Hardware 图形面（hero/图形卡片渲染），以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

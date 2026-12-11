@@ -19,6 +19,7 @@ pub(crate) mod columns;
 mod devices;
 mod health;
 use devices::LocalBar;
+mod hardware_tiles;
 mod input;
 mod overlay;
 mod perf;
