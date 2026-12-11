@@ -144,6 +144,29 @@ fn cpu_detail_renders_governor_and_energy_preference() {
         Some("balance_power"),
         "active energy-versus-performance preference renders beside it"
     );
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.cpu.performance_policy.boost_enabled = Some(true);
+        snapshot.cpu.performance_policy.boost_max_frequency_mhz = Some(5200);
+    });
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("cpu.boost")).as_deref(),
+        Some(t("common.enabled")),
+        "boost policy state renders from the collected fact"
+    );
+    assert_eq!(
+        row(t("cpu.boost_max")).as_deref(),
+        Some("5200 MHz"),
+        "maximum boost frequency renders beside the state"
+    );
 }
 
 #[test]

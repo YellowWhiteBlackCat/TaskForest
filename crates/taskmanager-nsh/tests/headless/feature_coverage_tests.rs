@@ -412,6 +412,7 @@ fn detail_and_service_surface_features_declare_ported() {
         VirtualMemoryFsCapacity,
         ServiceStateMachine,
         CpuEnergyPerformancePreference,
+        CpuThermalBoostStatus,
     ] {
         let entry = declaration
             .entries

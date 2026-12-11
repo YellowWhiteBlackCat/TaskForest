@@ -156,6 +156,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::ServiceStateMachine
         | FeatureId::CpuEnergyPerformancePreference
+        | FeatureId::CpuThermalBoostStatus
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -209,7 +210,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::OrphanSocketLeakDetection
         | FeatureId::ProcessNumaMemoryPolicy
         | FeatureId::NumaThrashingAlert
-        | FeatureId::CpuThermalBoostStatus
         | FeatureId::HeterogeneousInterconnectArchitecture
         | FeatureId::DbusTrafficMonitoring
         | FeatureId::PosixSysvMessageQueues

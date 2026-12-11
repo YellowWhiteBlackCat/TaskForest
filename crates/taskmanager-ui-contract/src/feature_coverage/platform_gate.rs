@@ -798,6 +798,8 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   by three more to 15.
 ///   the NSH Stage 76 EPP/governor audit lowered it by three
 ///   more to 12.
+///   the NSH Stage 77 boost-state rows lowered it by three
+///   more to 9.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -815,7 +817,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 12),
+        (FrontendShape::Nsh, 9),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

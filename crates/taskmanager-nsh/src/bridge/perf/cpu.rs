@@ -290,6 +290,20 @@ fn cpu_spec_rows(
     if let Some(preference) = &cpu.performance_policy.energy_preference {
         rows.push((t("cpu.power_preference").to_owned(), preference.clone()));
     }
+    if let Some(enabled) = cpu.performance_policy.boost_enabled {
+        rows.push((
+            t("cpu.boost").to_owned(),
+            t(if enabled {
+                "common.enabled"
+            } else {
+                "common.disabled"
+            })
+            .to_owned(),
+        ));
+    }
+    if let Some(max_mhz) = cpu.performance_policy.boost_max_frequency_mhz {
+        rows.push((t("cpu.boost_max").to_owned(), format!("{max_mhz} MHz")));
+    }
     if let Some(topology) = cpu_topology_summary(cpu) {
         rows.push((t("cpu.topology").to_owned(), topology));
     }

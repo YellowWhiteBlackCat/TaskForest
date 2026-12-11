@@ -307,6 +307,8 @@
   "common.no": "No",
   "common.enabled": "Enabled",
   "common.disabled": "Disabled",
+  "cpu.boost": "Boost",
+  "cpu.boost_max": "Boost max",
   "common.enable": "Enable",
   "common.disable": "Disable",
   "common.details": "Details",
