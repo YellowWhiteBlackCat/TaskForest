@@ -262,6 +262,10 @@
   编造），新增 system.memory_channels 双语词条；种子化清单
   锁定双通道判定与双 locator 行，MemoryChannelSymmetry
   升级 Ported。
+  Stage 44 已刷新 NSH-0702 回归矩阵证据：GPUI scoped 批次
+  于 0.3 线上重跑仍 1205/1205 全绿（无漂移），NSH census
+  134/134；NSH README 快照计数与模块图同步到当前模块面
+  （batch_history/notifications/hardware_view 等）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -295,6 +299,7 @@
   Stage 41 分区拓扑升级后 132/132 全绿；
   Stage 42 所有者凭据升级后 133/133 全绿；
   Stage 43 内存通道判定升级后 134/134 全绿；
+  Stage 44 矩阵重验：GPUI scoped 1205/1205、NSH 134/134；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

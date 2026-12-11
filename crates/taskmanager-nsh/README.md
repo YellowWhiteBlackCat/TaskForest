@@ -79,9 +79,9 @@ cargo nextest run --locked -p taskmanager-nsh -j 4
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
 
-Snapshot of record (Stages 25/31): GPUI scoped batch 1205/1205 green across
-`taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui`; NSH
-120/120 green. The three migrated window-open sites stay spawned tasks
+Snapshot of record (Stages 25/31/44): GPUI scoped batch 1205/1205 green across
+`taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui` (re-verified
+Stage 44, no drift on the 0.3 line); NSH 134/134 green. The three migrated window-open sites stay spawned tasks
 (Stage 0); a synchronous `open_window` call there is a regression this
 matrix exists to catch. Standard gate (Stage 31): 114/115 stages pass;
 the sole failure is `ui-route`, which requires the `--with-gui`
@@ -95,6 +95,11 @@ src/main.rs            taskforest-n binary shim
 src/lib.rs             product entry (`run_cli`) and GPUI-host launch
 src/root.rs            NSH root component (pages, tick loop, lists)
 src/root/bars.rs       dialog/about/alerts/properties action bars
+src/root/bars/         per-page action bars (proc menu/status, alerts,
+                       events, saved views, columns, services, startup,
+                       system, users, hardware copy)
+src/root/hardware_cards.rs graphical Hardware cards over the card view
+src/root/page_text.rs  System page text bodies (dashboard/health)
 src/root/run_bars.rs   Run Task and CPU-affinity bars
 src/root/settings_bar.rs Settings axes over the owner snapshot
 src/root/sidebar.rs    Performance device sidebar and width drag
@@ -104,14 +109,28 @@ src/root/sort_header.rs column headers, sort clicks, drag handles
 src/root/table.rs      horizontally scrolling 16-column table band
 src/bridge.rs          session (shell + platform client) and view model
 src/bridge/actions.rs  bar actions, config intake, command submission
+src/bridge/alert_events.rs alert-event center + read-through state
+src/bridge/alert_rules.rs  alert-rules manager folds + shell edit seam
+src/bridge/batch_history.rs completed batch folds + history export
 src/bridge/cells.rs    process-row cell formatting and series tails
 src/bridge/columns.rs  column band, width resolution, drag state
 src/bridge/devices.rs  sidebar devices, selection, width/hover state
+src/bridge/hardware_tiles.rs parameter tile rows; hardware_view.rs card view
+src/bridge/health.rs   containers + filesystem/sensor health text
 src/bridge/input.rs    keyboard + search input routing into the shell
+src/bridge/notifications.rs desktop alert-notification drain + submit
 src/bridge/overlay.rs  pending-confirmation copy projection
+src/bridge/perf.rs     performance detail projections (perf/ per device)
 src/bridge/projections.rs history/alerts/disk/list row builders, sparkline
 src/bridge/properties.rs process-properties details folding
+src/bridge/saved_views.rs saved process-view presets + transfer feedback
+src/bridge/series.rs   chart series folds (GPU engines, histories)
+src/bridge/service_details.rs service filter/details/log copy+export folds
 src/bridge/settings_axes.rs settings axes (mode/contrast/units/graphs/privileges)
+src/bridge/startup.rs  startup rows, boot waterfall + baseline deltas
+src/bridge/system.rs   System sections (Dashboard/Hardware/Health) rows
+src/bridge/users.rs    Users rows
+src/bridge/viewmodel.rs per-tick ViewModel assembly from the store
 src/theme_binding.rs   taskmanager-theme palette → NSH token binding
 ```
 
