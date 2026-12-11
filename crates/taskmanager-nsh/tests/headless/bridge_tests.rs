@@ -920,5 +920,9 @@ mod census_tests;
 mod pages_tests;
 
 #[cfg(test)]
+#[path = "bridge_hardware_tests.rs"]
+mod hardware_tests;
+
+#[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;

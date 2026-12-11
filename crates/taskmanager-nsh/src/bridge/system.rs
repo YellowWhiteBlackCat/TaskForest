@@ -17,6 +17,13 @@
 //! plus the process/alert summary counts; the graphical history grid,
 //! window selection, and metric paging stay deferred.
 
+use std::sync::Arc;
+
+use taskforest_core::core::process::ProcessItem;
+use taskmanager_application::snapshot_export::{
+    SnapshotExportPayload, SnapshotExportState, SnapshotExportSubmitError, SnapshotExportTarget,
+};
+
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::SystemSnapshot;
@@ -625,5 +632,62 @@ impl Session {
     /// parity).
     pub fn set_dashboard_selection(&mut self, selection: TimelineSelection) {
         self.dashboard_selection = selection;
+    }
+
+    /// Queue a snapshot export of the current system snapshot and
+    /// process table (GPUI System page Export pill mirror). Without
+    /// a live snapshot or an export session the typed unavailable
+    /// notice renders instead; submit outcomes map to the GPUI keys.
+    pub fn export_system_snapshot(&mut self) {
+        let snapshot = self.shell.projection().snapshot.clone();
+        let processes: Arc<[ProcessItem]> = self
+            .shell
+            .projection()
+            .processes
+            .as_ref()
+            .map_or_else(Arc::default, |rows| {
+                Arc::<[ProcessItem]>::from(rows.as_slice())
+            });
+        let (Some(session), Some(snapshot)) = (self.snapshot_export.as_mut(), snapshot) else {
+            self.snapshot_export_notice = Some(t("system.export_unavailable").to_owned());
+            return;
+        };
+        let payload = SnapshotExportPayload::new(
+            snapshot,
+            processes,
+            SnapshotExportTarget::current_directory("taskmanager-snapshot"),
+        );
+        self.snapshot_export_notice = Some(match session.submit(payload) {
+            Ok(_) => t("system.export_queued").to_owned(),
+            Err(SnapshotExportSubmitError::Busy(_)) => t("system.export_busy").to_owned(),
+            Err(SnapshotExportSubmitError::RequestSpaceExhausted) => {
+                t("system.export_unavailable").to_owned()
+            }
+            Err(SnapshotExportSubmitError::Rejected(error)) => {
+                t("system.export_failed").replace("{}", error.detail())
+            }
+        });
+    }
+
+    /// Fold snapshot-export completions into the notice line (GPUI
+    /// `drain_snapshot_export_completions` mirror); called from the
+    /// bounded drain tick.
+    pub(super) fn drain_snapshot_export(&mut self) {
+        let Some(session) = self.snapshot_export.as_mut() else {
+            return;
+        };
+        if session.drain() == 0 {
+            return;
+        }
+        match session.state().clone() {
+            SnapshotExportState::Ready { base, .. } => {
+                self.snapshot_export_notice = Some(t("system.export_success").replace("{}", &base));
+            }
+            SnapshotExportState::Failed { error, .. } => {
+                self.snapshot_export_notice =
+                    Some(t("system.export_failed").replace("{}", error.detail()));
+            }
+            _ => {}
+        }
     }
 }

@@ -20,6 +20,7 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_app_host::{HistoryFrontendRuntime, NativeAppHost};
 use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
@@ -125,6 +126,10 @@ impl Session {
                     .diagnostic_bundle_client()
                     .ok()
                     .map(DiagnosticBundleSession::new);
+                let snapshot_export = host
+                    .snapshot_export_client()
+                    .ok()
+                    .map(SnapshotExportSession::new);
                 let mut first_run = FirstRunController::from_observation(None);
                 first_run.observe(Some(&mut platform), unix_millis(SystemTime::now()));
                 queue_effect(
@@ -142,6 +147,7 @@ impl Session {
                 session.config = config;
                 session.diag_session = diag_session;
                 session.service_log_export = service_log_export;
+                session.snapshot_export = snapshot_export;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();
                 session

@@ -1,0 +1,79 @@
+//! Hardware-body and snapshot-export bridge tests (split from the
+//! pages census file by the line guard).
+
+use super::Session;
+
+#[test]
+fn hardware_body_renders_smbios_inventory_and_npu_rows_when_seeded() {
+    use taskforest_core::core::npu::{
+        NpuDevice, NpuEngineKind, NpuEngineUsage, NpuInventorySnapshot, NpuMemoryReport,
+    };
+    use taskforest_core::core::{DeviceGeneration, DeviceId, ScalarObservation};
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::smbios_memory::seed_shell_memory_inventory;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    use taskmanager_shell::presentation::observed_percentage;
+    let mut session = Session::demo();
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    assert!(
+        !body.contains(t("system.memory_inventory")),
+        "closed SMBIOS lane paints no inventory group:\n{body}"
+    );
+
+    seed_shell_memory_inventory(&mut session.shell);
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::NpuInventory(Some(NpuInventorySnapshot::discovered(
+            vec![NpuDevice {
+                device_id: DeviceId::new("accel:nsh0"),
+                device_generation: DeviceGeneration::new(1),
+                brand: Some("NSH Neural".into()),
+                driver: Some("nsh_npu".into()),
+                utilization_pct: ScalarObservation::available(42.0, 1_000),
+                engines: vec![NpuEngineUsage {
+                    kind: NpuEngineKind::Matrix,
+                    utilization_pct: ScalarObservation::available(37.0, 1_000),
+                }],
+                memory: NpuMemoryReport {
+                    dedicated_total_bytes: ScalarObservation::available(0, 1_000),
+                    shared_total_bytes: ScalarObservation::unavailable(
+                        taskforest_core::core::failure::FailureKind::Unsupported,
+                    ),
+                    sram_total_bytes: ScalarObservation::available(32 * 1024 * 1024, 1_000),
+                },
+            }],
+            1_000,
+        ))),
+    );
+    let body = session.view_model().system_body;
+    for needle in [
+        t("system.memory_inventory").to_owned(),
+        t("system.memory_slots").to_owned(),
+        "EXAMPLE-DDR5-16G-SODIMM".to_owned(),
+        "NSH Neural (nsh_npu)".to_owned(),
+        observed_percentage(Some(42.0)),
+    ] {
+        assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
+    }
+}
+
+#[test]
+fn snapshot_export_without_session_records_typed_unavailable_notice() {
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    assert!(session.view_model().snapshot_export_notice.is_none());
+    session.export_system_snapshot();
+    assert_eq!(
+        session.view_model().snapshot_export_notice.as_deref(),
+        Some(t("system.export_unavailable")),
+        "demo/no-session export stays an honest typed unavailable"
+    );
+    // The drain fold is a no-op without a session (demo tick safety).
+    session.drain_snapshot_export();
+    assert_eq!(
+        session.view_model().snapshot_export_notice.as_deref(),
+        Some(t("system.export_unavailable"))
+    );
+}

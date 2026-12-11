@@ -36,7 +36,7 @@ use crate::bridge::{
 use crate::theme_binding::{tokens_for, tokens_for_skin_fonts};
 use bars::{
     about_app_bar, about_bar, action_bar, alert_events_bar, alert_rules_bar, alerts_bar,
-    containers_bar, hardware_copy_bar, health_bar, help_bar, proc_action_rows,
+    containers_bar, hardware_actions_bar, health_bar, help_bar, proc_action_rows,
     proc_status_filter_rows, properties_bar, saved_views_bar, service_details_bar,
     service_filter_rows, smart_details_bar, startup_page_controls, system_section_rows,
     users_controls,
@@ -257,7 +257,7 @@ pub fn TaskForestRoot() -> impl IntoElement {
         .child(startup_page_controls(session.clone(), model, rows, search))
         .child(users_controls(session.clone(), model, rows, search))
         .child(system_section_rows(session.clone(), model, rows, search))
-        .child(hardware_copy_bar(session.clone(), model, rows, search))
+        .child(hardware_actions_bar(session.clone(), model, rows, search))
         .child(dashboard_charts(session.clone(), model, rows, search))
         .child(when(move || model.get().page != PageKind::Applications, {
             let list_model = model;

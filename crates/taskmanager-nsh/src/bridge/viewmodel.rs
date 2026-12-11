@@ -424,6 +424,7 @@ impl Session {
                 .service_log_copy_feedback
                 .map(|feedback| t(feedback.label_key()).to_owned()),
             service_log_export_notice: self.service_log_export_notice.clone(),
+            snapshot_export_notice: self.snapshot_export_notice.clone(),
             startup: startup::startup_rows(&startup_visible),
             startup_filter: self.startup_filter.key().to_owned(),
             startup_source_notice: startup::startup_source_detail(

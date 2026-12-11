@@ -115,6 +115,12 @@
   权限中心）、NPU 清单行（成功库存的身份/利用率/引擎/拆分内存
   行）与 Hardware 复制条（复制渲染正文）；`SmbiosMemorySlots` 与
   `NpuTelemetry` 升级 Ported，平台门 NSH 缺口基线 105→102。
+  Stage 22 已完成系统页导出快照（当前快照 + 进程表经 app-host
+  快照导出会话写出 `taskmanager-snapshot`，queued/busy/failed/
+  success 类型化通知行与 drain 完成折叠；无会话或无快照时为
+  类型化不可用）。头部动作审计：About/SystemAbout/Diagnostics
+  已由全局菜单覆盖，图表 detach-to-window 为 GPUI 多窗能力，
+  NSH 单根架构以模态图对话框覆盖查看面（分离窗口不移植）。
   尚未完成：
   Hardware 图形面（hero/tiles/图形卡片），以及对话框、
   菜单、设置面的逐项对比还原。

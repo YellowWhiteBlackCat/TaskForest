@@ -85,10 +85,11 @@ impl ProcCopyField {
 }
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
-use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime};
+use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
+use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineSelection;
@@ -191,6 +192,9 @@ pub struct ViewModel {
     /// Localized service-log export notice line while one is pending
     /// display (nothing/exporting/exported/failed, GPUI parity).
     pub service_log_export_notice: Option<String>,
+    /// Localized snapshot-export notice line (queued/busy/failed/done,
+    /// GPUI System page parity); `None` when idle.
+    pub snapshot_export_notice: Option<String>,
     pub sessions: Vec<ListRow>,
     /// Merged sessions-source banner text (GPUI generic source notice);
     /// `None` when every sessions source answered.
@@ -428,6 +432,8 @@ pub struct Session {
     diag_state: Option<DiagnosticBundleUiState>,
     service_log_export: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     service_log_export_notice: Option<String>,
+    snapshot_export: Option<SnapshotExportSession<SnapshotExportClient>>,
+    snapshot_export_notice: Option<String>,
     proc_action_feedback: Option<String>,
     alert_transfer_feedback: Option<String>,
     events_filter: EventFilter,
@@ -487,6 +493,8 @@ impl Session {
             diag_state: None,
             service_log_export: None,
             service_log_export_notice: None,
+            snapshot_export: None,
+            snapshot_export_notice: None,
             proc_action_feedback: None,
             alert_transfer_feedback: None,
             events_filter: EventFilter::All,
@@ -554,6 +562,7 @@ impl Session {
                 Err(error) => format!("{}: {}", t("svc.logs_export_failed"), error),
             });
         }
+        self.drain_snapshot_export();
         self.history.drain_connector();
         self.history.drain_replay();
         self.history.drain_changes();
