@@ -187,6 +187,13 @@
   Divergent 升级 Ported（GPUI 同级为 reference 渲染面），后者由
   Unsupported 修正为 Divergent summary 级（与 GPUI 声明层级
   一致，行已渲染）；平台门 NSH 缺口基线 102→99。
+  Stage 34 已完成第三批抽查升级：CpuCStateAnalysis（CPU 详情
+  空闲状态行随类型化 residency 观测，与 GPUI 同一 owner 摘要）、
+  ServiceFailureDiagnosis（服务详情 result/exit 诊断行）、
+  ServiceRestartChurn（restart_count 行）补锁定测试并由
+  Divergent 升级 Ported（三项 GPUI 同为 reference 渲染面）。
+  NetworkRollingBandwidth/MultiFormatExport/ProcessWakeupFrequency
+  本批未达升级门槛（渲染深度或事实面不足），保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机

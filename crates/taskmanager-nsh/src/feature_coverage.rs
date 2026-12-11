@@ -113,16 +113,16 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::BatteryRemainingTimeEstimate
         | FeatureId::MemoryCompressionZswap
         | FeatureId::ThermalThrottleEvents
+        | FeatureId::CpuCStateAnalysis
+        | FeatureId::ServiceFailureDiagnosis
+        | FeatureId::ServiceRestartChurn
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessEfficiencyMode
         | FeatureId::DiskDeviceTopology
         | FeatureId::HardwareTopologyTree
-        | FeatureId::CpuCStateAnalysis
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::ServiceFailureDiagnosis
-        | FeatureId::ServiceRestartChurn
         | FeatureId::ServiceTimerSchedule
         | FeatureId::ServiceSocketActivation
         | FeatureId::PsiMultiWindowTelemetry

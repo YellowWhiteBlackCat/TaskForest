@@ -949,3 +949,46 @@ fn gpu_memory_series_records_counter_pairs_with_preference() {
         "drain records the dedicated percent for the selected adapter: {series:?}"
     );
 }
+
+#[test]
+fn service_details_render_failure_diagnosis_and_restart_count() {
+    use taskforest_core::core::services::ServiceDiagnostics;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    let mut services = (*session
+        .shell
+        .projection()
+        .services
+        .as_ref()
+        .expect("demo services"))
+    .clone();
+    for service in &mut services {
+        service.diagnostics = ServiceDiagnostics {
+            result: Some("core-dump".to_owned()),
+            exec_main_status: Some(11),
+            restart_count: Some(4),
+            ..ServiceDiagnostics::default()
+        };
+    }
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Services(Some(services)),
+    );
+    session.select_row(0);
+    session.open_service_details();
+    let text = session
+        .view_model()
+        .service_details
+        .expect("service details projects");
+    for needle in [
+        format!("{}: core-dump", t("svc.result")),
+        format!("{}: 4", t("svc.restarts")),
+    ] {
+        assert!(text.contains(&needle), "missing {needle:?} in:\n{text}");
+    }
+    assert!(
+        text.contains(&format!("{}:", t("svc.exit_status"))),
+        "exit-status diagnosis row renders:\n{text}"
+    );
+}

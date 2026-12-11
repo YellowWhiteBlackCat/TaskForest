@@ -917,3 +917,41 @@ fn gpu_throttle_reason_row_follows_typed_reasons() {
         "throttle row renders the owner reason text"
     );
 }
+
+#[test]
+fn cpu_idle_states_row_follows_typed_residency() {
+    use taskforest_core::core::metrics::CpuIdleState;
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::presentation::cpu_idle_state_summary;
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.cpu.idle_states = vec![
+            CpuIdleState {
+                name: "C1".to_owned(),
+                residency_us: Some(1_200_000),
+                usage_count: Some(900),
+                ..CpuIdleState::default()
+            },
+            CpuIdleState {
+                name: "C6".to_owned(),
+                residency_us: Some(48_000_000),
+                usage_count: Some(120),
+                ..CpuIdleState::default()
+            },
+        ];
+    });
+    let expected = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .and_then(|snapshot| cpu_idle_state_summary(&snapshot.cpu))
+        .expect("owner idle summary");
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    assert_eq!(
+        row_value(&detail.stats, "cpu.idle_states"),
+        Some(expected.as_str()),
+        "idle-states row renders the owner residency summary"
+    );
+}

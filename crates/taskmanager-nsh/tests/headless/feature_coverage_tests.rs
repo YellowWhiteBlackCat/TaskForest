@@ -384,6 +384,9 @@ fn detail_and_service_surface_features_declare_ported() {
         BatteryRemainingTimeEstimate,
         MemoryCompressionZswap,
         ThermalThrottleEvents,
+        CpuCStateAnalysis,
+        ServiceFailureDiagnosis,
+        ServiceRestartChurn,
     ] {
         let entry = declaration
             .entries
