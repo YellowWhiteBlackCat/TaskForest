@@ -965,3 +965,35 @@ mod settings_tests;
 #[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;
+
+#[test]
+fn memory_detail_renders_sysv_shared_memory_segments() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("mem.shm_segments")).as_deref(),
+        Some("2"),
+        "segment header carries the fixture inventory count"
+    );
+    assert!(
+        row("shm 327681")
+            .is_some_and(|value| value.contains("2 attached") && value.contains("4242 pid")),
+        "creator-attached segment renders size, attachments, owner pid: {:?}",
+        row("shm 327681")
+    );
+    assert!(
+        row("shm 327682").is_some_and(|value| value.contains("7777 pid")),
+        "ownerless-creator segment falls back to last-operator pid: {:?}",
+        row("shm 327682")
+    );
+}

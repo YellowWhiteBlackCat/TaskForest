@@ -65,7 +65,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
-            "ipc.shared-memory-segments",
             "ipc.pipe-deadlock",
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         ListeningPortTopology,
         UdsPeerTopology,
         MemoryVmaMap,
+        SharedMemorySegments,
     ] {
         let entry = declaration
             .entries

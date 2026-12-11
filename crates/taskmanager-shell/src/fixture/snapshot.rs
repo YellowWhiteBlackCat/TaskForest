@@ -10,7 +10,8 @@ use taskforest_core::core::metrics::{
     MemoryCompressionObservations, MemoryMetrics, MemoryModuleObservations,
     MemoryOptionalObservations, MemoryScalarObservations, NetworkAdapterType, NetworkMetrics,
     NetworkScalarObservations, NetworkWirelessObservations, OptionalObservation, ScalarObservation,
-    ScalarObservationGroup, SystemLoadAverage, SystemSnapshot, VirtualMemoryCommitObservations,
+    ScalarObservationGroup, SystemLoadAverage, SystemSnapshot, SysvShmSegment,
+    VirtualMemoryCommitObservations,
 };
 use taskforest_core::core::process_telemetry::{ConnectionAddressFamily, ConnectionTransport};
 
@@ -281,6 +282,26 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 local: std::net::SocketAddr::from(([0, 0, 0, 0], 5353)).into(),
                 pid: None,
                 process_name: None,
+            },
+        ],
+        sysv_shm_segments: vec![
+            SysvShmSegment {
+                id: 327_681,
+                key: 0x1234,
+                perms: 600,
+                size_bytes: 4 * 1024 * 1024,
+                creator_pid: Some(4242),
+                last_pid: Some(4242),
+                attached_count: 2,
+            },
+            SysvShmSegment {
+                id: 327_682,
+                key: 0,
+                perms: 644,
+                size_bytes: 1024 * 1024,
+                creator_pid: None,
+                last_pid: Some(7777),
+                attached_count: 0,
             },
         ],
     }

@@ -2,7 +2,11 @@
 
 use super::*;
 
-pub(crate) fn memory_detail(memory: &MemoryMetrics, units: UnitPreferences) -> PerfDetailView {
+pub(crate) fn memory_detail(
+    memory: &MemoryMetrics,
+    units: UnitPreferences,
+    sysv_shm: &[SysvShmSegment],
+) -> PerfDetailView {
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
     };
@@ -129,6 +133,29 @@ pub(crate) fn memory_detail(memory: &MemoryMetrics, units: UnitPreferences) -> P
             t("mem.swap_out_rate"),
             Some(units.format_quantity(rate, QuantityFamily::Memory, true)),
         ));
+    }
+    if !sysv_shm.is_empty() {
+        rows.push(StatRow::text(
+            t("mem.shm_segments"),
+            Some(sysv_shm.len().to_string()),
+        ));
+        for segment in sysv_shm.iter().take(16) {
+            let pid = segment
+                .last_pid
+                .or(segment.creator_pid)
+                .map_or_else(missing_value, |pid| pid.to_string());
+            rows.push(StatRow::text(
+                format!("shm {}", segment.id),
+                Some(format!(
+                    "{} · {} {} · {} {}",
+                    units.format_quantity(segment.size_bytes, QuantityFamily::Memory, false),
+                    segment.attached_count,
+                    t("mem.shm_attached"),
+                    pid,
+                    t("mem.shm_pid"),
+                )),
+            ));
+        }
     }
     let total_readout = memory
         .current_total_bytes()

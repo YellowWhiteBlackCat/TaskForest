@@ -13,6 +13,21 @@ pub use optional::{
     MemoryOptionalObservations, VirtualMemoryCommitObservations,
 };
 
+/// One System V shared-memory segment from the provider's IPC
+/// inventory: kernel identity, permission mode, size, attachment
+/// count, and creator/last-operator pids when the kernel reports
+/// them (`None` when the kernel records no pid).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvShmSegment {
+    pub id: i64,
+    pub key: i64,
+    pub perms: u32,
+    pub size_bytes: u64,
+    pub creator_pid: Option<u32>,
+    pub last_pid: Option<u32>,
+    pub attached_count: u64,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;

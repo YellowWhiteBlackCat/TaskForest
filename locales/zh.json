@@ -1552,5 +1552,8 @@
   "proc_insights.stale": "进程不可用",
   "proc_insights.unsupported": "此提供器不支持",
   "proc_insights.thread_id_fallback": "TID",
-  "proc_insights.thread_state_fallback": "状态"
+  "proc_insights.thread_state_fallback": "状态",
+  "mem.shm_segments": "共享内存段",
+  "mem.shm_attached": "已连接",
+  "mem.shm_pid": "进程"
 }

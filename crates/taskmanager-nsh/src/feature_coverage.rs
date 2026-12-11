@@ -141,6 +141,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ListeningPortTopology
         | FeatureId::UdsPeerTopology
         | FeatureId::MemoryVmaMap
+        | FeatureId::SharedMemorySegments
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -280,7 +281,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection
         | FeatureId::PipeDeadlockDiagnosis
-        | FeatureId::SharedMemorySegments
         | FeatureId::PmuCounterAbstraction
         | FeatureId::SyscallDistributionProfiling
         | FeatureId::SlowSyscallTrap

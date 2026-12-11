@@ -25,7 +25,7 @@ pub use storage::StorageTelemetryObservation;
 use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
-use super::memory::MemoryMetrics;
+use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
@@ -100,6 +100,10 @@ pub struct SystemSnapshot {
     /// provider collected no inventory — absence is not zero sockets
     /// proven, it is simply uncollected.
     pub listening_sockets: Vec<ListeningSocket>,
+    /// System V shared-memory inventory from the memory domain
+    /// observation: kernel segments with owners and attachment
+    /// counts. Empty when the provider collected no inventory.
+    pub sysv_shm_segments: Vec<SysvShmSegment>,
 }
 
 impl SystemSnapshot {
@@ -218,6 +222,7 @@ impl SystemSnapshot {
             pressure: host.pressure.current_value().copied(),
             load_average: host.load_average.current_value().copied(),
             listening_sockets: domains.network.listening_sockets().to_vec(),
+            sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
         })
     }
 }

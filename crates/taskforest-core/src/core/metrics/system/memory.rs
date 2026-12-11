@@ -1,12 +1,21 @@
+//! Memory domain observation: memory values plus the SysV
+//! shared-memory inventory collected alongside them.
+
 use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
+use crate::core::metrics::SysvShmSegment;
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
 /// Memory facts and source truth on the memory sampler's own cadence.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MemoryTelemetryObservation {
     value: SystemDomainValue<MemoryMetrics>,
+    /// System V shared-memory inventory collected alongside the
+    /// memory values. `#[serde(default)]` keeps older payloads
+    /// decoding as an empty (uncollected) inventory.
+    #[serde(default)]
+    sysv_shm_segments: Vec<SysvShmSegment>,
 }
 
 impl MemoryTelemetryObservation {
@@ -14,6 +23,7 @@ impl MemoryTelemetryObservation {
     pub fn current(value: MemoryMetrics, observed_at_ms: u64, sources: Vec<SourceStatus>) -> Self {
         Self {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
+            sysv_shm_segments: Vec::new(),
         }
     }
 
@@ -26,6 +36,7 @@ impl MemoryTelemetryObservation {
     ) -> Self {
         Self {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
+            sysv_shm_segments: Vec::new(),
         }
     }
 
@@ -38,6 +49,7 @@ impl MemoryTelemetryObservation {
     ) -> Self {
         Self {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
+            sysv_shm_segments: Vec::new(),
         }
     }
 
@@ -45,7 +57,24 @@ impl MemoryTelemetryObservation {
     pub fn unavailable(failure: FailureKind, sources: Vec<SourceStatus>) -> Self {
         Self {
             value: SystemDomainValue::unavailable(failure, sources),
+            sysv_shm_segments: Vec::new(),
         }
+    }
+
+    /// Attach the SysV shared-memory inventory collected with this
+    /// observation. Providers without an IPC lane keep the empty
+    /// default.
+    #[must_use]
+    pub fn with_sysv_shm_segments(mut self, segments: Vec<SysvShmSegment>) -> Self {
+        self.sysv_shm_segments = segments;
+        self
+    }
+
+    /// The SysV shared-memory inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn sysv_shm_segments(&self) -> &[SysvShmSegment] {
+        &self.sysv_shm_segments
     }
 
     #[must_use]

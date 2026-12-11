@@ -3,15 +3,20 @@
 //! Owns `LinuxMemoryTelemetryCollector`, which keeps a private sysinfo refresh
 //! and used-memory rate baseline separate from other domains.
 
+use std::path::Path;
 use std::time::Instant;
 
 use sysinfo::System;
+use taskforest_core::core::metrics::SysvShmSegment;
 use taskforest_core::{
     FailureKind, MemoryMetrics, MemoryTelemetryObservation, ProviderId, SourceOutcome, SourceStatus,
 };
 
 use super::{LinuxSystemDomainCollector, SourceQuality, source_quality, sysinfo_failure};
 use crate::engine::collector::compute::{collect_memory, memory_sources};
+
+/// Upper bound on SysV segments carried by one observation.
+const MAX_SYSV_SHM_SEGMENTS: usize = 256;
 
 /// Memory-only Linux collector with a private sysinfo refresh and rate state.
 pub(crate) struct LinuxMemoryTelemetryCollector {
@@ -21,6 +26,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     previous_used: Option<(u64, Instant)>,
     previous_swap_activity: Option<super::super::compute::SwapActivitySample>,
     last_value: Option<(MemoryMetrics, u64)>,
+    last_sysv_shm: Vec<SysvShmSegment>,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -36,6 +42,7 @@ impl LinuxMemoryTelemetryCollector {
             previous_used: None,
             previous_swap_activity: None,
             last_value: None,
+            last_sysv_shm: Vec::new(),
         }
     }
 
@@ -65,7 +72,8 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     outcome: SourceOutcome::Unavailable(failure),
                     item_count: 0,
                 }],
-            );
+            )
+            .with_sysv_shm_segments(self.last_sysv_shm.clone());
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -75,6 +83,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             now,
             now_ms,
         );
+        let segments = collect_sysv_shm_segments(Path::new("/proc"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
         }
@@ -82,19 +91,26 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
         match quality {
             SourceQuality::Current => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
+                self.last_sysv_shm.clone_from(&segments);
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
+                    .with_sysv_shm_segments(segments)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
+                self.last_sysv_shm.clone_from(&segments);
                 MemoryTelemetryObservation::partial(
                     snapshot.value,
                     now_ms,
                     failure,
                     snapshot.sources,
                 )
+                .with_sysv_shm_segments(segments)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
-                || MemoryTelemetryObservation::unavailable(failure, snapshot.sources.clone()),
+                || {
+                    MemoryTelemetryObservation::unavailable(failure, snapshot.sources.clone())
+                        .with_sysv_shm_segments(self.last_sysv_shm.clone())
+                },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
                         last_value.clone(),
@@ -102,8 +118,53 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                         failure,
                         snapshot.sources.clone(),
                     )
+                    .with_sysv_shm_segments(self.last_sysv_shm.clone())
                 },
             ),
         }
     }
 }
+
+/// Parse `/proc/sysvipc/shm` under one proc root into the bounded
+/// SysV segment inventory (sorted by segment id). Unreadable or
+/// absent tables yield an empty inventory — uncollected, never a
+/// fabricated "zero segments" claim. Kernel pid 0 records no pid.
+fn collect_sysv_shm_segments(proc_root: &Path) -> Vec<SysvShmSegment> {
+    let Ok(text) = std::fs::read_to_string(proc_root.join("sysvipc/shm")) else {
+        return Vec::new();
+    };
+    parse_sysv_shm_table(&text)
+}
+
+fn parse_sysv_shm_table(text: &str) -> Vec<SysvShmSegment> {
+    let mut segments: Vec<SysvShmSegment> = text
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let key = fields.next()?.parse::<i64>().ok()?;
+            let id = fields.next()?.parse::<i64>().ok()?;
+            let perms = fields.next()?.parse::<u32>().ok()?;
+            let size_bytes = fields.next()?.parse::<u64>().ok()?;
+            let creator_pid = fields.next()?.parse::<u32>().ok()?;
+            let last_pid = fields.next()?.parse::<u32>().ok()?;
+            let attached_count = fields.next()?.parse::<u64>().ok()?;
+            Some(SysvShmSegment {
+                id,
+                key,
+                perms,
+                size_bytes,
+                creator_pid: (creator_pid != 0).then_some(creator_pid),
+                last_pid: (last_pid != 0).then_some(last_pid),
+                attached_count,
+            })
+        })
+        .collect();
+    segments.sort_by_key(|segment| segment.id);
+    segments.truncate(MAX_SYSV_SHM_SEGMENTS);
+    segments
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/headless/linux_engine_collector_domains_memory_tests.rs"]
+mod tests;

@@ -417,6 +417,15 @@
   基线 72→69 并同步 pinned 集。顺带清除 bridge.rs 的
   ProcessBatchAction 跨 crate pub use 转发（Stage 39 遗留，
   重导出门禁）与 Iced 选择器计数。
+  Stage 63 已完成 SysV 共享内存系统清单跨层交付：core 新增
+  SysvShmSegment typed fact（kernel pid 0 诚实 None）与
+  SystemSnapshot.sysv_shm_segments 字段（memory observation
+  携带，旧 payload serde default 空），Linux memory domain
+  collector 解析 /proc/sysvipc/shm（256 上限按 id 排序，Stale
+  携带上次清单），NSH 内存详情追加共享内存段行（大小/连接数/
+  属主 pid，双语词条）；Linux 解析锁定测试与 NSH demo 渲染
+  测试，SharedMemorySegments 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 69→66 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -484,6 +493,8 @@
   Stage 62 VMA 映射交付后全仓 7738 测试中本阶段相关全绿
   （余 8 项为 polkit 探针/权限/文件系统等宿主环境失败，
   与本阶段无关；基线 69）；
+  Stage 63 SysV 清单交付后 NSH/core/shell/Linux/ui-contract
+  五包 2366 测试通过（4 项既知 Linux 环境失败除外；基线 66）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

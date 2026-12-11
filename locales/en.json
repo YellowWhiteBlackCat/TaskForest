@@ -1553,5 +1553,8 @@
   "proc_insights.stale": "Process unavailable",
   "proc_insights.unsupported": "Unsupported by this provider",
   "proc_insights.thread_id_fallback": "TID",
-  "proc_insights.thread_state_fallback": "State"
+  "proc_insights.thread_state_fallback": "State",
+  "mem.shm_segments": "Shared-memory segments",
+  "mem.shm_attached": "attached",
+  "mem.shm_pid": "pid"
 }
