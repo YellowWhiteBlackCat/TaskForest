@@ -142,7 +142,7 @@ impl IcedApp {
                         .shell
                         .projection()
                         .storage_health_projection()
-                        .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 3)
+                        .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 4)
                     && self
                         .shell
                         .projection()

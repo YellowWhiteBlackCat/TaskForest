@@ -19,7 +19,7 @@ fn normal_health_fold_preserves_integrity_sensor_failure_and_report_identity() {
     let snapshot = projection.snapshot.as_ref().expect("owned facts");
     let (reports, _) = projection.smart_projection();
     let groups = storage_groups(Some(filesystems), &snapshot.disks, reports.observations());
-    assert_eq!(groups.len(), 4);
+    assert_eq!(groups.len(), 5);
     assert!(groups[1].rows.iter().any(|row| row.value == "Read-only"));
     assert!(
         groups[2]
@@ -61,7 +61,7 @@ fn normal_health_fold_preserves_integrity_sensor_failure_and_report_identity() {
     );
     assert_eq!(
         groups.len(),
-        3,
+        4,
         "a previous incarnation's self-test report cannot be displayed for a replacement"
     );
 }

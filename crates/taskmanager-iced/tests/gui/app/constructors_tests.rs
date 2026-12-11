@@ -240,7 +240,7 @@ fn dedicated_process_and_storage_capture_targets_use_the_normal_surfaces() {
             .0
             .filesystems
             .len(),
-        3
+        4
     );
 }
 
