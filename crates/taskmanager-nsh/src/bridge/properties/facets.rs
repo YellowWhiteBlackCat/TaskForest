@@ -28,6 +28,10 @@ use taskmanager_shell::presentation::{
     sandbox_details_summary, zombie_thread_summary,
 };
 
+mod environment;
+
+pub(super) use environment::{environment_facet_text, facet_text};
+
 /// One insight facet's row budget (GPUI cards' materialization cap).
 const MAX_FACET_ROWS: usize = 200;
 
@@ -649,60 +653,4 @@ pub(super) fn memory_maps_facet_text(
         maps.regions.len().saturating_sub(MAX_FACET_ROWS),
     ));
     out
-}
-
-pub(super) fn environment_facet_text(
-    environment: &taskforest_core::core::process_telemetry::ProcessEnvironment,
-) -> String {
-    let title = t("prop.environment");
-    if !is_healthy(environment.state.status) {
-        return format!("{title}: {}", status_label(environment.state.status));
-    }
-    if environment.entries.is_empty() {
-        return format!("{title}: {}", t("proc_insights.no_environment"));
-    }
-    let header = if environment.truncated_count > 0 {
-        format!(
-            "{title} · {} · +{}",
-            environment.entries.len(),
-            environment.truncated_count,
-        )
-    } else {
-        format!("{title} · {}", environment.entries.len())
-    };
-    let mut out = header;
-    for entry in environment.entries.iter().take(MAX_FACET_ROWS) {
-        out.push_str(&format!(
-            "\n{} {}",
-            entry.key,
-            render_environment_value(&entry.key, &entry.value),
-        ));
-    }
-    out.push_str(&more_rows_suffix(
-        environment.entries.len().saturating_sub(MAX_FACET_ROWS),
-    ));
-    out
-}
-
-/// One facet line: owner label plus its typed summary, honest absence
-/// for pending, and the typed reason kind when unavailable.
-pub(super) fn facet_text<T>(
-    facet: ProcessInsightFacet,
-    state: &ProcessInsightFacetState<T>,
-    summarize: impl Fn(&T) -> String,
-) -> (String, bool) {
-    let label = process_insight_facet_label(facet);
-    match state {
-        ProcessInsightFacetState::Current(snapshot) => {
-            // The GPUI cards own their titles (e.g. the throughput card
-            // is titled by its metric, not by the facet name), so the
-            // facet's own text becomes the block verbatim — no second
-            // `Label:` prefix is prepended here.
-            (summarize(snapshot), true)
-        }
-        ProcessInsightFacetState::Pending => (format!("{label}: —"), false),
-        ProcessInsightFacetState::Unavailable(kind) => {
-            (format!("{label}: {}", unavailable_label(kind)), false)
-        }
-    }
 }

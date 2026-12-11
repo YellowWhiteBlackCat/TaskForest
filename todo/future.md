@@ -504,37 +504,6 @@
   NSH 直读 OS 源；全部页面 parity 完成前不做 GPUI→NSH 硬切换、不进 release
   matrix（ADR-065）。
 
-### INFRA-0703 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：行数预算门禁仍红（六个文件超预算）与 FUSE 宿主环境失败
-- 波次：0.7.0 门禁收口
-- **背景**：quick gate（`scripts/quality/local-gates.sh quick`）在 `codex/nsh-gpulinks-batch35`
-  上只剩 `line-guard` 一项红灯，另有一组只在当前宿主失败的 platform-linux 测试。两者都不是
-  本轮 Stage 68–89 引入的：它们在干净 HEAD（`cb0ac958`）上以完全相同的方式失败。
-- **line-guard 实况**（`scripts/quality/rust_line_guard.py --mode enforce`）：源文件预算 650
-  代码行、测试文件预算 999 代码行，六个文件超限——
-  `crates/taskmanager-nsh/src/bridge/projections.rs`（650）、
-  `crates/taskmanager-nsh/src/bridge/properties/facets.rs`（655）、
-  `crates/taskmanager-nsh/src/bridge/viewmodel.rs`（652）、
-  `crates/taskmanager-platform-linux/src/engine/collector/compute.rs`（668）、
-  `crates/taskmanager-nsh/tests/headless/bridge_hardware_tests.rs`（1213）、
-  `crates/taskmanager-nsh/tests/headless/bridge_sidebar_tests.rs`（1002）。
-  NSH 阶段持续向这五个 NSH 文件追加行数，`bridge_hardware_tests.rs` 在 Stage 89 由 1179
-  涨到 1213，债务在增长而非收敛。
-- **范围**：按仓库既有做法（`foo.rs` + `foo/` 模块树，不新增 `foo/mod.rs`）把上述文件按
-  职责拆成子模块，使每个文件回到预算内；拆分不得改变投影行为、不得引入转发 facade 或
-  类型再导出（ADR-047）。测试文件的拆分同样按 `#[path]` 子模块形状落地。
-- **验收依据**：`scripts/quality/rust_line_guard.py --mode enforce` 扫描 0 failure；
-  `scripts/quality/local-gates.sh quick` 全绿；受影响 crate 的 nextest 全绿；
-  `module_doc_guard` / `rust_surface_guard` / `test_layout_guard` 不出现新违例。
-- **明确不做**：不通过放宽 `SOURCE_LIMIT` / `TEST_LIMIT` 或把门禁改判 SKIP 来“变绿”；
-  不在本条内顺手重排无关文件。
-- **宿主环境失败（不属于本条修项，仅登记）**：当前工作区挂在 FUSE（`fuseblk`）上，
-  `chmod 000` 后目录仍可读（已实测），因此四个依赖权限拒绝夹具的测试无法在本机失败
-  成功判定：`engine::sensors::iio::tests::fake_iio_tree_collects_scaled_known_and_opaque_raw_channels`、
-  `engine::sensors::tests::denied_channel_enumeration_keeps_discovery_and_fails_enrichment`、
-  `engine::sensors::thermal::control::tests::denied_zone_field_is_typed_without_erasing_readable_siblings`、
-  `provider::npu_inventory::tests::unreadable_class_dir_is_a_typed_permission_failure`。
-  它们在干净 HEAD 上同样失败，需要一个尊重 POSIX 权限位的文件系统才能验证。
-
 ### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
 - 波次：0.7.0 GPUI 0.3 迁移收口
 - **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
@@ -597,12 +566,13 @@
   Linux 环境失败除外；基线 39）；
   Stage 68–89 期间 NSH 自身测试保持全绿（Stage 89 实测
   `taskmanager-nsh` 169/169、`taskmanager-ui-contract` 207/207）；
-  GPUI scoped 批次（gpui/ui-contract/ui）自 Stage 44 的 1205/1205
-  之后**未再整批重跑**，官方 `gpui` 0.3.0 迁移（`52acffec`、
-  `531323c3`）落地后的全量 GPUI 回归属于本条未闭合的剩余动作；
+  官方 `gpui` 0.3.0 迁移（`52acffec`、`531323c3`）落地后的
+  GPUI scoped 批次已重新跑完，`taskmanager-gpui` +
+  `taskmanager-ui-contract` + `taskmanager-ui` 为 1205/1205 全绿；
   NSH 后端链（`nsh-platform-gpui` → `gpui-fast` 0.1.22 → `gpui-pre`
   0.3.16）仍钉在上游，crates.io 上 `gpui-fast` 尚无官方 0.3 版本，
-  NSH 迁移官方 0.3 属外部阻塞。
+  NSH 后端迁移官方 0.3 仍属外部阻塞；前端 GPUI 0.3 迁移本身已有
+  离线回归证据。
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

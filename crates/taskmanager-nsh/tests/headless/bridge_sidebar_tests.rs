@@ -218,7 +218,6 @@ fn row_value<'a>(rows: &'a [StatRow], label_key: &'static str) -> Option<&'a str
 
 #[test]
 fn sidebar_captions_replicate_gpui_lines() {
-    use taskmanager_application::i18n::t;
     let session = Session::demo();
     let model = session.view_model();
     let cpu = model
@@ -280,7 +279,6 @@ fn sidebar_captions_replicate_gpui_lines() {
 
 #[test]
 fn perf_detail_cpu_default_projects_live_spec_and_core_labels() {
-    use taskmanager_application::i18n::t;
     let session = Session::demo();
     let detail = session
         .view_model()
@@ -309,7 +307,6 @@ fn perf_detail_cpu_default_projects_live_spec_and_core_labels() {
 
 #[test]
 fn perf_detail_memory_rows_follow_gpui_order_and_gates() {
-    use taskmanager_application::i18n::t;
     let mut session = Session::demo();
     session.select_device("memory");
     let detail = session
@@ -344,7 +341,6 @@ fn perf_detail_memory_rows_follow_gpui_order_and_gates() {
 
 #[test]
 fn perf_detail_disk_network_gpu_project_titles_vitals_and_lanes() {
-    use taskmanager_application::i18n::t;
     let mut session = Session::demo();
     let keys: Vec<String> = session
         .view_model()
@@ -539,7 +535,6 @@ fn seed_demo_disk_partitions(session: &mut Session) {
 
 #[test]
 fn disk_partition_panel_projects_mounted_unmounted_and_empty_states() {
-    use taskmanager_application::i18n::t;
     let mut session = Session::demo();
     let disk_key = session
         .view_model()
@@ -591,7 +586,6 @@ fn directory_usage_panel_projects_totals_entries_and_targeting() {
         DirectoryScanId, DirectoryScanStatus, DirectoryScanTotals, DirectoryUsageEntry,
         DirectoryUsageSnapshot, FailureKind,
     };
-    use taskmanager_application::i18n::t;
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
     let mut session = Session::demo();
     seed_demo_disk_partitions(&mut session);
@@ -682,7 +676,6 @@ fn directory_usage_panel_projects_totals_entries_and_targeting() {
 #[test]
 fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
     use taskforest_core::core::metrics::SmartAvailability;
-    use taskmanager_application::i18n::t;
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
     let mut session = Session::demo();
     let disk_key = session
@@ -750,7 +743,6 @@ fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
 
 #[test]
 fn cpu_detail_projects_msr_empty_section_and_thermal_segments() {
-    use taskmanager_application::i18n::t;
     let session = Session::demo();
     let detail = session
         .view_model()

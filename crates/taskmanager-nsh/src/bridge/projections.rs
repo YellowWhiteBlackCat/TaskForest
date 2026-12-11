@@ -25,11 +25,13 @@ use taskmanager_shell::presentation::privilege_center::PrivilegeCenterInputs;
 use taskmanager_shell::presentation::smart::self_test_supported;
 use zhuge_ui_core::value::interval_fraction;
 
-use taskmanager_theme::tokens::{RowDensity, UiSize};
-
 use super::columns::{table_width, visible_columns};
 pub(super) use super::service_details::{service_details_text, service_rows};
 use super::{ListRow, MAX_ROWS};
+
+mod theme;
+
+pub(super) use theme::{density_line_height, theme_key, ui_font_size};
 
 /// Unicode block sparkline of the last samples, scaled to their own max.
 /// Empty history yields an empty string; all-zero yields a flat line.
@@ -535,34 +537,6 @@ pub(super) fn chart_dialog_info(
         series,
         peak,
     }
-}
-
-/// Combined skin/font/mode/contrast theme key bound by the root
-/// token rebind.
-pub(super) fn theme_key(config: &taskforest_core::config::Config) -> String {
-    format!(
-        "{}|{}|{}|{}|{}",
-        config.skin,
-        config.ui_font,
-        config.mono_font,
-        config.mode,
-        if config.hc { "1" } else { "0" }
-    )
-}
-
-/// Body font size for the persisted UI-size token.
-pub(super) fn ui_font_size(config: &taskforest_core::config::Config) -> f32 {
-    UiSize::from_config_token(&config.ui_size)
-        .body_font_size()
-        .0
-}
-
-/// Body line height for the persisted row-density token.
-pub(super) fn density_line_height(config: &taskforest_core::config::Config) -> f32 {
-    RowDensity::from_config_token(&config.density)
-        .unwrap_or(RowDensity::Comfortable)
-        .line_height()
-        .0
 }
 
 /// The failed-session view model (typed absence everywhere).

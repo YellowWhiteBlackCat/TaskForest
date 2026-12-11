@@ -675,7 +675,8 @@ fn failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order() {
     }
     let before = store.status();
 
-    std::fs::remove_dir_all(&root).expect("remove backing directory");
+    let blocked_root = root.with_extension("blocked");
+    std::fs::rename(&root, &blocked_root).expect("move backing directory aside");
     std::fs::write(&root, b"not a directory").expect("block backing path");
     let error = store.flush(10_000).expect_err("append must fail");
     assert!(
@@ -694,7 +695,7 @@ fn failed_flush_requeue_preserves_global_bounds_and_can_retry_in_order() {
     );
 
     std::fs::remove_file(&root).expect("unblock backing path");
-    std::fs::create_dir_all(&root).expect("restore backing directory");
+    std::fs::rename(&blocked_root, &root).expect("restore backing directory");
     store.flush(10_001).expect("retry bounded queue");
     let read = store
         .query()

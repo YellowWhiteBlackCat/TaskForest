@@ -18,29 +18,20 @@ use taskmanager_shell::presentation::uninterruptible_process_summary;
 use taskmanager_shell::saved_views::feedback_text;
 use taskmanager_shell::{SearchSlot, SortDir};
 
-use super::alert_events;
-use super::alert_rules;
-use super::cells;
-use super::columns;
-use super::devices;
-use super::hardware_view;
-use super::health;
 use super::overlay::overlay_info;
 use super::perf;
-use super::projections;
 use super::projections::sparkline;
 use super::projections::{
     about_app_text, affinity_text, alerts_data, diagnostic_text, disk_rows_data, help_text,
     history_data, service_details_text, service_rows,
 };
 use super::properties::{properties_text, unit_prefs};
-use super::saved_views;
-use super::series;
 use super::service_details::{log_level_label, log_time_label};
-use super::startup;
-use super::system;
-use super::users;
 use super::{LocalBar, MAX_ROWS, PageKind, ProcRow, Session, SessionStatus, ViewModel};
+use super::{
+    alert_events, alert_rules, cells, columns, devices, hardware_view, health, projections,
+    saved_views, series, startup, system, users,
+};
 use crate::bridge::captions;
 
 impl Session {

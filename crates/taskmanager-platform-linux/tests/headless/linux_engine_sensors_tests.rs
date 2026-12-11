@@ -211,6 +211,19 @@ fn denied_channel_enumeration_keeps_discovery_and_fails_enrichment() {
     std::fs::write(chip.join("name"), "permission-fixture\n").expect("chip name");
     std::fs::set_permissions(&chip, std::fs::Permissions::from_mode(0o000))
         .expect("deny channel enumeration");
+    if std::fs::metadata(&chip)
+        .expect("read fixture metadata")
+        .permissions()
+        .mode()
+        & 0o777
+        != 0
+    {
+        eprintln!("skipping permission fixture on a filesystem that ignores mode bits");
+        std::fs::set_permissions(&chip, std::fs::Permissions::from_mode(0o755))
+            .expect("restore fixture permissions");
+        std::fs::remove_dir_all(root).ok();
+        return;
+    }
 
     let source = collect_sensor_center_source_from(&root, 10);
     std::fs::set_permissions(&chip, std::fs::Permissions::from_mode(0o755))

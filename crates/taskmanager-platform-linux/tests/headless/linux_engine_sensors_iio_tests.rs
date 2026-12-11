@@ -174,6 +174,22 @@ fn fake_iio_tree_collects_scaled_known_and_opaque_raw_channels() {
         std::fs::Permissions::from_mode(0o000),
     )
     .expect("deny current raw");
+    if std::fs::metadata(device.join("in_current3_raw"))
+        .expect("read fixture metadata")
+        .permissions()
+        .mode()
+        & 0o777
+        != 0
+    {
+        eprintln!("skipping permission fixture on a filesystem that ignores mode bits");
+        std::fs::set_permissions(
+            device.join("in_current3_raw"),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .expect("restore fixture permissions");
+        std::fs::remove_dir_all(root).ok();
+        return;
+    }
 
     let source = collect_iio_source_from(&iio_root, 500);
     assert_eq!(source.discovery().outcome, SourceOutcome::Available);
