@@ -259,3 +259,42 @@ fn gpu_detail_renders_kernel_reset_readouts() {
     );
     assert_eq!(row("card0 gpu_reset_count").as_deref(), Some("2"));
 }
+
+#[test]
+fn gpu_detail_renders_pcie_link_readouts() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .key
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("gpu.links")).as_deref(),
+        Some("2"),
+        "link header carries the fixture readout count"
+    );
+    assert_eq!(
+        row("card0").as_deref(),
+        Some("16.0 GT/s PCIe · x16"),
+        "kernel link speed and width render verbatim"
+    );
+    assert!(
+        row("card1").is_some_and(|value| value.ends_with("· x8")),
+        "width-only readout renders with the shared dash for speed: {:?}",
+        row("card1")
+    );
+}

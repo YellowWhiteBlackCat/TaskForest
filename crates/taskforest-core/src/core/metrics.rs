@@ -37,8 +37,8 @@ pub use disk::{
 };
 pub use gpu::{
     GpuClientProcess, GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint,
-    GpuGraphicsApi, GpuMetricField, GpuMetricProvenance, GpuMetrics, GpuResetReadout,
-    GpuScalarObservations, GpuThrottleReason,
+    GpuGraphicsApi, GpuLinkReadout, GpuMetricField, GpuMetricProvenance, GpuMetrics,
+    GpuResetReadout, GpuScalarObservations, GpuThrottleReason,
 };
 pub use gpu_engine_rows::{GpuEngineRowsFailure, GpuEngineRowsSnapshot};
 pub use load::SystemLoadAverage;

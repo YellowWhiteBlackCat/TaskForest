@@ -29,10 +29,6 @@ use taskmanager_ui_contract::{
 const SUMMARY_ONLY: &str = "NSH renders this fact through its shared properties/text \
                             projections; the dedicated GPUI surface is not yet replicated";
 
-/// Driver for per-adapter/per-engine GPU facts NSH does not render.
-const GPU_DETAIL_ABSENT: &str = "no NSH surface renders this per-adapter/per-engine GPU \
-                                 fact; NSH carries the aggregate GPU headline only";
-
 /// Declare NSH's complete feature-coverage decision set.
 #[must_use]
 pub fn feature_coverage_declaration() -> FeatureCoverageDeclaration {
@@ -151,6 +147,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuProcessClients
         | FeatureId::ProcessEventTrace
         | FeatureId::GpuResetTdrLogs
+        | FeatureId::GpuLinkTopology
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -271,9 +268,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
-        FeatureId::GpuLinkTopology => Unsupported {
-            reason: GPU_DETAIL_ABSENT,
-        },
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH surface renders per-inference attribution",
         },

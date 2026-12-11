@@ -82,3 +82,34 @@ fn gpu_reset_scan_reads_kernel_counters_per_card() {
         "connector dirs are skipped and i915 error reset count is read"
     );
 }
+
+#[test]
+fn gpu_link_scan_reads_pcie_speed_and_width_verbatim() {
+    let root = crate::test_support::repo_temp_dir().join("gpu-links-sys");
+    let card0 = root.join("class/drm/card0/device");
+    std::fs::create_dir_all(&card0).expect("create fake card0 device dir");
+    std::fs::write(card0.join("current_link_speed"), "16.0 GT/s PCIe\n").expect("write link speed");
+    std::fs::write(card0.join("current_link_width"), "x16\n").expect("write link width");
+    let card1 = root.join("class/drm/card1/device");
+    std::fs::create_dir_all(&card1).expect("create fake card1 device dir");
+    std::fs::write(card1.join("current_link_width"), "x8\n").expect("write width only");
+    let card2 = root.join("class/drm/card2/device");
+    std::fs::create_dir_all(&card2).expect("create fake card2 device dir");
+
+    let links = collect_gpu_links(&root);
+
+    assert_eq!(
+        links.len(),
+        2,
+        "cards without link files contribute no readout"
+    );
+    assert_eq!(links[0].device, "card0");
+    assert_eq!(links[0].link_speed.as_deref(), Some("16.0 GT/s PCIe"));
+    assert_eq!(links[0].link_width.as_deref(), Some("x16"));
+    assert_eq!(links[1].device, "card1");
+    assert_eq!(
+        links[1].link_speed, None,
+        "unexposed speed stays honestly absent"
+    );
+    assert_eq!(links[1].link_width.as_deref(), Some("x8"));
+}

@@ -8,6 +8,7 @@ pub(crate) fn gpu_detail(
     units: UnitPreferences,
     clients: &[GpuClientProcess],
     resets: &[GpuResetReadout],
+    links: &[GpuLinkReadout],
 ) -> PerfDetailView {
     let identity = gpu_display_identity(g);
     let title = identity
@@ -222,6 +223,23 @@ pub(crate) fn gpu_detail(
             stats.push(StatRow::text(
                 format!("{} {}", readout.device, readout.source),
                 Some(readout.count.to_string()),
+            ));
+        }
+    }
+    if index == 0 && !links.is_empty() {
+        stats.push(StatRow::text(t("gpu.links"), Some(links.len().to_string())));
+        for readout in links.iter().take(16) {
+            let speed = readout
+                .link_speed
+                .as_deref()
+                .map_or_else(missing_value, ToOwned::to_owned);
+            let width = readout
+                .link_width
+                .as_deref()
+                .map_or_else(missing_value, ToOwned::to_owned);
+            stats.push(StatRow::text(
+                readout.device.clone(),
+                Some(format!("{speed} · {width}")),
             ));
         }
     }

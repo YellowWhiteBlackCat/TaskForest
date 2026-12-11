@@ -6,7 +6,7 @@ use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
     CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuClientProcess, GpuGraphicsApi,
-    GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
+    GpuLinkReadout, GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
     MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
     MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
     NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
@@ -330,6 +330,18 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 device: "card0".into(),
                 source: "gpu_reset_count".into(),
                 count: 2,
+            },
+        ],
+        gpu_links: vec![
+            GpuLinkReadout {
+                device: "card0".into(),
+                link_speed: Some("16.0 GT/s PCIe".into()),
+                link_width: Some("x16".into()),
+            },
+            GpuLinkReadout {
+                device: "card1".into(),
+                link_speed: None,
+                link_width: Some("x8".into()),
             },
         ],
     }

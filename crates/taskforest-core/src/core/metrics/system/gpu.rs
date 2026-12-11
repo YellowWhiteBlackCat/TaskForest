@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use super::{ProviderRuntimeState, sorted_provider_states};
-use crate::core::metrics::{GpuClientProcess, GpuResetReadout};
+use crate::core::metrics::{GpuClientProcess, GpuLinkReadout, GpuResetReadout};
 use crate::core::{DeviceId, DeviceLifecycle, FailureKind, GpuMetrics, SourceStatus};
 
 /// GPU observations own GPU discovery lifecycle and runtime provider health.
@@ -27,6 +27,9 @@ pub struct GpuTelemetryObservation {
     /// decoding as an empty (uncollected) inventory.
     #[serde(default)]
     gpu_resets: Vec<GpuResetReadout>,
+    /// PCIe link readouts collected alongside the device values.
+    #[serde(default)]
+    gpu_links: Vec<GpuLinkReadout>,
 }
 
 impl GpuTelemetryObservation {
@@ -44,6 +47,7 @@ impl GpuTelemetryObservation {
             device_lifecycles,
             gpu_clients: Vec::new(),
             gpu_resets: Vec::new(),
+            gpu_links: Vec::new(),
         }
     }
 
@@ -62,6 +66,7 @@ impl GpuTelemetryObservation {
             device_lifecycles,
             gpu_clients: Vec::new(),
             gpu_resets: Vec::new(),
+            gpu_links: Vec::new(),
         }
     }
 
@@ -80,6 +85,7 @@ impl GpuTelemetryObservation {
             device_lifecycles,
             gpu_clients: Vec::new(),
             gpu_resets: Vec::new(),
+            gpu_links: Vec::new(),
         }
     }
 
@@ -96,6 +102,7 @@ impl GpuTelemetryObservation {
             device_lifecycles,
             gpu_clients: Vec::new(),
             gpu_resets: Vec::new(),
+            gpu_links: Vec::new(),
         }
     }
 
@@ -128,6 +135,20 @@ impl GpuTelemetryObservation {
     #[must_use]
     pub fn gpu_resets(&self) -> &[GpuResetReadout] {
         &self.gpu_resets
+    }
+
+    /// Attach the PCIe link readouts collected with this observation.
+    #[must_use]
+    pub fn with_gpu_links(mut self, links: Vec<GpuLinkReadout>) -> Self {
+        self.gpu_links = links;
+        self
+    }
+
+    /// The PCIe link readouts carried by this observation (empty
+    /// when uncollected).
+    #[must_use]
+    pub fn gpu_links(&self) -> &[GpuLinkReadout] {
+        &self.gpu_links
     }
 
     #[must_use]

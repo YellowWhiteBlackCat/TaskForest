@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use taskforest_core::core::metrics::{GpuClientProcess, GpuResetReadout};
+use taskforest_core::core::metrics::{GpuClientProcess, GpuLinkReadout, GpuResetReadout};
 use taskforest_core::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceLifecycleRegistry, DeviceRefreshOutcome,
     DeviceStatus, GpuMetrics, GpuTelemetryObservation,
@@ -24,6 +24,9 @@ const MAX_GPU_CLIENTS: usize = 256;
 /// Upper bound on GPU reset readouts carried by one observation.
 const MAX_GPU_RESETS: usize = 64;
 
+/// Upper bound on GPU link readouts carried by one observation.
+const MAX_GPU_LINKS: usize = 64;
+
 /// Kernel reset-counter files probed per DRM card device directory.
 const RESET_COUNTER_FILES: [&str; 3] = ["reset_count", "gpu_reset_count", "engine_reset_count"];
 
@@ -38,6 +41,7 @@ pub(crate) struct LinuxGpuTelemetryCollector {
     last_value: Option<(Vec<GpuMetrics>, u64)>,
     last_clients: Vec<GpuClientProcess>,
     last_resets: Vec<GpuResetReadout>,
+    last_links: Vec<GpuLinkReadout>,
 }
 
 impl LinuxGpuTelemetryCollector {
@@ -49,6 +53,7 @@ impl LinuxGpuTelemetryCollector {
             last_value: None,
             last_clients: Vec::new(),
             last_resets: Vec::new(),
+            last_links: Vec::new(),
         }
     }
 
@@ -81,6 +86,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
         let lifecycles = lifecycle_snapshot(&self.lifecycles);
         let clients = collect_gpu_clients(Path::new("/proc"));
         let resets = collect_gpu_resets(Path::new("/sys"));
+        let links = collect_gpu_links(Path::new("/sys"));
         let quality = device_quality(
             match refresh {
                 DeviceRefreshOutcome::Complete => SourceOutcome::Available,
@@ -96,6 +102,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                 self.last_value = Some((metrics.clone(), now_ms));
                 self.last_clients.clone_from(&clients);
                 self.last_resets.clone_from(&resets);
+                self.last_links.clone_from(&links);
                 GpuTelemetryObservation::current(
                     metrics,
                     now_ms,
@@ -105,11 +112,13 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                 )
                 .with_gpu_clients(clients)
                 .with_gpu_resets(resets)
+                .with_gpu_links(links)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((metrics.clone(), now_ms));
                 self.last_clients.clone_from(&clients);
                 self.last_resets.clone_from(&resets);
+                self.last_links.clone_from(&links);
                 GpuTelemetryObservation::partial(
                     metrics,
                     now_ms,
@@ -120,6 +129,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                 )
                 .with_gpu_clients(clients)
                 .with_gpu_resets(resets)
+                .with_gpu_links(links)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
@@ -131,6 +141,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                     )
                     .with_gpu_clients(self.last_clients.clone())
                     .with_gpu_resets(self.last_resets.clone())
+                    .with_gpu_links(self.last_links.clone())
                 },
                 |(last_value, last_success_ms)| {
                     GpuTelemetryObservation::stale(
@@ -143,10 +154,50 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                     )
                     .with_gpu_clients(self.last_clients.clone())
                     .with_gpu_resets(self.last_resets.clone())
+                    .with_gpu_links(self.last_links.clone())
                 },
             ),
         }
     }
+}
+
+/// Read PCIe link speed/width from every DRM card device directory
+/// under `<sys_root>/class/drm/card<N>/device`. Values are carried
+/// verbatim (trimmed); a card exposing neither file contributes no
+/// readout.
+fn collect_gpu_links(sys_root: &Path) -> Vec<GpuLinkReadout> {
+    let Ok(entries) = std::fs::read_dir(sys_root.join("class/drm")) else {
+        return Vec::new();
+    };
+    let mut readouts = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(suffix) = name.strip_prefix("card") else {
+            continue;
+        };
+        if suffix.is_empty() || !suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        let device_dir = entry.path().join("device");
+        let read_trimmed = |file: &str| {
+            std::fs::read_to_string(device_dir.join(file))
+                .map(|text| text.trim().to_owned())
+                .ok()
+                .filter(|value| !value.is_empty())
+        };
+        let link_speed = read_trimmed("current_link_speed");
+        let link_width = read_trimmed("current_link_width");
+        if link_speed.is_some() || link_width.is_some() {
+            readouts.push(GpuLinkReadout {
+                device: name,
+                link_speed,
+                link_width,
+            });
+        }
+    }
+    readouts.sort_by(|left, right| left.device.cmp(&right.device));
+    readouts.truncate(MAX_GPU_LINKS);
+    readouts
 }
 
 /// Read kernel reset counters from every DRM card device directory

@@ -224,6 +224,7 @@ fn minimal_snapshot() -> SystemSnapshot {
         sysv_shm_segments: Vec::new(),
         gpu_clients: Vec::new(),
         gpu_resets: Vec::new(),
+        gpu_links: Vec::new(),
     }
 }
 

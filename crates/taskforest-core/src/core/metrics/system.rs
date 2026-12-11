@@ -27,7 +27,7 @@ use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
 use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
-use super::{GpuClientProcess, GpuResetReadout};
+use super::{GpuClientProcess, GpuLinkReadout, GpuResetReadout};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -113,6 +113,9 @@ pub struct SystemSnapshot {
     /// Kernel GPU reset-counter readouts from the GPU domain
     /// observation. Empty when the provider collected none.
     pub gpu_resets: Vec<GpuResetReadout>,
+    /// PCIe link readouts from the GPU domain observation. Empty
+    /// when the provider collected none.
+    pub gpu_links: Vec<GpuLinkReadout>,
 }
 
 impl SystemSnapshot {
@@ -234,6 +237,7 @@ impl SystemSnapshot {
             sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
             gpu_clients: domains.gpu.gpu_clients().to_vec(),
             gpu_resets: domains.gpu.gpu_resets().to_vec(),
+            gpu_links: domains.gpu.gpu_links().to_vec(),
         })
     }
 }

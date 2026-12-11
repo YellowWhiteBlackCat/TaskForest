@@ -13,9 +13,9 @@
 
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    CpuFrequencySource, CpuMetrics, DiskMetrics, GpuClientProcess, GpuMetrics, GpuResetReadout,
-    ListeningSocket, MemoryMetrics, NetworkAdapterType, NetworkMetrics, SystemSnapshot,
-    SysvShmSegment,
+    CpuFrequencySource, CpuMetrics, DiskMetrics, GpuClientProcess, GpuLinkReadout, GpuMetrics,
+    GpuResetReadout, ListeningSocket, MemoryMetrics, NetworkAdapterType, NetworkMetrics,
+    SystemSnapshot, SysvShmSegment,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -128,6 +128,7 @@ pub(super) fn perf_detail(
                 units,
                 &snap.gpu_clients,
                 &snap.gpu_resets,
+                &snap.gpu_links,
             ))
         }
         "battery" => {

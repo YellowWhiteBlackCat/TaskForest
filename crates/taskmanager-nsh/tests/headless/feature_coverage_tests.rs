@@ -53,7 +53,6 @@ fn the_unsupported_feature_set_is_pinned() {
         [
             "handles.reverse-path-search",
             "accelerator.npu-inference",
-            "gpu.link-topology",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuProcessClients,
         ProcessEventTrace,
         GpuResetTdrLogs,
+        GpuLinkTopology,
     ] {
         let entry = declaration
             .entries
