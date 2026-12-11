@@ -26,7 +26,7 @@ pub(super) fn health_review_ready(
     let projection = access.track.shell.projection();
     if !projection
         .storage_health_projection()
-        .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 3)
+        .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 4)
         || !projection
             .sensors
             .as_ref()

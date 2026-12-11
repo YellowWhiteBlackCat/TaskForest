@@ -18,11 +18,12 @@ use taskforest_core::core::config::TEXT_RENDERING_GRAYSCALE;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{AppAction, AppPage, RefreshRequest};
 use taskmanager_assets::product::NAME;
-use taskmanager_shell::presentation::observed_precise_percentage;
 use taskmanager_theme::Skin;
 
 mod bars;
 mod charts;
+mod hardware_cards;
+mod page_text;
 mod rows;
 mod run_bars;
 mod settings_bar;
@@ -31,14 +32,18 @@ mod sort_header;
 mod table;
 
 use crate::bridge::{
-    ListRow, PageKind, ProcRow, Session, SessionStatus, SharedSession, ViewModel, borrow_session,
+    ListRow, PageKind, ProcRow, Session, SharedSession, ViewModel, borrow_session,
 };
 use crate::theme_binding::{tokens_for, tokens_for_skin_fonts};
 use bars::{
-    about_app_bar, about_bar, action_bar, alerts_bar, containers_bar, health_bar, help_bar,
-    properties_bar, service_details_bar,
+    about_app_bar, about_bar, action_bar, alert_events_bar, alert_rules_bar, alerts_bar,
+    columns_bar, containers_bar, hardware_actions_bar, health_bar, help_bar, proc_action_rows,
+    proc_status_filter_rows, properties_bar, saved_views_bar, service_details_bar,
+    service_filter_rows, smart_details_bar, startup_page_controls, system_section_rows,
+    users_controls,
 };
-use charts::{chart_window, performance_charts};
+use charts::{chart_window, dashboard_charts, performance_charts};
+use page_text::{note_text, page_body, page_list};
 use run_bars::{affinity_bar, diagnostic_bar, dialog_bar, first_run_bar, run_task_bar};
 use settings_bar::settings_bar;
 use table::applications_table;
@@ -64,44 +69,6 @@ fn smoothing_for(token: &str) -> FontSmoothing {
     } else {
         FontSmoothing::Auto
     }
-}
-
-fn pct(value: Option<f32>) -> String {
-    observed_precise_percentage(value)
-}
-
-fn stats_line(model: &ViewModel) -> String {
-    format!(
-        "{} {} · {} {} · {} {}",
-        t("common.cpu"),
-        pct(model.cpu_percent),
-        t("common.memory"),
-        pct(model.mem_used_percent),
-        t("common.up_time"),
-        model
-            .uptime_secs
-            .map_or_else(|| "—".to_owned(), |s| s.to_string()),
-    )
-}
-
-fn header_text(model: &ViewModel) -> String {
-    let mut out = format!(
-        "{}: {}",
-        t("common.processes"),
-        model
-            .total_processes
-            .map_or_else(|| "—".to_owned(), |n| n.to_string())
-    );
-    if model.rows.is_empty() {
-        out.push_str(&format!(
-            "\n{}",
-            match model.status {
-                SessionStatus::Waiting => t("status.waiting_for_snapshot").to_owned(),
-                _ => t("empty.no_processes_reported").to_owned(),
-            }
-        ));
-    }
-    out
 }
 
 thread_local! {
@@ -157,68 +124,6 @@ pub(super) fn publish(
     });
     search.set(fresh.search_query.clone());
     model.set(fresh);
-}
-
-fn page_body(model: &ViewModel) -> String {
-    match model.page {
-        PageKind::Applications => header_text(model),
-        PageKind::Performance => {
-            let mut out = stats_line(model);
-            if !model.cpu_spark.is_empty() || !model.mem_spark.is_empty() {
-                out.push_str(&format!(
-                    "\n{} {}\n{} {}",
-                    t("common.cpu"),
-                    model.cpu_spark,
-                    t("common.memory"),
-                    model.mem_spark
-                ));
-            }
-            out
-        }
-        PageKind::System | PageKind::Other => stats_line(model),
-        PageKind::Services => list_text(&model.services),
-        PageKind::Startup => list_text(&model.startup),
-        PageKind::Users => list_text(&model.sessions),
-        PageKind::AppHistory => model.history_status.clone().unwrap_or_default(),
-    }
-}
-
-fn list_text(rows: &[crate::bridge::ListRow]) -> String {
-    if rows.is_empty() {
-        return t("empty.unavailable_title").to_owned();
-    }
-    let mut out = String::new();
-    for row in rows {
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(&format!("{}  {}", row.title, row.detail));
-    }
-    out
-}
-
-fn note_text(model: &ViewModel) -> String {
-    match model.status {
-        SessionStatus::Demo => t("demo.no_host_actions").to_owned(),
-        SessionStatus::Waiting => t("status.waiting_for_snapshot").to_owned(),
-        SessionStatus::Failed => model.error.clone().unwrap_or_default(),
-        SessionStatus::Ready => String::new(),
-    }
-}
-
-fn page_list(model: &ViewModel) -> Vec<ListRow> {
-    match model.page {
-        PageKind::Services => model.services.clone(),
-        PageKind::Startup => model.startup.clone(),
-        PageKind::Users => model.sessions.clone(),
-        PageKind::AppHistory => model.history_rows.clone(),
-        PageKind::Performance => {
-            let mut rows = model.disk_rows.clone();
-            rows.extend(model.device_rows.iter().cloned());
-            rows
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// Root surface of the NSH product.
@@ -336,6 +241,20 @@ pub fn TaskForestRoot() -> impl IntoElement {
                 })
         })
         .child(text(move || page_body(&model.get())).text_color(move || theme().foreground))
+        .child(when(
+            move || {
+                let bound = model.get();
+                bound.page == PageKind::System && bound.hardware_view.is_some()
+            },
+            {
+                let cards_model = model;
+                move || {
+                    hardware_cards::hardware_cards(
+                        cards_model.get().hardware_view.unwrap_or_default(),
+                    )
+                }
+            },
+        ))
         .child(when(move || model.get().page == PageKind::Applications, {
             let table_session = session.clone();
             let table_model = model;
@@ -343,6 +262,19 @@ pub fn TaskForestRoot() -> impl IntoElement {
             let table_search = search;
             move || applications_table(table_session.clone(), table_model, table_rows, table_search)
         }))
+        .child(service_filter_rows(session.clone(), model, rows, search))
+        .child(proc_status_filter_rows(
+            session.clone(),
+            model,
+            rows,
+            search,
+        ))
+        .child(columns_bar(session.clone(), model, rows, search))
+        .child(startup_page_controls(session.clone(), model, rows, search))
+        .child(users_controls(session.clone(), model, rows, search))
+        .child(system_section_rows(session.clone(), model, rows, search))
+        .child(hardware_actions_bar(session.clone(), model, rows, search))
+        .child(dashboard_charts(session.clone(), model, rows, search))
         .child(when(move || model.get().page != PageKind::Applications, {
             let list_model = model;
             let list_session = session.clone();
@@ -400,6 +332,12 @@ pub fn TaskForestRoot() -> impl IntoElement {
             bar_search,
         ))
         .child(action_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(proc_action_rows(
             bar_session.clone(),
             bar_model,
             bar_rows,
@@ -471,6 +409,24 @@ pub fn TaskForestRoot() -> impl IntoElement {
             bar_rows,
             bar_search,
         ))
+        .child(alert_rules_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(alert_events_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(saved_views_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
         .child(properties_bar(
             bar_session.clone(),
             bar_model,
@@ -484,6 +440,12 @@ pub fn TaskForestRoot() -> impl IntoElement {
             bar_search,
         ))
         .child(health_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(smart_details_bar(
             bar_session.clone(),
             bar_model,
             bar_rows,

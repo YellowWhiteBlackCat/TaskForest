@@ -31,8 +31,9 @@ pub use power::PowerSupplyProvider;
 pub use process::{
     ProcessAffinityControlProvider, ProcessAffinityProvider, ProcessControlProvider,
     ProcessEnvironmentProvider, ProcessGpuProvider, ProcessIsolationProvider, ProcessListProvider,
-    ProcessNetworkEscalationProvider, ProcessNetworkProvider, ProcessOpenFilesProvider,
-    ProcessResourceControlProvider, ProcessResourcesProvider, ProcessThreadsProvider,
+    ProcessMemoryMapsProvider, ProcessNetworkEscalationProvider, ProcessNetworkProvider,
+    ProcessOpenFilesProvider, ProcessResourceControlProvider, ProcessResourcesProvider,
+    ProcessThreadsProvider,
 };
 pub use sensor::SensorProvider;
 pub use service::{

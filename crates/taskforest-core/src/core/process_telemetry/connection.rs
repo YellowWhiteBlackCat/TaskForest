@@ -497,6 +497,13 @@ pub struct ProcessConnection {
     /// can correlate `TCP_INFO`/`ss` data with this socket inode. UDP, UNIX,
     /// unsupported providers, and permission failures remain `None`.
     pub rtt_ms: Option<f32>,
+    /// Bytes queued for sending (`tx_queue` in the socket table) when
+    /// the provider exposes queue depths. `None` on unix sockets and
+    /// providers without queue reads — never a fabricated zero.
+    pub send_queue_bytes: Option<u64>,
+    /// Bytes queued for receiving (`rx_queue`), under the same
+    /// contract as the send queue.
+    pub recv_queue_bytes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -512,6 +519,10 @@ struct ProcessConnectionWire {
     provider_key: Option<ConnectionProviderKey>,
     #[serde(default)]
     rtt_ms: Option<f32>,
+    #[serde(default)]
+    send_queue_bytes: Option<u64>,
+    #[serde(default)]
+    recv_queue_bytes: Option<u64>,
 }
 
 impl ProcessConnection {
@@ -563,7 +574,9 @@ impl Serialize for ProcessConnection {
         let field_count = 4
             + usize::from(include_family)
             + usize::from(self.provider_key.is_some())
-            + usize::from(self.rtt_ms.is_some());
+            + usize::from(self.rtt_ms.is_some())
+            + usize::from(self.send_queue_bytes.is_some())
+            + usize::from(self.recv_queue_bytes.is_some());
         let mut connection = serializer.serialize_struct("ProcessConnection", field_count)?;
         connection.serialize_field("protocol", &self.legacy_protocol_name())?;
         if include_family {
@@ -580,6 +593,12 @@ impl Serialize for ProcessConnection {
             .filter(|value| value.is_finite() && *value >= 0.0)
         {
             connection.serialize_field("rtt_ms", &rtt_ms)?;
+        }
+        if let Some(send_queue_bytes) = self.send_queue_bytes {
+            connection.serialize_field("send_queue_bytes", &send_queue_bytes)?;
+        }
+        if let Some(recv_queue_bytes) = self.recv_queue_bytes {
+            connection.serialize_field("recv_queue_bytes", &recv_queue_bytes)?;
         }
         connection.end()
     }
@@ -612,6 +631,8 @@ impl<'de> Deserialize<'de> for ProcessConnection {
             rtt_ms: wire
                 .rtt_ms
                 .filter(|value| value.is_finite() && *value >= 0.0),
+            send_queue_bytes: wire.send_queue_bytes,
+            recv_queue_bytes: wire.recv_queue_bytes,
         })
     }
 }

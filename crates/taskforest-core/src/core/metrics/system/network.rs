@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use super::{ProviderRuntimeState, sorted_provider_states};
+use crate::core::metrics::ListeningSocket;
 use crate::core::{DeviceId, DeviceLifecycle, FailureKind, NetworkMetrics, SourceStatus};
 
 /// Network observations own adapter discovery lifecycle and provider health.
@@ -16,6 +17,13 @@ pub struct NetworkTelemetryObservation {
     value: SystemDomainValue<Vec<NetworkMetrics>>,
     provider_states: Vec<ProviderRuntimeState>,
     device_lifecycles: BTreeMap<DeviceId, DeviceLifecycle>,
+    /// Listening-socket inventory collected alongside the adapter
+    /// values. Independent of the adapter value's freshness: an
+    /// unavailable adapter observation may still carry the last
+    /// inventory, and `#[serde(default)]` keeps older payloads
+    /// decoding as an empty (uncollected) inventory.
+    #[serde(default)]
+    listening_sockets: Vec<ListeningSocket>,
 }
 
 impl NetworkTelemetryObservation {
@@ -31,6 +39,7 @@ impl NetworkTelemetryObservation {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            listening_sockets: Vec::new(),
         }
     }
 
@@ -47,6 +56,7 @@ impl NetworkTelemetryObservation {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            listening_sockets: Vec::new(),
         }
     }
 
@@ -63,6 +73,7 @@ impl NetworkTelemetryObservation {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            listening_sockets: Vec::new(),
         }
     }
 
@@ -77,7 +88,24 @@ impl NetworkTelemetryObservation {
             value: SystemDomainValue::unavailable(failure, sources),
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
+            listening_sockets: Vec::new(),
         }
+    }
+
+    /// Attach the listening-socket inventory collected with this
+    /// observation. Providers without an inventory lane keep the
+    /// empty default.
+    #[must_use]
+    pub fn with_listening_sockets(mut self, sockets: Vec<ListeningSocket>) -> Self {
+        self.listening_sockets = sockets;
+        self
+    }
+
+    /// The listening-socket inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn listening_sockets(&self) -> &[ListeningSocket] {
+        &self.listening_sockets
     }
 
     #[must_use]

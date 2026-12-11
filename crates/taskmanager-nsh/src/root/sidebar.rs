@@ -188,9 +188,12 @@ fn device_row(
                         " "
                     };
                 if row.spark.is_empty() {
-                    format!("{marker} {}\n{}", row.title, row.detail)
+                    format!("{marker} {}\n{}\n{}", row.title, row.cap1, row.cap2)
                 } else {
-                    format!("{marker} {}\n{} {}", row.title, row.detail, row.spark)
+                    format!(
+                        "{marker} {}\n{}\n{} {}",
+                        row.title, row.cap1, row.cap2, row.spark
+                    )
                 }
             })
             .flex_1()

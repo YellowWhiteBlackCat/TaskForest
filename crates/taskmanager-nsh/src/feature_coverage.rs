@@ -29,10 +29,6 @@ use taskmanager_ui_contract::{
 const SUMMARY_ONLY: &str = "NSH renders this fact through its shared properties/text \
                             projections; the dedicated GPUI surface is not yet replicated";
 
-/// Driver for per-adapter/per-engine GPU facts NSH does not render.
-const GPU_DETAIL_ABSENT: &str = "no NSH surface renders this per-adapter/per-engine GPU \
-                                 fact; NSH carries the aggregate GPU headline only";
-
 /// Declare NSH's complete feature-coverage decision set.
 #[must_use]
 pub fn feature_coverage_declaration() -> FeatureCoverageDeclaration {
@@ -55,8 +51,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
     use CapabilitySupport::{Divergent, Ported, Unsupported};
     match feature {
         // -- surfaces this shape really renders with matching semantics --
-        FeatureId::ProcessSchedulerPolicy
-        | FeatureId::ProcessPriorityMapping
+        FeatureId::ProcessPriorityMapping
         | FeatureId::ProcessAffinityMask
         | FeatureId::ProcessTreeKill
         | FeatureId::ProcessCompoundFilter
@@ -70,13 +65,11 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SystemdDependencyDag
         | FeatureId::ServiceLifecycleControl
         | FeatureId::StartupItemControl
+        | FeatureId::StartupImpactAssessment
         | FeatureId::MultiResolutionRingBuffer
         | FeatureId::HistoryLttbDownsampling
         | FeatureId::ProcessAncestorLineage
-        | FeatureId::ProcessTwoPhaseTermination
-        | FeatureId::HandleFdLimitSaturation => Ported,
-        // -- facts rendered only as summary text projections --------------
-        FeatureId::ProcessEfficiencyMode
+        | FeatureId::HandleFdLimitSaturation
         | FeatureId::MemoryPageFaults
         | FeatureId::MemoryTransparentHugePages
         | FeatureId::HandleTypeClassification
@@ -87,74 +80,111 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SocketInventory
         | FeatureId::SocketStateTracking
         | FeatureId::SocketRttMetrics
-        | FeatureId::DiskDeviceTopology
-        | FeatureId::DiskIopsQueueLatency
-        | FeatureId::StorageFilesystemMountAudit
-        | FeatureId::SwapThroughputRate
-        | FeatureId::HardwareTopologyTree
-        | FeatureId::CpuCacheTopology
-        | FeatureId::CpuHeterogeneousCoreClass
-        | FeatureId::CpuCoreFrequency
-        | FeatureId::GpuAdapterEnumeration
-        | FeatureId::GpuMemoryReadout
-        | FeatureId::RaplPowerDraw
-        | FeatureId::ThermalZoneSensors
-        | FeatureId::ThermalThrottleEvents
-        | FeatureId::CpuCStateAnalysis
-        | FeatureId::BatteryPowerInventory
+        | FeatureId::ProcessOomScore
         | FeatureId::LinuxNamespaceAudit
         | FeatureId::PosixCapabilitiesAudit
         | FeatureId::SeccompFilterAudit
         | FeatureId::SecurityNoNewPrivs
-        | FeatureId::SandboxEnvironmentDetection
-        | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ServiceLogStream
-        | FeatureId::ServiceFailureDiagnosis
+        | FeatureId::RaplPowerDraw
+        | FeatureId::GpuMemoryReadout
+        | FeatureId::GpuAdapterEnumeration
+        | FeatureId::StorageFilesystemMountAudit
+        | FeatureId::DiskIopsQueueLatency
+        | FeatureId::BatteryPowerInventory
+        | FeatureId::FanSpeedTelemetry
+        | FeatureId::ThermalZoneSensors
+        | FeatureId::CpuCoreFrequency
+        | FeatureId::CpuCacheTopology
+        | FeatureId::CpuHeterogeneousCoreClass
+        | FeatureId::SwapThroughputRate
         | FeatureId::ServiceInventoryStatus
         | FeatureId::ServiceUnitFileState
+        | FeatureId::SmbiosMemorySlots
+        | FeatureId::NpuTelemetry
+        | FeatureId::FirmwareSecureBoot
+        | FeatureId::CpuInstructionFeatures
+        | FeatureId::BatteryRemainingTimeEstimate
+        | FeatureId::MemoryCompressionZswap
+        | FeatureId::ThermalThrottleEvents
+        | FeatureId::CpuCStateAnalysis
+        | FeatureId::ServiceFailureDiagnosis
         | FeatureId::ServiceRestartChurn
         | FeatureId::ServiceTimerSchedule
         | FeatureId::ServiceSocketActivation
-        | FeatureId::StartupImpactAssessment
+        | FeatureId::ProcessEfficiencyMode
         | FeatureId::PsiMultiWindowTelemetry
-        | FeatureId::MemoryThrashingHealthScore
         | FeatureId::PressureLoadAverageNormalized
+        | FeatureId::CpuInterruptAffinityBalance
         | FeatureId::PressureSaturationGrade
-        | FeatureId::PressureDStateRatio
-        | FeatureId::PressureNativeAlertIntegration
-        | FeatureId::MultiFormatExport
-        | FeatureId::ProcessOomScore
-        | FeatureId::CpuInstructionFeatures
-        | FeatureId::SmbiosMemorySlots
-        | FeatureId::BatteryRemainingTimeEstimate
-        | FeatureId::FanSpeedTelemetry
-        | FeatureId::ProcessFreezeThawControl
-        | FeatureId::MemoryCompressionZswap
-        | FeatureId::FirmwareSecureBoot
-        | FeatureId::ProcessOwnerCredentials
-        | FeatureId::ServiceStateMachine
+        | FeatureId::MemoryThrashingHealthScore
         | FeatureId::ServiceCgroupResourceLimits
-        | FeatureId::NetworkRollingBandwidth
-        | FeatureId::DirtyWritebackFlow
-        | FeatureId::VirtualMemoryFsCapacity
-        | FeatureId::StorageTrimDiscardSupport
+        | FeatureId::StorageTopAccessedFiles
+        | FeatureId::MultiFormatExport
+        | FeatureId::DiskReadOnlyFailureAlert
+        | FeatureId::PressureNativeAlertIntegration
+        | FeatureId::DiskDeviceTopology
+        | FeatureId::ProcessOwnerCredentials
         | FeatureId::MemoryChannelSymmetry
+        | FeatureId::GpuThrottleReasons
+        | FeatureId::NumaMemoryDistribution
+        | FeatureId::TelemetryPercentileAggregation
+        | FeatureId::ProcessGpuAttribution
+        | FeatureId::MemoryLeakTrend
+        | FeatureId::ThreadContextSwitchRates
+        | FeatureId::SocketQueueBacklog
+        | FeatureId::UseBottleneckAttribution
+        | FeatureId::ListeningPortTopology
+        | FeatureId::UdsPeerTopology
+        | FeatureId::MemoryVmaMap
+        | FeatureId::SharedMemorySegments
+        | FeatureId::GpuEngineUtilization
+        | FeatureId::GpuTemperatureReadout
+        | FeatureId::GpuPowerDraw
+        | FeatureId::GpuCoreClockFrequency
+        | FeatureId::GpuCodecUtilization
+        | FeatureId::GpuFirmwareApiRuntime
+        | FeatureId::GpuProcessClients
+        | FeatureId::ProcessEventTrace
+        | FeatureId::GpuResetTdrLogs
+        | FeatureId::GpuLinkTopology
+        | FeatureId::PcieLinkSpeedDegradation
+        | FeatureId::OomImminentWarning
+        | FeatureId::DirtyWritebackFlow
+        | FeatureId::GlobalFdPoolCapacity
+        | FeatureId::PressureDStateRatio
+        | FeatureId::VirtualMemoryFsCapacity
+        | FeatureId::ServiceStateMachine
+        | FeatureId::CpuEnergyPerformancePreference
+        | FeatureId::CpuThermalBoostStatus
+        | FeatureId::HardwareTopologyTree
+        | FeatureId::NetworkRollingBandwidth
+        | FeatureId::StorageTrimDiscardSupport
+        | FeatureId::PosixSysvMessageQueues
+        | FeatureId::MemoryCompactionStall
+        | FeatureId::NamedSemaphoresInventory
+        | FeatureId::FileLocksAudit
+        | FeatureId::IpcBufferSaturation
+        | FeatureId::MandatoryAccessControlLabels
+        | FeatureId::ThreadZombieDetection
+        | FeatureId::HandleLeakTrendAnalysis
+        | FeatureId::OffCpuBlockingAnalysis
+        | FeatureId::MemfdSealsAudit
+        | FeatureId::SandboxEnvironmentDetection => Ported,
+        // -- facts rendered only as summary text projections --------------
+        FeatureId::ProcessSchedulerPolicy
+        | FeatureId::ProcessTwoPhaseTermination
+        | FeatureId::ProcessMasqueradingDetection
+        | FeatureId::ProcessFreezeThawControl
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::GlobalFdPoolCapacity
-        | FeatureId::FileLocksAudit
         | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessIoPriority
-        | FeatureId::MandatoryAccessControlLabels
         | FeatureId::UserServiceAggregation
-        | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::ProcessCgroupResourceLimiting
-        | FeatureId::DiskReadOnlyFailureAlert
         | FeatureId::EnergyImpactScore
-        | FeatureId::CpuEnergyPerformancePreference
         | FeatureId::ServiceUnitFileDropIns
-        | FeatureId::NamedSemaphoresInventory
         | FeatureId::PipeGraphVisualization
         | FeatureId::ProcessTrimWorkingSet
         | FeatureId::ProcessCoreDump
@@ -162,7 +192,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessCustomLabel
         | FeatureId::StorageSpaceDepletionCountdown
         | FeatureId::StorageIoStallDiagnosis
-        | FeatureId::StorageTopAccessedFiles
         | FeatureId::RaidPoolTopology
         | FeatureId::ProcessWakeupFrequency
         | FeatureId::SleepInhibitLocks
@@ -173,9 +202,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::BinarySignatureVerification
         | FeatureId::SoftirqSaturationAnalysis
         | FeatureId::FilesystemLockLatency
-        | FeatureId::MemoryCompactionStall
-        | FeatureId::OomImminentWarning
-        | FeatureId::IpcBufferSaturation
         | FeatureId::DnsReverseLookup
         | FeatureId::GeoIpAsnLookup
         | FeatureId::SocketConnectionAuditFeed
@@ -188,12 +214,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::OrphanSocketLeakDetection
         | FeatureId::ProcessNumaMemoryPolicy
         | FeatureId::NumaThrashingAlert
-        | FeatureId::PcieLinkSpeedDegradation
-        | FeatureId::CpuThermalBoostStatus
         | FeatureId::HeterogeneousInterconnectArchitecture
-        | FeatureId::CpuInterruptAffinityBalance
         | FeatureId::DbusTrafficMonitoring
-        | FeatureId::PosixSysvMessageQueues
         | FeatureId::WindowsNamedPipes
         | FeatureId::KernelEventNotifiers
         | FeatureId::SharedMemorySecurityAudit
@@ -204,9 +226,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::UdsPeerAssociation
         | FeatureId::DeviceNodeHandleInspection
         | FeatureId::EmergencyCloseHandleAction
-        | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::WindowsAccessTokenAudit
-        | FeatureId::MemfdSealsAudit
         | FeatureId::MountNamespaceRootLookup
         | FeatureId::EpollSubscriptionHotspots
         | FeatureId::ThreadCallstackSampling
@@ -215,7 +235,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThreadSchedulingNiceAffinity
         | FeatureId::ThreadPoolWorkerHeuristics
         | FeatureId::ThreadSuspendResumeControl
-        | FeatureId::ThreadZombieDetection
         | FeatureId::MemorySmapsRollupTiering
         | FeatureId::SharedMemorySegmentCrossAudit
         | FeatureId::MemoryDirtyPagePressure
@@ -249,43 +268,19 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
-        FeatureId::GpuEngineUtilization
-        | FeatureId::GpuTemperatureReadout
-        | FeatureId::GpuPowerDraw
-        | FeatureId::GpuCoreClockFrequency
-        | FeatureId::GpuThrottleReasons
-        | FeatureId::GpuFirmwareApiRuntime
-        | FeatureId::GpuResetTdrLogs
-        | FeatureId::GpuCodecUtilization
-        | FeatureId::GpuProcessClients
-        | FeatureId::GpuLinkTopology => Unsupported {
-            reason: GPU_DETAIL_ABSENT,
+        FeatureId::NpuInferenceTelemetry => Unsupported {
+            reason: "no NSH surface renders per-inference attribution",
         },
-        FeatureId::NpuTelemetry | FeatureId::NpuInferenceTelemetry => Unsupported {
-            reason: "no NSH surface renders NPU telemetry",
-        },
-        FeatureId::MemoryVmaMap
-        | FeatureId::MemoryLeakTrend
-        | FeatureId::HandleReversePathSearch
-        | FeatureId::ThreadContextSwitchRates
-        | FeatureId::ListeningPortTopology
-        | FeatureId::SocketQueueBacklog
-        | FeatureId::NumaMemoryDistribution
-        | FeatureId::ProcessGpuAttribution
-        | FeatureId::UseBottleneckAttribution
+        FeatureId::HandleReversePathSearch
         | FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection
         | FeatureId::PipeDeadlockDiagnosis
-        | FeatureId::SharedMemorySegments
-        | FeatureId::UdsPeerTopology
         | FeatureId::PmuCounterAbstraction
         | FeatureId::SyscallDistributionProfiling
         | FeatureId::SlowSyscallTrap
-        | FeatureId::ProcessEventTrace
         | FeatureId::CpuFlameGraph
         | FeatureId::TimeTravelScrubber
-        | FeatureId::TelemetryPercentileAggregation
         | FeatureId::HistoryChartImageExport => Unsupported {
             reason: "reference surface not yet delivered; no NSH surface \
                      renders this shared projection yet",

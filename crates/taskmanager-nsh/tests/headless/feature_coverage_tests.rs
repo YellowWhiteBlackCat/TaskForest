@@ -51,40 +51,17 @@ fn the_unsupported_feature_set_is_pinned() {
     assert_eq!(
         unsupported,
         [
-            "memory.vma-map",
-            "memory.leak-trend",
             "handles.reverse-path-search",
-            "threads.context-switch-rates",
-            "network.listening-port-topology",
-            "network.socket-queue-backlog",
-            "hardware.numa-memory-distribution",
-            "accelerator.npu-telemetry",
-            "gpu.engine-utilization",
-            "gpu.process-attribution",
-            "gpu.temperature-readout",
-            "gpu.power-draw",
-            "gpu.core-clock-frequency",
-            "gpu.perfcap-reasons",
-            "gpu.codec-utilization",
-            "gpu.process-clients",
             "accelerator.npu-inference",
-            "gpu.link-topology",
-            "gpu.driver-firmware-api",
-            "gpu.reset-tdr-logs",
-            "pressure.use-attribution",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
-            "ipc.shared-memory-segments",
-            "ipc.uds-peer-topology",
             "ipc.pipe-deadlock",
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
             "tracing.slow-syscall-trap",
-            "tracing.process-event-trace",
             "tracing.cpu-flame-graph",
             "history.time-travel-scrubber",
-            "history.percentile-aggregation",
             "history.chart-image-export",
         ]
     );
@@ -113,6 +90,44 @@ fn the_census_features_declare_ported() {
             entry.support,
             CapabilitySupport::Ported,
             "{}: the anchored census feature must declare Ported",
+            feature.id()
+        );
+    }
+}
+
+/// The process-properties census replicated in Stage 1 (all-engine facet
+/// rows plus the Overview page-fault/THP/OOM fields) backs these sixteen
+/// features with dedicated NSH surfaces, so each declares Ported.
+#[test]
+fn the_properties_census_features_declare_ported() {
+    let declaration = feature_coverage_declaration();
+    for feature in [
+        FeatureId::MemoryPageFaults,
+        FeatureId::MemoryTransparentHugePages,
+        FeatureId::HandleTypeClassification,
+        FeatureId::DeletedFileHandleWatch,
+        FeatureId::ThreadRunqueueLatency,
+        FeatureId::ThreadUninterruptibleSleepDiagnosis,
+        FeatureId::ThreadWaitChannelClassification,
+        FeatureId::SocketInventory,
+        FeatureId::SocketStateTracking,
+        FeatureId::SocketRttMetrics,
+        FeatureId::ProcessOomScore,
+        FeatureId::LinuxNamespaceAudit,
+        FeatureId::PosixCapabilitiesAudit,
+        FeatureId::SeccompFilterAudit,
+        FeatureId::SecurityNoNewPrivs,
+        FeatureId::SandboxEnvironmentDetection,
+    ] {
+        let entry = declaration
+            .entries
+            .iter()
+            .find(|entry| entry.feature == feature)
+            .expect("census feature is declared");
+        assert_eq!(
+            entry.support,
+            CapabilitySupport::Ported,
+            "{}: the properties-census feature must declare Ported",
             feature.id()
         );
     }
@@ -298,4 +313,129 @@ fn the_three_axis_gate_rejects_an_untyped_declaration() {
             .any(|finding| finding.rule() == PlatformGateRule::G3),
         "{findings:?}"
     );
+}
+
+/// Stage 4a lock: the Startup rows render the owner impact assessment
+/// (impact + measured/unmeasured evidence) on every row, so the feature
+/// declares Ported instead of the summary-only divergence.
+#[test]
+fn startup_impact_assessment_declares_ported() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::StartupImpactAssessment)
+        .expect("startup impact assessment is registered");
+    assert!(
+        matches!(entry.support, CapabilitySupport::Ported),
+        "impact renders on dedicated Startup rows: {:?}",
+        entry.support
+    );
+}
+
+/// Stage 13 audit lock: features NSH now renders through dedicated
+/// surfaces (detail-page stat rows, sidebar enumeration, the service
+/// log section, disk panels) declare Ported, not summary divergence.
+#[test]
+fn detail_and_service_surface_features_declare_ported() {
+    use FeatureId::*;
+    let declaration = feature_coverage_declaration();
+    for feature in [
+        ServiceLogStream,
+        RaplPowerDraw,
+        GpuMemoryReadout,
+        GpuAdapterEnumeration,
+        StorageFilesystemMountAudit,
+        DiskIopsQueueLatency,
+        BatteryPowerInventory,
+        FanSpeedTelemetry,
+        ThermalZoneSensors,
+        CpuCoreFrequency,
+        CpuCacheTopology,
+        CpuHeterogeneousCoreClass,
+        SwapThroughputRate,
+        ServiceInventoryStatus,
+        ServiceUnitFileState,
+        SmbiosMemorySlots,
+        NpuTelemetry,
+        FirmwareSecureBoot,
+        CpuInstructionFeatures,
+        BatteryRemainingTimeEstimate,
+        MemoryCompressionZswap,
+        ThermalThrottleEvents,
+        CpuCStateAnalysis,
+        ServiceFailureDiagnosis,
+        ServiceRestartChurn,
+        ServiceTimerSchedule,
+        ServiceSocketActivation,
+        ProcessEfficiencyMode,
+        PsiMultiWindowTelemetry,
+        PressureLoadAverageNormalized,
+        CpuInterruptAffinityBalance,
+        PressureSaturationGrade,
+        MemoryThrashingHealthScore,
+        ServiceCgroupResourceLimits,
+        StorageTopAccessedFiles,
+        MultiFormatExport,
+        DiskReadOnlyFailureAlert,
+        PressureNativeAlertIntegration,
+        DiskDeviceTopology,
+        ProcessOwnerCredentials,
+        MemoryChannelSymmetry,
+        GpuThrottleReasons,
+        NumaMemoryDistribution,
+        TelemetryPercentileAggregation,
+        ProcessGpuAttribution,
+        MemoryLeakTrend,
+        ThreadContextSwitchRates,
+        SocketQueueBacklog,
+        UseBottleneckAttribution,
+        ListeningPortTopology,
+        UdsPeerTopology,
+        MemoryVmaMap,
+        SharedMemorySegments,
+        GpuEngineUtilization,
+        GpuTemperatureReadout,
+        GpuPowerDraw,
+        GpuCoreClockFrequency,
+        GpuCodecUtilization,
+        GpuFirmwareApiRuntime,
+        GpuProcessClients,
+        ProcessEventTrace,
+        GpuResetTdrLogs,
+        GpuLinkTopology,
+        PcieLinkSpeedDegradation,
+        OomImminentWarning,
+        DirtyWritebackFlow,
+        GlobalFdPoolCapacity,
+        PressureDStateRatio,
+        VirtualMemoryFsCapacity,
+        ServiceStateMachine,
+        CpuEnergyPerformancePreference,
+        CpuThermalBoostStatus,
+        HardwareTopologyTree,
+        NetworkRollingBandwidth,
+        StorageTrimDiscardSupport,
+        PosixSysvMessageQueues,
+        MemoryCompactionStall,
+        NamedSemaphoresInventory,
+        FileLocksAudit,
+        IpcBufferSaturation,
+        MandatoryAccessControlLabels,
+        ThreadZombieDetection,
+        HandleLeakTrendAnalysis,
+        OffCpuBlockingAnalysis,
+        MemfdSealsAudit,
+    ] {
+        let entry = declaration
+            .entries
+            .iter()
+            .find(|entry| entry.feature == feature)
+            .expect("audited feature is registered");
+        assert!(
+            matches!(entry.support, CapabilitySupport::Ported),
+            "{feature:?} renders through a dedicated NSH surface: {:?}",
+            entry.support
+        );
+    }
 }

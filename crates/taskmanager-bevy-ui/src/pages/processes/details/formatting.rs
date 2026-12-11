@@ -5,8 +5,9 @@ use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::process_telemetry::ThreadWaitKind;
 use taskforest_core::core::process_telemetry::{
     ConnectionAddressFamily, ConnectionEndpoint, ConnectionTransport, IsolationKind,
-    ProcessEnvironment, ProcessGpuSnapshot, ProcessIsolation, ProcessNetworkSnapshot,
-    ProcessOpenFiles, ProcessResourceSnapshot, ProcessThreadInfo, ProcessThreads,
+    ProcessEnvironment, ProcessGpuSnapshot, ProcessIsolation, ProcessMemoryMaps,
+    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessThreadInfo,
+    ProcessThreads,
 };
 use taskmanager_application::process_details_vm::render_environment_variable;
 use taskmanager_application::{ProjectedProcessResources, i18n::t};
@@ -376,6 +377,36 @@ pub(crate) fn environment_summary(
         lines.push(render_environment_variable(&entry.key, &entry.value));
     }
     if environment.entries.len() > detail.limit(3) || environment.truncated_count > 0 {
+        lines.push("…".to_owned());
+    }
+    lines.join("\n")
+}
+
+pub(crate) fn memory_maps_summary(maps: &ProcessMemoryMaps, detail: InsightDetail) -> String {
+    if maps.regions.is_empty() {
+        return t("proc_insights.no_memory_regions").to_owned();
+    }
+    let header = if maps.truncated_count == 0 {
+        maps.regions.len().to_string()
+    } else {
+        format!("{} · +{}", maps.regions.len(), maps.truncated_count)
+    };
+    let mut lines = vec![header];
+    for region in maps.regions.iter().take(detail.limit(3)) {
+        let perms = format!(
+            "{}{}{}{} {}",
+            if region.readable { "r" } else { "-" },
+            if region.writable { "w" } else { "-" },
+            if region.executable { "x" } else { "-" },
+            if region.shared { "s" } else { "p" },
+            region.size_bytes()
+        );
+        lines.push(format!(
+            "{} {perms}",
+            region.pathname.as_deref().unwrap_or("—")
+        ));
+    }
+    if maps.regions.len() > detail.limit(3) || maps.truncated_count > 0 {
         lines.push("…".to_owned());
     }
     lines.join("\n")

@@ -980,3 +980,50 @@ fn service_cycle_members_are_folded_from_typed_inventory_graphs() {
     assert!(members.contains(&first.id));
     assert!(members.contains(&second.id));
 }
+
+#[test]
+fn use_bottleneck_summary_names_the_dominant_stall_resource() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{
+        PressureWindow, ResourcePressure, SystemPressureSnapshot,
+    };
+    use taskforest_core::core::percent::precise_percent_text;
+    use taskmanager_application::i18n::t;
+
+    fn pressure(cpu: f32, memory: f32, io: f32) -> SystemPressureSnapshot {
+        let resource = |avg10| {
+            ScalarObservation::available(
+                ResourcePressure::some_only(PressureWindow::new(avg10, avg10, avg10, 0)),
+                1_000,
+            )
+        };
+        SystemPressureSnapshot {
+            cpu: resource(cpu),
+            memory: resource(memory),
+            io: resource(io),
+        }
+    }
+
+    assert_eq!(
+        use_bottleneck_summary(&pressure(2.0, 42.0, 5.0)),
+        Some(format!(
+            "{} {}",
+            t("common.memory"),
+            precise_percent_text(42.0)
+        )),
+        "memory saturation dominates"
+    );
+    assert_eq!(
+        use_bottleneck_summary(&pressure(90.0, 1.0, 1.0)),
+        Some(format!(
+            "{} {}",
+            t("common.cpu"),
+            precise_percent_text(90.0)
+        ))
+    );
+    assert_eq!(
+        use_bottleneck_summary(&SystemPressureSnapshot::default()),
+        None,
+        "unobserved pressure yields no fabricated attribution"
+    );
+}

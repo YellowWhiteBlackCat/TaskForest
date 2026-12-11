@@ -15,6 +15,7 @@ use crate::platform::{
 use super::{PendingProcessInsightRequest, PlatformClient, submit_request};
 
 mod environment;
+mod memory_maps;
 mod open_files;
 mod threads;
 
@@ -77,6 +78,7 @@ impl PlatformClient {
         let threads = self.submit_process_threads(&target, revision, submitted_at_ms);
         let open_files = self.submit_process_open_files(&target, revision, submitted_at_ms);
         let environment = self.submit_process_environment(&target, revision, submitted_at_ms);
+        let memory_maps = self.submit_process_memory_maps(&target, revision, submitted_at_ms);
         let projection = match self.process_insights_projection.snapshot() {
             Some(projection) => projection,
             None => crate::ProjectedProcessInsights::pending(target.clone(), revision),
@@ -91,6 +93,7 @@ impl PlatformClient {
             threads,
             open_files,
             environment,
+            memory_maps,
             projection,
         })
     }

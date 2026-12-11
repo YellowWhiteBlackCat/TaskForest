@@ -63,11 +63,17 @@ pub fn collect_open_files_from_proc_dir(proc_dir: &Path, now_ms: u64) -> Process
             Ok(target) => {
                 let target = target.to_string_lossy().to_string();
                 let deleted = target.ends_with(" (deleted)");
+                let seals = if target.starts_with("/memfd:") {
+                    read_memfd_seals(&proc_dir.join("fdinfo").join(fd.to_string()))
+                } else {
+                    None
+                };
                 found.push(OpenFileEntry {
                     fd,
                     kind: classify_open_file_target(&target),
                     target: Some(target),
                     deleted,
+                    seals,
                 });
             }
             Err(_error) => {
@@ -81,6 +87,7 @@ pub fn collect_open_files_from_proc_dir(proc_dir: &Path, now_ms: u64) -> Process
                     kind: OpenFileKind::Other,
                     target: None,
                     deleted: false,
+                    seals: None,
                 });
             }
         }
@@ -96,6 +103,24 @@ pub fn collect_open_files_from_proc_dir(proc_dir: &Path, now_ms: u64) -> Process
         entries: found,
         unreadable_count,
     }
+}
+
+/// Read the `seals:` mask from one memfd descriptor's fdinfo.
+/// Absent, unreadable, or malformed text yields `None`.
+fn read_memfd_seals(fdinfo_path: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(fdinfo_path).ok()?;
+    parse_memfd_seals(&text)
+}
+
+fn parse_memfd_seals(text: &str) -> Option<u32> {
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix("seals:") {
+            let value = value.trim();
+            let hex = value.strip_prefix("0x").unwrap_or(value);
+            return u32::from_str_radix(hex, 16).ok();
+        }
+    }
+    None
 }
 
 #[cfg(test)]

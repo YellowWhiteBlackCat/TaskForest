@@ -5,13 +5,15 @@ use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
-    CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuGraphicsApi, GpuMetrics,
-    GpuScalarObservations, MemoryCompositionObservations, MemoryCompressionObservations,
-    MemoryMetrics, MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuClientProcess, GpuGraphicsApi,
+    GpuLinkReadout, GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
+    MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
+    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
     NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
     OptionalObservation, ScalarObservation, ScalarObservationGroup, SystemLoadAverage,
-    SystemSnapshot, VirtualMemoryCommitObservations,
+    SystemSnapshot, SysvShmSegment, VirtualMemoryCommitObservations,
 };
+use taskforest_core::core::process_telemetry::{ConnectionAddressFamily, ConnectionTransport};
 
 use super::cpu_topology::{
     core_usage_seed, cpu_types_seed, demo_cpu_topology, per_core_frequency_seed,
@@ -123,6 +125,14 @@ pub(super) fn snapshot() -> SystemSnapshot {
                     cached_bytes: OptionalObservation::present(7 * GIB, 1_785_292_800_000),
                     buffers_bytes: OptionalObservation::present(
                         24 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
+                    dirty_bytes: OptionalObservation::present(
+                        96 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
+                    writeback_bytes: OptionalObservation::present(
+                        12 * BYTES_PER_MIB,
                         1_785_292_800_000,
                     ),
                     free_bytes: OptionalObservation::present(
@@ -259,6 +269,168 @@ pub(super) fn snapshot() -> SystemSnapshot {
         threads: Some(2_816),
         pressure: None,
         load_average: SystemLoadAverage::from_raw(2.4, 1.8, 1.2, 8),
+        listening_sockets: vec![
+            ListeningSocket {
+                transport: ConnectionTransport::Tcp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 8080)).into(),
+                pid: Some(4242),
+                process_name: Some("telemetry-main".into()),
+            },
+            ListeningSocket {
+                transport: ConnectionTransport::Tcp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 8080)).into(),
+                pid: Some(7777),
+                process_name: Some("other-daemon".into()),
+            },
+            ListeningSocket {
+                transport: ConnectionTransport::Udp,
+                family: ConnectionAddressFamily::Ipv4,
+                local: std::net::SocketAddr::from(([0, 0, 0, 0], 5353)).into(),
+                pid: None,
+                process_name: None,
+            },
+        ],
+        sysv_shm_segments: vec![
+            SysvShmSegment {
+                id: 327_681,
+                key: 0x1234,
+                perms: 600,
+                size_bytes: 4 * 1024 * 1024,
+                creator_pid: Some(4242),
+                last_pid: Some(4242),
+                attached_count: 2,
+            },
+            SysvShmSegment {
+                id: 327_682,
+                key: 0,
+                perms: 644,
+                size_bytes: 1024 * 1024,
+                creator_pid: None,
+                last_pid: Some(7777),
+                attached_count: 0,
+            },
+        ],
+        gpu_clients: vec![
+            GpuClientProcess {
+                pid: 4242,
+                process_name: Some("telemetry-main".into()),
+                device: Some("/dev/dri/renderD128".into()),
+                client_id: Some("7".into()),
+                memory_bytes: Some(256 * 1024 * 1024),
+            },
+            GpuClientProcess {
+                pid: 7777,
+                process_name: Some("other-daemon".into()),
+                device: Some("/dev/dri/renderD128".into()),
+                client_id: None,
+                memory_bytes: None,
+            },
+        ],
+        gpu_resets: vec![
+            GpuResetReadout {
+                device: "card0".into(),
+                source: "reset_count".into(),
+                count: 2,
+            },
+            GpuResetReadout {
+                device: "card0".into(),
+                source: "gpu_reset_count".into(),
+                count: 2,
+            },
+        ],
+        gpu_links: vec![
+            GpuLinkReadout {
+                device: "card0".into(),
+                link_speed: Some("16.0 GT/s PCIe".into()),
+                link_width: Some("x16".into()),
+                max_link_speed: Some("16.0 GT/s PCIe".into()),
+                max_link_width: Some("x16".into()),
+            },
+            GpuLinkReadout {
+                device: "card1".into(),
+                link_speed: None,
+                link_width: Some("x8".into()),
+                max_link_speed: Some("8.0 GT/s PCIe".into()),
+                max_link_width: Some("x16".into()),
+            },
+        ],
+        fd_pool: Some(taskforest_core::core::metrics::FdPoolReadout {
+            allocated: 18_432,
+            unused: 128,
+            max: 1_048_576,
+        }),
+        disk_discards: vec![
+            taskforest_core::core::metrics::DiskDiscardReadout {
+                device: "nvme0n1".into(),
+                granularity_bytes: 512,
+                max_bytes: 2_199_023_255_040,
+            },
+            taskforest_core::core::metrics::DiskDiscardReadout {
+                device: "sdb".into(),
+                granularity_bytes: 0,
+                max_bytes: 0,
+            },
+        ],
+        msg_queues: taskforest_core::core::metrics::MessageQueueInventory {
+            sysv: vec![
+                taskforest_core::core::metrics::SysvMessageQueue {
+                    key: 0x5a5a_0001,
+                    id: 917_504,
+                    perms: 0o600,
+                    bytes: 512,
+                    depth: 2,
+                    last_sender_pid: Some(4242),
+                    last_receiver_pid: None,
+                    creator_uid: 1000,
+                },
+                taskforest_core::core::metrics::SysvMessageQueue {
+                    key: 0,
+                    id: 983_040,
+                    perms: 0o644,
+                    bytes: 0,
+                    depth: 0,
+                    last_sender_pid: None,
+                    last_receiver_pid: None,
+                    creator_uid: 0,
+                },
+            ],
+            posix_names: vec!["telemetry-events".into()],
+            max_queues: Some(32_000),
+            max_bytes: Some(16_384),
+            max_msg_bytes: Some(8192),
+        },
+        semaphores: taskforest_core::core::metrics::SemaphoreInventory {
+            sysv: vec![taskforest_core::core::metrics::SysvSemaphoreSet {
+                key: 0x5a5a_0010,
+                id: 917_504,
+                perms: 0o600,
+                count: 3,
+                creator_uid: 1000,
+            }],
+            posix_names: vec!["telemetry-lock".into()],
+        },
+        file_locks: vec![
+            taskforest_core::core::metrics::FileLockReadout {
+                lock_type: "POSIX".into(),
+                lock_class: "ADVISORY".into(),
+                mode: "WRITE".into(),
+                pid: 4242,
+                device_inode: "00:23:20391520".into(),
+                start: 0,
+                end: None,
+            },
+            taskforest_core::core::metrics::FileLockReadout {
+                lock_type: "FLOCK".into(),
+                lock_class: "ADVISORY".into(),
+                mode: "READ".into(),
+                pid: 7777,
+                device_inode: "00:2a:1048576".into(),
+                start: 4096,
+                end: Some(8191),
+            },
+        ],
     }
 }
 

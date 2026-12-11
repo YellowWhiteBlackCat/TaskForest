@@ -86,7 +86,7 @@ pub(crate) fn scene_capture_ready(app: &TuiApp) -> bool {
             && app
                 .projection()
                 .storage_health_projection()
-                .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 3)
+                .is_some_and(|(snapshot, _)| snapshot.filesystems.len() == 4)
             && app
                 .projection()
                 .sensors

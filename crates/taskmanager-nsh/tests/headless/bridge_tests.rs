@@ -1,4 +1,5 @@
-use super::{PageKind, Session, SessionStatus, sparkline};
+use super::projections::sparkline;
+use super::{PageKind, Session, SessionStatus};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::edit_processes;
@@ -185,6 +186,41 @@ fn end_task_request_arms_overlay_and_confirm_clears_it() {
     assert!(!overlay.confirm_label.is_empty());
     session.confirm_overlay();
     assert!(session.view_model().overlay.is_none());
+}
+
+#[test]
+fn service_start_enable_disable_arm_their_own_overlay_copy() {
+    use taskforest_core::core::services::ServiceAction;
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Services));
+    assert!(
+        !session.view_model().services.is_empty(),
+        "demo fixture carries services"
+    );
+    session.select_list_row(0);
+    for (action, title_key) in [
+        (ServiceAction::Start, "svc.confirm_start_title"),
+        (ServiceAction::Enable, "svc.confirm_enable_title"),
+        (ServiceAction::Disable, "svc.confirm_disable_title"),
+    ] {
+        session.request_service_control(action);
+        let overlay = session
+            .view_model()
+            .overlay
+            .unwrap_or_else(|| panic!("{action:?} arms its confirmation overlay"));
+        assert_eq!(
+            overlay.title,
+            t(title_key).to_owned(),
+            "{action:?} shows its own confirmation copy, never the stop copy"
+        );
+        session.dismiss_overlay();
+        assert!(
+            session.view_model().overlay.is_none(),
+            "dismiss clears the {action:?} overlay"
+        );
+    }
 }
 
 #[test]
@@ -915,6 +951,21 @@ fn containers_and_health_bars_project_typed_text() {
 #[path = "bridge_census_tests.rs"]
 mod census_tests;
 
+#[path = "bridge_pages_tests.rs"]
+mod pages_tests;
+
+#[cfg(test)]
+#[path = "bridge_hardware_tests.rs"]
+mod hardware_tests;
+
+#[cfg(test)]
+#[path = "bridge_settings_tests.rs"]
+mod settings_tests;
+
 #[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;
+
+#[cfg(test)]
+#[path = "bridge_detail_tests.rs"]
+mod detail_tests;

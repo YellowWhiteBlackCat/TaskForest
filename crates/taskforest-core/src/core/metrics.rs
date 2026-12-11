@@ -32,25 +32,29 @@ pub use cpu_throttle::{
     aggregate_package_throttle_counters,
 };
 pub use disk::{
-    DiskMetrics, DiskPartition, DiskPartitionScalarObservations, DiskScalarObservations,
-    SMART_TOOL_PROBE_COMMAND, SmartAvailability, SmartToolGuidance, SmartToolRemediation,
+    DiskDiscardReadout, DiskMetrics, DiskPartition, DiskPartitionScalarObservations,
+    DiskScalarObservations, SMART_TOOL_PROBE_COMMAND, SmartAvailability, SmartToolGuidance,
+    SmartToolRemediation,
 };
 pub use gpu::{
-    GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint, GpuGraphicsApi,
-    GpuMetricField, GpuMetricProvenance, GpuMetrics, GpuScalarObservations, GpuThrottleReason,
+    GpuClientProcess, GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint,
+    GpuGraphicsApi, GpuLinkReadout, GpuMetricField, GpuMetricProvenance, GpuMetrics,
+    GpuResetReadout, GpuScalarObservations, GpuThrottleReason,
 };
 pub use gpu_engine_rows::{GpuEngineRowsFailure, GpuEngineRowsSnapshot};
 pub use load::SystemLoadAverage;
 pub use memory::{
-    MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
-    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    FdPoolReadout, FileLockReadout, MemoryCompositionObservations, MemoryCompressionObservations,
+    MemoryMetrics, MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    MessageQueueInventory, SemaphoreInventory, SysvMessageQueue, SysvSemaphoreSet, SysvShmSegment,
     VirtualMemoryCommitObservations,
 };
 pub use msr_readout::{
     MsrPackageReadout, MsrReadoutFailure, MsrReadoutSnapshot, MsrThermalStatusReadout,
 };
 pub use network::{
-    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
+    ListeningSocket, NetworkAdapterType, NetworkMetrics, NetworkScalarObservations,
+    NetworkWirelessObservations,
 };
 pub use psi::{PressureWindow, ResourcePressure, SystemPressureSnapshot};
 pub use rapl_power::{RaplPackageRow, RaplPowerFailure, RaplPowerSnapshot};

@@ -657,6 +657,8 @@ fn process_insights_labels() -> ProcessInsightsLabels {
         thread_cpu_percent: i18n::t("proc_insights.thread_cpu_percent"),
         environment: i18n::t("prop.environment"),
         no_environment: i18n::t("prop.environment_empty"),
+        memory_maps: i18n::t("proc_insights.memory_maps"),
+        no_memory_regions: i18n::t("proc_insights.no_memory_regions"),
         yes: i18n::t("common.yes"),
         no: i18n::t("common.no"),
         unknown: i18n::t("proc_insights.unknown"),

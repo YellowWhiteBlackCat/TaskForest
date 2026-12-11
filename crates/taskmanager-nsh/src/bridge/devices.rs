@@ -6,15 +6,10 @@
 use taskmanager_ui_contract::presentation::vocabulary::PERFORMANCE_SIDEBAR_MAX_WIDTH;
 
 use taskforest_core::core::config::Config;
-use taskforest_core::core::config::sidebar::{
-    normalize_sidebar_preferences, ordered_indices, visible_with_override,
-};
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::NetworkAdapterType;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::units::UnitPreferences;
-use taskmanager_application::i18n::t;
-use taskmanager_shell::presentation::observed_precise_percentage;
 use taskmanager_telemetry_store::{
     CorrelatedMetricSample, CorrelatedSystemTelemetryHistory, DeviceMetricHistory,
 };
@@ -25,14 +20,16 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_app_host::{HistoryFrontendRuntime, NativeAppHost};
 use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
+use taskmanager_shell::presentation::{fan_rpm, power_w, temperature_c};
 use taskmanager_shell::{ShellApp, queue_effect};
 
 use super::Session;
+use super::captions::sidebar_devices;
 use super::cells::SidebarDeviceView;
-use super::projections::sparkline;
 
 /// Sidebar width floor mirroring GPUI's load clamp.
 pub(super) const SIDEBAR_MIN_WIDTH: f32 = 200.0;
@@ -125,6 +122,14 @@ impl Session {
                     .diagnostic_bundle_client()
                     .ok()
                     .map(DiagnosticBundleSession::new);
+                let service_log_export = host
+                    .diagnostic_bundle_client()
+                    .ok()
+                    .map(DiagnosticBundleSession::new);
+                let snapshot_export = host
+                    .snapshot_export_client()
+                    .ok()
+                    .map(SnapshotExportSession::new);
                 let mut first_run = FirstRunController::from_observation(None);
                 first_run.observe(Some(&mut platform), unix_millis(SystemTime::now()));
                 queue_effect(
@@ -141,6 +146,8 @@ impl Session {
                 session.history = history;
                 session.config = config;
                 session.diag_session = diag_session;
+                session.service_log_export = service_log_export;
+                session.snapshot_export = snapshot_export;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();
                 session
@@ -193,7 +200,7 @@ impl Session {
     }
 }
 
-fn network_allows(config: &Config, adapter: NetworkAdapterType) -> bool {
+pub(super) fn network_allows(config: &Config, adapter: NetworkAdapterType) -> bool {
     use NetworkAdapterType;
     config.show_network
         && match adapter {
@@ -207,7 +214,7 @@ fn network_allows(config: &Config, adapter: NetworkAdapterType) -> bool {
         }
 }
 
-fn network_category(adapter: NetworkAdapterType) -> &'static str {
+pub(super) fn network_category(adapter: NetworkAdapterType) -> &'static str {
     use NetworkAdapterType;
     match adapter {
         NetworkAdapterType::Ethernet => "settings.network_wired",
@@ -218,175 +225,6 @@ fn network_category(adapter: NetworkAdapterType) -> &'static str {
             "settings.network_other"
         }
     }
-}
-
-/// Visible Performance sidebar devices in persisted order: category
-/// switches are the fallback policy, a concrete-device override wins,
-/// and captions mirror GPUI's sidebar caption projections through the
-/// shared quantity/percentage owners.
-pub(super) fn sidebar_devices(
-    snapshot: Option<&SystemSnapshot>,
-    config: &Config,
-    units: UnitPreferences,
-    shell: &ShellApp,
-    cpu_samples: &[f32],
-    mem_samples: &[f32],
-    edit_mode: bool,
-) -> Vec<SidebarDeviceView> {
-    use taskforest_core::core::units::QuantityFamily;
-    use taskmanager_shell::presentation::observed_percentage;
-
-    let (order, overrides) =
-        normalize_sidebar_preferences(&config.sidebar_order, &config.sidebar_device_overrides);
-    let mut entries: Vec<(String, bool, String, String, String)> = Vec::new();
-    let history = &shell.history.store().system_history;
-    let cpu_detail =
-        observed_precise_percentage(snapshot.and_then(|snap| snap.cpu.current_global_usage_pct()));
-    entries.push((
-        "cpu".to_owned(),
-        config.show_cpu,
-        t("common.cpu").to_owned(),
-        cpu_detail,
-        sparkline(cpu_samples),
-    ));
-    let mem_detail = snapshot.and_then(|snap| {
-        match (
-            snap.memory.current_used_bytes(),
-            snap.memory.current_total_bytes(),
-        ) {
-            (Some(used), Some(total)) => Some(format!(
-                "{} / {}",
-                units.format_quantity(used, QuantityFamily::Memory, false),
-                units.format_quantity(total, QuantityFamily::Memory, false)
-            )),
-            _ => None,
-        }
-    });
-    entries.push((
-        "memory".to_owned(),
-        config.show_memory,
-        t("common.memory").to_owned(),
-        mem_detail.unwrap_or_else(|| "—".to_owned()),
-        sparkline(mem_samples),
-    ));
-    if let Some(snap) = snapshot {
-        for disk in &snap.disks {
-            let title = if disk.model.is_empty() {
-                let base = disk.name.trim_start_matches("/dev/").trim_end_matches('\\');
-                format!("{} ({base})", t("sidebar.drive"))
-            } else {
-                disk.model.clone()
-            };
-            let rate = match (
-                disk.current_read_bytes_per_sec(),
-                disk.current_write_bytes_per_sec(),
-            ) {
-                (Some(read), Some(write)) => {
-                    units.format_quantity(read.saturating_add(write), QuantityFamily::Drive, true)
-                }
-                _ => "—".to_owned(),
-            };
-            let detail = format!(
-                "{}  ·  {rate}",
-                observed_percentage(disk.current_active_time_pct())
-            );
-            let spark = sparkline(&device_samples(
-                history,
-                &format!("disk:{}", disk.device_id),
-                disk.device_generation.get(),
-            ));
-            entries.push((
-                format!("disk:{}", disk.device_id),
-                config.show_disks,
-                title,
-                detail,
-                spark,
-            ));
-        }
-        for net in &snap.networks {
-            let detail = format!(
-                "{} {}  {} {}",
-                t("sidebar.send_label"),
-                net.current_tx_bytes_per_sec().map_or_else(
-                    || "—".to_owned(),
-                    |value| { units.format_quantity(value, QuantityFamily::Network, true) }
-                ),
-                t("sidebar.recv_label"),
-                net.current_rx_bytes_per_sec().map_or_else(
-                    || "—".to_owned(),
-                    |value| { units.format_quantity(value, QuantityFamily::Network, true) }
-                ),
-            );
-            let spark = sparkline(&device_samples(
-                history,
-                &format!("network:{}", net.device_id),
-                net.device_generation.get(),
-            ));
-            entries.push((
-                format!("network:{}", net.device_id),
-                network_allows(config, net.adapter_type()),
-                format!(
-                    "{} ({})",
-                    t(network_category(net.adapter_type())),
-                    net.interface_name
-                ),
-                detail,
-                spark,
-            ));
-        }
-        for gpu in &snap.gpu {
-            let spark = sparkline(&device_samples(
-                history,
-                &format!("gpu:{}", gpu.device_id),
-                gpu.device_generation.get(),
-            ));
-            entries.push((
-                format!("gpu:{}", gpu.device_id),
-                config.show_gpus,
-                gpu.marketing_name
-                    .clone()
-                    .unwrap_or_else(|| gpu.brand.clone()),
-                format!(
-                    "{} {} · {}",
-                    t("common.gpu"),
-                    observed_precise_percentage(gpu.current_utilization_pct()),
-                    gpu.current_memory_used_bytes()
-                        .map_or_else(|| "—".to_owned(), |used| format!("{} MB", used / 1_000_000)),
-                ),
-                spark,
-            ));
-        }
-    }
-    let mut visible: Vec<SidebarDeviceView> = entries
-        .into_iter()
-        .map(|(key, fallback, title, detail, spark)| SidebarDeviceView {
-            visible: visible_with_override(&key, fallback, &overrides),
-            key,
-            title,
-            detail,
-            spark,
-        })
-        .filter(|row| edit_mode || row.visible)
-        .collect();
-    let keys: Vec<String> = visible.iter().map(|row| row.key.clone()).collect();
-    let indices = ordered_indices(&keys, &order);
-    let mut ordered = Vec::with_capacity(visible.len());
-    let mut taken = vec![false; visible.len()];
-    for index in indices {
-        ordered.push(std::mem::replace(
-            &mut visible[index],
-            SidebarDeviceView {
-                key: String::new(),
-                title: String::new(),
-                detail: String::new(),
-                spark: String::new(),
-                visible: false,
-            },
-        ));
-        taken[index] = true;
-    }
-    let _ = taken;
-    ordered
 }
 
 /// The one frontend-local bar surface open at a time, mirroring GPUI's
@@ -408,6 +246,11 @@ pub(super) enum LocalBar {
     FirstRun,
     Containers,
     SystemHealth,
+    SmartDetails,
+    AlertRules,
+    Events,
+    SavedViews,
+    Columns,
 }
 
 /// Per-chart hover readout texts (owner formatters; bridge-computed
@@ -419,11 +262,22 @@ pub struct HoverTexts {
     pub gpu: String,
     pub network: String,
     pub disk: String,
+    /// Direction-lane readouts at the shared hover index (empty unless
+    /// the matching disk/network device supplies its lanes).
+    pub disk_read: String,
+    pub disk_write: String,
+    pub net_rx: String,
+    pub net_tx: String,
+    pub swap: String,
+    pub battery: String,
+    pub battery_power: String,
+    pub fan_rpm: String,
+    pub fan_temp: String,
 }
 
-const DECIMAL_BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
+pub(super) const DECIMAL_BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
 
-fn f32_samples(samples: &[CorrelatedMetricSample<f32>]) -> Vec<f32> {
+pub(super) fn f32_samples(samples: &[CorrelatedMetricSample<f32>]) -> Vec<f32> {
     samples
         .iter()
         .map(|sample| match (sample.measured_at_ms, sample.value) {
@@ -433,7 +287,7 @@ fn f32_samples(samples: &[CorrelatedMetricSample<f32>]) -> Vec<f32> {
         .collect()
 }
 
-fn u64_samples(samples: &[CorrelatedMetricSample<u64>], divisor: f64) -> Vec<f32> {
+pub(super) fn u64_samples(samples: &[CorrelatedMetricSample<u64>], divisor: f64) -> Vec<f32> {
     samples
         .iter()
         .map(|sample| match (sample.measured_at_ms, sample.value) {
@@ -457,7 +311,7 @@ fn u64_as_f64(value: u64) -> f64 {
         .fold(0.0, |accumulator, word| accumulator.mul_add(65536.0, word))
 }
 
-fn matching<T: Clone>(
+pub(super) fn matching<T: Clone>(
     history: Option<DeviceMetricHistory<T>>,
     generation: u64,
 ) -> Option<Vec<CorrelatedMetricSample<T>>> {
@@ -508,7 +362,101 @@ pub(super) fn selected_device_series(
     Some(device_samples(history, key, generation))
 }
 
-fn device_generation(snapshot: &SystemSnapshot, key: &str) -> Option<u64> {
+/// Dynamic (battery/fan) sample families from the generation-scoped
+/// dynamic-history rings — the same rings GPUI's sidebar sparklines and
+/// battery/fan detail pages consume.
+#[derive(Clone, Copy)]
+pub(super) enum DynamicFamily {
+    BatteryCapacity,
+    BatteryPower,
+    FanRpm,
+    FanTemperature,
+}
+
+/// Generation-matched samples for one dynamic-history family (gap-aware
+/// `NaN` points, never fabricated).
+pub(super) fn dynamic_samples(
+    shell: &ShellApp,
+    family: DynamicFamily,
+    id: &str,
+    generation: u64,
+) -> Vec<f32> {
+    let device = DeviceId::new(id.to_owned());
+    let history = &shell.history.store().dynamic_history;
+    let matched = match family {
+        DynamicFamily::BatteryCapacity => {
+            matching(history.battery_capacity_pct(&device), generation)
+        }
+        DynamicFamily::BatteryPower => matching(history.battery_power_w(&device), generation),
+        DynamicFamily::FanRpm => matching(history.fan_rpm(&device), generation),
+        DynamicFamily::FanTemperature => matching(history.fan_temperature_c(&device), generation),
+    };
+    matched.map_or_else(Vec::new, |samples| f32_samples(&samples))
+}
+
+/// Direction-split throughput lanes for the selected disk
+/// (`storage_read_rate`/`storage_write_rate`) or network adapter
+/// (`network_rx_rate`/`network_tx_rate`), in decimal MB/s graph
+/// coordinates — the lanes GPUI's dual-headline disk/network pages plot
+/// over the shared max. Empty when no direction device is selected or
+/// the generation-scoped ring is absent.
+pub(super) fn device_direction_series(
+    shell: &ShellApp,
+    selected: Option<&str>,
+    snapshot: Option<&SystemSnapshot>,
+) -> (Vec<f32>, Vec<f32>) {
+    let Some(key) = selected else {
+        return (Vec::new(), Vec::new());
+    };
+    let Some(snapshot) = snapshot else {
+        return (Vec::new(), Vec::new());
+    };
+    let Some(generation) = device_generation(snapshot, key) else {
+        return (Vec::new(), Vec::new());
+    };
+    let Some((prefix, id)) = key.split_once(':') else {
+        return (Vec::new(), Vec::new());
+    };
+    let device = DeviceId::new(id.to_owned());
+    let history = &shell.history.store().system_history;
+    let lane = |samples: Option<Vec<CorrelatedMetricSample<u64>>>| {
+        samples.map_or_else(Vec::new, |samples| {
+            u64_samples(&samples, DECIMAL_BYTES_PER_MEGABYTE)
+        })
+    };
+    match prefix {
+        "disk" => (
+            lane(matching(history.storage_read_rate(&device), generation)),
+            lane(matching(history.storage_write_rate(&device), generation)),
+        ),
+        "network" => (
+            lane(matching(history.network_rx_rate(&device), generation)),
+            lane(matching(history.network_tx_rate(&device), generation)),
+        ),
+        _ => (Vec::new(), Vec::new()),
+    }
+}
+
+/// SMART temperature samples for one disk's generation-scoped ring
+/// (the trend row's source, mirroring GPUI's disk-graph temperature lane).
+pub(super) fn disk_temperature_samples(
+    shell: &ShellApp,
+    disk_id: &str,
+    generation: u64,
+) -> Vec<f32> {
+    let device = DeviceId::new(disk_id.to_owned());
+    matching(
+        shell
+            .history
+            .store()
+            .system_history
+            .storage_temperature_c(&device),
+        generation,
+    )
+    .map_or_else(Vec::new, |samples| f32_samples(&samples))
+}
+
+pub(super) fn device_generation(snapshot: &SystemSnapshot, key: &str) -> Option<u64> {
     let (prefix, id) = key.split_once(':')?;
     match prefix {
         "disk" => snapshot
@@ -539,6 +487,15 @@ pub(super) struct HoverTextsInput<'a> {
     pub gpu: &'a [f32],
     pub network: &'a [f32],
     pub disk: &'a [f32],
+    pub disk_read: &'a [f32],
+    pub disk_write: &'a [f32],
+    pub net_rx: &'a [f32],
+    pub net_tx: &'a [f32],
+    pub swap: &'a [f32],
+    pub battery: &'a [f32],
+    pub battery_power: &'a [f32],
+    pub fan_rpm: &'a [f32],
+    pub fan_temp: &'a [f32],
     pub network_is_device: bool,
     pub disk_is_device: bool,
     pub units: UnitPreferences,
@@ -555,6 +512,15 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
         gpu,
         network,
         disk,
+        disk_read,
+        disk_write,
+        net_rx,
+        net_tx,
+        swap,
+        battery,
+        battery_power,
+        fan_rpm: fan_rpm_series,
+        fan_temp,
         network_is_device,
         disk_is_device,
         units,
@@ -565,6 +531,22 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
     let index = hover?;
     let at = |series: &[f32]| series.get(index).copied().filter(|v| v.is_finite());
     let percent = |series: &[f32]| at(series).map_or_else(|| "—".to_owned(), precise_percent_text);
+    // Megabyte-valued graph samples ride the owner quantity ladder with
+    // the family's preference pair (GPUI's drive/network badge gates) —
+    // never a hardcoded unit suffix.
+    let megabytes = |series: &[f32], family: QuantityFamily| {
+        at(series).map_or_else(
+            || "—".to_owned(),
+            |value| {
+                taskforest_core::core::units::format_quantity_f64(
+                    f64::from(value) * DECIMAL_BYTES_PER_MEGABYTE,
+                    family,
+                    true,
+                    &units,
+                )
+            },
+        )
+    };
     Some(HoverTexts {
         cpu: percent(cpu),
         memory: percent(memory),
@@ -573,7 +555,12 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
             || "—".to_owned(),
             |value| {
                 if network_is_device {
-                    format!("{value:.1} MB/s")
+                    taskforest_core::core::units::format_quantity_f64(
+                        f64::from(value) * DECIMAL_BYTES_PER_MEGABYTE,
+                        QuantityFamily::Network,
+                        true,
+                        &units,
+                    )
                 } else {
                     units.format_quantity(
                         value.round().max(0.0) as u64,
@@ -589,10 +576,24 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
                 if disk_is_device {
                     precise_percent_text(value)
                 } else {
-                    format!("{value:.1} MiB/s")
+                    taskforest_core::core::units::format_quantity_f64(
+                        f64::from(value) * 1_048_576.0,
+                        QuantityFamily::Drive,
+                        true,
+                        &units,
+                    )
                 }
             },
         ),
+        disk_read: megabytes(disk_read, QuantityFamily::Drive),
+        disk_write: megabytes(disk_write, QuantityFamily::Drive),
+        net_rx: megabytes(net_rx, QuantityFamily::Network),
+        net_tx: megabytes(net_tx, QuantityFamily::Network),
+        swap: percent(swap),
+        battery: percent(battery),
+        battery_power: at(battery_power).map_or_else(|| "—".to_owned(), power_w),
+        fan_rpm: at(fan_rpm_series).map_or_else(|| "—".to_owned(), fan_rpm),
+        fan_temp: at(fan_temp).map_or_else(|| "—".to_owned(), temperature_c),
     })
 }
 
@@ -608,11 +609,12 @@ impl Session {
     pub fn demo() -> Self {
         let mut shell = fixture::demo_app();
         let _ = shell.apply_action(AppAction::SelectPage(AppPage::Applications));
-        let (gpu_history, net_history, last_perf_stamp) =
+        let (gpu_history, net_history, gpu_memory_histories, last_perf_stamp) =
             super::projections::demo_perf_histories(&shell);
         let mut session = Self::with_defaults(shell, None, true, None);
         session.gpu_history = gpu_history;
         session.net_history = net_history;
+        session.gpu_memory_histories = gpu_memory_histories;
         session.last_perf_stamp = last_perf_stamp;
         session
     }

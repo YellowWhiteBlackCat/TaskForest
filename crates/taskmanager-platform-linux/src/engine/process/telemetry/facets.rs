@@ -12,14 +12,15 @@ use std::sync::{Arc, Mutex};
 use taskforest_contract::ProviderFailure;
 use taskforest_core::{
     DeviceState, ProcessEnvironment, ProcessGpuSnapshot, ProcessIdentity, ProcessInsightSnapshot,
-    ProcessIsolation, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
-    ProcessThreads,
+    ProcessIsolation, ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles,
+    ProcessResourceSnapshot, ProcessThreads,
 };
 
 use super::super::procfs::clock_ticks_per_second;
 use super::{
     ProcessGpuRateTracker, ProcessNetworkAccountingBackend, ProcessNetworkRateTracker, environment,
-    gpu, gpu_engines, isolation, network, open_files, parse_start_time_ticks, resources, threads,
+    gpu, gpu_engines, isolation, memory_maps, network, open_files, parse_start_time_ticks,
+    resources, threads,
 };
 
 /// Byte-accounting backend shared between the network observation provider
@@ -368,3 +369,35 @@ fn validate_post_collection_identity(
 #[cfg(test)]
 #[path = "../../../../tests/headless/linux_engine_process_telemetry_facets_tests.rs"]
 mod tests;
+/// Stateless collector for the memory-maps facet (bounded VMA
+/// inventory). Identity is pinned before and after the bounded read,
+/// mirroring the open-files collector.
+#[derive(Debug, Default)]
+pub struct ProcessMemoryMapsCollector;
+
+impl ProcessMemoryMapsCollector {
+    #[cfg(target_os = "linux")]
+    pub fn collect(
+        &mut self,
+        pid: u32,
+        now_ms: u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure> {
+        self.collect_from_root(Path::new("/proc"), pid, now_ms)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn collect_from_root(
+        &mut self,
+        proc_root: &Path,
+        pid: u32,
+        now_ms: u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure> {
+        let identity = read_process_identity(proc_root, pid)?;
+        let value = memory_maps::collect_memory_maps_from_proc_dir(
+            &proc_root.join(pid.to_string()),
+            now_ms,
+        );
+        validate_post_collection_identity(proc_root, identity)?;
+        Ok(ProcessInsightSnapshot { identity, value })
+    }
+}

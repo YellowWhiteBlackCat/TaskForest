@@ -68,6 +68,12 @@ pub(super) fn process_runtime(
         context.ecs_scheduler.clone(),
         context.lane_starters.clone(),
     );
+    let (process_memory_maps_port, process_memory_maps_rx) = request_lane(
+        context.observation_capacity,
+        bindings.memory_maps.as_ref(),
+        context.ecs_scheduler.clone(),
+        context.lane_starters.clone(),
+    );
     let (process_affinity_port, process_affinity_rx) = request_lane(
         context.observation_capacity,
         bindings.affinity.as_ref(),
@@ -127,6 +133,9 @@ pub(super) fn process_runtime(
     let process = attach_optional(process, process_environment_port, |process, port| {
         process.with_environment(port)
     });
+    let process = attach_optional(process, process_memory_maps_port, |process, port| {
+        process.with_memory_maps(port)
+    });
     let process = attach_optional(process, process_affinity_port, |process, port| {
         process.with_affinity(port)
     });
@@ -151,6 +160,7 @@ pub(super) fn process_runtime(
             affinity_rx: process_affinity_rx,
             open_files_rx: process_open_files_rx,
             environment_rx: process_environment_rx,
+            memory_maps_rx: process_memory_maps_rx,
         },
         PendingProcessControlLanes::new(
             process_affinity_control_rx,

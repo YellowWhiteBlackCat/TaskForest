@@ -4,6 +4,8 @@
 //! Bindings are construction data only; an absent provider creates no catalog
 //! descriptor, request port, or execution lane.
 
+mod memory_maps_binding;
+
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -18,10 +20,10 @@ use taskmanager_application::{
     MemoryTelemetryRequest, MsrReadoutRequest, NetworkTelemetryRequest, NpuInventoryRequest,
     PowerSupplyRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
     ProcessControlRequest, ProcessEnvironmentRequest, ProcessGpuRequest, ProcessIsolationRequest,
-    ProcessListRequest, ProcessNetworkEscalationRequest, ProcessNetworkRequest,
-    ProcessOpenFilesRequest, ProcessResourceControlRequest, ProcessResourcesRequest,
-    ProcessThreadsRequest, RaplPowerRequest, ResourceRevealRequest, SensorRequest,
-    ServiceControlRequest, ServiceDependenciesRequest, ServiceInventoryRequest,
+    ProcessListRequest, ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest,
+    ProcessNetworkRequest, ProcessOpenFilesRequest, ProcessResourceControlRequest,
+    ProcessResourcesRequest, ProcessThreadsRequest, RaplPowerRequest, ResourceRevealRequest,
+    SensorRequest, ServiceControlRequest, ServiceDependenciesRequest, ServiceInventoryRequest,
     ServiceLogSnapshotRequest, ServiceLogStreamRequest, SessionControlRequest,
     SessionInventoryRequest, SetupScriptRequest, SmartControlRequest, SmartObservationRequest,
     SmbiosMemoryRequest, StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
@@ -330,6 +332,7 @@ pub struct ProcessProviderBindings {
     pub(crate) network_escalation: crate::ProviderBinding<ProcessNetworkEscalationRequest>,
     pub(crate) open_files: crate::ProviderBinding<ProcessOpenFilesRequest>,
     pub(crate) environment: crate::ProviderBinding<ProcessEnvironmentRequest>,
+    pub(crate) memory_maps: crate::ProviderBinding<ProcessMemoryMapsRequest>,
 }
 
 /// Required process capability bindings installed as one named composition
@@ -365,6 +368,7 @@ impl ProcessProviderBindings {
             network_escalation: input.network_escalation,
             open_files: crate::ProviderBinding::absent(),
             environment: crate::ProviderBinding::absent(),
+            memory_maps: crate::ProviderBinding::absent(),
         }
     }
 

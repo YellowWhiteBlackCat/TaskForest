@@ -195,6 +195,18 @@ fn unreadable_directory_is_typed_permission_denied_never_zero() {
         .permissions();
     permissions.set_mode(0o000);
     fs::set_permissions(&denied, permissions.clone()).expect("chmod 000");
+    if fs::metadata(&denied)
+        .expect("read fixture metadata")
+        .permissions()
+        .mode()
+        & 0o777
+        != 0
+    {
+        eprintln!("skipping permission fixture on a filesystem that ignores mode bits");
+        fs::set_permissions(&denied, fs::Permissions::from_mode(0o755))
+            .expect("restore fixture permissions");
+        return;
+    }
 
     let mut scanner = DirectoryUsageScanner::new();
     let snapshot = scan_all(&mut scanner, &tree, DirectoryScanBounds::default());

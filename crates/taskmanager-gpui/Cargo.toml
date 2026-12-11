@@ -15,6 +15,7 @@ publish = false
 [dependencies]
 zhuge-ui-core.workspace = true
 gpui = { workspace = true }
+gpui-platform.workspace = true
 crossbeam-channel = "0.5"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
 serde = { version = "1.0", features = ["derive"] }

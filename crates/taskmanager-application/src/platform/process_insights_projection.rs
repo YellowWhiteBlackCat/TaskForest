@@ -3,8 +3,8 @@
 use taskforest_contract::SubmissionErrorKind;
 use taskforest_core::{
     FailureKind, ProcessEnvironment, ProcessGpuSnapshot, ProcessIdentity, ProcessIsolation,
-    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot,
-    ProcessThreads,
+    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
+    ProcessTelemetrySnapshot, ProcessThreads,
 };
 
 use super::{ProcessInsightFacetEvent, ProcessInsightObservation};
@@ -15,7 +15,8 @@ use crate::ProcessInsightsRevision;
 mod terminal;
 use terminal::{
     aggregate_usable_state, terminal_environment, terminal_gpu, terminal_isolation,
-    terminal_network, terminal_open_files, terminal_resources, terminal_threads,
+    terminal_memory_maps, terminal_network, terminal_open_files, terminal_resources,
+    terminal_threads,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,9 +28,10 @@ pub enum ProcessInsightFacet {
     Threads,
     OpenFiles,
     Environment,
+    MemoryMaps,
 }
 impl ProcessInsightFacet {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Network,
         Self::Gpu,
         Self::Resources,
@@ -37,6 +39,7 @@ impl ProcessInsightFacet {
         Self::Threads,
         Self::OpenFiles,
         Self::Environment,
+        Self::MemoryMaps,
     ];
 }
 
@@ -66,6 +69,7 @@ pub struct ProjectedProcessInsights {
     pub threads: ProcessInsightFacetState<ProcessThreads>,
     pub open_files: ProcessInsightFacetState<ProcessOpenFiles>,
     pub environment: ProcessInsightFacetState<ProcessEnvironment>,
+    pub memory_maps: ProcessInsightFacetState<ProcessMemoryMaps>,
     raw_identity: Option<ProcessIdentity>,
 }
 
@@ -79,6 +83,7 @@ impl ProjectedProcessInsights {
             || matches!(self.threads, ProcessInsightFacetState::Pending)
             || matches!(self.open_files, ProcessInsightFacetState::Pending)
             || matches!(self.environment, ProcessInsightFacetState::Pending)
+            || matches!(self.memory_maps, ProcessInsightFacetState::Pending)
     }
     pub(crate) fn pending(
         target: FrozenProcessIdentity,
@@ -94,6 +99,7 @@ impl ProjectedProcessInsights {
             threads: ProcessInsightFacetState::Pending,
             open_files: ProcessInsightFacetState::Pending,
             environment: ProcessInsightFacetState::Pending,
+            memory_maps: ProcessInsightFacetState::Pending,
             raw_identity: None,
         }
     }
@@ -112,6 +118,7 @@ impl ProjectedProcessInsights {
         let (threads, threads_current) = terminal_threads(&self.threads);
         let (open_files, open_files_current) = terminal_open_files(&self.open_files);
         let (environment, environment_current) = terminal_environment(&self.environment);
+        let (memory_maps, memory_maps_current) = terminal_memory_maps(&self.memory_maps);
         let mut current_states = Vec::new();
         if network_current {
             current_states.extend([network.state, network.traffic_state]);
@@ -134,6 +141,9 @@ impl ProjectedProcessInsights {
         if environment_current {
             current_states.push(environment.state);
         }
+        if memory_maps_current {
+            current_states.push(memory_maps.state);
+        }
         if current_states.is_empty() {
             return None;
         }
@@ -152,6 +162,7 @@ impl ProjectedProcessInsights {
             open_files,
             threads,
             environment,
+            memory_maps,
         })
     }
 }
@@ -212,6 +223,9 @@ impl ProcessInsightsProjection {
             ProcessInsightFacetEvent::Environment(observation) => {
                 self.apply_environment(observation)
             }
+            ProcessInsightFacetEvent::MemoryMaps(observation) => {
+                self.apply_memory_maps(observation)
+            }
         }
     }
 
@@ -258,6 +272,9 @@ impl ProcessInsightsProjection {
             }
             ProcessInsightFacet::Environment => {
                 current.environment = ProcessInsightFacetState::Unavailable(failure);
+            }
+            ProcessInsightFacet::MemoryMaps => {
+                current.memory_maps = ProcessInsightFacetState::Unavailable(failure);
             }
         }
         Self::applied(current)
@@ -382,6 +399,22 @@ impl ProcessInsightsProjection {
         Self::applied(current)
     }
 
+    fn apply_memory_maps(
+        &mut self,
+        observation: &ProcessInsightObservation<ProcessMemoryMaps>,
+    ) -> ProcessInsightsProjectionApplyResult {
+        if let Err(result) = self.prepare(observation, ProcessInsightFacet::MemoryMaps) {
+            return result;
+        }
+        let Some(current) = self.current.as_mut() else {
+            return ProcessInsightsProjectionApplyResult::Ignored(
+                ProcessInsightsProjectionRejection::NoActiveRequest,
+            );
+        };
+        current.memory_maps = ProcessInsightFacetState::Current(observation.snapshot.value.clone());
+        Self::applied(current)
+    }
+
     fn prepare<T>(
         &mut self,
         observation: &ProcessInsightObservation<T>,
@@ -450,6 +483,9 @@ fn facet_is_set(current: &ProjectedProcessInsights, facet: ProcessInsightFacet) 
         }
         ProcessInsightFacet::Environment => {
             !matches!(current.environment, ProcessInsightFacetState::Pending)
+        }
+        ProcessInsightFacet::MemoryMaps => {
+            !matches!(current.memory_maps, ProcessInsightFacetState::Pending)
         }
     }
 }

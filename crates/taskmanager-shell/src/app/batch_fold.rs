@@ -13,7 +13,7 @@ use taskforest_core::core::storage_health::FilesystemHealthSnapshot;
 mod frontend_facts;
 mod inventory;
 mod on_demand;
-mod processes;
+pub(crate) mod processes;
 mod telemetry;
 
 /// Whether this batch advances the shell-wide update counter.

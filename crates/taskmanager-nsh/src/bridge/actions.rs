@@ -12,13 +12,21 @@ use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
 use taskforest_core::core::failure::FailureKind;
+#[cfg(target_os = "linux")]
+use taskforest_core::core::process::ProcessSignal;
+use taskforest_core::core::process::{
+    FrozenProcessIdentity, ProcessBatchAction, ProcessItem, ProcessLiveKey,
+};
+use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskforest_core::core::time::unix_millis;
+use taskforest_core::core::{DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticSource};
 use taskmanager_application::diagnostics::{DiagnosticBundleTarget, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunPhase;
 use taskmanager_application::i18n::{
     Language, current_language, language_from_locale, set_language, t,
 };
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
     AppAction, AppPage, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
     request_submission_failure,
@@ -27,11 +35,24 @@ use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
 
 use super::devices::LocalBar;
+use super::service_details::{
+    ServiceFilter, ServiceLogCopyFeedback, service_logs_export_contents,
+    service_logs_export_file_name, visible_log_lines,
+};
 use super::settings_axes::resolve_startup_page;
 use super::{ChartKind, Session};
 use crate::theme_binding::{font_availability, next_font_choice};
+use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
 use taskmanager_application::PlatformEffect;
-use taskmanager_shell::{ShellApp, SortCol, queue_effect};
+use taskmanager_application::{
+    DirectoryUsageRequest, RefreshRequest, ResourceRevealRequest, UrlOpenRequest,
+};
+use taskmanager_shell::ProcessStatusFilter;
+use taskmanager_shell::presentation::search_url_for;
+use taskmanager_shell::presentation::smart::smart_section_visible;
+use taskmanager_shell::{
+    ProcessControlAvailability, ShellApp, SortCol, StartupStatusFilter, queue_effect,
+};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -65,19 +86,159 @@ impl Session {
         self.close_bar(LocalBar::Help);
     }
 
-    /// Open the frontend-local service-details bar for the cursor service.
+    /// Open the frontend-local service-details bar for the cursor service:
+    /// dependencies through the shared shell effect, then the shell-owned
+    /// log stream (initial query) plus a one-shot snapshot fill — the
+    /// renderer-neutral composed-track path every frontend drives.
     pub fn open_service_details(&mut self) {
         self.local_bar = LocalBar::ServiceDetails;
-        if let Some(service) = self.shell.visible_service_at(self.list_cursor) {
-            let effect = ShellApp::request_service_dependencies(service.id.clone());
-            self.queue(Some(effect));
+        self.service_log_copy_feedback = None;
+        self.service_log_export_notice = None;
+        let Some(service) = self.shell.visible_service_at(self.list_cursor).cloned() else {
+            return;
+        };
+        let effect = ShellApp::request_service_dependencies(service.id.clone());
+        self.queue(Some(effect));
+        if service.id.as_str().is_empty() {
+            return;
+        }
+        let stream_effect = self.shell.open_service_log_for(service.id.clone());
+        self.queue(stream_effect);
+        self.queue(Some(ShellApp::request_service_log_snapshot(
+            service.id.clone(),
+        )));
+    }
+
+    /// Close the service-details bar and its log stream.
+    pub fn close_service_details(&mut self) {
+        self.shell.service_dependencies.close();
+        self.shell.close_service_log();
+        if let Some(session) = self.service_log_export.as_mut() {
+            session.close();
+        }
+        self.service_log_export_notice = None;
+        self.close_bar(LocalBar::ServiceDetails);
+    }
+
+    /// Refresh the open log stream with a fresh one-shot snapshot.
+    pub fn refresh_service_logs(&mut self) {
+        let Some(service_id) = self
+            .shell
+            .service_log
+            .as_ref()
+            .and_then(|open| open.service_id().cloned())
+        else {
+            return;
+        };
+        self.queue(Some(ShellApp::request_service_log_snapshot(service_id)));
+    }
+
+    /// Toggle whether the feed polls for new entries.
+    pub fn toggle_service_log_follow(&mut self) {
+        self.shell.toggle_service_log_follow();
+    }
+
+    /// Toggle the open feed between running and paused.
+    pub fn toggle_service_log_pause(&mut self) {
+        self.shell.toggle_service_log_paused();
+    }
+
+    /// Cycle the open feed's level filter.
+    pub fn cycle_service_log_level(&mut self) {
+        self.shell.cycle_service_log_level();
+        self.service_log_copy_feedback = None;
+    }
+
+    /// Cycle the open feed's time filter.
+    pub fn cycle_service_log_time(&mut self) {
+        self.shell.cycle_service_log_time();
+        self.service_log_copy_feedback = None;
+    }
+
+    /// The visible log lines joined for clipboard copy (GPUI
+    /// `copy_text` parity); `None` when the feed shows nothing.
+    pub fn service_log_copy_text(&self, now_micros: u64) -> Option<String> {
+        visible_log_lines(&self.shell, now_micros).map(|lines| lines.join("\n"))
+    }
+
+    /// Record the transient copy-outcome feedback line state.
+    pub fn set_service_log_copy_feedback(&mut self, feedback: Option<ServiceLogCopyFeedback>) {
+        self.service_log_copy_feedback = feedback;
+    }
+
+    /// Export the visible log entries as pretty JSON through the
+    /// diagnostic-bundle file runtime (GPUI `export_logs` parity):
+    /// `taskmanager-{name}-logs.json` in the current directory, with
+    /// the typed notice folded into the details text. No installed
+    /// runtime (demo) fails honestly with the Unavailable code.
+    pub fn export_service_logs(&mut self, now_micros: u64) {
+        let Some(service) = self.shell.visible_service_at(self.list_cursor) else {
+            return;
+        };
+        let entries: Vec<ServiceLogEntry> = self
+            .shell
+            .visible_service_log_entries(now_micros)
+            .map_or_else(Vec::new, |entries| {
+                entries.iter().map(|entry| (*entry).clone()).collect()
+            });
+        if entries.is_empty() {
+            self.service_log_export_notice = Some(t("svc.logs_nothing_to_export").to_owned());
+            return;
+        }
+        let fail = |this: &mut Self, detail: String| {
+            this.service_log_export_notice =
+                Some(format!("{}: {detail}", t("svc.logs_export_failed")));
+        };
+        let contents = match service_logs_export_contents(&entries) {
+            Ok(contents) => contents,
+            Err(error) => {
+                fail(self, error);
+                return;
+            }
+        };
+        let plan = match DiagnosticBundlePlan::prepare(
+            vec![DiagnosticSource {
+                name: "service-logs.json".to_owned(),
+                contents,
+            }],
+            [],
+        ) {
+            Ok(plan) => plan,
+            Err(error) => {
+                fail(self, error.to_string());
+                return;
+            }
+        };
+        let file_name = service_logs_export_file_name(&service.name);
+        let Some(session) = self.service_log_export.as_mut() else {
+            fail(
+                self,
+                DiagnosticBundleErrorKind::Unavailable
+                    .stable_code()
+                    .to_owned(),
+            );
+            return;
+        };
+        match session.submit(
+            plan,
+            DiagnosticBundleTarget::current_directory(file_name.clone()),
+        ) {
+            Ok(_) => {
+                self.service_log_export_notice =
+                    Some(format!("{} · {}", t("svc.logs_exporting"), file_name));
+            }
+            Err(error) => fail(self, error.to_string()),
         }
     }
 
-    /// Close the service-details bar.
-    pub fn close_service_details(&mut self) {
-        self.shell.service_dependencies.close();
-        self.close_bar(LocalBar::ServiceDetails);
+    /// Queue at most one incremental stream follow per second while the
+    /// details bar is open (called from the drain tick, never rendering).
+    pub fn poll_service_log_follow(&mut self) {
+        if self.local_bar != LocalBar::ServiceDetails {
+            return;
+        }
+        let effect = self.shell.poll_service_log(unix_millis(SystemTime::now()));
+        self.queue(effect);
     }
 
     /// Open the shared ProcessProperties surface for the selected row
@@ -116,6 +277,28 @@ impl Session {
         self.close_bar(LocalBar::Containers);
     }
 
+    /// Set the Services status filter (frontend-local state, GPUI parity).
+    pub fn set_service_filter(&mut self, filter: ServiceFilter) {
+        self.service_filter = filter;
+    }
+
+    /// Set the Startup status filter (frontend-local state, GPUI parity).
+    pub fn set_startup_filter(&mut self, filter: StartupStatusFilter) {
+        self.startup_filter = filter;
+    }
+
+    /// Set the System-page section (frontend-local state, GPUI parity:
+    /// the section lives in the window's dashboard state there).
+    pub fn set_system_section(&mut self, section: SystemPageSection) {
+        self.system_section = section;
+    }
+
+    /// Queue a targeted refresh through the shared shell action (the
+    /// source-notice retry affordance, GPUI `request_refresh` parity).
+    pub fn request_refresh(&mut self, request: RefreshRequest) {
+        self.act(AppAction::Refresh(request));
+    }
+
     /// Open the frontend-local System Health surface.
     pub fn open_health(&mut self) {
         self.local_bar = LocalBar::SystemHealth;
@@ -124,6 +307,33 @@ impl Session {
     /// Close the System Health surface.
     pub fn close_health(&mut self) {
         self.close_bar(LocalBar::SystemHealth);
+    }
+
+    /// Open the frontend-local SMART details surface for the selected
+    /// disk, only when its SMART section is visible (GPUI enables the
+    /// dialog affordance under the same gate).
+    pub fn open_smart_details(&mut self) {
+        let (Some(key), Some(snapshot)) = (
+            self.selected_device.clone(),
+            self.shell.projection().snapshot.clone(),
+        ) else {
+            return;
+        };
+        let Some(disk) = snapshot
+            .disks
+            .iter()
+            .find(|disk| format!("disk:{}", disk.device_id) == key)
+        else {
+            return;
+        };
+        if smart_section_visible(disk) {
+            self.local_bar = LocalBar::SmartDetails;
+        }
+    }
+
+    /// Close the SMART details surface.
+    pub fn close_smart_details(&mut self) {
+        self.close_bar(LocalBar::SmartDetails);
     }
 
     /// Open the frontend-local Run Task bar.
@@ -263,6 +473,7 @@ impl Session {
                 let _ = self.shell.apply_action(AppAction::SelectPage(page));
             }
         }
+        self.restore_saved_views_from(&snapshot);
         self.config_snapshot = snapshot;
     }
 
@@ -395,6 +606,131 @@ impl Session {
     /// Select the visible Applications row at `index` (mouse click).
     pub fn select_row(&mut self, index: usize) {
         let _ = self.shell.select_row(index);
+        self.proc_action_feedback = None;
+    }
+
+    /// Select the Applications process-state bucket through the
+    /// shell-owned filter (GPUI segmented-control parity; the shell
+    /// resets its cursor to the first row of the new projection).
+    pub fn set_process_status_filter(&mut self, filter: ProcessStatusFilter) {
+        self.shell.set_process_status_filter(filter);
+    }
+
+    /// The selected process row resolved through its exact live
+    /// identity (the menu-action target authority GPUI freezes).
+    fn selected_process_item(&self) -> Option<ProcessItem> {
+        let identity = self.shell.row_identity_at(self.shell.selected)?;
+        self.shell
+            .projection()
+            .processes
+            .as_ref()?
+            .iter()
+            .find(|process| ProcessLiveKey::from_process(process) == Some(identity))
+            .cloned()
+    }
+
+    /// Record the transient process-action feedback line.
+    pub fn set_proc_action_feedback(&mut self, feedback: Option<String>) {
+        self.proc_action_feedback = feedback;
+    }
+
+    /// Arm (or immediately submit) a process batch action for the
+    /// current selection through the one shell confirmation gate
+    /// (GPUI Kill/Suspend/Resume menu parity).
+    pub fn request_process_batch(&mut self, action: ProcessBatchAction) {
+        self.proc_action_feedback = None;
+        let effect = self.shell.request_process_batch(action);
+        self.queue(effect);
+    }
+
+    /// Freeze the selected process tree into the shared batch
+    /// confirmation slot (GPUI End-process-tree parity).
+    pub fn request_process_tree_end(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(identity) = self.shell.row_identity_at(self.shell.selected) else {
+            return;
+        };
+        self.shell.request_process_tree_end(identity);
+    }
+
+    /// The selected process field for a Copy action, with GPUI's
+    /// feedback noun; `None` when no exact row is selected.
+    pub fn selected_process_copy_text(
+        &self,
+        field: super::ProcCopyField,
+    ) -> (Option<String>, &'static str) {
+        let text = self.selected_process_item().map(|item| match field {
+            super::ProcCopyField::Name => item.name.clone(),
+            super::ProcCopyField::Pid => item.pid.to_string(),
+            super::ProcCopyField::Cmdline => item.cmdline.clone(),
+        });
+        (text, field.what())
+    }
+
+    /// Frozen exact identity of the selected row (menu-action target
+    /// authority; `None` without a validated start token).
+    fn selected_frozen_process(&self) -> Option<FrozenProcessIdentity> {
+        self.selected_process_item()
+            .and_then(|item| FrozenProcessIdentity::from_process(&item))
+    }
+
+    /// Reveal the selected process's executable location through the
+    /// shared effect lane (GPUI `request_reveal_process` parity).
+    pub fn request_reveal_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.selected_process_item() else {
+            return;
+        };
+        let Some(target) = FrozenProcessIdentity::from_process(&item) else {
+            self.proc_action_feedback = Some(format!(
+                "{}: process identity unavailable",
+                t("hint.could_not_open_location")
+            ));
+            return;
+        };
+        let request = ResourceRevealRequest {
+            target,
+            cached_executable: item.current_exe_path().map(ToOwned::to_owned),
+        };
+        self.queue(Some(PlatformEffect::RevealResource(request)));
+    }
+
+    /// Open a web search for the selected process name through the
+    /// shared effect lane (GPUI `apply_search_online` parity); an
+    /// empty name surfaces the typed no-name feedback instead.
+    pub fn request_search_online_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.selected_process_item() else {
+            return;
+        };
+        if item.name.trim().is_empty() {
+            self.proc_action_feedback = Some(t("hint.no_process_name").to_owned());
+            return;
+        }
+        let request = UrlOpenRequest {
+            url: search_url_for(&item.name),
+        };
+        self.queue(Some(PlatformEffect::OpenUrl(request)));
+    }
+
+    /// Send a signal to the selected process (GPUI Linux signal group
+    /// parity): capability-gated, exact frozen target, no fabricated
+    /// submission when the lane is unavailable.
+    #[cfg(target_os = "linux")]
+    pub fn request_process_signal(&mut self, signal: ProcessSignal) {
+        self.proc_action_feedback = None;
+        // Same capability gate GPUI's menu applies, read through the
+        // composed availability projection (single authority).
+        if matches!(
+            self.shell.process_control_availability(),
+            ProcessControlAvailability::CapabilityUnavailable { .. }
+        ) {
+            return;
+        }
+        let Some(target) = self.selected_frozen_process() else {
+            return;
+        };
+        self.queue(Some(PlatformEffect::ProcessSignal { target, signal }));
     }
 
     /// Header-click sort: same column toggles direction, a new column
@@ -413,6 +749,36 @@ impl Session {
         {
             queue_effect(&mut self.shell, platform, effect);
         }
+    }
+
+    /// Start (or supersede with) a bounded directory-usage scan of
+    /// `root` through the shared shell effect lane (GPUI
+    /// `start_directory_scan` parity; demo/no-platform is a no-op).
+    pub fn start_directory_scan(&mut self, root: String) {
+        let spec = DirectoryScanSpec {
+            root,
+            bounds: DirectoryScanBounds::default(),
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::StartScan(spec));
+        self.queue(Some(effect));
+    }
+
+    /// Cancel the currently-running scan, if any (GPUI
+    /// `cancel_directory_scan` parity: terminal snapshots keep their
+    /// result and are never cancellable).
+    pub fn cancel_directory_scan(&mut self) {
+        let Some(scan_id) = self
+            .shell
+            .projection()
+            .directory_usage
+            .as_ref()
+            .filter(|snapshot| snapshot.status == DirectoryScanStatus::Scanning)
+            .map(|snapshot| snapshot.scan_id)
+        else {
+            return;
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::Cancel(scan_id));
+        self.queue(Some(effect));
     }
 
     /// Advance the interface font through the owner ladder (bundled →

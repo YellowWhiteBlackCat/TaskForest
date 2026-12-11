@@ -184,3 +184,29 @@ fn cpu_rate_is_warm_only_and_resets_on_process_identity_change() {
 
     std::fs::remove_dir_all(&root).expect("remove thread rate fixture");
 }
+
+#[test]
+fn read_context_switches_parses_status_counters() {
+    let root = crate::test_support::repo_temp_dir().join("taskforest-ctx-switches");
+    std::fs::create_dir_all(&root).expect("create ctx-switch fixture dir");
+    let status = root.join("status");
+    std::fs::write(
+        &status,
+        "Name:\tworker\nvoluntary_ctxt_switches:\t1234\nnonvoluntary_ctxt_switches:\t56\n",
+    )
+    .expect("write status fixture");
+    assert_eq!(read_context_switches(&status), (Some(1234), Some(56)));
+
+    std::fs::write(&status, "Name:\tworker\n").expect("rewrite sparse status");
+    assert_eq!(
+        read_context_switches(&status),
+        (None, None),
+        "absent counters stay typed absences, never fabricated zeroes"
+    );
+    assert_eq!(
+        read_context_switches(&root.join("missing")),
+        (None, None),
+        "a missing status file yields typed absences"
+    );
+    std::fs::remove_dir_all(&root).expect("remove ctx-switch fixture");
+}

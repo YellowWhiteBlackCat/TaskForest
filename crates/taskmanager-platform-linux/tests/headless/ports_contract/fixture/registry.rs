@@ -101,6 +101,10 @@ pub fn fake_registry(provider: FakeProvider) -> LinuxProviderRegistry {
                     ProviderId::borrowed("fixture.process.environment"),
                     Box::new(provider.clone()) as Box<dyn ProcessEnvironmentProvider>,
                 ),
+                memory_maps: ProviderRegistration::new(
+                    ProviderId::borrowed("fixture.process.memory_maps"),
+                    Box::new(provider.clone()) as Box<dyn ProcessMemoryMapsProvider>,
+                ),
                 affinity: ProviderRegistration::new(
                     ProviderId::borrowed("fixture.process.affinity"),
                     Box::new(provider.clone()) as Box<dyn ProcessAffinityProvider>,

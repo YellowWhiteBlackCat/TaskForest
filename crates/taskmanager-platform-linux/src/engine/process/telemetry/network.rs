@@ -388,6 +388,12 @@ pub fn parse_socket_table(
             let remote = parse_endpoint(columns.get(2)?, &family)?;
             let state = parse_connection_state(columns.get(3)?, &transport);
             let provider_key = columns.get(9)?.parse::<u64>().ok()?;
+            let send_queue_bytes = columns
+                .get(4)
+                .and_then(|value| u64::from_str_radix(value, 16).ok());
+            let recv_queue_bytes = columns
+                .get(5)
+                .and_then(|value| u64::from_str_radix(value, 16).ok());
             Some(ProcessConnection {
                 transport: transport.clone(),
                 family: family.clone(),
@@ -396,6 +402,8 @@ pub fn parse_socket_table(
                 state,
                 provider_key: Some(provider_key.into()),
                 rtt_ms: None,
+                send_queue_bytes,
+                recv_queue_bytes,
             })
         })
         .collect()
@@ -429,6 +437,8 @@ pub fn parse_local_socket_table(text: &str) -> Vec<ProcessConnection> {
                 state,
                 provider_key: Some(provider_key.into()),
                 rtt_ms: None,
+                send_queue_bytes: None,
+                recv_queue_bytes: None,
             })
         })
         .collect()

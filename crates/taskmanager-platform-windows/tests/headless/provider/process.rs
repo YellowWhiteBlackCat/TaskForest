@@ -131,6 +131,7 @@ fn open_files_projection_maps_kinds_keeps_unreadable_and_sorts_by_fd() {
             kind: OpenFileKind::Other,
             target: None,
             deleted: false,
+            seals: None,
         }
     );
     assert_eq!(value.entries[1].kind, OpenFileKind::Pipe);

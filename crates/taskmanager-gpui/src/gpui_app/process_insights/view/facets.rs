@@ -1,9 +1,9 @@
 //! Independent application facet states, with bounded current-data pages.
 
 use super::{
-    MAX_INSIGHT_CARD_ROWS, ProcessInsightsLabels, ProcessInsightsViewProps, controls,
+    MAX_INSIGHT_CARD_ROWS, ProcessInsightsLabels, ProcessInsightsViewProps, card, controls,
     environment_card, escalation_control, gpu_card, gpu_engines, isolation_card, message_panel,
-    network_card, open_files, resource_card, threads,
+    network_card, open_files, resource_card, status_label, threads,
 };
 #[cfg(any(test, feature = "test-support"))]
 use gpui::InteractiveElement;
@@ -11,18 +11,22 @@ use gpui::{Div, ParentElement, Styled, div, px};
 use taskforest_contract::SubmissionErrorKind;
 use taskforest_core::core::FailureKind;
 use taskforest_core::core::ProcessGpuSnapshot;
+use taskforest_core::core::ProcessMemoryMaps;
+use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::ProcessInsightFacet;
 use taskmanager_application::project_process_resources;
 use taskmanager_application::{
     ProcessInsightFacetState, ProcessInsightUnavailable, ProjectedProcessInsights,
 };
+use taskmanager_theme::Length;
 use taskmanager_theme::Theme;
 use taskmanager_theme::tokens;
+use taskmanager_ui::data::key_value_row::KeyValueRow;
 use taskmanager_ui::layout::AdaptiveGrid;
-use taskmanager_ui::theme_binding::definite_length;
+use taskmanager_ui::theme_binding::{definite_length, font_size, hsla};
 use taskmanager_ui_contract::presentation::card_width::{CardGridWidthSpec, admit_card_grid_width};
-use zhuge_ui_core::row_page::{RowPage, page_of, rows_per_page};
+use zhuge_ui_core::row_page::{RowPage, page_of, row_budget, rows_per_page};
 
 /// The largest column count the GPU insight row paints.
 const GPU_GRID_COLUMN_CAP: usize = 2;
@@ -93,6 +97,12 @@ pub(super) fn render_projection(
             &projection.environment,
             |environment| environment.entries.len(),
             |environment, width, first| environment_card(theme, environment, labels, width, first),
+        ),
+        ProcessInsightFacet::MemoryMaps => facet(
+            props,
+            &projection.memory_maps,
+            |maps| maps.regions.len(),
+            |maps, width, first| memory_maps_card(theme, maps, labels, width, first),
         ),
     }
 }
@@ -218,4 +228,81 @@ fn state_panel(
     #[cfg(not(any(test, feature = "test-support")))]
     let _ = state;
     panel
+}
+
+fn memory_maps_card(
+    theme: &Theme,
+    maps: &ProcessMemoryMaps,
+    labels: &ProcessInsightsLabels,
+    width: f32,
+    first: usize,
+) -> Div {
+    if maps.state.status != DeviceStatus::Healthy {
+        return card(theme, labels.memory_maps, width).child(
+            div()
+                .text_size(font_size(tokens::FONT_11))
+                .text_color(hsla(theme.fg_dim))
+                .child(status_label(maps.state.status, labels).to_string()),
+        );
+    }
+    let mut content = card(theme, labels.memory_maps, width);
+    if maps.regions.is_empty() {
+        return content.child(
+            div()
+                .text_size(font_size(tokens::FONT_11))
+                .text_color(hsla(theme.fg_dim))
+                .child(labels.no_memory_regions.to_string()),
+        );
+    }
+    let header = if maps.truncated_count > 0 {
+        format!(
+            "{} · {} · +{}",
+            labels.memory_maps,
+            maps.regions.len(),
+            maps.truncated_count
+        )
+    } else {
+        format!("{} · {}", labels.memory_maps, maps.regions.len())
+    };
+    content = content.child(
+        div()
+            .text_size(font_size(tokens::FONT_11))
+            .text_color(hsla(theme.fg_dim))
+            .child(header),
+    );
+    let budget = row_budget(
+        maps.regions.len().saturating_sub(first),
+        MAX_INSIGHT_CARD_ROWS,
+    );
+    let (shown, hidden) = (budget.shown(), budget.hidden());
+    content = content.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(definite_length(tokens::SPACE_3))
+            .children(maps.regions.iter().skip(first).take(shown).map(|region| {
+                let perms = format!(
+                    "{}{}{}{} {}",
+                    if region.readable { "r" } else { "-" },
+                    if region.writable { "w" } else { "-" },
+                    if region.executable { "x" } else { "-" },
+                    if region.shared { "s" } else { "p" },
+                    region.size_bytes()
+                );
+                let label = region.pathname.as_deref().unwrap_or("—");
+                KeyValueRow::new(label, perms, theme.palette())
+                    .label_width(Length(110.0))
+                    .value_align_right(false)
+                    .render()
+            })),
+    );
+    if hidden > 0 {
+        content = content.child(
+            div()
+                .text_size(font_size(tokens::FONT_11))
+                .text_color(hsla(theme.fg_dim))
+                .child(format!("… {hidden} more")),
+        );
+    }
+    content
 }

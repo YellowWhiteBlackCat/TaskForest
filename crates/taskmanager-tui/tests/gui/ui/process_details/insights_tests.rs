@@ -100,6 +100,8 @@ fn format_thread_row_keeps_missing_cpu_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let gap = ProcessThreadInfo {
         tid: 4243,
@@ -110,6 +112,8 @@ fn format_thread_row_keeps_missing_cpu_honest() {
         wchan: None,
         run_queue_wait_ns: None,
         wait_kind: None,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let warm_line = format_thread_row(&warm);
     let gap_line = format_thread_row(&gap);
@@ -136,6 +140,8 @@ fn format_thread_row_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let line = format_thread_row(&thread);
     assert!(line.contains("[futex_wait_queue_me]"));
@@ -152,12 +158,14 @@ fn format_open_file_row_keeps_unreadable_target_honest() {
         kind: OpenFileKind::File,
         target: Some("/dev/null".into()),
         deleted: false,
+        seals: None,
     };
     let unreadable = OpenFileEntry {
         fd: 9,
         kind: OpenFileKind::Other,
         target: None,
         deleted: false,
+        seals: None,
     };
     assert!(format_open_file_row(&readable, "unreadable").contains("/dev/null"),);
     assert!(
@@ -175,6 +183,7 @@ fn format_open_file_row_keeps_unreadable_target_honest() {
         kind: OpenFileKind::File,
         target: Some("/tmp/deleted.txt".into()),
         deleted: true,
+        seals: None,
     };
     let del_line = format_open_file_row(&deleted, "unreadable");
     assert!(del_line.contains("[file]"), "must classify handle type");
@@ -279,6 +288,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 101,
@@ -289,6 +300,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 102,
@@ -299,6 +312,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 103,
@@ -309,6 +324,8 @@ fn thread_preview_renders_header_rows_and_ellipsis() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
         ],
     };
@@ -371,24 +388,28 @@ fn open_files_preview_renders_count_unreadable_and_rows() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 3,
                 kind: OpenFileKind::Socket,
                 target: Some("socket:[4242]".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 9,
                 kind: OpenFileKind::Other,
                 target: None,
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 10,
                 kind: OpenFileKind::Pipe,
                 target: Some("pipe:[5]".into()),
                 deleted: false,
+                seals: None,
             },
         ],
     };
@@ -448,12 +469,14 @@ fn open_files_preview_renders_fd_limit_saturation() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 1,
                 kind: OpenFileKind::Socket,
                 target: Some("socket:[1234]".into()),
                 deleted: false,
+                seals: None,
             },
         ],
     };

@@ -495,6 +495,8 @@ fn format_thread_line_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let threads = ProcessThreads {
         state: DeviceState::healthy(1),
@@ -565,6 +567,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 102,
@@ -575,6 +579,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 103,
@@ -585,6 +591,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 104,
@@ -595,6 +603,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
         ],
     };
@@ -628,24 +638,28 @@ fn open_files_summary_empty_unreadable_and_populated() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: true,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 1,
                 kind: OpenFileKind::Socket,
                 target: None, // unreadable readlink
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 2,
                 kind: OpenFileKind::Pipe,
                 target: Some("pipe:[12345]".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 3,
                 kind: OpenFileKind::File,
                 target: Some("/var/log/app.log".into()),
                 deleted: false,
+                seals: None,
             },
         ],
         unreadable_count: 1,
@@ -682,12 +696,14 @@ fn open_files_summary_renders_fd_limit_saturation() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 1,
                 kind: OpenFileKind::File,
                 target: Some("/dev/zero".into()),
                 deleted: false,
+                seals: None,
             },
         ],
         unreadable_count: 0,
@@ -741,6 +757,8 @@ fn network_summary_formats_rates_endpoints_and_escalation() {
                 state: ConnectionState::Established,
                 provider_key: None,
                 rtt_ms: None,
+                send_queue_bytes: None,
+                recv_queue_bytes: None,
             },
             ProcessConnection {
                 transport: ConnectionTransport::Local,
@@ -752,6 +770,8 @@ fn network_summary_formats_rates_endpoints_and_escalation() {
                 state: ConnectionState::Established,
                 provider_key: None,
                 rtt_ms: None,
+                send_queue_bytes: None,
+                recv_queue_bytes: None,
             },
         ],
         rx_bytes_per_sec: Some(1024 * 1024),

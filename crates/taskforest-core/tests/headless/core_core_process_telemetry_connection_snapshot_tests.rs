@@ -11,6 +11,8 @@ fn connection_scope_distinguishes_pure_loopback_from_external_peer() {
         state: ConnectionState::Established,
         provider_key: None,
         rtt_ms: None,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     };
     assert!(loopback.is_loopback());
     assert!(ConnectionEndpoint::local("/run/service.sock").is_loopback());

@@ -11,6 +11,7 @@ mod environment;
 mod gpu;
 mod gpu_engines;
 mod isolation;
+mod memory_maps;
 mod namespaces;
 mod open_files;
 mod quota;
@@ -33,6 +34,7 @@ pub use gpu_engines::{
     ProcessGpuEngineUsage, ProcessGpuEngines,
 };
 pub use isolation::{IsolationKind, ProcessIsolation};
+pub use memory_maps::{MemoryRegion, ProcessMemoryMaps};
 pub use namespaces::{
     LinuxNamespaceAudit, LinuxNamespaceKind, NamespaceAuditEntry, NamespaceAuditStatus,
     parse_namespace_inode,

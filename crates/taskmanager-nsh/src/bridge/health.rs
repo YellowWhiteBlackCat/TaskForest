@@ -5,7 +5,7 @@
 //! formatters GPUI's containers/health pages use; typed absence
 //! renders through the owner state lines, never fabricated rows.
 
-use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability};
+use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability, SystemPressureSnapshot};
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::sensors::SensorCenterSnapshot;
 use taskforest_core::core::storage_health::{
@@ -15,7 +15,9 @@ use taskforest_core::core::units::bytes_percent;
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
 use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
-use taskmanager_shell::presentation::missing_value;
+use taskmanager_shell::presentation::{
+    filesystem_backing_label, missing_value, use_bottleneck_summary,
+};
 
 use super::MAX_ROWS;
 
@@ -136,6 +138,7 @@ pub(super) fn health_text(
     filesystems: Option<&FilesystemHealthSnapshot>,
     sensors: Option<&SensorCenterSnapshot>,
     disks: &[DiskMetrics],
+    pressure: Option<&SystemPressureSnapshot>,
     units: taskforest_core::core::units::UnitPreferences,
 ) -> String {
     use taskforest_core::core::units::QuantityFamily;
@@ -160,9 +163,10 @@ pub(super) fn health_text(
                     },
                 );
                 out.push_str(&format!(
-                    "\n{} · {} · {} · {}",
+                    "\n{} · {} · {} · {} · {}",
                     filesystem.mount_point.display(),
                     filesystem.fs_type,
+                    filesystem_backing_label(filesystem.backing_kind),
                     t(filesystem_status_label(filesystem.status)),
                     capacity,
                 ));
@@ -182,6 +186,9 @@ pub(super) fn health_text(
                 out.push_str(&format!("\n{}: {value}", reading.label()));
             }
         }
+    }
+    if let Some(bottleneck) = pressure.and_then(use_bottleneck_summary) {
+        out.push_str(&format!("\n{}: {}", t("system.use_bottleneck"), bottleneck));
     }
     out
 }

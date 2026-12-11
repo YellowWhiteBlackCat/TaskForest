@@ -90,7 +90,7 @@ impl DetachedChartWindow {
 /// Open a real second window and grant its handle to the root view's
 /// detached-chart state once the window exists.
 ///
-/// `open_window` resolves asynchronously (gpui-pre 0.3.16): the grant
+/// `open_window` resolves asynchronously (gpui 0.3.0): the grant
 /// lands in a spawned task through `view`, and any failure leaves the
 /// state machine untouched because it is only updated after a handle
 /// exists.

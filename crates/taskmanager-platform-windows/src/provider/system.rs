@@ -394,6 +394,9 @@ impl MemoryScalarObservationFactory {
             used_rate_mib_per_sec: used_rate,
             swap_in_bytes_per_sec: ScalarObservation::unavailable(FailureKind::Unsupported),
             swap_out_bytes_per_sec: ScalarObservation::unavailable(FailureKind::Unsupported),
+            direct_scan_pages_per_sec: ScalarObservation::unavailable(FailureKind::Unsupported),
+            compaction_stall_per_sec: ScalarObservation::unavailable(FailureKind::Unsupported),
+            thp_fault_alloc_per_sec: ScalarObservation::unavailable(FailureKind::Unsupported),
         }
     }
 }

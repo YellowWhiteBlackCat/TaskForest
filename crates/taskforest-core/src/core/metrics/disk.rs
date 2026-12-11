@@ -317,6 +317,19 @@ impl DiskPartition {
     }
 }
 
+/// One block device's discard (TRIM) capability as the kernel queue
+/// reports it: discard granularity and maximum discard size in
+/// bytes. A zero on either axis means the device does not reclaim
+/// discarded blocks through that path; both are carried verbatim so
+/// frontends never re-derive support from marketing classifications.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskDiscardReadout {
+    /// Kernel block device name (`nvme0n1`).
+    pub device: String,
+    pub granularity_bytes: u64,
+    pub max_bytes: u64,
+}
+
 /// Enhanced Disk Metrics & IOPS
 #[derive(Debug, Clone, Default)]
 pub struct DiskMetrics {

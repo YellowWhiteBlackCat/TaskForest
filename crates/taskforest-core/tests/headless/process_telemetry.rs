@@ -100,6 +100,8 @@ fn local_and_opaque_endpoints_never_require_dummy_ip_addresses() {
         state: ConnectionState::Listen,
         provider_key: Some(44.into()),
         rtt_ms: None,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     };
     let local_json = serde_json::to_value(&local).expect("local connection should serialize");
     assert_eq!(local_json["protocol"], "local");
@@ -129,6 +131,8 @@ fn local_and_opaque_endpoints_never_require_dummy_ip_addresses() {
             "channel-7".into(),
         ])),
         rtt_ms: None,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
     };
     let opaque_json = serde_json::to_value(&opaque).expect("opaque connection should serialize");
     assert_eq!(opaque_json["protocol"], "native-stream");

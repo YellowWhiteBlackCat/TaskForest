@@ -65,6 +65,23 @@
 - **不阻塞窗口**：本条与 `RECV-0701`/`RECV-0702` 都不作为 0.7.0 的关闭前置；0.7.0 按代码、
   契约与可离线验证的证据结案。
 
+### RECV-0703 `BLOCKED` [line: mainline] [version: external] [kind: test] [target: nsh]：NSH 实机目检批次（三平台窗口、逐页 capture 与 GPUI 同场景对比）
+- 波次：0.7.0 NSH 落实 · 实机目检
+- **覆盖面**：`NSH-0701`（NSH 逐页对齐 GPUI 发布面）、`NSH-0702`（GPUI 0.3 全页离线
+  回归矩阵）的实机部分：NSH 窗口在 Linux/Windows/macOS 的真实呈现、侧栏宽度拖拽、
+  分离图表窗口、SMART 对话框与右键菜单、六页逐页 capture 与 GPUI 同场景对比。
+- **背景**：离线/headless census 已能证明投影行序、门控与拼写；真实窗口几何、原生
+  chrome、IME/输入法与目检签字只能在实机上完成。**本条不阻塞 `NSH-0701`/
+  `NSH-0702` 推进与 0.7.0 窗口关闭**，单独在本台账跟踪。
+- **精确 blocker**：需要三平台桌面环境（Linux 当前工作站可满足 Linux 部分，但 Wayland/
+  X11 两种会话组合与 Windows/macOS 实机不在手边）；逐页 capture 必须串行执行，
+  禁止并发互踩 provenance。
+- **恢复条件**：在各平台桌面会话中逐页打开 NSH 与 GPUI 对照面，产出同场景 capture
+  对、记录窗口几何与输入路径差异并由所有者签字；回执脱敏后归档（不进公开 Git
+  历史），结论逐条回填 `NSH-0701`/`NSH-0702`。
+- **不做**：不以 headless bounds 或 fixture 帧冒充实机目检已完成；不因缺回执把
+  NSH 代码交付标成未完成。
+
 ## 外部条件待满足条目（上游发版 / 原生设备 / 人工签字）
 
 > 以下条目各自带有精确 blocker 与恢复条件；它们不阻塞任何版本窗口的关闭。

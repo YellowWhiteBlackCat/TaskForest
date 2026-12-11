@@ -152,7 +152,7 @@ fn properties_use_normal_selectors_and_one_measured_body_with_fixed_actions() {
                 assert_eq!(
                     bounds.controls.len(),
                     if section == ProcessDetailsSection::Insights {
-                        13
+                        14
                     } else {
                         5
                     }

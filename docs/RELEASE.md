@@ -139,7 +139,7 @@ CI 构建后通过 WiX 反编译实际 MSI、提取载荷，校验版本、安�
 2. `rust-toolchain.toml` 声明的 1.100.0 工具链；
 3. 根 `Cargo.toml` 的 `rust-version` 下限；
 4. `[patch.crates-io]` 中的 `bevy_clipboard` 0.20.1 与 `cryoglyph` 0.1.0 补丁版本
-   （`gpui-kit` 0.12.0 走 crates.io，不再有本地副本）；
+   （官方 `gpui` 0.3.0 走 crates.io，不再有本地副本）；
 5. 目标平台 SDK 与系统库版本；
 6. 打包与签名工具版本。
 

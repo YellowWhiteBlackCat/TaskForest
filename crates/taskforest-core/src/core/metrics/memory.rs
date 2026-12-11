@@ -13,6 +13,111 @@ pub use optional::{
     MemoryOptionalObservations, VirtualMemoryCommitObservations,
 };
 
+/// One System V shared-memory segment from the provider's IPC
+/// inventory: kernel identity, permission mode, size, attachment
+/// count, and creator/last-operator pids when the kernel reports
+/// them (`None` when the kernel records no pid).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvShmSegment {
+    pub id: i64,
+    pub key: i64,
+    pub perms: u32,
+    pub size_bytes: u64,
+    pub creator_pid: Option<u32>,
+    pub last_pid: Option<u32>,
+    pub attached_count: u64,
+}
+
+/// System-wide file-descriptor pool occupancy as the kernel reports
+/// it (`/proc/sys/fs/file-nr`): allocated handles, allocated-but-
+/// unused handles, and the kernel maximum. Saturation is judged
+/// against `max`; the three counters are carried verbatim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FdPoolReadout {
+    pub allocated: u64,
+    pub unused: u64,
+    pub max: u64,
+}
+
+/// One System V message queue from the provider's IPC inventory:
+/// kernel identity, permission mode, queued bytes/messages, and
+/// last sender/receiver pids when the kernel records them (`None`
+/// when it records none).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvMessageQueue {
+    pub key: i64,
+    pub id: i64,
+    pub perms: u32,
+    /// Bytes currently queued (`cbytes`).
+    pub bytes: u64,
+    /// Messages currently queued (`qnum`) — the unread depth.
+    pub depth: u64,
+    pub last_sender_pid: Option<i32>,
+    pub last_receiver_pid: Option<i32>,
+    pub creator_uid: u32,
+}
+
+/// Message-queue inventory collected alongside the memory values:
+/// System V queues with depths, POSIX queue names, and the kernel
+/// queue-count/byte ceilings. Every lane stays independently empty
+/// or `None` when its provider exposed nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageQueueInventory {
+    #[serde(default)]
+    pub sysv: Vec<SysvMessageQueue>,
+    #[serde(default)]
+    pub posix_names: Vec<String>,
+    /// System-wide queue count ceiling (`msgmni`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_queues: Option<u64>,
+    /// Per-queue byte ceiling (`msgmnb`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+    /// Per-message byte ceiling (`msgmax`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_msg_bytes: Option<u64>,
+}
+
+/// One System V semaphore set from the provider's IPC inventory:
+/// kernel identity, permission mode, semaphore count in the set,
+/// and creator uid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvSemaphoreSet {
+    pub key: i64,
+    pub id: i64,
+    pub perms: u32,
+    /// Number of semaphores in the set (`nsems`).
+    pub count: u64,
+    pub creator_uid: u32,
+}
+
+/// Named-semaphore inventory collected alongside the memory
+/// values: System V sets with counts plus POSIX semaphore names.
+/// Per-semaphore values and holding processes have no file-based
+/// enumeration source and are deliberately not claimed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SemaphoreInventory {
+    #[serde(default)]
+    pub sysv: Vec<SysvSemaphoreSet>,
+    #[serde(default)]
+    pub posix_names: Vec<String>,
+}
+
+/// One active kernel file lock from `/proc/locks`: lock type and
+/// class verbatim (`POSIX`/`ADVISORY`/...), access mode, owner pid,
+/// device:inode identity, and the locked byte range (`None` end is
+/// the kernel's `EOF` — to end of file).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileLockReadout {
+    pub lock_type: String,
+    pub lock_class: String,
+    pub mode: String,
+    pub pid: u32,
+    pub device_inode: String,
+    pub start: u64,
+    pub end: Option<u64>,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;
@@ -117,6 +222,19 @@ pub struct MemoryScalarObservations {
     /// `pswpout` counter.
     #[serde(default)]
     pub swap_out_bytes_per_sec: ScalarObservation<u64>,
+    /// Pages scanned by direct reclaim per second, derived from the
+    /// kernel's cumulative `pgscan_direct` counter (Linux vmstat).
+    /// Platforms without the counter report unavailable, never zero.
+    #[serde(default)]
+    pub direct_scan_pages_per_sec: ScalarObservation<u64>,
+    /// Compaction stalls per second, derived from the kernel's
+    /// cumulative `compact_stall` counter (Linux vmstat).
+    #[serde(default)]
+    pub compaction_stall_per_sec: ScalarObservation<u64>,
+    /// Transparent-huge-page fault allocations per second, derived
+    /// from the kernel's cumulative `thp_fault_alloc` counter.
+    #[serde(default)]
+    pub thp_fault_alloc_per_sec: ScalarObservation<u64>,
 }
 
 impl MemoryScalarObservations {
@@ -144,6 +262,15 @@ impl MemoryScalarObservations {
             swap_out_bytes_per_sec: self
                 .swap_out_bytes_per_sec
                 .retain_previous(previous.swap_out_bytes_per_sec),
+            direct_scan_pages_per_sec: self
+                .direct_scan_pages_per_sec
+                .retain_previous(previous.direct_scan_pages_per_sec),
+            compaction_stall_per_sec: self
+                .compaction_stall_per_sec
+                .retain_previous(previous.compaction_stall_per_sec),
+            thp_fault_alloc_per_sec: self
+                .thp_fault_alloc_per_sec
+                .retain_previous(previous.thp_fault_alloc_per_sec),
         }
     }
 
@@ -158,6 +285,9 @@ impl MemoryScalarObservations {
             used_rate_mib_per_sec: ScalarObservation::unavailable(failure),
             swap_in_bytes_per_sec: ScalarObservation::unavailable(failure),
             swap_out_bytes_per_sec: ScalarObservation::unavailable(failure),
+            direct_scan_pages_per_sec: ScalarObservation::unavailable(failure),
+            compaction_stall_per_sec: ScalarObservation::unavailable(failure),
+            thp_fault_alloc_per_sec: ScalarObservation::unavailable(failure),
         }
     }
 }
@@ -379,6 +509,30 @@ impl MemoryMetrics {
     pub fn current_swap_out_bytes_per_sec(&self) -> Option<u64> {
         self.scalar_observations
             .swap_out_bytes_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_direct_scan_pages_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .direct_scan_pages_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_compaction_stall_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .compaction_stall_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_thp_fault_alloc_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .thp_fault_alloc_per_sec
             .current_value()
             .copied()
     }

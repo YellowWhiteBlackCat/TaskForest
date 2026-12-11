@@ -27,6 +27,7 @@ pub(super) fn facet_controls(
             ProcessInsightFacet::Threads => "properties-facet-threads",
             ProcessInsightFacet::OpenFiles => "properties-facet-files",
             ProcessInsightFacet::Environment => "properties-facet-environment",
+            ProcessInsightFacet::MemoryMaps => "properties-facet-memory-maps",
         };
         let entity = entity.clone();
         row = row.child(elements::pill(

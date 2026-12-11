@@ -30,12 +30,19 @@ pub struct HealthFixture {
 
 pub fn health_fixture() -> HealthFixture {
     let now = 1_700_000_000_000;
-    let filesystem =
-        |mount: &str, source: &str, fs_type: &str, read_only, errors, status| FilesystemHealth {
+    let filesystem = |mount: &str,
+                      source: &str,
+                      fs_type: &str,
+                      backing_kind,
+                      read_only,
+                      errors,
+                      status|
+     -> FilesystemHealth {
+        FilesystemHealth {
             mount_point: mount.into(),
             source: Some(source.into()),
             fs_type: fs_type.into(),
-            backing_kind: FilesystemBackingKind::Unknown,
+            backing_kind,
             read_only,
             error_count: errors,
             inode_used: None,
@@ -46,7 +53,8 @@ pub fn health_fixture() -> HealthFixture {
             integrity_state: errors
                 .map(|_| DeviceState::healthy(now))
                 .unwrap_or_default(),
-        };
+        }
+    };
     let sensor = |id: &str,
                   label: &str,
                   descriptor: SensorDescriptor,
@@ -85,6 +93,7 @@ pub fn health_fixture() -> HealthFixture {
                     "/",
                     "/dev/nvme0n1p2",
                     "ext4",
+                    FilesystemBackingKind::PhysicalBlock,
                     Some(false),
                     Some(0),
                     FilesystemHealthStatus::Healthy,
@@ -93,6 +102,7 @@ pub fn health_fixture() -> HealthFixture {
                     "/srv/archive",
                     "/dev/sdb1",
                     "xfs",
+                    FilesystemBackingKind::PhysicalBlock,
                     Some(true),
                     None,
                     FilesystemHealthStatus::ReadOnly,
@@ -101,9 +111,19 @@ pub fn health_fixture() -> HealthFixture {
                     "/media/backup",
                     "/dev/sdc1",
                     "ext4",
+                    FilesystemBackingKind::PhysicalBlock,
                     Some(false),
                     Some(3),
                     FilesystemHealthStatus::ErrorsReported,
+                ),
+                filesystem(
+                    "/dev/shm",
+                    "tmpfs",
+                    "tmpfs",
+                    FilesystemBackingKind::Tmpfs,
+                    Some(false),
+                    None,
+                    FilesystemHealthStatus::Healthy,
                 ),
             ],
         },

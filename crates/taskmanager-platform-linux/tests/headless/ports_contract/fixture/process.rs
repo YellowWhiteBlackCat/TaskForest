@@ -5,10 +5,12 @@ use super::*;
 use taskforest_core::ProcessBatchIntent;
 use taskforest_core::ProcessBatchResult;
 use taskforest_core::ProcessBatchTargetResult;
+use taskforest_core::ProcessMemoryMaps;
 use taskforest_core::ProcessResourceObservations;
 use taskforest_core::ProcessSignal;
 use taskforest_core::core::process_telemetry::{ProcessEnvironment, ProcessEnvironmentEntry};
 use taskmanager_platform_provider::ProcessEnvironmentProvider;
+use taskmanager_platform_provider::ProcessMemoryMapsProvider;
 use taskmanager_test_support::ProcessItemFixtureBuilder;
 
 impl ProcessListProvider for FakeProvider {
@@ -183,6 +185,25 @@ impl ProcessEnvironmentProvider for FakeProvider {
                     value: "1".into(),
                 }],
                 truncated_count: 0,
+            },
+        })
+    }
+}
+
+impl ProcessMemoryMapsProvider for FakeProvider {
+    fn observe(
+        &mut self,
+        target: &FrozenProcessIdentity,
+        observed_at_ms: u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure> {
+        Ok(ProcessInsightSnapshot {
+            identity: ProcessIdentity {
+                pid: target.pid,
+                start_token: 7_500,
+            },
+            value: ProcessMemoryMaps {
+                state: DeviceState::healthy(observed_at_ms),
+                ..ProcessMemoryMaps::default()
             },
         })
     }

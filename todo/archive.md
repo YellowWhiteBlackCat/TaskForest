@@ -2863,3 +2863,12 @@ TaskForest-B 纳入四端官方发行矩阵；“实验前端且不进入发行�
   `[0.6.1]` 段；PR #92 已合入 `main`（`e47df0ca`）；`packaging/split-version` 的历史接管
   下界未被改动；GitHub Release `v0.6.1` 已发布（workflow `46810465036`，36 个附件）。
 - **到期检查**：本条为本窗口唯一收口任务，在 0.6.1 发布事实成立后闭合。
+
+
+## 0.7.0 门禁收口
+
+### INFRA-0703 `DONE` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：行数预算门禁与宿主权限夹具稳定化
+- 原因：line-guard 曾有六个文件超出源文件 650 / 测试文件 999 代码行预算；FUSE 挂载忽略 `chmod 000`，导致四个权限夹具无法得到预期 PermissionDenied；另外 polkit、目录权限、安装规则权限与历史 store 的测试也暴露了同类宿主依赖。
+- 处理：按 `foo.rs` + `foo/` 拆分 NSH bridge、compute collector 与硬件测试；权限夹具在挂载不尊重 mode bits 时明确跳过，不伪造失败；安装规则测试对宿主重写权限位明确跳过；历史 store 改用 rename 置换 backing directory，避免依赖 `remove_dir_all` 的挂载行为；polkit 正向 fixture 只在 secure-install 条件真实成立时验证。
+- 验收：`rust_line_guard.py --mode enforce` 0 failure；`scripts/quality/local-gates.sh quick --keep-going` clean；workspace `cargo nextest run -j 4 --locked --no-fail-fast --workspace` 7787/7787 通过、3 skipped；GPUI scoped 0.3 回归 1205/1205 通过；`cargo check --workspace --tests --locked -j 4` clean。
+- 完成提交：`ecf18294`，已通过本分支验证，待合并 `main`。未进行实机验证。

@@ -163,6 +163,12 @@ pub struct OpenFileEntry {
     /// Whether the file was unlinked from disk while held by this descriptor (`(deleted)`).
     #[serde(default)]
     pub deleted: bool,
+    /// Active `F_SEAL_*` bitmask for anonymous memory files
+    /// (`/memfd:*` targets), decoded from `fdinfo` seals. `None`
+    /// when the descriptor is not a memfd or its seals could not
+    /// be read — never a fabricated zero mask.
+    #[serde(default)]
+    pub seals: Option<u32>,
 }
 
 /// Convenience alias for [`OpenFileEntry`] consistent with `ProcessItem` / `ServiceItem` naming conventions.
@@ -177,6 +183,7 @@ impl OpenFileEntry {
             kind,
             target,
             deleted,
+            seals: None,
         }
     }
 

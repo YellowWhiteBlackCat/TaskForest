@@ -11,6 +11,12 @@ use super::Session;
 impl Session {
     /// Replace the active page-owned search query from the text widget.
     pub fn set_search(&mut self, text: &str) {
+        if self.shell.page() == AppPage::Startup {
+            // GPUI keeps the Startup query frontend-local (RootView state);
+            // the shell owns no Startup search slot.
+            self.startup_query = text.to_owned();
+            return;
+        }
         if !self.shell.search_active() {
             let slot = if self.shell.page() == AppPage::Services {
                 SearchSlot::Services

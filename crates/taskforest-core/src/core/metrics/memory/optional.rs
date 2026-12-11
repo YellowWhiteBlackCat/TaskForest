@@ -72,6 +72,14 @@ observation_group! {
         /// rather than unreadable.
         #[serde(default)]
         zfs_arc_bytes: OptionalObservation<u64>,
+        /// Dirty page-cache bytes awaiting writeback (meminfo `Dirty`).
+        /// A typed absence on platforms without the counter, never a
+        /// fabricated zero.
+        #[serde(default)]
+        dirty_bytes: OptionalObservation<u64>,
+        /// Bytes currently being written back (meminfo `Writeback`).
+        #[serde(default)]
+        writeback_bytes: OptionalObservation<u64>,
     }
 }
 
@@ -205,6 +213,18 @@ impl MemoryMetrics {
     #[must_use]
     pub fn current_zfs_arc_bytes(&self) -> Option<u64> {
         self.current_optional(&self.optional_observations.composition.zfs_arc_bytes)
+    }
+
+    /// Dirty page-cache bytes awaiting writeback, when reported.
+    #[must_use]
+    pub fn current_dirty_bytes(&self) -> Option<u64> {
+        self.current_optional(&self.optional_observations.composition.dirty_bytes)
+    }
+
+    /// Bytes currently being written back, when reported.
+    #[must_use]
+    pub fn current_writeback_bytes(&self) -> Option<u64> {
+        self.current_optional(&self.optional_observations.composition.writeback_bytes)
     }
 
     /// Total reclaimable bytes: slab-reclaimable plus the ZFS ARC.

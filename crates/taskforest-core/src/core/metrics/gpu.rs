@@ -76,6 +76,58 @@ pub struct GpuEngine {
     pub usage_pct: f32,
 }
 
+/// One process holding a GPU context on a render device, from the
+/// provider's client inventory (for example Linux DRM fdinfo). The
+/// kernel reports client identity and resident memory per open
+/// device fd; anything the provider could not read stays `None`
+/// rather than a guessed zero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuClientProcess {
+    pub pid: u32,
+    pub process_name: Option<String>,
+    /// Render-device node the context is open on (`/dev/dri/renderD128`).
+    pub device: Option<String>,
+    /// Provider-reported client/context identity (for example the
+    /// DRM `drm-client-id` value) when the kernel exposes one.
+    pub client_id: Option<String>,
+    /// Resident GPU memory exactly as the kernel fdinfo reports it
+    /// for this client (bytes on drivers exposing a memory key).
+    pub memory_bytes: Option<u64>,
+}
+
+/// One kernel-reported GPU reset counter for one DRM device: the
+/// counter file name and its exact value (for example amdgpu
+/// `reset_count`, i915 `error` reset count). Devices whose driver
+/// exposes no counter contribute no readout — never a fabricated 0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuResetReadout {
+    /// DRM card name (`card0`).
+    pub device: String,
+    /// Counter source as the kernel names it (`reset_count`, ...).
+    pub source: String,
+    pub count: u64,
+}
+
+/// One DRM device's PCIe link readout as the kernel reports it:
+/// negotiated link speed and width verbatim (for example
+/// `16.0 GT/s PCIe` and `x16`) beside the device maximums from
+/// `max_link_speed`/`max_link_width`. A side the kernel does not
+/// expose stays `None`; a device exposing none of the four files
+/// contributes no readout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuLinkReadout {
+    /// DRM card name (`card0`).
+    pub device: String,
+    pub link_speed: Option<String>,
+    pub link_width: Option<String>,
+    /// Device maximum link speed verbatim when exposed.
+    #[serde(default)]
+    pub max_link_speed: Option<String>,
+    /// Device maximum link width verbatim when exposed.
+    #[serde(default)]
+    pub max_link_width: Option<String>,
+}
+
 /// One finite per-engine utilization value retained by correlated history.
 /// This is separate from [`GpuEngine`] so history owns an immutable,
 /// provider-neutral point rather than retaining a mutable snapshot row.

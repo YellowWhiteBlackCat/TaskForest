@@ -66,6 +66,7 @@ VERSIONS = {
 TARGETS = {
     "core",
     "gpui",
+    "nsh",
     "iced",
     "tui",
     "bevy",

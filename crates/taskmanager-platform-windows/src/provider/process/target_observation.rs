@@ -293,6 +293,8 @@ impl ProcessNetworkProvider for WinProcessNetworkProvider {
                     state,
                     provider_key: None,
                     rtt_ms: None,
+                    recv_queue_bytes: None,
+                    send_queue_bytes: None,
                 });
             }
 

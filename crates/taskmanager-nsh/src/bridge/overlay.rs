@@ -52,14 +52,14 @@ pub(super) fn overlay_info(pending: &PendingConfirmation, services: &[ServiceIte
                     "common.disable",
                 ),
                 ServiceAction::Start => (
-                    "svc.confirm_stop_title",
-                    "svc.confirm_stop_message",
+                    "svc.confirm_start_title",
+                    "svc.confirm_start_message",
                     "svc.start",
                 ),
                 ServiceAction::Enable => (
-                    "svc.confirm_stop_title",
-                    "svc.confirm_stop_message",
-                    "common.enable",
+                    "svc.confirm_enable_title",
+                    "svc.confirm_enable_message",
+                    "svc.enable",
                 ),
                 ServiceAction::ReloadDaemon => (
                     "svc.confirm_stop_title",

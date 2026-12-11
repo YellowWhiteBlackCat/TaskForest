@@ -58,6 +58,38 @@ decision, backend selection, and feature policy live in
 (`#![forbid(unsafe_code)]`), ships no `ui-*` feature, and enters the shared
 CLI harness as values only (ADR-051).
 
+### GPUI 0.3 offline regression matrix (NSH-0702)
+
+GPUI frontend on official `gpui` 0.3.0; NSH backend chain (`gpui-fast`
+0.1.22) still on the `gpui-pre` 0.3.16 line. Headless evidence only; real-device
+capture parity is the separate manual ledger `RECV-0703` and never blocks
+this matrix. Re-run:
+
+```bash
+cargo nextest run --locked -p taskmanager-gpui -p taskmanager-ui-contract -p taskmanager-ui -j 4
+cargo nextest run --locked -p taskmanager-nsh -j 4
+```
+
+| Surface | GPUI pure builders / tests | NSH census counterparts |
+| --- | --- | --- |
+| Applications + properties | `processes_view` rows, properties facets | `bridge_census_tests.rs`, `bridge_tests.rs` |
+| Performance (per device) | `perf_views`, CPU/GPU/memory details | `bridge_sidebar_tests.rs`, `bridge_census_tests.rs` |
+| Services + log feed | services rows, log stream gates | `bridge_census_tests.rs`, `bridge_pages_tests.rs` |
+| Startup + boot timeline | `startup_view`, `boot_evidence` deltas | `bridge_pages_tests.rs` (filter, waterfall, baseline deltas) |
+| Users | users six-column census | `bridge_pages_tests.rs` |
+| System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
+| Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
+
+Snapshot of record (Stage 89, headless only): `taskmanager-nsh` 169/169
+green and `taskmanager-ui-contract` 207/207 green; the earlier recorded
+GPUI scoped batch (1205/1205 across `taskmanager-gpui` +
+`taskmanager-ui-contract` + `taskmanager-ui`) was last re-verified at
+Stage 44 and has not been re-run end to end since the official `gpui`
+0.3.0 migration landed. Real-device capture parity stays the separate
+manual ledger `RECV-0703`; nothing in this matrix claims it. The three
+migrated window-open sites stay spawned tasks (Stage 0); a synchronous
+`open_window` call there is a regression this matrix exists to catch.
+
 ## Module map
 
 ```text
@@ -65,6 +97,11 @@ src/main.rs            taskforest-n binary shim
 src/lib.rs             product entry (`run_cli`) and GPUI-host launch
 src/root.rs            NSH root component (pages, tick loop, lists)
 src/root/bars.rs       dialog/about/alerts/properties action bars
+src/root/bars/         per-page action bars (proc menu/status, alerts,
+                       events, saved views, columns, services, startup,
+                       system, users, hardware copy)
+src/root/hardware_cards.rs graphical Hardware cards over the card view
+src/root/page_text.rs  System page text bodies (dashboard/health)
 src/root/run_bars.rs   Run Task and CPU-affinity bars
 src/root/settings_bar.rs Settings axes over the owner snapshot
 src/root/sidebar.rs    Performance device sidebar and width drag
@@ -74,14 +111,28 @@ src/root/sort_header.rs column headers, sort clicks, drag handles
 src/root/table.rs      horizontally scrolling 16-column table band
 src/bridge.rs          session (shell + platform client) and view model
 src/bridge/actions.rs  bar actions, config intake, command submission
+src/bridge/alert_events.rs alert-event center + read-through state
+src/bridge/alert_rules.rs  alert-rules manager folds + shell edit seam
+src/bridge/batch_history.rs completed batch folds + history export
 src/bridge/cells.rs    process-row cell formatting and series tails
 src/bridge/columns.rs  column band, width resolution, drag state
 src/bridge/devices.rs  sidebar devices, selection, width/hover state
+src/bridge/hardware_tiles.rs parameter tile rows; hardware_view.rs card view
+src/bridge/health.rs   containers + filesystem/sensor health text
 src/bridge/input.rs    keyboard + search input routing into the shell
+src/bridge/notifications.rs desktop alert-notification drain + submit
 src/bridge/overlay.rs  pending-confirmation copy projection
+src/bridge/perf.rs     performance detail projections (perf/ per device)
 src/bridge/projections.rs history/alerts/disk/list row builders, sparkline
 src/bridge/properties.rs process-properties details folding
+src/bridge/saved_views.rs saved process-view presets + transfer feedback
+src/bridge/series.rs   chart series folds (GPU engines, histories)
+src/bridge/service_details.rs service filter/details/log copy+export folds
 src/bridge/settings_axes.rs settings axes (mode/contrast/units/graphs/privileges)
+src/bridge/startup.rs  startup rows, boot waterfall + baseline deltas
+src/bridge/system.rs   System sections (Dashboard/Hardware/Health) rows
+src/bridge/users.rs    Users rows
+src/bridge/viewmodel.rs per-tick ViewModel assembly from the store
 src/theme_binding.rs   taskmanager-theme palette → NSH token binding
 ```
 
@@ -95,13 +146,24 @@ src/theme_binding.rs   taskmanager-theme palette → NSH token binding
   The settings bar says so via the owner unavailable-mode copy instead
   of claiming an effect. Density binds row leading, motion binds
   dialog animation, and interface size binds the root text size.
-- Feature coverage is declared in `src/feature_coverage.rs`: the six census
-  features (handle/thread enumeration, fd-limit saturation, ancestor
-  lineage, service lifecycle control, dependency DAG) are `Ported` with
-  committed evidence anchors; most remaining facets render through the
-  shared properties/text projections and are declared `Divergent` until
-  their dedicated GPUI surfaces are replicated; the twelve GPU-detail/NPU
-  features and the twenty-three shared roadmap gaps are `Unsupported`.
+- Feature coverage is declared in `src/feature_coverage.rs` (225 features:
+  120 `Ported`, 93 `Divergent`, 12 `Unsupported` as of Stage 89). A feature
+  is `Ported` only when this crate renders the shared projection facet that
+  backs it with matching semantics; a fact that reaches NSH only through a
+  summary text projection stays `Divergent`; the twelve `Unsupported`
+  features (`NpuInferenceTelemetry`, `HandleReversePathSearch`,
+  `UnresponsiveAppDetection`, `DbusServiceTopology`, `DbusIntrospection`,
+  `PipeDeadlockDiagnosis`, `PmuCounterAbstraction`,
+  `SyscallDistributionProfiling`, `SlowSyscallTrap`, `CpuFlameGraph`,
+  `TimeTravelScrubber`, `HistoryChartImageExport`) have no NSH surface yet.
+  Those twelve declarations are the whole NSH `Missing` census: twelve
+  features times the three platform axes are the 36 cells the platform
+  gate's NSH ceiling records. A `Divergent` -> `Ported` promotion moves a
+  cell from `Partial` to `Ready`; it never changes that ceiling.
+  Three systematic sweeps (owner-data token greps, spec-field presence,
+  provider-semantics checks) found no remaining `Divergent`/`Unsupported`
+  feature with a bindable owner data lane — each promotion above was
+  locked by a dedicated-surface test before its declaration moved.
   Sidebar device icons bind the owner SVG assets; their tint follows the
   backend's `currentColor` handling, which headless rendering cannot
   visually verify.

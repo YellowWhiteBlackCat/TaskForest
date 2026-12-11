@@ -37,7 +37,7 @@ use zhuge_ui_tokens::StatusColors;
 
 /// The optical-glass capability of the locked GPUI renderer.
 ///
-/// `gpui-pre 0.3.10` exposes no sampleable lower composite or backdrop
+/// `gpui 0.3.0` exposes no sampleable lower composite or backdrop
 /// primitive, so the production renderer reports no optical capability. This
 /// remains [`OpticalGlassCapability::UNSUPPORTED`] until an upstream release
 /// passes the documented P0 gate without a vendor/fork/patch.

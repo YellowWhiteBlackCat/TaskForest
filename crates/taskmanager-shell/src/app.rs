@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::presentation::ProcessLifecycleEvent;
 use crate::system_timeline::project_timeline;
 use taskforest_contract::{CapabilityId, CapabilitySnapshot, CapabilityStatus, RequestId};
 use taskforest_core::core::source::SourceStatus;
@@ -136,6 +137,10 @@ pub struct SystemProjectionStore {
     pub hardware_source: Option<Vec<SourceStatus>>,
     /// One immutable process snapshot shared by all frontend adapters.
     pub processes: Option<Arc<Vec<ProcessItem>>>,
+    /// Bounded lifecycle trace derived by diffing successive process
+    /// snapshots (oldest first). Renderer-neutral data truth: every
+    /// frontend may project it; none re-derives it.
+    pub process_lifecycle_events: std::collections::VecDeque<ProcessLifecycleEvent>,
     /// Timestamp of the accepted process snapshot that supplied `processes`.
     /// Zero until the first snapshot arrives. Aggregate consumers pass this
     /// value as `observed_at_ms`; the system snapshot refreshes on its own

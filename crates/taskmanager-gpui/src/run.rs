@@ -21,7 +21,7 @@ fn run_demo(app_id: Option<String>) {
         frontend = product::GPUI_NAME,
         "Starting TaskForest demo frontend..."
     );
-    gpui::application()
+    gpui_platform::application()
         .with_assets(TaskManagerAssets)
         .run(move |cx: &mut App| {
             crate::gpui_app::init_demo(cx, app_id);
@@ -41,7 +41,7 @@ fn run_production(app_id: Option<String>) {
     let local_time_rules = host.local_time_rules();
     let platform_factory = host.clone();
 
-    gpui::application()
+    gpui_platform::application()
         .with_assets(TaskManagerAssets)
         .run(move |cx: &mut App| {
             if let Err(composition_error) = crate::gpui_app::init(

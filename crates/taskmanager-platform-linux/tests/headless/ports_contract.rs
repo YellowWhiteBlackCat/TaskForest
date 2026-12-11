@@ -55,14 +55,15 @@ use taskmanager_platform_provider::{
     MemoryTelemetryProvider, MsrReadoutProvider, NetworkTelemetryProvider, NpuInventoryProvider,
     PowerSupplyProvider, ProcessAffinityControlProvider, ProcessAffinityProvider,
     ProcessControlProvider, ProcessEnvironmentProvider, ProcessGpuProvider,
-    ProcessIsolationProvider, ProcessListProvider, ProcessNetworkEscalationProvider,
-    ProcessNetworkProvider, ProcessOpenFilesProvider, ProcessResourceControlProvider,
-    ProcessResourcesProvider, ProcessThreadsProvider, RaplPowerProvider, ResourceRevealProvider,
-    SensorProvider, ServiceControlProvider, ServiceDependenciesProvider, ServiceInventoryProvider,
-    ServiceLogSnapshotProvider, ServiceLogStreamProvider, SessionControlProvider,
-    SessionInventoryProvider, SmartSelfTestControlProvider, SmartSelfTestObservationProvider,
-    SmbiosMemoryProvider, StartupControlProvider, StartupEvidenceProvider,
-    StartupInventoryProvider, StorageTelemetryProvider, UrlOpenProvider,
+    ProcessIsolationProvider, ProcessListProvider, ProcessMemoryMapsProvider,
+    ProcessNetworkEscalationProvider, ProcessNetworkProvider, ProcessOpenFilesProvider,
+    ProcessResourceControlProvider, ProcessResourcesProvider, ProcessThreadsProvider,
+    RaplPowerProvider, ResourceRevealProvider, SensorProvider, ServiceControlProvider,
+    ServiceDependenciesProvider, ServiceInventoryProvider, ServiceLogSnapshotProvider,
+    ServiceLogStreamProvider, SessionControlProvider, SessionInventoryProvider,
+    SmartSelfTestControlProvider, SmartSelfTestObservationProvider, SmbiosMemoryProvider,
+    StartupControlProvider, StartupEvidenceProvider, StartupInventoryProvider,
+    StorageTelemetryProvider, UrlOpenProvider,
 };
 
 #[path = "ports_contract/fixture.rs"]

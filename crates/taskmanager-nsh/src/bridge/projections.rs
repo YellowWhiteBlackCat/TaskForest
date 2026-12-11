@@ -5,9 +5,7 @@
 
 use taskforest_core::core::alerts::Alert;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
-use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::smart::SmartSelfTestKind;
-use taskforest_core::core::startup::StartupEntry;
 use taskmanager_app_host::HistoryFrontendRuntime;
 use taskmanager_application::ApplicationHistoryStatus;
 use taskmanager_application::ProcessAffinityReady;
@@ -27,11 +25,13 @@ use taskmanager_shell::presentation::privilege_center::PrivilegeCenterInputs;
 use taskmanager_shell::presentation::smart::self_test_supported;
 use zhuge_ui_core::value::interval_fraction;
 
-use taskmanager_theme::tokens::{RowDensity, UiSize};
-
 use super::columns::{table_width, visible_columns};
-pub(super) use super::service_details::service_details_text;
+pub(super) use super::service_details::{service_details_text, service_rows};
 use super::{ListRow, MAX_ROWS};
+
+mod theme;
+
+pub(super) use theme::{density_line_height, theme_key, ui_font_size};
 
 /// Unicode block sparkline of the last samples, scaled to their own max.
 /// Empty history yields an empty string; all-zero yields a flat line.
@@ -44,10 +44,8 @@ pub fn sparkline(samples: &[f32]) -> String {
         samples
     };
     let mut peak = 0.0_f32;
-    for sample in window {
-        if *sample > peak {
-            peak = *sample;
-        }
+    for &sample in window {
+        peak = peak.max(sample);
     }
     if peak <= 0.0 {
         return RAMP[0].to_string().repeat(window.len());
@@ -135,66 +133,6 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
                 } else {
                     "—"
                 },
-            ),
-            enabled: false,
-        })
-        .collect()
-}
-
-/// Bound visible service rows in shared sort/query order.
-pub(super) fn service_rows(shell: &ShellApp) -> Vec<ListRow> {
-    shell
-        .visible_services()
-        .iter()
-        .take(MAX_ROWS)
-        .map(|service| ListRow {
-            key: service.id.as_str().to_owned(),
-            title: service.name.clone(),
-            detail: format!(
-                "{} · {}",
-                service.active_state,
-                trunc(&service.description, 40)
-            ),
-            enabled: false,
-        })
-        .collect()
-}
-
-/// Bound startup inventory rows.
-pub(super) fn startup_rows(entries: &[StartupEntry]) -> Vec<ListRow> {
-    entries
-        .iter()
-        .take(MAX_ROWS)
-        .map(|entry| ListRow {
-            key: entry.locator.as_str().to_owned(),
-            title: entry.name.clone(),
-            detail: format!(
-                "{} · {}",
-                t(if entry.enabled {
-                    "common.enabled"
-                } else {
-                    "common.disabled"
-                }),
-                trunc(&entry.exec, 40)
-            ),
-            enabled: entry.enabled,
-        })
-        .collect()
-}
-
-/// Bound login-session rows.
-pub(super) fn session_rows(sessions: &[SessionItem]) -> Vec<ListRow> {
-    sessions
-        .iter()
-        .take(MAX_ROWS)
-        .map(|session| ListRow {
-            key: session.id.as_str().to_owned(),
-            title: session.user.clone(),
-            detail: format!(
-                "uid {} · {} · {}",
-                session.uid,
-                session.seat.as_deref().unwrap_or("—"),
-                session.tty.as_deref().unwrap_or("—")
             ),
             enabled: false,
         })
@@ -375,6 +313,7 @@ fn append_perf_sample(
     shell: &ShellApp,
     gpu_history: &mut std::collections::VecDeque<f32>,
     net_history: &mut std::collections::VecDeque<f32>,
+    gpu_memory_histories: &mut std::collections::HashMap<String, std::collections::VecDeque<f32>>,
 ) {
     let Some(snapshot) = shell.projection().snapshot.as_ref() else {
         return;
@@ -406,6 +345,16 @@ fn append_perf_sample(
             net_history.pop_front();
         }
     }
+    for gpu in &snapshot.gpu {
+        let sample = super::series::gpu_memory_percent(gpu).unwrap_or(f32::NAN);
+        let history = gpu_memory_histories
+            .entry(gpu.device_id.clone())
+            .or_default();
+        history.push_back(sample);
+        while history.len() > 120 {
+            history.pop_front();
+        }
+    }
 }
 
 /// Append one sample per distinct snapshot stamp (drain path).
@@ -413,6 +362,7 @@ pub(super) fn record_perf_sample(
     shell: &ShellApp,
     gpu_history: &mut std::collections::VecDeque<f32>,
     net_history: &mut std::collections::VecDeque<f32>,
+    gpu_memory_histories: &mut std::collections::HashMap<String, std::collections::VecDeque<f32>>,
     last_stamp: &mut u64,
 ) {
     let stamp = shell
@@ -424,7 +374,7 @@ pub(super) fn record_perf_sample(
         return;
     }
     *last_stamp = stamp;
-    append_perf_sample(shell, gpu_history, net_history);
+    append_perf_sample(shell, gpu_history, net_history, gpu_memory_histories);
 }
 
 /// Seed demo histories with one sample from the fixture snapshot.
@@ -433,17 +383,24 @@ pub(super) fn demo_perf_histories(
 ) -> (
     std::collections::VecDeque<f32>,
     std::collections::VecDeque<f32>,
+    std::collections::HashMap<String, std::collections::VecDeque<f32>>,
     u64,
 ) {
     let mut gpu_history = std::collections::VecDeque::new();
     let mut net_history = std::collections::VecDeque::new();
-    append_perf_sample(shell, &mut gpu_history, &mut net_history);
+    let mut gpu_memory_histories = std::collections::HashMap::new();
+    append_perf_sample(
+        shell,
+        &mut gpu_history,
+        &mut net_history,
+        &mut gpu_memory_histories,
+    );
     let stamp = shell
         .projection()
         .snapshot
         .as_ref()
         .map_or(0, |snapshot| snapshot.timestamp_ms);
-    (gpu_history, net_history, stamp)
+    (gpu_history, net_history, gpu_memory_histories, stamp)
 }
 
 /// Fold one ready affinity state into editor text.
@@ -582,34 +539,6 @@ pub(super) fn chart_dialog_info(
     }
 }
 
-/// Combined skin/font/mode/contrast theme key bound by the root
-/// token rebind.
-pub(super) fn theme_key(config: &taskforest_core::config::Config) -> String {
-    format!(
-        "{}|{}|{}|{}|{}",
-        config.skin,
-        config.ui_font,
-        config.mono_font,
-        config.mode,
-        if config.hc { "1" } else { "0" }
-    )
-}
-
-/// Body font size for the persisted UI-size token.
-pub(super) fn ui_font_size(config: &taskforest_core::config::Config) -> f32 {
-    UiSize::from_config_token(&config.ui_size)
-        .body_font_size()
-        .0
-}
-
-/// Body line height for the persisted row-density token.
-pub(super) fn density_line_height(config: &taskforest_core::config::Config) -> f32 {
-    RowDensity::from_config_token(&config.density)
-        .unwrap_or(RowDensity::Comfortable)
-        .line_height()
-        .0
-}
-
 /// The failed-session view model (typed absence everywhere).
 pub(super) fn failed_view_model(error: String) -> super::ViewModel {
     let defaults = taskforest_core::config::Config::default();
@@ -621,8 +550,39 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         page: super::PageKind::Applications,
         rows: Vec::new(),
         services: Vec::new(),
+        service_filter: "all".to_owned(),
+        service_log_level_label: String::new(),
+        service_log_time_label: String::new(),
+        service_log_paused: false,
+        service_log_follow: false,
+        service_log_copy_feedback: None,
+        service_log_export_notice: None,
+        snapshot_export_notice: None,
         startup: Vec::new(),
+        startup_filter: "all".to_owned(),
+        startup_source_notice: None,
+        startup_source_retryable: false,
+        startup_boot_lines: Vec::new(),
+        startup_boot_total_ms: None,
+        startup_boot_segments: Vec::new(),
         sessions: Vec::new(),
+        sessions_source_notice: None,
+        sessions_source_retryable: false,
+        session_status_line: String::new(),
+        system_section: "dashboard".to_owned(),
+        system_body: String::new(),
+        hardware_view: None,
+        dashboard_window: "history-15m".to_owned(),
+        dashboard_coverage: String::new(),
+        dashboard_cpu_series: Vec::new(),
+        dashboard_memory_series: Vec::new(),
+        dashboard_disk_series: Vec::new(),
+        dashboard_network_series: Vec::new(),
+        dashboard_visible_metrics: Vec::new(),
+        dashboard_can_page_previous: false,
+        dashboard_can_page_next: false,
+        dashboard_selection_metric: "cpu".to_owned(),
+        dashboard_selection_latest: true,
         overlay: None,
         list_cursor: 0,
         about: None,
@@ -635,6 +595,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         motion_token: String::new(),
         text_rendering: String::new(),
         columns,
+        column_toggles: None,
         table_width,
         gray_zero_values: defaults.gray_zero_values,
         show_cpu: defaults.show_cpu,
@@ -653,6 +614,14 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         health: None,
         properties: None,
         alerts: None,
+        alert_rules: None,
+        alert_transfer_feedback: None,
+        alert_events: None,
+        alert_events_filter: String::new(),
+        alert_events_unread: 0,
+        saved_views: None,
+        saved_view_transfer_feedback: None,
+        saved_view_notice: None,
         disk_rows: Vec::new(),
         device_rows: Vec::new(),
         sort_text: String::new(),
@@ -668,13 +637,39 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         affinity_draft: String::new(),
         chart_dialog: None,
         gpu_series: Vec::new(),
+        gpu_memory_series: Vec::new(),
         net_series: Vec::new(),
         disk_series: Vec::new(),
+        disk_read_series: Vec::new(),
+        disk_write_series: Vec::new(),
+        net_rx_series: Vec::new(),
+        net_tx_series: Vec::new(),
+        disk_lane_peak: 0.0,
+        net_lane_peak: 0.0,
+        swap_series: Vec::new(),
+        has_swap: false,
+        per_core_series: Vec::new(),
+        battery_series: Vec::new(),
+        battery_power_series: Vec::new(),
+        fan_series: Vec::new(),
+        fan_temperature_series: Vec::new(),
+        fan_peak: 1000.0,
+        gpu_engine_series: Vec::new(),
+        disk_aggregate_series: Vec::new(),
+        disk_partition_lines: Vec::new(),
+        disk_usage_lines: Vec::new(),
+        disk_usage_mounts: Vec::new(),
+        disk_usage_scanning: false,
+        disk_usage_entries: Vec::new(),
+        smart_details: None,
+        smart_visible: false,
+        perf_detail: None,
         cpu_spark: String::new(),
         mem_spark: String::new(),
         cpu_series: Vec::new(),
         mem_series: Vec::new(),
         total_processes: None,
+        uninterruptible_summary: None,
         cpu_percent: None,
         mem_used_percent: None,
         uptime_secs: None,
@@ -683,5 +678,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         selected_detail: None,
         search_query: String::new(),
         search_active: false,
+        proc_status_filter: "all".to_owned(),
+        proc_action_feedback: None,
     }
 }

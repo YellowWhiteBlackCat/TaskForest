@@ -27,6 +27,7 @@ mod facets;
 pub mod gpu;
 pub mod gpu_engines;
 pub mod isolation;
+pub mod memory_maps;
 // The AF_PACKET attribution join consumes the Linux-only boundary crate; the
 // rest of this telemetry hub compiles on every target.
 #[cfg(target_os = "linux")]
@@ -36,7 +37,10 @@ pub mod open_files;
 pub mod resources;
 pub mod threads;
 
-pub use facets::{ProcessEnvironmentCollector, ProcessOpenFilesCollector, ProcessThreadsCollector};
+pub use facets::{
+    ProcessEnvironmentCollector, ProcessMemoryMapsCollector, ProcessOpenFilesCollector,
+    ProcessThreadsCollector,
+};
 pub(crate) use facets::{
     ProcessGpuCollector, ProcessIsolationCollector, ProcessNetworkCollector,
     ProcessResourcesCollector, SharedAccountingBackend,

@@ -94,7 +94,8 @@ pub use engine::process::telemetry::{
     ProcessNetworkAccountingBackend, ProcessNetworkRateTracker,
 };
 pub use engine::process::telemetry::{
-    ProcessEnvironmentCollector, ProcessOpenFilesCollector, ProcessThreadsCollector,
+    ProcessEnvironmentCollector, ProcessMemoryMapsCollector, ProcessOpenFilesCollector,
+    ProcessThreadsCollector,
 };
 #[cfg(feature = "test-support")]
 pub use engine::process::{

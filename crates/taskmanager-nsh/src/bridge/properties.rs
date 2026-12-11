@@ -1,7 +1,19 @@
 //! Process-properties text folded from the owner details VM.
 //!
-//! Field order and label keys mirror the GPUI details renderer; values
-//! come from `process_details_rows_with_local_time` verbatim.
+//! Field order and label keys mirror the GPUI details renderer exactly:
+//! the Overview section (18 fields, `OVERVIEW_FIELDS` parity), the fields
+//! the GPUI Performance section graphs as current values, and the Command
+//! section's location fields. Values come from
+//! `process_details_rows_with_local_time` verbatim; missing values render
+//! the shared owner dash, never a fabricated zero.
+//!
+//! The Insights section replicates the GPUI facet cards' formatters one
+//! for one (network connections/throughput, GPU devices + engines,
+//! resources, isolation, threads, open files, environment), so a field
+//! the GPUI card paints is painted here with the same spelling. GPUI's
+//! readiness contract is unary per facet (Pending renders the loading
+//! panel, Unavailable renders the typed reason); NSH additionally
+//! suffixes the ready count, which is presentation, not semantics.
 
 use std::sync::Arc;
 
@@ -11,20 +23,26 @@ use taskforest_core::core::time::LocalTimeRulesObservation;
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::t;
 use taskmanager_application::process_details_vm::{
-    ProcessDetailsField, process_details_rows_with_local_time,
+    DetailValue, ProcessDetailsField, detail_value, process_details_rows_with_local_time,
 };
 use taskmanager_application::{
-    ProcessInsightFacet, ProcessInsightFacetState, ProcessInsightUnavailable,
-    ProjectedProcessInsights, project_process_resources,
+    ProcessInsightFacet, ProcessInsightFacetState, ProjectedProcessInsights,
 };
 use taskmanager_shell::presentation::{
-    format_open_files_saturation, observed_precise_percentage, process_insight_facet_label,
-    process_resource_rows,
+    handle_leak_trend_summary, memory_leak_trend_summary, missing_value,
 };
 
-/// Properties-bar field order with owner locale label keys, mirroring
-/// the GPUI details renderer's Overview + Command sections.
-const DETAILS_FIELDS: [(ProcessDetailsField, &str); 21] = [
+mod facets;
+
+use facets::{
+    environment_facet_text, facet_text, gpu_facet_text, isolation_facet_text,
+    memory_maps_facet_text, network_facet_text, open_files_facet_text, resources_facet_text,
+    threads_facet_text,
+};
+
+/// The GPUI Overview section's field order (label keys + VM fields),
+/// mirroring `OVERVIEW_FIELDS` in the GPUI chrome renderer one for one.
+const OVERVIEW_FIELDS: [(ProcessDetailsField, &str); 18] = [
     (ProcessDetailsField::Name, "common.name"),
     (ProcessDetailsField::Pid, "proc.pid"),
     (ProcessDetailsField::ParentPid, "prop.parent_pid"),
@@ -49,9 +67,28 @@ const DETAILS_FIELDS: [(ProcessDetailsField, &str); 21] = [
         "proc.cancelled_write",
     ),
     (ProcessDetailsField::StartTime, "prop.start_time"),
+];
+
+/// The remaining named detail fields, in the owner VM's canonical order.
+/// GPUI graphs the CPU/Memory/Disk current values from its Performance
+/// section and shows the Command section's location fields; NSH's text
+/// surface paints the same fields so no fact the GPUI dialog shows is
+/// absent here. The container badge and the cumulative disk totals are
+/// the only VM fields no GPUI section paints as a value row today; they
+/// are included so the text surface never hides a fact the VM folded.
+const EXTRA_FIELDS: [(ProcessDetailsField, &str); 12] = [
+    (ProcessDetailsField::Container, "proc.container"),
+    (ProcessDetailsField::Cpu, "common.cpu"),
+    (ProcessDetailsField::Memory, "common.memory"),
+    (ProcessDetailsField::Fds, "proc.fds"),
+    (ProcessDetailsField::Nice, "proc.nice"),
+    (ProcessDetailsField::CpuTime, "proc.cpu_time"),
+    (ProcessDetailsField::DiskReadRate, "proc.disk_read"),
+    (ProcessDetailsField::DiskWriteRate, "proc.disk_write"),
+    (ProcessDetailsField::DiskReadTotal, "proc.disk_read_total"),
+    (ProcessDetailsField::DiskWriteTotal, "proc.disk_write_total"),
     (ProcessDetailsField::Exe, "prop.location"),
     (ProcessDetailsField::Cmdline, "prop.command_line"),
-    (ProcessDetailsField::Cpu, "common.cpu"),
 ];
 
 /// Unit preferences projected from the owner configuration snapshot.
@@ -87,13 +124,18 @@ pub(super) fn properties_text(
             &LocalTimeRulesObservation::unsupported(0),
         );
         let mut out = target.name.clone();
-        for (field, key) in DETAILS_FIELDS {
-            let value = vm
-                .iter()
-                .find(|row| row.field == field)
-                .and_then(|row| row.value.as_str())
-                .unwrap_or("—");
+        for (field, key) in OVERVIEW_FIELDS.iter().chain(EXTRA_FIELDS.iter()) {
+            let value = match detail_value(&vm, *field) {
+                DetailValue::Text(text) => text.clone(),
+                DetailValue::Missing => missing_value(),
+            };
             out.push_str(&format!("\n{}: {}", t(key), value));
+        }
+        if let Some(trend) = memory_leak_trend_summary(&item.mem_history) {
+            out.push_str(&format!("\n{}: {}", t("proc_insights.memory_trend"), trend));
+        }
+        if let Some(trend) = handle_leak_trend_summary(&item.handle_history) {
+            out.push_str(&format!("\n{}: {}", t("proc_insights.handle_trend"), trend));
         }
         if let Some(insights) = insights.filter(|projection| projection.target == *target) {
             let mut ready = 0_usize;
@@ -103,154 +145,61 @@ pub(super) fn properties_text(
                 }
                 out.push_str(&format!("\n{text}"));
             };
-            let saturation = match (&insights.open_files, &insights.resources) {
-                (
-                    ProcessInsightFacetState::Current(open_files),
-                    ProcessInsightFacetState::Current(resources),
-                ) => {
-                    let projected = project_process_resources(resources);
-                    format_open_files_saturation(
-                        open_files.entries.len() as u64,
-                        projected.open_files_soft_limit,
-                        projected.open_files_hard_limit,
-                        "∞",
-                    )
-                }
-                _ => None,
-            };
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::Network,
                 &insights.network,
-                |snapshot| {
-                    format!(
-                        "{} · ↓{} ↑{}",
-                        snapshot.connections.len(),
-                        snapshot
-                            .rx_bytes_per_sec
-                            .map_or_else(|| "—".to_owned(), |value| value.to_string()),
-                        snapshot
-                            .tx_bytes_per_sec
-                            .map_or_else(|| "—".to_owned(), |value| value.to_string()),
-                    )
-                },
+                |snapshot| network_facet_text(snapshot, prefs),
             );
             facet(text, is_ready);
             let (text, is_ready) =
                 facet_text(ProcessInsightFacet::Gpu, &insights.gpu, |snapshot| {
-                    format!("{} · {:?}", snapshot.devices.len(), snapshot.state)
+                    gpu_facet_text(snapshot, prefs)
                 });
             facet(text, is_ready);
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::Resources,
                 &insights.resources,
-                |snapshot| {
-                    process_resource_rows(snapshot)
-                        .iter()
-                        .take(4)
-                        .map(|(label, value)| format!("{label} {value}"))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                },
+                |snapshot| resources_facet_text(snapshot, prefs),
             );
             facet(text, is_ready);
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::Isolation,
                 &insights.isolation,
-                |snapshot| {
-                    format!(
-                        "{} · {} · {}",
-                        snapshot
-                            .kind
-                            .as_ref()
-                            .map_or_else(|| "—".to_owned(), |kind| format!("{kind:?}")),
-                        snapshot.container_id.as_deref().unwrap_or("—"),
-                        snapshot
-                            .sandboxed
-                            .map_or_else(|| "—".to_owned(), |value| value.to_string()),
-                    )
-                },
+                isolation_facet_text,
             );
             facet(text, is_ready);
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::Threads,
                 &insights.threads,
-                |snapshot| {
-                    let rows = snapshot
-                        .threads
-                        .iter()
-                        .take(3)
-                        .map(|thread| {
-                            let cpu = observed_precise_percentage(thread.cpu_percent);
-                            format!("{} {cpu}", thread.tid)
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" · ");
-                    if rows.is_empty() {
-                        snapshot.threads.len().to_string()
-                    } else {
-                        format!("{} · {rows}", snapshot.threads.len())
-                    }
-                },
+                threads_facet_text,
             );
             facet(text, is_ready);
+            let open_files_resources = match &insights.resources {
+                ProcessInsightFacetState::Current(resources) => Some(resources),
+                ProcessInsightFacetState::Pending | ProcessInsightFacetState::Unavailable(_) => {
+                    None
+                }
+            };
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::OpenFiles,
                 &insights.open_files,
-                |snapshot| {
-                    let count_label = saturation
-                        .clone()
-                        .unwrap_or_else(|| snapshot.entries.len().to_string());
-                    let mut text = format!("{count_label} · {}", snapshot.unreadable_count);
-                    for entry in snapshot.entries.iter().take(4) {
-                        text.push_str(&format!("\n{} {}", entry.fd, entry.target_or("—")));
-                    }
-                    text
-                },
+                |snapshot| open_files_facet_text(snapshot, open_files_resources),
             );
             facet(text, is_ready);
             let (text, is_ready) = facet_text(
                 ProcessInsightFacet::Environment,
                 &insights.environment,
-                |snapshot| {
-                    format!(
-                        "{} · {}",
-                        snapshot
-                            .working_directory
-                            .as_ref()
-                            .map_or_else(|| "—".to_owned(), |path| path.display().to_string()),
-                        snapshot.entries.len(),
-                    )
-                },
+                environment_facet_text,
             );
             facet(text, is_ready);
-            out.push_str(&format!("\n{}: {ready}/7", t("prop.insights")));
+            let (text, is_ready) = facet_text(
+                ProcessInsightFacet::MemoryMaps,
+                &insights.memory_maps,
+                memory_maps_facet_text,
+            );
+            facet(text, is_ready);
+            out.push_str(&format!("\n{}: {ready}/8", t("prop.insights")));
         }
         Some(out)
     })
-}
-
-/// One facet line: owner label plus its typed summary, honest absence
-/// for pending, and the typed reason kind when unavailable.
-fn facet_text<T>(
-    facet: ProcessInsightFacet,
-    state: &ProcessInsightFacetState<T>,
-    summarize: impl Fn(&T) -> String,
-) -> (String, bool) {
-    let label = process_insight_facet_label(facet);
-    match state {
-        ProcessInsightFacetState::Current(snapshot) => {
-            (format!("{label}: {}", summarize(snapshot)), true)
-        }
-        ProcessInsightFacetState::Pending => (format!("{label}: —"), false),
-        ProcessInsightFacetState::Unavailable(kind) => (
-            format!(
-                "{label}: {}",
-                match kind {
-                    ProcessInsightUnavailable::Provider(failure) => format!("{failure:?}"),
-                    ProcessInsightUnavailable::Submission(kind) => format!("{kind:?}"),
-                }
-            ),
-            false,
-        ),
-    }
 }
