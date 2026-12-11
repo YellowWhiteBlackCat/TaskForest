@@ -413,6 +413,8 @@ fn detail_and_service_surface_features_declare_ported() {
         ServiceStateMachine,
         CpuEnergyPerformancePreference,
         CpuThermalBoostStatus,
+        HardwareTopologyTree,
+        NetworkRollingBandwidth,
     ] {
         let entry = declaration
             .entries

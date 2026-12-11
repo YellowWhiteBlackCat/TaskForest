@@ -170,6 +170,54 @@ fn cpu_detail_renders_governor_and_energy_preference() {
 }
 
 #[test]
+fn cpu_detail_renders_socket_numa_core_thread_topology() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("cpu");
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let topology = detail
+        .stats
+        .iter()
+        .find(|row| row.label() == t("cpu.topology"))
+        .and_then(|row| row.value().map(ToOwned::to_owned))
+        .expect("topology row renders from fixture packages");
+    assert!(
+        topology.contains("S0") && topology.contains("N0"),
+        "socket and NUMA legs of the topology render: {topology}"
+    );
+    assert!(
+        topology.contains('C') && topology.contains('T'),
+        "core and thread counts render: {topology}"
+    );
+}
+
+#[test]
+fn network_rolling_bandwidth_curves_carry_distinct_rx_and_tx_series() {
+    let mut session = Session::demo();
+    let net_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("network:"))
+        .expect("demo network")
+        .key
+        .clone();
+    session.select_device(&net_key);
+    let model = session.view_model();
+    assert!(
+        model.net_rx_series.len() > 1 && model.net_tx_series.len() > 1,
+        "rolling Rx/Tx curves carry timed samples: rx={} tx={}",
+        model.net_rx_series.len(),
+        model.net_tx_series.len()
+    );
+    assert_ne!(
+        model.net_rx_series, model.net_tx_series,
+        "receiving and transmitting curves stay distinguishable"
+    );
+}
+
+#[test]
 fn memory_detail_renders_global_fd_pool_occupancy() {
     use taskmanager_application::i18n::t;
 

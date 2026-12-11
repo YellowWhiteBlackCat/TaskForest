@@ -157,14 +157,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ServiceStateMachine
         | FeatureId::CpuEnergyPerformancePreference
         | FeatureId::CpuThermalBoostStatus
+        | FeatureId::HardwareTopologyTree
+        | FeatureId::NetworkRollingBandwidth
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
-        FeatureId::HardwareTopologyTree
-        | FeatureId::ProcessSchedulerPolicy
+        FeatureId::ProcessSchedulerPolicy
         | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ProcessFreezeThawControl
-        | FeatureId::NetworkRollingBandwidth
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
