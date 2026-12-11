@@ -35,7 +35,7 @@ pub(super) use hardware::hardware_actions_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use saved_views::saved_views_bar;
-pub(super) use service_details::service_details_bar;
+pub(super) use service_details::{service_control_button, service_details_bar};
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;
 pub(super) use users::users_controls;
@@ -383,6 +383,10 @@ pub(super) fn action_bar(
             },
         ))
         .child(when(move || bar_model.get().page == PageKind::Services, {
+            let start_session = bar_session.clone();
+            let start_model = bar_model;
+            let start_rows = bar_rows;
+            let start_search = bar_search;
             let stop_session = bar_session.clone();
             let stop_model = bar_model;
             let stop_rows = bar_rows;
@@ -391,6 +395,14 @@ pub(super) fn action_bar(
             let restart_model = bar_model;
             let restart_rows = bar_rows;
             let restart_search = bar_search;
+            let enable_session = bar_session.clone();
+            let enable_model = bar_model;
+            let enable_rows = bar_rows;
+            let enable_search = bar_search;
+            let disable_session = bar_session.clone();
+            let disable_model = bar_model;
+            let disable_rows = bar_rows;
+            let disable_search = bar_search;
             let details_session = bar_session.clone();
             let details_model = bar_model;
             let details_rows = bar_rows;
@@ -399,51 +411,46 @@ pub(super) fn action_bar(
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(
-                        nsh_base::button()
-                            .on_press({
-                                let press_session = stop_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.request_service_control(ServiceAction::Stop);
-                                    }
-                                    publish(&press_session, stop_model, stop_rows, stop_search);
-                                    spawn_confirm_dialog(
-                                        &press_session,
-                                        stop_model,
-                                        stop_rows,
-                                        stop_search,
-                                    );
-                                }
-                            })
-                            .child(text(t("svc.stop")).text_color(move || theme().foreground)),
-                    )
-                    .child(
-                        nsh_base::button()
-                            .on_press({
-                                let press_session = restart_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.request_service_control(ServiceAction::Restart);
-                                    }
-                                    publish(
-                                        &press_session,
-                                        restart_model,
-                                        restart_rows,
-                                        restart_search,
-                                    );
-                                    spawn_confirm_dialog(
-                                        &press_session,
-                                        restart_model,
-                                        restart_rows,
-                                        restart_search,
-                                    );
-                                }
-                            })
-                            .child(text(t("svc.restart")).text_color(move || theme().foreground)),
-                    )
+                    .child(service_control_button(
+                        ServiceAction::Start,
+                        "svc.start",
+                        start_session.clone(),
+                        start_model,
+                        start_rows,
+                        start_search,
+                    ))
+                    .child(service_control_button(
+                        ServiceAction::Stop,
+                        "svc.stop",
+                        stop_session.clone(),
+                        stop_model,
+                        stop_rows,
+                        stop_search,
+                    ))
+                    .child(service_control_button(
+                        ServiceAction::Restart,
+                        "svc.restart",
+                        restart_session.clone(),
+                        restart_model,
+                        restart_rows,
+                        restart_search,
+                    ))
+                    .child(service_control_button(
+                        ServiceAction::Enable,
+                        "svc.enable",
+                        enable_session.clone(),
+                        enable_model,
+                        enable_rows,
+                        enable_search,
+                    ))
+                    .child(service_control_button(
+                        ServiceAction::Disable,
+                        "svc.disable",
+                        disable_session.clone(),
+                        disable_model,
+                        disable_rows,
+                        disable_search,
+                    ))
                     .child(
                         nsh_base::button()
                             .on_press({

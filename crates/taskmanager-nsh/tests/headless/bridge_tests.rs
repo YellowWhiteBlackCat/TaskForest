@@ -189,6 +189,41 @@ fn end_task_request_arms_overlay_and_confirm_clears_it() {
 }
 
 #[test]
+fn service_start_enable_disable_arm_their_own_overlay_copy() {
+    use taskforest_core::core::services::ServiceAction;
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Services));
+    assert!(
+        !session.view_model().services.is_empty(),
+        "demo fixture carries services"
+    );
+    session.select_list_row(0);
+    for (action, title_key) in [
+        (ServiceAction::Start, "svc.confirm_start_title"),
+        (ServiceAction::Enable, "svc.confirm_enable_title"),
+        (ServiceAction::Disable, "svc.confirm_disable_title"),
+    ] {
+        session.request_service_control(action);
+        let overlay = session
+            .view_model()
+            .overlay
+            .unwrap_or_else(|| panic!("{action:?} arms its confirmation overlay"));
+        assert_eq!(
+            overlay.title,
+            t(title_key).to_owned(),
+            "{action:?} shows its own confirmation copy, never the stop copy"
+        );
+        session.dismiss_overlay();
+        assert!(
+            session.view_model().overlay.is_none(),
+            "dismiss clears the {action:?} overlay"
+        );
+    }
+}
+
+#[test]
 fn end_task_dismiss_clears_overlay_without_confirming() {
     let mut session = Session::demo();
     session.select_row(0);

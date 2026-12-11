@@ -6,11 +6,38 @@ use std::time::SystemTime;
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
+use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 
-use super::publish;
+use super::{publish, spawn_confirm_dialog};
 use crate::bridge::{ProcRow, ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session};
+
+/// Services-bar lifecycle button (GPUI services action-bar parity):
+/// arms the shared shell confirmation gate for `action`, then
+/// republishes and offers the dialog when one is pending.
+pub fn service_control_button(
+    action: ServiceAction,
+    label_key: &'static str,
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                {
+                    let mut guard = borrow_session(&press_session);
+                    guard.request_service_control(action);
+                }
+                publish(&press_session, bar_model, bar_rows, bar_search);
+                spawn_confirm_dialog(&press_session, bar_model, bar_rows, bar_search);
+            }
+        })
+        .child(text(t(label_key)).text_color(move || theme().foreground))
+}
 
 pub(crate) fn service_details_bar(
     bar_session: SharedSession,

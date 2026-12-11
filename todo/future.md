@@ -287,6 +287,13 @@
   后重新升级（平台门基线 99 不变）。同批复核 ProcessAffinityMask
   （亲和性读写动作齐备）、ProcessTreeKill、ProcessLogicalPhysicalIo
   声明与规格相符，保持不变。
+  Stage 48 已补齐服务生命周期动作面：复核发现 ServiceLifecycleControl
+  既有 Ported 声明下 NSH 服务栏仅提供 Stop/Restart，而规格要求
+  start/stop/restart 加 enable/disable 五动作；现按 GPUI 顺序补
+  Start/Enable/Disable 按钮（经同一 shell 确认门，overlay 新增
+  start/enable 专属双语确认词条，此前误用 stop 文案）、抽
+  service_control_button helper 至 bars/service_details.rs，
+  新增锁定测试断言三动作各自 arm 专属标题，声明自此五面齐备。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -325,6 +332,7 @@
   Stage 46 优先级动作补齐后仍 134/134 全绿；
   Stage 47 调度策略声明审计修正后仍 134/134、ui-contract
   207/207 全绿；
+  Stage 48 服务生命周期动作补齐后 135/135 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
