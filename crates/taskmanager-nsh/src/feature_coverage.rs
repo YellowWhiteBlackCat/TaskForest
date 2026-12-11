@@ -162,6 +162,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PosixSysvMessageQueues
         | FeatureId::MemoryCompactionStall
+        | FeatureId::NamedSemaphoresInventory
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -180,7 +181,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessCgroupResourceLimiting
         | FeatureId::EnergyImpactScore
         | FeatureId::ServiceUnitFileDropIns
-        | FeatureId::NamedSemaphoresInventory
         | FeatureId::PipeGraphVisualization
         | FeatureId::ProcessTrimWorkingSet
         | FeatureId::ProcessCoreDump

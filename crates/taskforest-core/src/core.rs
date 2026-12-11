@@ -96,11 +96,11 @@ pub use metrics::{
     OptionalObservation, OptionalObservationState, PressureWindow, ProviderRuntimeState,
     RaplPackageRow, RaplPowerFailure, RaplPowerSnapshot, ResourcePressure,
     SMART_TOOL_PROBE_COMMAND, ScalarAvailability, ScalarObservation, ScalarObservationGroup,
-    ScalarObservationSlot, SmartAvailability, SmartToolGuidance, SmartToolRemediation,
-    SmbiosMemoryFailure, SmbiosMemorySnapshot, SmbiosModuleRow, StorageTelemetryObservation,
-    SystemLoadAverage, SystemObservationState, SystemPressureSnapshot, SystemSnapshot,
-    SystemTelemetryDomains, VirtualMemoryCommitObservations, aggregate_package_throttle_counters,
-    cpu_usage_pct_observation,
+    ScalarObservationSlot, SemaphoreInventory, SmartAvailability, SmartToolGuidance,
+    SmartToolRemediation, SmbiosMemoryFailure, SmbiosMemorySnapshot, SmbiosModuleRow,
+    StorageTelemetryObservation, SystemLoadAverage, SystemObservationState, SystemPressureSnapshot,
+    SystemSnapshot, SystemTelemetryDomains, SysvSemaphoreSet, VirtualMemoryCommitObservations,
+    aggregate_package_throttle_counters, cpu_usage_pct_observation,
 };
 pub use npu::{
     NpuDevice, NpuEngineKind, NpuEngineUsage, NpuInventoryFailure, NpuInventorySnapshot,

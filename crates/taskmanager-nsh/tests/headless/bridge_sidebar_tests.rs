@@ -829,6 +829,7 @@ fn memory_compression_rows_follow_typed_observations() {
         &[],
         None,
         &taskforest_core::core::metrics::MessageQueueInventory::default(),
+        &taskforest_core::core::metrics::SemaphoreInventory::default(),
     );
     assert!(
         empty
@@ -855,6 +856,7 @@ fn memory_compression_rows_follow_typed_observations() {
         &[],
         None,
         &taskforest_core::core::metrics::MessageQueueInventory::default(),
+        &taskforest_core::core::metrics::SemaphoreInventory::default(),
     );
     assert_eq!(
         row_value(&detail.stats, "mem.compression_ratio"),

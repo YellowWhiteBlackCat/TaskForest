@@ -401,6 +401,16 @@ pub(super) fn snapshot() -> SystemSnapshot {
             max_bytes: Some(16_384),
             max_msg_bytes: Some(8192),
         },
+        semaphores: taskforest_core::core::metrics::SemaphoreInventory {
+            sysv: vec![taskforest_core::core::metrics::SysvSemaphoreSet {
+                key: 0x5a5a_0010,
+                id: 917_504,
+                perms: 0o600,
+                count: 3,
+                creator_uid: 1000,
+            }],
+            posix_names: vec!["telemetry-lock".into()],
+        },
     }
 }
 

@@ -319,6 +319,21 @@ fn memory_detail_renders_message_queue_inventory() {
         Some("41"),
         "THP fault allocation rate renders beside it"
     );
+    assert_eq!(
+        row(t("mem.semaphores")).as_deref(),
+        Some("2"),
+        "semaphore header carries SysV plus POSIX totals"
+    );
+    assert_eq!(
+        row("sem 917504").as_deref(),
+        Some("3"),
+        "SysV set semaphore count renders beside its id"
+    );
+    assert_eq!(
+        row("telemetry-lock").as_deref(),
+        Some(t("mem.msg_posix")),
+        "POSIX semaphore enumerates by name"
+    );
 }
 
 #[test]

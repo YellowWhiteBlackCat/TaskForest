@@ -4,7 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
-use crate::core::metrics::{FdPoolReadout, MessageQueueInventory, SysvShmSegment};
+use crate::core::metrics::{
+    FdPoolReadout, MessageQueueInventory, SemaphoreInventory, SysvShmSegment,
+};
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
 /// Memory facts and source truth on the memory sampler's own cadence.
@@ -26,6 +28,11 @@ pub struct MemoryTelemetryObservation {
     /// as an empty (uncollected) inventory.
     #[serde(default)]
     msg_queues: MessageQueueInventory,
+    /// Named-semaphore inventory collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    semaphores: SemaphoreInventory,
 }
 
 impl MemoryTelemetryObservation {
@@ -36,6 +43,7 @@ impl MemoryTelemetryObservation {
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
         }
     }
 
@@ -51,6 +59,7 @@ impl MemoryTelemetryObservation {
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
         }
     }
 
@@ -66,6 +75,7 @@ impl MemoryTelemetryObservation {
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
         }
     }
 
@@ -76,6 +86,7 @@ impl MemoryTelemetryObservation {
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
+            semaphores: SemaphoreInventory::default(),
         }
     }
 
@@ -123,6 +134,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub fn msg_queues(&self) -> &MessageQueueInventory {
         &self.msg_queues
+    }
+
+    /// Attach the named-semaphore inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_semaphores(mut self, semaphores: SemaphoreInventory) -> Self {
+        self.semaphores = semaphores;
+        self
+    }
+
+    /// The named-semaphore inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn semaphores(&self) -> &SemaphoreInventory {
+        &self.semaphores
     }
 
     #[must_use]

@@ -8,6 +8,7 @@ pub(crate) fn memory_detail(
     sysv_shm: &[SysvShmSegment],
     fd_pool: Option<FdPoolReadout>,
     msg_queues: &MessageQueueInventory,
+    semaphores: &SemaphoreInventory,
 ) -> PerfDetailView {
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
@@ -198,6 +199,25 @@ pub(crate) fn memory_detail(
             rows.push(StatRow::text(
                 t("mem.msg_max_msg_bytes"),
                 qty(Some(max_msg_bytes)),
+            ));
+        }
+    }
+    let sem_total = semaphores.sysv.len() + semaphores.posix_names.len();
+    if sem_total > 0 {
+        rows.push(StatRow::text(
+            t("mem.semaphores"),
+            Some(sem_total.to_string()),
+        ));
+        for set in semaphores.sysv.iter().take(16) {
+            rows.push(StatRow::text(
+                format!("sem {}", set.id),
+                Some(set.count.to_string()),
+            ));
+        }
+        for name in semaphores.posix_names.iter().take(16) {
+            rows.push(StatRow::text(
+                name.clone(),
+                Some(t("mem.msg_posix").to_owned()),
             ));
         }
     }

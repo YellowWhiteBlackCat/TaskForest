@@ -418,6 +418,7 @@ fn detail_and_service_surface_features_declare_ported() {
         StorageTrimDiscardSupport,
         PosixSysvMessageQueues,
         MemoryCompactionStall,
+        NamedSemaphoresInventory,
     ] {
         let entry = declaration
             .entries

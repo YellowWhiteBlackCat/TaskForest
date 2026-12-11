@@ -240,6 +240,7 @@ fn test_system_snapshot_with_gpu() {
         fd_pool: None,
         disk_discards: Vec::new(),
         msg_queues: Default::default(),
+        semaphores: Default::default(),
     };
 
     assert_eq!(snapshot.gpu.len(), 1);

@@ -8,7 +8,8 @@ use std::time::Instant;
 
 use sysinfo::System;
 use taskforest_core::core::metrics::{
-    FdPoolReadout, MessageQueueInventory, SysvMessageQueue, SysvShmSegment,
+    FdPoolReadout, MessageQueueInventory, SemaphoreInventory, SysvMessageQueue, SysvSemaphoreSet,
+    SysvShmSegment,
 };
 use taskforest_core::{
     FailureKind, MemoryMetrics, MemoryTelemetryObservation, ProviderId, SourceOutcome, SourceStatus,
@@ -34,6 +35,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     last_sysv_shm: Vec<SysvShmSegment>,
     last_fd_pool: Option<FdPoolReadout>,
     last_msg_queues: MessageQueueInventory,
+    last_semaphores: SemaphoreInventory,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -55,6 +57,7 @@ impl LinuxMemoryTelemetryCollector {
             last_sysv_shm: Vec::new(),
             last_fd_pool: None,
             last_msg_queues: MessageQueueInventory::default(),
+            last_semaphores: SemaphoreInventory::default(),
         }
     }
 
@@ -87,7 +90,8 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             )
             .with_sysv_shm_segments(self.last_sysv_shm.clone())
             .with_fd_pool(self.last_fd_pool)
-            .with_msg_queues(self.last_msg_queues.clone());
+            .with_msg_queues(self.last_msg_queues.clone())
+            .with_semaphores(self.last_semaphores.clone());
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -103,6 +107,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
         let segments = collect_sysv_shm_segments(Path::new("/proc"));
         let fd_pool = collect_fd_pool(Path::new("/proc"));
         let msg_queues = collect_msg_queues(Path::new("/proc"), Path::new("/dev/mqueue"));
+        let semaphores = collect_semaphores(Path::new("/proc"), Path::new("/dev/shm"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
         }
@@ -113,16 +118,19 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 self.last_sysv_shm.clone_from(&segments);
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
+                self.last_semaphores.clone_from(&semaphores);
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
                     .with_sysv_shm_segments(segments)
                     .with_fd_pool(fd_pool)
                     .with_msg_queues(msg_queues)
+                    .with_semaphores(semaphores)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
+                self.last_semaphores.clone_from(&semaphores);
                 MemoryTelemetryObservation::partial(
                     snapshot.value,
                     now_ms,
@@ -132,6 +140,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 .with_sysv_shm_segments(segments)
                 .with_fd_pool(fd_pool)
                 .with_msg_queues(msg_queues)
+                .with_semaphores(semaphores)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
@@ -139,6 +148,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                         .with_sysv_shm_segments(self.last_sysv_shm.clone())
                         .with_fd_pool(self.last_fd_pool)
                         .with_msg_queues(self.last_msg_queues.clone())
+                        .with_semaphores(self.last_semaphores.clone())
                 },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
@@ -150,10 +160,77 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     .with_sysv_shm_segments(self.last_sysv_shm.clone())
                     .with_fd_pool(self.last_fd_pool)
                     .with_msg_queues(self.last_msg_queues.clone())
+                    .with_semaphores(self.last_semaphores.clone())
                 },
             ),
         }
     }
+}
+
+/// Upper bound on System V semaphore sets carried by one observation.
+const MAX_SYSV_SEMAPHORES: usize = 256;
+
+/// Upper bound on POSIX semaphore names carried by one observation.
+const MAX_POSIX_SEMAPHORES: usize = 256;
+
+/// Collect the named-semaphore inventory: System V sets from
+/// `<proc_root>/sysvipc/sem` and POSIX names (`sem.*` entries) from
+/// the shared-memory root. Absent lanes stay empty — uncollected,
+/// never fabricated zeroes.
+fn collect_semaphores(proc_root: &Path, shm_root: &Path) -> SemaphoreInventory {
+    let sysv = std::fs::read_to_string(proc_root.join("sysvipc/sem"))
+        .map(|text| parse_sysvipc_sem_table(&text))
+        .unwrap_or_default();
+    SemaphoreInventory {
+        sysv,
+        posix_names: collect_posix_sem_names(shm_root),
+    }
+}
+
+fn collect_posix_sem_names(shm_root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(shm_root) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .strip_prefix("sem.")
+                .map(ToOwned::to_owned)
+        })
+        .collect();
+    names.sort();
+    names.truncate(MAX_POSIX_SEMAPHORES);
+    names
+}
+
+fn parse_sysvipc_sem_table(text: &str) -> Vec<SysvSemaphoreSet> {
+    let mut sets: Vec<SysvSemaphoreSet> = text
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let key = fields.next()?.parse::<i64>().ok()?;
+            let id = fields.next()?.parse::<i64>().ok()?;
+            let perms = fields.next()?.parse::<u32>().ok()?;
+            let count = fields.next()?.parse::<u64>().ok()?;
+            let _uid = fields.next()?;
+            let _gid = fields.next()?;
+            let creator_uid = fields.next()?.parse::<u32>().ok()?;
+            Some(SysvSemaphoreSet {
+                key,
+                id,
+                perms,
+                count,
+                creator_uid,
+            })
+        })
+        .collect();
+    sets.sort_by_key(|set| set.id);
+    sets.truncate(MAX_SYSV_SEMAPHORES);
+    sets
 }
 
 /// Upper bound on System V queues carried by one observation.

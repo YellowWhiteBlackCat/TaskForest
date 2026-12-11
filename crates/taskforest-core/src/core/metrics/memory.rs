@@ -78,6 +78,31 @@ pub struct MessageQueueInventory {
     pub max_msg_bytes: Option<u64>,
 }
 
+/// One System V semaphore set from the provider's IPC inventory:
+/// kernel identity, permission mode, semaphore count in the set,
+/// and creator uid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvSemaphoreSet {
+    pub key: i64,
+    pub id: i64,
+    pub perms: u32,
+    /// Number of semaphores in the set (`nsems`).
+    pub count: u64,
+    pub creator_uid: u32,
+}
+
+/// Named-semaphore inventory collected alongside the memory
+/// values: System V sets with counts plus POSIX semaphore names.
+/// Per-semaphore values and holding processes have no file-based
+/// enumeration source and are deliberately not claimed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SemaphoreInventory {
+    #[serde(default)]
+    pub sysv: Vec<SysvSemaphoreSet>,
+    #[serde(default)]
+    pub posix_names: Vec<String>,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;

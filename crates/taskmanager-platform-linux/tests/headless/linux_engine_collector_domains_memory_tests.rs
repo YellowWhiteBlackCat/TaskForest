@@ -65,6 +65,40 @@ fn msg_queue_collection_reads_limits_and_posix_names_from_fake_roots() {
 }
 
 #[test]
+fn sysvipc_sem_table_parses_sets_with_counts_and_creators() {
+    let text = "key semid perms nsems uid gid cuid cgid otime ctime\n\
+         1515872016 917504 600 3 1000 1000 1000 1000 0 0\n\
+         malformed row\n";
+    let sets = parse_sysvipc_sem_table(text);
+    assert_eq!(sets.len(), 1, "malformed rows never fabricate sets");
+    assert_eq!(sets[0].id, 917_504);
+    assert_eq!(sets[0].count, 3);
+    assert_eq!(sets[0].creator_uid, 1000);
+}
+
+#[test]
+fn semaphore_collection_reads_posix_names_from_shm_root() {
+    let root = crate::test_support::repo_temp_dir().join("semaphores-proc");
+    let shm_root = crate::test_support::repo_temp_dir().join("semaphores-shm");
+    std::fs::create_dir_all(&shm_root).expect("create fake shm root");
+    std::fs::write(shm_root.join("sem.telemetry-lock"), "").expect("write posix sem");
+    std::fs::write(shm_root.join("sem.audio-gate"), "").expect("write posix sem");
+    std::fs::write(shm_root.join("unrelated-segment"), "").expect("write non-sem file");
+
+    let inventory = collect_semaphores(&root, &shm_root);
+
+    assert!(
+        inventory.sysv.is_empty(),
+        "absent sysvipc table stays empty"
+    );
+    assert_eq!(
+        inventory.posix_names,
+        ["audio-gate", "telemetry-lock"],
+        "only sem.* entries enumerate, sorted"
+    );
+}
+
+#[test]
 fn fd_pool_parser_reads_allocated_unused_and_maximum() {
     assert_eq!(
         parse_fd_pool("16477\t0\t2097152\n"),
