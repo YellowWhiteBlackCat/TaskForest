@@ -498,3 +498,174 @@ fn dynamic_series_stay_absent_until_their_device_is_selected() {
     assert!(failed.swap_series.is_empty());
     assert_eq!(failed.fan_peak, 1000.0);
 }
+
+const GIB: u64 = 1024 * 1024 * 1024;
+
+fn seed_demo_disk_partitions(session: &mut Session) {
+    use taskforest_core::core::DeviceState;
+    use taskforest_core::core::metrics::{
+        DiskPartition, DiskPartitionScalarObservations, ScalarObservation,
+    };
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut snap = (*session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("demo snapshot"))
+    .clone();
+    let ts = 1_785_292_800_000;
+    let mut root = DiskPartition::new("nvme0n1p1");
+    root.mount_point = "/".to_owned();
+    root.fs_type = "ext4".to_owned();
+    root.device_state = DeviceState::healthy(ts);
+    root.apply_scalar_observations(DiskPartitionScalarObservations {
+        capacity_bytes: ScalarObservation::available(100 * GIB, ts),
+        used_bytes: ScalarObservation::available(40 * GIB, ts),
+        free_bytes: ScalarObservation::available(60 * GIB, ts),
+    });
+    let mut boot = DiskPartition::new("nvme0n1p2");
+    boot.mount_point = "/boot".to_owned();
+    boot.fs_type = "vfat".to_owned();
+    boot.device_state = DeviceState::healthy(ts);
+    let mut spare = DiskPartition::new("nvme0n1p3");
+    spare.device_state = DeviceState::healthy(ts);
+    snap.disks[0].partitions = vec![root, boot, spare];
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
+    );
+}
+
+#[test]
+fn disk_partition_panel_projects_mounted_unmounted_and_empty_states() {
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    let disk_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .map(|row| row.key.clone())
+        .expect("demo disk row");
+    session.select_device(&disk_key);
+    let model = session.view_model();
+    assert_eq!(
+        model.disk_partition_lines,
+        vec![t("disk.no_partitions").to_owned()],
+        "partition-less disk renders the honest empty line"
+    );
+    assert_eq!(
+        model.disk_usage_lines,
+        vec![t("disk.usage_no_mounts").to_owned()]
+    );
+
+    seed_demo_disk_partitions(&mut session);
+    session.select_device(&disk_key);
+    let lines = session.view_model().disk_partition_lines;
+    let joined = lines.join("\n");
+    assert!(
+        joined.contains("/dev/nvme0n1p1 · / · ext4"),
+        "mounted label replicates GPUI partition_label:\n{joined}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains(" / ")
+            && line.contains(t("disk.free"))
+            && line.contains('%')),
+        "mounted usage line carries pair/free/percent:\n{joined}"
+    );
+    assert!(
+        joined.contains("/boot") && lines.iter().any(|line| line == t("disk.usage_unavailable")),
+        "unobserved mounted partition renders the typed unavailable line:\n{joined}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("nvme0n1p3")),
+        "unmounted summary names the spare partition:\n{joined}"
+    );
+}
+
+#[test]
+fn directory_usage_panel_projects_totals_entries_and_targeting() {
+    use taskforest_core::core::metrics::ScalarObservation;
+    use taskforest_core::core::{
+        DirectoryScanId, DirectoryScanStatus, DirectoryScanTotals, DirectoryUsageEntry,
+        DirectoryUsageSnapshot, FailureKind,
+    };
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+    let mut session = Session::demo();
+    seed_demo_disk_partitions(&mut session);
+    let disk_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .map(|row| row.key.clone())
+        .expect("demo disk row");
+    let mut totals = DirectoryScanTotals::fresh(10);
+    totals.files_counted = 123;
+    totals.directories_visited = 7;
+    let snapshot = DirectoryUsageSnapshot {
+        scan_id: DirectoryScanId::new(1),
+        root: "/".to_owned(),
+        status: DirectoryScanStatus::Completed,
+        entries: vec![
+            DirectoryUsageEntry {
+                path: String::new(),
+                depth: 0,
+                size_bytes: ScalarObservation::available(50 * GIB, 10),
+                file_count: ScalarObservation::available(100, 10),
+                unreadable: None,
+            },
+            DirectoryUsageEntry {
+                path: "proc".to_owned(),
+                depth: 1,
+                size_bytes: ScalarObservation::unavailable(FailureKind::PermissionDenied),
+                file_count: ScalarObservation::unavailable(FailureKind::PermissionDenied),
+                unreadable: Some(FailureKind::PermissionDenied),
+            },
+        ],
+        totals,
+    };
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::DirectoryUsage(Some(snapshot)),
+    );
+    session.select_device(&disk_key);
+    let lines = session.view_model().disk_usage_lines;
+    let joined = lines.join("\n");
+    assert!(joined.contains("/boot"), "mount targets line:\n{joined}");
+    assert!(
+        joined.contains(t("disk.usage_completed")),
+        "status:\n{joined}"
+    );
+    assert!(
+        joined.contains("123") && joined.contains(t("disk.usage_files")),
+        "totals row:\n{joined}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("proc") && line.contains(t("disk.usage_unreadable"))),
+        "unreadable entry renders the typed line, not zero:\n{joined}"
+    );
+
+    // A snapshot rooted outside every mount of this disk is not its own.
+    let mut foreign = DirectoryUsageSnapshot {
+        scan_id: DirectoryScanId::new(2),
+        root: "relative/path".to_owned(),
+        status: DirectoryScanStatus::Completed,
+        entries: Vec::new(),
+        totals: DirectoryScanTotals::fresh(10),
+    };
+    foreign.totals.files_counted = 999;
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::DirectoryUsage(Some(foreign)),
+    );
+    let lines = session.view_model().disk_usage_lines;
+    assert!(
+        lines.iter().any(|line| line == t("disk.usage_idle")),
+        "foreign-root snapshot stays idle for this disk: {lines:?}"
+    );
+}

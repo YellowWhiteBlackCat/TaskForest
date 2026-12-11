@@ -104,3 +104,47 @@ pub(super) fn gpu_engine_rows(bar_model: Signal<ViewModel>) -> impl IntoElement 
         }
     })
 }
+
+/// Disk partition panel (GPUI lower band): header plus the bounded
+/// partition body lines projected by the bridge.
+pub(super) fn partition_panel(bar_model: Signal<ViewModel>) -> impl IntoElement {
+    let panel_model = bar_model;
+    when(
+        move || {
+            selected_kind(&panel_model.get()) == "disk"
+                && !panel_model.get().disk_partition_lines.is_empty()
+        },
+        move || {
+            view()
+                .flex_col()
+                .gap_2()
+                .child(text(t("disk.partitions")).text_color(move || theme().foreground))
+                .child(
+                    text(move || panel_model.get().disk_partition_lines.join("\n"))
+                        .text_color(move || theme().foreground),
+                )
+        },
+    )
+}
+
+/// Directory-usage panel: header plus the projected scan body lines
+/// (mounts, status, totals, bounded entries).
+pub(super) fn directory_usage_panel(bar_model: Signal<ViewModel>) -> impl IntoElement {
+    let panel_model = bar_model;
+    when(
+        move || {
+            selected_kind(&panel_model.get()) == "disk"
+                && !panel_model.get().disk_usage_lines.is_empty()
+        },
+        move || {
+            view()
+                .flex_col()
+                .gap_2()
+                .child(text(t("disk.usage_analysis")).text_color(move || theme().foreground))
+                .child(
+                    text(move || panel_model.get().disk_usage_lines.join("\n"))
+                        .text_color(move || theme().foreground),
+                )
+        },
+    )
+}
