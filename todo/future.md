@@ -199,6 +199,11 @@
   补锁定测试并升级 Ported；ProcessEfficiencyMode 补齐菜单项
   （经 shell batch 门，单选直提不 arm 确认，锁定测试断言该语义）
   并升级 Ported。
+  Stage 36 已完成第五批抽查升级：PsiMultiWindowTelemetry（CPU
+  详情 some/full 多窗口 PSI 行）、PressureLoadAverageNormalized
+  （归一化负载行）、CpuInterruptAffinityBalance（中断行）补
+  锁定测试并由 Divergent 升级 Ported（三项 GPUI 同为 reference
+  渲染面，同一 owner 摘要）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机

@@ -390,6 +390,9 @@ fn detail_and_service_surface_features_declare_ported() {
         ServiceTimerSchedule,
         ServiceSocketActivation,
         ProcessEfficiencyMode,
+        PsiMultiWindowTelemetry,
+        PressureLoadAverageNormalized,
+        CpuInterruptAffinityBalance,
     ] {
         let entry = declaration
             .entries

@@ -119,15 +119,16 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ServiceTimerSchedule
         | FeatureId::ServiceSocketActivation
         | FeatureId::ProcessEfficiencyMode
+        | FeatureId::PsiMultiWindowTelemetry
+        | FeatureId::PressureLoadAverageNormalized
+        | FeatureId::CpuInterruptAffinityBalance
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::DiskDeviceTopology
         | FeatureId::HardwareTopologyTree
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::PsiMultiWindowTelemetry
         | FeatureId::MemoryThrashingHealthScore
-        | FeatureId::PressureLoadAverageNormalized
         | FeatureId::PressureSaturationGrade
         | FeatureId::PressureDStateRatio
         | FeatureId::PressureNativeAlertIntegration
@@ -193,7 +194,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PcieLinkSpeedDegradation
         | FeatureId::CpuThermalBoostStatus
         | FeatureId::HeterogeneousInterconnectArchitecture
-        | FeatureId::CpuInterruptAffinityBalance
         | FeatureId::DbusTrafficMonitoring
         | FeatureId::PosixSysvMessageQueues
         | FeatureId::WindowsNamedPipes

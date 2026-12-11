@@ -955,3 +955,69 @@ fn cpu_idle_states_row_follows_typed_residency() {
         "idle-states row renders the owner residency summary"
     );
 }
+
+#[test]
+fn cpu_detail_renders_psi_load_and_interrupt_summaries() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{
+        CpuInterruptSnapshot, PressureWindow, ResourcePressure, SystemLoadAverage,
+        SystemPressureSnapshot,
+    };
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::presentation::{
+        cpu_interrupt_summary, load_average_values_compact_summary,
+        pressure_window_values_compact_summary,
+    };
+    let load = SystemLoadAverage::from_raw(8.0, 6.0, 4.0, 4).expect("load normalizes");
+    let some_window = PressureWindow::new(1.0, 2.0, 3.0, 4_000);
+    let full_window = PressureWindow::new(0.5, 1.5, 2.5, 3_000);
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.cpu.interrupts = Some(CpuInterruptSnapshot {
+            total: None,
+            per_logical_cpu: vec![100, 900, 200],
+        });
+        snapshot.pressure = Some(SystemPressureSnapshot {
+            cpu: ScalarObservation::available(
+                ResourcePressure::new(some_window, full_window),
+                1_000,
+            ),
+            ..SystemPressureSnapshot::default()
+        });
+        snapshot.load_average = Some(load);
+    });
+    let snapshot = session
+        .shell
+        .projection()
+        .snapshot
+        .clone()
+        .expect("demo snapshot");
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    assert_eq!(
+        row_value(&detail.stats, "perf.stall"),
+        Some(
+            format!(
+                "some {}",
+                pressure_window_values_compact_summary(&some_window)
+            )
+            .as_str()
+        ),
+        "multi-window PSI some row renders the owner compact summary"
+    );
+    assert_eq!(
+        row_value(&detail.stats, "perf.stall_full"),
+        Some(pressure_window_values_compact_summary(&full_window).as_str()),
+        "multi-window PSI full row renders the owner compact summary"
+    );
+    assert_eq!(
+        row_value(&detail.stats, "system.load_normalized"),
+        Some(load_average_values_compact_summary(&load).as_str()),
+        "normalized load row renders the owner summary"
+    );
+    assert_eq!(
+        row_value(&detail.stats, "cpu.interrupts"),
+        cpu_interrupt_summary(&snapshot.cpu).as_deref(),
+        "interrupt balance row renders the owner summary"
+    );
+}
