@@ -740,3 +740,51 @@ fn dashboard_readouts_render_percentile_aggregates() {
         "P50 value follows the shared history samples:\n{body}"
     );
 }
+
+#[test]
+fn properties_render_memory_trend_from_history_samples() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_processes;
+    use taskmanager_shell::presentation::memory_leak_trend_summary;
+
+    let mut session = Session::demo();
+    let rising: Vec<f32> = (0..60).map(|index| (256 + index) as f32 * 1024.0).collect();
+    let expected = memory_leak_trend_summary(&rising).expect("owner trend verdict");
+    edit_processes(&mut session.shell, |processes| {
+        let processes = processes.as_mut().expect("demo processes");
+        processes[0].mem_history = rising;
+    });
+    session.select_row(0);
+    session.open_properties();
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!(
+            "{}: {}",
+            t("proc_insights.memory_trend"),
+            expected
+        )),
+        "rendered trend line follows the owner classification:\n{text}"
+    );
+
+    edit_processes(&mut session.shell, |processes| {
+        let processes = processes.as_mut().expect("demo processes");
+        processes[0].mem_history = vec![1024.0; 60];
+    });
+    session.select_row(0);
+    session.open_properties();
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!(
+            "{}: {}",
+            t("proc_insights.memory_trend"),
+            t("proc_insights.memory_trend_stable")
+        )),
+        "flat history renders the stable verdict:\n{text}"
+    );
+}

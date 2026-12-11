@@ -134,6 +134,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NumaMemoryDistribution
         | FeatureId::TelemetryPercentileAggregation
         | FeatureId::ProcessGpuAttribution
+        | FeatureId::MemoryLeakTrend
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -269,7 +270,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: "no NSH surface renders per-inference attribution",
         },
         FeatureId::MemoryVmaMap
-        | FeatureId::MemoryLeakTrend
         | FeatureId::HandleReversePathSearch
         | FeatureId::ThreadContextSwitchRates
         | FeatureId::ListeningPortTopology

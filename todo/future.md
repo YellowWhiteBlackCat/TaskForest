@@ -352,6 +352,14 @@
   均无可绑定数据面，声明维持；特征计数定格 80 Ported /115
   Divergent /30 Unsupported，README 已知差距段与矩阵快照
   同步刷新（NSH 139/139）。
+  Stage 56 已完成内存泄漏趋势跨层交付（首个 owner 规则新建
+  项）：shell presentation 新增 memory_leak_trend_summary
+  纯规则（首末三分之一均值相对差 ≥5% 判增长/下降，否则平稳；
+  <6 有限样本无趋势行、绝不编造），NSH 属性面绑定趋势行
+  （proc_insights.memory_trend 双语词条组）；shell 与 NSH
+  双层锁定测试（上升/下降/平稳/稀疏/NaN 过滤），
+  MemoryLeakTrend 由 Unsupported 升级 Ported（GPUI 参考面
+  仍 Unsupported），平台门基线 90→87 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -404,6 +412,8 @@
   Stage 54 字段级审计与 NUMA 多节点键控修正后仍 139/139
   全绿；
   Stage 55 发掘扫描收口与计数同步（无代码变更，139/139）；
+  Stage 56 内存泄漏趋势交付后 NSH 140/140、shell 390/390、
+  ui-contract 207/207 全绿（基线 87）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

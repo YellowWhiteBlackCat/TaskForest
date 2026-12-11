@@ -72,6 +72,36 @@ pub fn uninterruptible_process_summary(processes: Option<&[ProcessItem]>) -> Opt
     ))
 }
 
+/// Long-term memory trend over one process's shared history samples
+/// (bytes): compares the first-third and last-third finite-sample
+/// means. A relative move of at least 5% classifies as growing or
+/// shrinking; anything smaller is stable. Fewer than six finite
+/// samples (or a non-positive first-third mean) have no trend — the
+/// caller omits the row instead of fabricating a verdict.
+#[must_use]
+pub fn memory_leak_trend_summary(samples: &[f32]) -> Option<String> {
+    let finite: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.len() < 6 {
+        return None;
+    }
+    let third = finite.len() / 3;
+    let mean = |part: &[f32]| part.iter().sum::<f32>() / part.len() as f32;
+    let first = mean(&finite[..third]);
+    let last = mean(&finite[finite.len() - third..]);
+    if first <= 0.0 {
+        return None;
+    }
+    let delta = (last - first) / first;
+    let key = if delta >= 0.05 {
+        "proc_insights.memory_trend_growing"
+    } else if delta <= -0.05 {
+        "proc_insights.memory_trend_shrinking"
+    } else {
+        "proc_insights.memory_trend_stable"
+    };
+    Some(i18n::t(key).to_owned())
+}
+
 /// Format the open-file descriptor count against the process's soft/hard limits
 /// from the shared resource projection.
 ///

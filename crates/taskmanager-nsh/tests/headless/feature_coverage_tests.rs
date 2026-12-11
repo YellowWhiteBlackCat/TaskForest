@@ -52,7 +52,6 @@ fn the_unsupported_feature_set_is_pinned() {
         unsupported,
         [
             "memory.vma-map",
-            "memory.leak-trend",
             "handles.reverse-path-search",
             "threads.context-switch-rates",
             "network.listening-port-topology",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         NumaMemoryDistribution,
         TelemetryPercentileAggregation,
         ProcessGpuAttribution,
+        MemoryLeakTrend,
     ] {
         let entry = declaration
             .entries

@@ -71,3 +71,33 @@ fn uninterruptible_ratio_uses_the_observed_inventory_and_keeps_real_zero() {
     assert_eq!(uninterruptible_process_ratio(Some(&[])), None);
     assert_eq!(uninterruptible_process_summary(None), None);
 }
+
+#[test]
+fn memory_leak_trend_summary_classifies_long_term_direction() {
+    use taskmanager_application::i18n::t;
+
+    let rising: Vec<f32> = (0..60).map(|index| (256 + index) as f32 * 1024.0).collect();
+    assert_eq!(
+        memory_leak_trend_summary(&rising),
+        Some(t("proc_insights.memory_trend_growing").to_owned())
+    );
+    let falling: Vec<f32> = (0..60).map(|index| (316 - index) as f32 * 1024.0).collect();
+    assert_eq!(
+        memory_leak_trend_summary(&falling),
+        Some(t("proc_insights.memory_trend_shrinking").to_owned())
+    );
+    let flat = vec![1024.0; 60];
+    assert_eq!(
+        memory_leak_trend_summary(&flat),
+        Some(t("proc_insights.memory_trend_stable").to_owned())
+    );
+    assert_eq!(memory_leak_trend_summary(&[1.0, 2.0, 3.0]), None);
+    assert_eq!(memory_leak_trend_summary(&[]), None);
+    let mut sparse = rising.clone();
+    sparse[0] = f32::NAN;
+    assert_eq!(
+        memory_leak_trend_summary(&sparse),
+        Some(t("proc_insights.memory_trend_growing").to_owned()),
+        "non-finite samples are excluded, never classified"
+    );
+}
