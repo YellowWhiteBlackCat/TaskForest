@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
-use crate::core::metrics::{FdPoolReadout, SysvShmSegment};
+use crate::core::metrics::{FdPoolReadout, MessageQueueInventory, SysvShmSegment};
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
 /// Memory facts and source truth on the memory sampler's own cadence.
@@ -21,6 +21,11 @@ pub struct MemoryTelemetryObservation {
     /// payloads decoding as uncollected.
     #[serde(default)]
     fd_pool: Option<FdPoolReadout>,
+    /// Message-queue inventory collected alongside the memory
+    /// values. `#[serde(default)]` keeps older payloads decoding
+    /// as an empty (uncollected) inventory.
+    #[serde(default)]
+    msg_queues: MessageQueueInventory,
 }
 
 impl MemoryTelemetryObservation {
@@ -30,6 +35,7 @@ impl MemoryTelemetryObservation {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
         }
     }
 
@@ -44,6 +50,7 @@ impl MemoryTelemetryObservation {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
         }
     }
 
@@ -58,6 +65,7 @@ impl MemoryTelemetryObservation {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
         }
     }
 
@@ -67,6 +75,7 @@ impl MemoryTelemetryObservation {
             value: SystemDomainValue::unavailable(failure, sources),
             sysv_shm_segments: Vec::new(),
             fd_pool: None,
+            msg_queues: MessageQueueInventory::default(),
         }
     }
 
@@ -99,6 +108,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub const fn fd_pool(&self) -> Option<FdPoolReadout> {
         self.fd_pool
+    }
+
+    /// Attach the message-queue inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_msg_queues(mut self, queues: MessageQueueInventory) -> Self {
+        self.msg_queues = queues;
+        self
+    }
+
+    /// The message-queue inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn msg_queues(&self) -> &MessageQueueInventory {
+        &self.msg_queues
     }
 
     #[must_use]

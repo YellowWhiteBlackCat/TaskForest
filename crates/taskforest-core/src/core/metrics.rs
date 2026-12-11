@@ -45,8 +45,8 @@ pub use gpu_engine_rows::{GpuEngineRowsFailure, GpuEngineRowsSnapshot};
 pub use load::SystemLoadAverage;
 pub use memory::{
     FdPoolReadout, MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
-    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations, SysvShmSegment,
-    VirtualMemoryCommitObservations,
+    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    MessageQueueInventory, SysvMessageQueue, SysvShmSegment, VirtualMemoryCommitObservations,
 };
 pub use msr_readout::{
     MsrPackageReadout, MsrReadoutFailure, MsrReadoutSnapshot, MsrThermalStatusReadout,

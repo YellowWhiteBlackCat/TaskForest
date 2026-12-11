@@ -416,6 +416,7 @@ fn detail_and_service_surface_features_declare_ported() {
         HardwareTopologyTree,
         NetworkRollingBandwidth,
         StorageTrimDiscardSupport,
+        PosixSysvMessageQueues,
     ] {
         let entry = declaration
             .entries

@@ -7,7 +7,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use sysinfo::System;
-use taskforest_core::core::metrics::{FdPoolReadout, SysvShmSegment};
+use taskforest_core::core::metrics::{
+    FdPoolReadout, MessageQueueInventory, SysvMessageQueue, SysvShmSegment,
+};
 use taskforest_core::{
     FailureKind, MemoryMetrics, MemoryTelemetryObservation, ProviderId, SourceOutcome, SourceStatus,
 };
@@ -29,6 +31,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     last_value: Option<(MemoryMetrics, u64)>,
     last_sysv_shm: Vec<SysvShmSegment>,
     last_fd_pool: Option<FdPoolReadout>,
+    last_msg_queues: MessageQueueInventory,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -47,6 +50,7 @@ impl LinuxMemoryTelemetryCollector {
             last_value: None,
             last_sysv_shm: Vec::new(),
             last_fd_pool: None,
+            last_msg_queues: MessageQueueInventory::default(),
         }
     }
 
@@ -78,7 +82,8 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 }],
             )
             .with_sysv_shm_segments(self.last_sysv_shm.clone())
-            .with_fd_pool(self.last_fd_pool);
+            .with_fd_pool(self.last_fd_pool)
+            .with_msg_queues(self.last_msg_queues.clone());
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -91,6 +96,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
         );
         let segments = collect_sysv_shm_segments(Path::new("/proc"));
         let fd_pool = collect_fd_pool(Path::new("/proc"));
+        let msg_queues = collect_msg_queues(Path::new("/proc"), Path::new("/dev/mqueue"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
         }
@@ -100,14 +106,17 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
                 self.last_fd_pool = fd_pool;
+                self.last_msg_queues.clone_from(&msg_queues);
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
                     .with_sysv_shm_segments(segments)
                     .with_fd_pool(fd_pool)
+                    .with_msg_queues(msg_queues)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
                 self.last_fd_pool = fd_pool;
+                self.last_msg_queues.clone_from(&msg_queues);
                 MemoryTelemetryObservation::partial(
                     snapshot.value,
                     now_ms,
@@ -116,12 +125,14 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 )
                 .with_sysv_shm_segments(segments)
                 .with_fd_pool(fd_pool)
+                .with_msg_queues(msg_queues)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
                     MemoryTelemetryObservation::unavailable(failure, snapshot.sources.clone())
                         .with_sysv_shm_segments(self.last_sysv_shm.clone())
                         .with_fd_pool(self.last_fd_pool)
+                        .with_msg_queues(self.last_msg_queues.clone())
                 },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
@@ -132,10 +143,86 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     )
                     .with_sysv_shm_segments(self.last_sysv_shm.clone())
                     .with_fd_pool(self.last_fd_pool)
+                    .with_msg_queues(self.last_msg_queues.clone())
                 },
             ),
         }
     }
+}
+
+/// Upper bound on System V queues carried by one observation.
+const MAX_SYSV_MSG_QUEUES: usize = 256;
+
+/// Upper bound on POSIX queue names carried by one observation.
+const MAX_POSIX_MSG_QUEUES: usize = 256;
+
+/// Collect the message-queue inventory: System V queues from
+/// `<proc_root>/sysvipc/msg`, kernel ceilings from
+/// `<proc_root>/sys/kernel/msg*`, and POSIX queue names from the
+/// mqueue filesystem root. Absent lanes stay empty/`None` —
+/// uncollected, never fabricated zeroes.
+fn collect_msg_queues(proc_root: &Path, mqueue_root: &Path) -> MessageQueueInventory {
+    let sysv = std::fs::read_to_string(proc_root.join("sysvipc/msg"))
+        .map(|text| parse_sysvipc_msg_table(&text))
+        .unwrap_or_default();
+    let read_limit = |file: &str| {
+        std::fs::read_to_string(proc_root.join("sys/kernel").join(file))
+            .map(|text| text.trim().parse::<u64>().ok())
+            .ok()
+            .flatten()
+    };
+    let posix_names = collect_posix_msg_names(mqueue_root);
+    MessageQueueInventory {
+        sysv,
+        posix_names,
+        max_queues: read_limit("msgmni"),
+        max_bytes: read_limit("msgmnb"),
+        max_msg_bytes: read_limit("msgmax"),
+    }
+}
+
+fn collect_posix_msg_names(mqueue_root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(mqueue_root) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names.truncate(MAX_POSIX_MSG_QUEUES);
+    names
+}
+
+fn parse_sysvipc_msg_table(text: &str) -> Vec<SysvMessageQueue> {
+    let mut queues: Vec<SysvMessageQueue> = text
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let key = fields.next()?.parse::<i64>().ok()?;
+            let id = fields.next()?.parse::<i64>().ok()?;
+            let perms = fields.next()?.parse::<u32>().ok()?;
+            let bytes = fields.next()?.parse::<u64>().ok()?;
+            let depth = fields.next()?.parse::<u64>().ok()?;
+            let last_sender = fields.next().and_then(|value| value.parse::<i32>().ok())?;
+            let last_receiver = fields.next().and_then(|value| value.parse::<i32>().ok())?;
+            let creator_uid = fields.next()?.parse::<u32>().ok()?;
+            Some(SysvMessageQueue {
+                key,
+                id,
+                perms,
+                bytes,
+                depth,
+                last_sender_pid: (last_sender != 0).then_some(last_sender),
+                last_receiver_pid: (last_receiver != 0).then_some(last_receiver),
+                creator_uid,
+            })
+        })
+        .collect();
+    queues.sort_by_key(|queue| queue.id);
+    queues.truncate(MAX_SYSV_MSG_QUEUES);
+    queues
 }
 
 /// Read system-wide file-descriptor pool occupancy from

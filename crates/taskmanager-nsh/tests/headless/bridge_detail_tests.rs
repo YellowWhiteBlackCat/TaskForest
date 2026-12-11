@@ -252,6 +252,42 @@ fn disk_detail_renders_trim_discard_capability() {
 }
 
 #[test]
+fn memory_detail_renders_message_queue_inventory() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("mem.msg_queues")).as_deref(),
+        Some("3"),
+        "header carries the total SysV plus POSIX queue count"
+    );
+    assert!(
+        row("msg 917504").is_some_and(|value| value.starts_with("2 ·")),
+        "SysV queue depth renders beside its byte occupancy: {:?}",
+        row("msg 917504")
+    );
+    assert_eq!(
+        row("telemetry-events").as_deref(),
+        Some(t("mem.msg_posix")),
+        "POSIX queue enumerates by name"
+    );
+    assert_eq!(
+        row(t("mem.msg_max_queues")).as_deref(),
+        Some("32000"),
+        "kernel queue ceiling renders from the limits fact"
+    );
+}
+
+#[test]
 fn memory_detail_renders_global_fd_pool_occupancy() {
     use taskmanager_application::i18n::t;
 

@@ -7,6 +7,7 @@ pub(crate) fn memory_detail(
     units: UnitPreferences,
     sysv_shm: &[SysvShmSegment],
     fd_pool: Option<FdPoolReadout>,
+    msg_queues: &MessageQueueInventory,
 ) -> PerfDetailView {
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
@@ -157,6 +158,48 @@ pub(crate) fn memory_detail(
             format!("{} / {}", fd_pool.allocated, fd_pool.max)
         };
         rows.push(StatRow::text(t("mem.fd_pool"), Some(value)));
+    }
+    let msg_total = msg_queues.sysv.len() + msg_queues.posix_names.len();
+    if msg_total > 0
+        || msg_queues.max_queues.is_some()
+        || msg_queues.max_bytes.is_some()
+        || msg_queues.max_msg_bytes.is_some()
+    {
+        rows.push(StatRow::text(
+            t("mem.msg_queues"),
+            Some(msg_total.to_string()),
+        ));
+        for queue in msg_queues.sysv.iter().take(16) {
+            rows.push(StatRow::text(
+                format!("msg {}", queue.id),
+                Some(format!(
+                    "{} · {}",
+                    queue.depth,
+                    units.format_quantity(queue.bytes, QuantityFamily::Memory, false)
+                )),
+            ));
+        }
+        for name in msg_queues.posix_names.iter().take(16) {
+            rows.push(StatRow::text(
+                name.clone(),
+                Some(t("mem.msg_posix").to_owned()),
+            ));
+        }
+        if let Some(max_queues) = msg_queues.max_queues {
+            rows.push(StatRow::text(
+                t("mem.msg_max_queues"),
+                Some(max_queues.to_string()),
+            ));
+        }
+        if let Some(max_bytes) = msg_queues.max_bytes {
+            rows.push(StatRow::text(t("mem.msg_max_bytes"), qty(Some(max_bytes))));
+        }
+        if let Some(max_msg_bytes) = msg_queues.max_msg_bytes {
+            rows.push(StatRow::text(
+                t("mem.msg_max_msg_bytes"),
+                qty(Some(max_msg_bytes)),
+            ));
+        }
     }
     if !sysv_shm.is_empty() {
         rows.push(StatRow::text(

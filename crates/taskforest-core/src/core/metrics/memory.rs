@@ -39,6 +39,45 @@ pub struct FdPoolReadout {
     pub max: u64,
 }
 
+/// One System V message queue from the provider's IPC inventory:
+/// kernel identity, permission mode, queued bytes/messages, and
+/// last sender/receiver pids when the kernel records them (`None`
+/// when it records none).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SysvMessageQueue {
+    pub key: i64,
+    pub id: i64,
+    pub perms: u32,
+    /// Bytes currently queued (`cbytes`).
+    pub bytes: u64,
+    /// Messages currently queued (`qnum`) — the unread depth.
+    pub depth: u64,
+    pub last_sender_pid: Option<i32>,
+    pub last_receiver_pid: Option<i32>,
+    pub creator_uid: u32,
+}
+
+/// Message-queue inventory collected alongside the memory values:
+/// System V queues with depths, POSIX queue names, and the kernel
+/// queue-count/byte ceilings. Every lane stays independently empty
+/// or `None` when its provider exposed nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageQueueInventory {
+    #[serde(default)]
+    pub sysv: Vec<SysvMessageQueue>,
+    #[serde(default)]
+    pub posix_names: Vec<String>,
+    /// System-wide queue count ceiling (`msgmni`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_queues: Option<u64>,
+    /// Per-queue byte ceiling (`msgmnb`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+    /// Per-message byte ceiling (`msgmax`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_msg_bytes: Option<u64>,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;

@@ -828,6 +828,7 @@ fn memory_compression_rows_follow_typed_observations() {
         UnitPreferences::default(),
         &[],
         None,
+        &taskforest_core::core::metrics::MessageQueueInventory::default(),
     );
     assert!(
         empty
@@ -848,7 +849,13 @@ fn memory_compression_rows_follow_typed_observations() {
             ..Default::default()
         },
     );
-    let detail = memory_detail(&memory, UnitPreferences::default(), &[], None);
+    let detail = memory_detail(
+        &memory,
+        UnitPreferences::default(),
+        &[],
+        None,
+        &taskforest_core::core::metrics::MessageQueueInventory::default(),
+    );
     assert_eq!(
         row_value(&detail.stats, "mem.compression_ratio"),
         Some("3.0:1"),

@@ -160,6 +160,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::HardwareTopologyTree
         | FeatureId::NetworkRollingBandwidth
         | FeatureId::StorageTrimDiscardSupport
+        | FeatureId::PosixSysvMessageQueues
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -212,7 +213,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NumaThrashingAlert
         | FeatureId::HeterogeneousInterconnectArchitecture
         | FeatureId::DbusTrafficMonitoring
-        | FeatureId::PosixSysvMessageQueues
         | FeatureId::WindowsNamedPipes
         | FeatureId::KernelEventNotifiers
         | FeatureId::SharedMemorySecurityAudit

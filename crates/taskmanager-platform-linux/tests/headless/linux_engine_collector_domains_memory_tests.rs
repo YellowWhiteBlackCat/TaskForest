@@ -17,6 +17,54 @@ fn sysvipc_shm_table_parses_segments_with_kernel_pid_honesty() {
 }
 
 #[test]
+fn sysvipc_msg_table_parses_depth_bytes_and_kernel_pid_honesty() {
+    let text = "key msqid perms cbytes qnum lspid lrpid uid gid cuid cgid stime rtime ctime\n\
+         1515870817 917504 600 512 2 4242 0 1000 1000 1000 1000 0 0 0\n\
+         0 983040 644 0 0 0 0 0 0 0 0 0 0 0\n\
+         malformed row\n";
+    let queues = parse_sysvipc_msg_table(text);
+    assert_eq!(queues.len(), 2, "malformed rows never fabricate queues");
+    assert_eq!(queues[0].id, 917_504);
+    assert_eq!(queues[0].depth, 2);
+    assert_eq!(queues[0].bytes, 512);
+    assert_eq!(queues[0].last_sender_pid, Some(4242));
+    assert_eq!(
+        queues[0].last_receiver_pid, None,
+        "kernel pid 0 records no pid"
+    );
+    assert_eq!(queues[0].creator_uid, 1000);
+    assert_eq!(queues[1].last_sender_pid, None);
+}
+
+#[test]
+fn msg_queue_collection_reads_limits_and_posix_names_from_fake_roots() {
+    let root = crate::test_support::repo_temp_dir().join("msg-queues-proc");
+    let mqueue_root = crate::test_support::repo_temp_dir().join("msg-queues-mqueue");
+    std::fs::create_dir_all(root.join("sys/kernel")).expect("create fake kernel dir");
+    std::fs::write(root.join("sys/kernel/msgmni"), "32000\n").expect("write msgmni");
+    std::fs::write(root.join("sys/kernel/msgmnb"), "16384\n").expect("write msgmnb");
+    std::fs::write(root.join("sys/kernel/msgmax"), "8192\n").expect("write msgmax");
+    std::fs::create_dir_all(&mqueue_root).expect("create fake mqueue dir");
+    std::fs::write(mqueue_root.join("telemetry-events"), "").expect("write posix queue");
+    std::fs::write(mqueue_root.join("audio-queue"), "").expect("write posix queue");
+
+    let inventory = collect_msg_queues(&root, &mqueue_root);
+
+    assert!(
+        inventory.sysv.is_empty(),
+        "absent sysvipc table stays empty"
+    );
+    assert_eq!(inventory.max_queues, Some(32_000));
+    assert_eq!(inventory.max_bytes, Some(16_384));
+    assert_eq!(inventory.max_msg_bytes, Some(8192));
+    assert_eq!(
+        inventory.posix_names,
+        ["audio-queue", "telemetry-events"],
+        "POSIX names enumerate sorted from the mqueue root"
+    );
+}
+
+#[test]
 fn fd_pool_parser_reads_allocated_unused_and_maximum() {
     assert_eq!(
         parse_fd_pool("16477\t0\t2097152\n"),

@@ -373,6 +373,34 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 max_bytes: 0,
             },
         ],
+        msg_queues: taskforest_core::core::metrics::MessageQueueInventory {
+            sysv: vec![
+                taskforest_core::core::metrics::SysvMessageQueue {
+                    key: 0x5a5a_0001,
+                    id: 917_504,
+                    perms: 0o600,
+                    bytes: 512,
+                    depth: 2,
+                    last_sender_pid: Some(4242),
+                    last_receiver_pid: None,
+                    creator_uid: 1000,
+                },
+                taskforest_core::core::metrics::SysvMessageQueue {
+                    key: 0,
+                    id: 983_040,
+                    perms: 0o644,
+                    bytes: 0,
+                    depth: 0,
+                    last_sender_pid: None,
+                    last_receiver_pid: None,
+                    creator_uid: 0,
+                },
+            ],
+            posix_names: vec!["telemetry-events".into()],
+            max_queues: Some(32_000),
+            max_bytes: Some(16_384),
+            max_msg_bytes: Some(8192),
+        },
     }
 }
 
