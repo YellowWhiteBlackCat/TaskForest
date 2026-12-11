@@ -151,8 +151,7 @@ impl Session {
                 units,
             )
         });
-        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
-            .then(|| self.shell.system_timeline_series(self.dashboard_window));
+        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard).then(|| self.shell.system_timeline_series(self.dashboard_window));
         let dashboard_window = self.dashboard_metric_window();
         let hardware_view = hardware_view::build_for_shell(
             &self.shell,
