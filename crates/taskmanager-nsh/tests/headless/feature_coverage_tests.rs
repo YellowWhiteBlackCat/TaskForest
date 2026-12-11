@@ -400,6 +400,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MultiFormatExport,
         DiskReadOnlyFailureAlert,
         PressureNativeAlertIntegration,
+        DiskDeviceTopology,
     ] {
         let entry = declaration
             .entries

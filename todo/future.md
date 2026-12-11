@@ -237,6 +237,16 @@
   GlobalFdPoolCapacity（NSH 仅逐进程 open-files 饱和行，非系统
   级 FD 池）/HardwareTopologyTree（仅拓扑汇总行，非 socket→NUMA
   →core→thread 树）等本批查无专用渲染面，保持声明待后续。
+  Stage 41 已完成第九批抽查升级：DiskDeviceTopology（存储面
+  设备行与分区面板行同源投影，种子化磁盘锁定设备身份行 +
+  分区设备/挂载点/类型行）补锁定测试并升级 Ported。本批另查
+  OomImminentWarning（无系统级预警面，仅 health-score 扣分行）、
+  ThreadSchedulingNiceAffinity（NSH 仅逐进程 Nice 列，非逐线程
+  控制面）、ThreadZombieDetection（NSH 仅进程级 zombie 状态
+  过滤，非逐线程诊断面），及 smaps/memfd/epoll/futex/TLS/
+  allocator 等 token 均无渲染痕迹；SUMMARY_ONLY 余项（约 110
+  项）经各批抽查均无 NSH 专用渲染面，保持诚实声明，待逐项
+  交付而非批量升级。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -267,6 +277,7 @@
   （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
   Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
   矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
+  Stage 41 分区拓扑升级后 132/132 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

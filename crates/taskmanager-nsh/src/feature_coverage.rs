@@ -129,10 +129,10 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MultiFormatExport
         | FeatureId::DiskReadOnlyFailureAlert
         | FeatureId::PressureNativeAlertIntegration
+        | FeatureId::DiskDeviceTopology
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
-        FeatureId::DiskDeviceTopology
-        | FeatureId::HardwareTopologyTree
+        FeatureId::HardwareTopologyTree
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
