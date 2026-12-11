@@ -14,6 +14,7 @@ use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
+use taskmanager_shell::presentation::uninterruptible_process_summary;
 use taskmanager_shell::saved_views::feedback_text;
 use taskmanager_shell::{SearchSlot, SortDir};
 
@@ -649,10 +650,9 @@ impl Session {
             hover_texts,
             disk_peak100: is_device("disk"),
             total_processes: store.processes.as_ref().map(|rows| rows.len()),
-            uninterruptible_summary:
-                taskmanager_shell::presentation::uninterruptible_process_summary(
-                    store.processes.as_ref().map(|rows| rows.as_slice()),
-                ),
+            uninterruptible_summary: uninterruptible_process_summary(
+                store.processes.as_ref().map(|rows| rows.as_slice()),
+            ),
             cpu_percent: snapshot.and_then(|s| s.cpu.current_global_usage_pct()),
             mem_used_percent,
             uptime_secs: snapshot.map(|s| s.uptime_secs),

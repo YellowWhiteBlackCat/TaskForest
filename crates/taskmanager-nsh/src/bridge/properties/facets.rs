@@ -24,7 +24,8 @@ use taskmanager_application::{
 use taskmanager_shell::presentation::{
     capabilities_summary, format_engine_cycles, format_engine_time, format_open_file_row,
     format_open_files_saturation, missing_value, namespaces_summary,
-    network_connection_counters_summary, process_insight_facet_label, sandbox_details_summary,
+    network_connection_counters_summary, off_cpu_blocking_summary, process_insight_facet_label,
+    sandbox_details_summary, zombie_thread_summary,
 };
 
 /// One insight facet's row budget (GPUI cards' materialization cap).
@@ -543,13 +544,10 @@ pub(super) fn threads_facet_text(
         return format!("{title}: {}", t("proc_insights.no_threads"));
     }
     let mut out = format!("{title} · {}", threads.threads.len());
-    if let Some(summary) = taskmanager_shell::presentation::zombie_thread_summary(&threads.threads)
-    {
+    if let Some(summary) = zombie_thread_summary(&threads.threads) {
         out.push_str(&format!("\n{summary}"));
     }
-    if let Some(summary) =
-        taskmanager_shell::presentation::off_cpu_blocking_summary(&threads.threads)
-    {
+    if let Some(summary) = off_cpu_blocking_summary(&threads.threads) {
         out.push_str(&format!("\n{summary}"));
     }
     out.push_str(&format!(

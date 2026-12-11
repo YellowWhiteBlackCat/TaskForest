@@ -15,7 +15,9 @@ use taskforest_core::core::units::bytes_percent;
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
 use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
-use taskmanager_shell::presentation::{missing_value, use_bottleneck_summary};
+use taskmanager_shell::presentation::{
+    filesystem_backing_label, missing_value, use_bottleneck_summary,
+};
 
 use super::MAX_ROWS;
 
@@ -164,9 +166,7 @@ pub(super) fn health_text(
                     "\n{} · {} · {} · {} · {}",
                     filesystem.mount_point.display(),
                     filesystem.fs_type,
-                    taskmanager_shell::presentation::filesystem_backing_label(
-                        filesystem.backing_kind,
-                    ),
+                    filesystem_backing_label(filesystem.backing_kind),
                     t(filesystem_status_label(filesystem.status)),
                     capacity,
                 ));
