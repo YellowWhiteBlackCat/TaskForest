@@ -86,6 +86,7 @@ pub(crate) fn cpu_detail(
     ));
     stats.extend(package_power_rows(rapl_state));
     stats.extend(msr_rows(msr_state));
+    stats.extend(numa_memory_rows(cpu, units));
     if let Some(hardware) = hardware {
         for (label, value) in cpu_spec_rows(cpu, hardware, units, msr_state) {
             stats.push(StatRow::text(label, Some(value)));
@@ -315,6 +316,33 @@ fn cpu_spec_rows(
 /// details panel. Capped at GPUI's three visible rows plus the
 /// more-rows line; an accepted empty payload renders the typed
 /// none line under the heading label.
+/// Per-NUMA-node local-memory capacity and hit-ratio rows folded from
+/// each package's typed facts, keyed by the primary node identity
+/// (package id when the node is unreported). Unobserved facts
+/// contribute no row — never a fabricated zero.
+fn numa_memory_rows(cpu: &CpuMetrics, units: UnitPreferences) -> Vec<StatRow> {
+    let mut rows = Vec::new();
+    for package in &cpu.packages {
+        let node = package
+            .numa_node_id
+            .unwrap_or(package.package_id)
+            .to_string();
+        if let Some(bytes) = package.local_memory_bytes {
+            rows.push(StatRow::text(
+                t("cpu.numa_local_memory").replace("{id}", &node),
+                Some(units.format_quantity(bytes, QuantityFamily::Memory, false)),
+            ));
+        }
+        if let Some(ratio) = package.numa_hit_ratio_pct {
+            rows.push(StatRow::text(
+                t("cpu.numa_hit_ratio").replace("{id}", &node),
+                Some(percent_text(ratio)),
+            ));
+        }
+    }
+    rows
+}
+
 fn package_power_rows(state: &RaplPowerState) -> Vec<StatRow> {
     let snapshot: &RaplPowerSnapshot = match state {
         RaplPowerState::Ready(ready) => &ready.snapshot,

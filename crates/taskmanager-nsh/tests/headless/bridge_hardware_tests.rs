@@ -630,3 +630,56 @@ fn battery_inventory_rows_follow_typed_observations() {
         "health row follows the owner degradation ratio"
     );
 }
+
+#[test]
+fn cpu_detail_renders_numa_node_memory_and_hit_ratio_rows() {
+    use taskforest_core::core::percent::percent_text;
+    use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::viewmodel::StatRow;
+
+    fn numa_row<'a>(rows: &'a [StatRow], key: &'static str) -> Option<&'a str> {
+        let label = t(key).replace("{id}", "0");
+        rows.iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value())
+    }
+
+    let mut session = Session::demo();
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let expected_memory = UnitPreferences::default().format_quantity(
+        32 * 1024 * 1024 * 1024,
+        QuantityFamily::Memory,
+        false,
+    );
+    assert_eq!(
+        numa_row(&detail.stats, "cpu.numa_local_memory"),
+        Some(expected_memory.as_str()),
+        "local-memory row follows the fixture package fact"
+    );
+    assert_eq!(
+        numa_row(&detail.stats, "cpu.numa_hit_ratio"),
+        Some(percent_text(99.8).as_str()),
+        "hit-ratio row follows the fixture package fact"
+    );
+
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        for package in &mut snapshot.cpu.packages {
+            package.local_memory_bytes = None;
+            package.numa_hit_ratio_pct = None;
+        }
+    });
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    assert_eq!(
+        numa_row(&detail.stats, "cpu.numa_local_memory"),
+        None,
+        "unobserved local memory renders no fabricated row"
+    );
+    assert_eq!(
+        numa_row(&detail.stats, "cpu.numa_hit_ratio"),
+        None,
+        "unobserved hit ratio renders no fabricated row"
+    );
+}

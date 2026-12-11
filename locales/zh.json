@@ -414,6 +414,8 @@
   "cpu.turbo": "睿频",
   "cpu.turbo_max": "睿频上限",
   "cpu.topology": "拓扑",
+  "cpu.numa_local_memory": "NUMA 节点 {id} 本地内存",
+  "cpu.numa_hit_ratio": "NUMA 节点 {id} 命中率",
   "cpu.idle_states": "C 态",
   "cpu.interrupts": "中断",
   "cpu.interrupt_total": "总计",

@@ -57,7 +57,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "threads.context-switch-rates",
             "network.listening-port-topology",
             "network.socket-queue-backlog",
-            "hardware.numa-memory-distribution",
             "gpu.engine-utilization",
             "gpu.process-attribution",
             "gpu.temperature-readout",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         ProcessOwnerCredentials,
         MemoryChannelSymmetry,
         GpuThrottleReasons,
+        NumaMemoryDistribution,
     ] {
         let entry = declaration
             .entries

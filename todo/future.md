@@ -311,6 +311,13 @@
   voltage/cycles/health 五字段 typed 观察跟随 + 未观察缺席），
   ProcessCompoundFilter 限定符语法由 shell 共享解析器权威
   拥有、MemoryBreakdownRssPss 派生共享列在册，审计闭环。
+  Stage 51 已完成 NUMA 内存分布面：CPU 详情新增逐包
+  NUMA 行（主节点本地内存容量 + 命中率，owner quantity/
+  percent 格式，未观察不渲染、主节点缺失回退包标识），
+  新增 cpu.numa_* 双语词条；锁定测试断言夹具双行与清空后
+  缺席，NumaMemoryDistribution 由 Unsupported 升级 Ported
+  （GPUI 参考面该项仍 Unsupported，NSH 超出参考面交付），
+  平台门 NSH 缺口基线 99→96 并同步 pinned Unsupported 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -354,6 +361,8 @@
   全绿；
   Stage 50 声明审计收口（电池 inventory 锁定）后 137/137
   全绿；
+  Stage 51 NUMA 分布交付后 138/138、ui-contract 207/207
+  全绿（基线 96）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

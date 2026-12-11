@@ -414,6 +414,8 @@
   "cpu.turbo": "Turbo",
   "cpu.turbo_max": "Turbo max",
   "cpu.topology": "Topology",
+  "cpu.numa_local_memory": "NUMA node {id} local memory",
+  "cpu.numa_hit_ratio": "NUMA node {id} hit ratio",
   "cpu.idle_states": "C states",
   "cpu.interrupts": "Interrupts",
   "cpu.interrupt_total": "Total",
