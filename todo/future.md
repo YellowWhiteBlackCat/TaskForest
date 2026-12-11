@@ -99,8 +99,11 @@
   Stage 17 已完成 Applications 进程状态过滤 pill（All/Running/Sleeping/
   Stopped/Zombie/Other 六桶经 shell 所有的 `ProcessStatusFilter`，
   VM 暴露 key token；为已保存视图提供状态维度）。
+  Stage 18 已完成已保存视图面板（内置三预设 + 自定义保存/应用/删除、
+  状态过滤/排序/隐藏列恢复、剪贴板 JSON 导入导出、配置快照恢复
+  与回写，Alerts 面入口）。
   尚未完成：
-  Startup 基线增量、Hardware 图形面、已保存视图，以及对话框、
+  Startup 基线增量、Hardware 图形面，以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

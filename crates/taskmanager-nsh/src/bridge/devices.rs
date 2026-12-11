@@ -243,6 +243,7 @@ pub(super) enum LocalBar {
     SmartDetails,
     AlertRules,
     Events,
+    SavedViews,
 }
 
 /// Per-chart hover readout texts (owner formatters; bridge-computed

@@ -137,6 +137,13 @@ impl Session {
         visible_columns(&self.config_snapshot, self.col_preview)
     }
 
+    /// The currently hidden Applications columns decoded from the
+    /// config snapshot (the save-current-view capture source).
+    #[must_use]
+    pub(super) fn current_hidden_columns(&self) -> HashSet<SortCol> {
+        hidden_columns(&self.config_snapshot)
+    }
+
     /// Resolved width of one column token (preview-aware).
     #[must_use]
     pub fn col_width(&self, token: &str) -> f32 {

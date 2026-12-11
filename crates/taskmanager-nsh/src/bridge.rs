@@ -24,6 +24,7 @@ mod overlay;
 mod perf;
 mod projections;
 mod properties;
+mod saved_views;
 mod series;
 mod service_details;
 mod settings_axes;
@@ -41,6 +42,7 @@ pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
 use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
+pub use saved_views::SavedViewRowView;
 pub use series::GpuEngineLaneView;
 pub use service_details::ServiceFilter;
 pub use service_details::ServiceLogCopyFeedback;
@@ -55,6 +57,9 @@ use taskforest_core::core::appearance::DesktopAppearance;
 pub use taskforest_core::core::process::ProcessBatchAction;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::SessionControlAction;
+use taskmanager_shell::saved_views::{
+    SavedViewPreset, SavedViewTransferFeedback, default_built_in_presets,
+};
 
 /// Which selected-process field a Copy action writes (GPUI Win11-TM
 /// Copy group parity).
@@ -291,6 +296,12 @@ pub struct ViewModel {
     pub alert_events: Option<Vec<String>>,
     pub alert_events_filter: String,
     pub alert_events_unread: usize,
+    /// Saved-view rows while its bar is open (`None` closed), the
+    /// transfer feedback line, and the save-error notice (GPUI
+    /// SavedViews panel parity).
+    pub saved_views: Option<Vec<SavedViewRowView>>,
+    pub saved_view_transfer_feedback: Option<String>,
+    pub saved_view_notice: Option<String>,
     /// Disk inventory rows for the Performance page (SMART targets).
     pub disk_rows: Vec<ListRow>,
     /// GPU and network device rows for the Performance page.
@@ -420,6 +431,10 @@ pub struct Session {
     alert_transfer_feedback: Option<String>,
     events_filter: EventFilter,
     events_read_through: Option<taskforest_core::core::alerts::AlertEventId>,
+    saved_views: Vec<SavedViewPreset>,
+    next_saved_view_id: u64,
+    saved_view_transfer_feedback: Option<SavedViewTransferFeedback>,
+    saved_view_notice: Option<String>,
     gpu_history: std::collections::VecDeque<f32>,
     net_history: std::collections::VecDeque<f32>,
     gpu_memory_histories: std::collections::HashMap<String, std::collections::VecDeque<f32>>,
@@ -474,6 +489,10 @@ impl Session {
             alert_transfer_feedback: None,
             events_filter: EventFilter::All,
             events_read_through: None,
+            saved_views: default_built_in_presets(),
+            next_saved_view_id: 4,
+            saved_view_transfer_feedback: None,
+            saved_view_notice: None,
             gpu_history: std::collections::VecDeque::new(),
             net_history: std::collections::VecDeque::new(),
             gpu_memory_histories: std::collections::HashMap::new(),

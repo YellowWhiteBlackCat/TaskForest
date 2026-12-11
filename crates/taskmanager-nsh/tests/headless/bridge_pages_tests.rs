@@ -712,3 +712,163 @@ fn applications_status_filter_narrows_rows_through_the_shell() {
     assert_eq!(restored.proc_status_filter, ProcessStatusFilter::All.key());
     assert_eq!(restored.rows.len(), all_rows);
 }
+
+#[test]
+fn saved_views_panel_applies_saves_removes_and_transfers() {
+    use taskmanager_application::AppPage;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::saved_views::{
+        SavedViewImportSummary, SavedViewTransferFeedback, feedback_text,
+    };
+    use taskmanager_shell::{ProcessStatusFilter, SortCol, SortDir};
+    let mut session = Session::demo();
+    assert!(session.view_model().saved_views.is_none());
+    session.open_saved_views();
+    let rows = session.view_model().saved_views.expect("panel open");
+    assert_eq!(rows.len(), 3, "the three built-in presets review");
+    assert_eq!(rows[0].title, t("saved_views.cpu_hotspots"));
+    assert_eq!(rows[1].title, t("saved_views.running_tree"));
+    assert_eq!(rows[2].title, t("saved_views.memory_heavy"));
+    assert!(rows.iter().all(|row| row.built_in));
+    assert!(rows[1].detail.contains(t("saved_views.running")));
+    assert!(rows[0].detail.contains(SortCol::Cpu.label()));
+    assert!(rows[0].detail.ends_with('↓'));
+    assert!(rows[0].hidden_text.contains('0'));
+
+    // Applying the Running preset drives filter + absolute sort,
+    // marks columns configured, dismisses the panel, and navigates.
+    session.apply_saved_view(2);
+    assert_eq!(
+        session.shell.process_status_filter,
+        ProcessStatusFilter::Running
+    );
+    assert_eq!(session.shell.process_sort.0, SortCol::Cpu);
+    assert_eq!(session.shell.process_sort.1, SortDir::Desc);
+    assert!(session.view_model().saved_views.is_none());
+    assert_eq!(session.shell.page(), AppPage::Applications);
+    assert!(session.config_snapshot.process_hidden_columns_configured);
+
+    // Save current: Sleeping + Memory ascending + Swap hidden.
+    session.set_process_status_filter(ProcessStatusFilter::Sleeping);
+    session.shell.set_sort_column(SortCol::Memory);
+    session.shell.process_sort.1 = SortDir::Asc;
+    session.mutate_config(|config| {
+        config.process_hidden_columns = vec!["Swap".to_owned()];
+        config.process_hidden_columns_configured = true;
+    });
+    session.open_saved_views();
+    session.save_current_saved_view();
+    let rows = session
+        .view_model()
+        .saved_views
+        .clone()
+        .expect("panel stays open after save");
+    assert_eq!(rows.len(), 4);
+    assert!(!rows[0].built_in, "user views review first");
+    assert_eq!(
+        rows[0].title,
+        t("saved_views.custom_name").replace("{index}", "1")
+    );
+    assert!(rows[0].detail.contains(t("saved_views.sleeping")));
+    assert!(rows[0].detail.ends_with('↑'));
+    assert!(rows[0].hidden_text.contains('1'));
+    assert_eq!(session.config_snapshot.saved_process_views.len(), 1);
+    assert_eq!(
+        session.config_snapshot.saved_process_views[0].name,
+        rows[0].title
+    );
+
+    // Applying the custom preset restores its hidden-column set.
+    let custom_id = rows[0].id;
+    session.apply_saved_view(custom_id);
+    assert_eq!(
+        session.config_snapshot.process_hidden_columns,
+        vec!["Swap".to_owned()]
+    );
+    assert!(
+        session
+            .columns()
+            .iter()
+            .all(|column| column.token != "Swap")
+    );
+    assert_eq!(
+        session.shell.process_status_filter,
+        ProcessStatusFilter::Sleeping
+    );
+
+    // Removal drops the custom view and its persisted projection;
+    // built-in removal is a no-op.
+    session.open_saved_views();
+    session.remove_saved_view(custom_id);
+    assert_eq!(
+        session.view_model().saved_views.as_ref().map(Vec::len),
+        Some(3)
+    );
+    assert!(session.config_snapshot.saved_process_views.is_empty());
+    session.remove_saved_view(1);
+    assert_eq!(
+        session.view_model().saved_views.as_ref().map(Vec::len),
+        Some(3)
+    );
+
+    // Transfer: re-save, export, import into a fresh session.
+    session.save_current_saved_view();
+    let exported = session.export_saved_views_text().expect("export");
+    let mut other = Session::demo();
+    other.import_saved_views_text(&exported);
+    other.open_saved_views();
+    let imported = other.view_model().saved_views.expect("rows");
+    assert_eq!(imported.len(), 4);
+    assert!(imported.iter().any(|row| !row.built_in));
+    assert_eq!(
+        other.view_model().saved_view_transfer_feedback.as_deref(),
+        Some(
+            feedback_text(SavedViewTransferFeedback::Imported(
+                SavedViewImportSummary {
+                    imported: 1,
+                    renamed: 0
+                }
+            ))
+            .as_str()
+        )
+    );
+    other.import_saved_views_text("not json");
+    assert_eq!(
+        other.view_model().saved_view_transfer_feedback.as_deref(),
+        Some(feedback_text(SavedViewTransferFeedback::ImportInvalid).as_str())
+    );
+}
+
+#[test]
+fn saved_views_restore_from_config_snapshot_preserves_identity() {
+    use std::collections::HashSet;
+    use std::sync::Arc;
+    use taskforest_core::config::Config;
+    use taskmanager_shell::saved_views::{SavedViewPreset, preset_to_config};
+    use taskmanager_shell::{ProcessStatusFilter, SortCol};
+    let mut session = Session::demo();
+    let custom = SavedViewPreset {
+        id: 0,
+        name_key: None,
+        custom_name: "Triage".to_owned(),
+        built_in: false,
+        filter: ProcessStatusFilter::Zombie,
+        sort_col: SortCol::Pid,
+        sort_asc: true,
+        hidden_cols: HashSet::new(),
+    };
+    let config = Config {
+        saved_process_views: vec![preset_to_config(&custom).expect("custom preset wires")],
+        ..Default::default()
+    };
+    session.apply_config_snapshot(Arc::new(config.clone()));
+    session.open_saved_views();
+    let rows = session.view_model().saved_views.expect("rows");
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0].title, "Triage");
+    let id_before = rows[0].id;
+    assert_ne!(id_before, 0);
+    session.apply_config_snapshot(Arc::new(config));
+    let rows = session.view_model().saved_views.expect("rows");
+    assert_eq!(rows[0].id, id_before, "republication preserves identity");
+}

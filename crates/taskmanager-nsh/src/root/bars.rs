@@ -20,6 +20,7 @@ mod alert_events;
 mod alert_rules;
 mod proc_menu;
 mod proc_status;
+mod saved_views;
 mod service_details;
 mod startup;
 mod system;
@@ -29,6 +30,7 @@ pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
+pub(super) use saved_views::saved_views_bar;
 pub(super) use service_details::service_details_bar;
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;
@@ -67,6 +69,10 @@ pub(super) fn alerts_bar(
         let events_model = bar_model;
         let events_rows = bar_rows;
         let events_search = bar_search;
+        let views_session = bar_session.clone();
+        let views_model = bar_model;
+        let views_rows = bar_rows;
+        let views_search = bar_search;
         let close_session = bar_session.clone();
         let close_model = bar_model;
         let close_rows = bar_rows;
@@ -128,6 +134,20 @@ pub(super) fn alerts_bar(
                             })
                             .text_color(move || theme().foreground),
                         ),
+                )
+                .child(
+                    nsh_base::button()
+                        .on_press({
+                            let press_session = views_session.clone();
+                            move || {
+                                {
+                                    let mut guard = borrow_session(&press_session);
+                                    guard.open_saved_views();
+                                }
+                                publish(&press_session, views_model, views_rows, views_search);
+                            }
+                        })
+                        .child(text(t("saved_views.title")).text_color(move || theme().foreground)),
                 )
                 .child(
                     nsh_base::button()

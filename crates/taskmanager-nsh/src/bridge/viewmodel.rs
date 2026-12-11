@@ -14,6 +14,7 @@ use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
+use taskmanager_shell::saved_views::feedback_text;
 use taskmanager_shell::{SearchSlot, SortDir};
 
 use super::alert_events;
@@ -31,6 +32,7 @@ use super::projections::{
     history_data, service_details_text, service_rows,
 };
 use super::properties::{properties_text, unit_prefs};
+use super::saved_views;
 use super::series;
 use super::service_details::{log_level_label, log_time_label};
 use super::startup;
@@ -516,6 +518,10 @@ impl Session {
                 store.alert_center.event_history(),
                 self.events_read_through,
             ),
+            saved_views: (self.local_bar == LocalBar::SavedViews)
+                .then(|| saved_views::saved_view_rows(&self.saved_views)),
+            saved_view_transfer_feedback: self.saved_view_transfer_feedback.map(feedback_text),
+            saved_view_notice: self.saved_view_notice.clone(),
             disk_rows,
             device_rows,
             sort_text: {

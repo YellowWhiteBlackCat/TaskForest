@@ -473,6 +473,7 @@ impl Session {
                 let _ = self.shell.apply_action(AppAction::SelectPage(page));
             }
         }
+        self.restore_saved_views_from(&snapshot);
         self.config_snapshot = snapshot;
     }
 

@@ -37,7 +37,7 @@ use crate::theme_binding::{tokens_for, tokens_for_skin_fonts};
 use bars::{
     about_app_bar, about_bar, action_bar, alert_events_bar, alert_rules_bar, alerts_bar,
     containers_bar, health_bar, help_bar, proc_action_rows, proc_status_filter_rows,
-    properties_bar, service_details_bar, service_filter_rows, smart_details_bar,
+    properties_bar, saved_views_bar, service_details_bar, service_filter_rows, smart_details_bar,
     startup_page_controls, system_section_rows, users_controls,
 };
 use charts::{chart_window, dashboard_charts, performance_charts};
@@ -398,6 +398,12 @@ pub fn TaskForestRoot() -> impl IntoElement {
             bar_search,
         ))
         .child(alert_events_bar(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
+        ))
+        .child(saved_views_bar(
             bar_session.clone(),
             bar_model,
             bar_rows,
