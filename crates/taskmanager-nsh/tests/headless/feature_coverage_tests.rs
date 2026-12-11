@@ -402,6 +402,7 @@ fn detail_and_service_surface_features_declare_ported() {
         PressureNativeAlertIntegration,
         DiskDeviceTopology,
         ProcessOwnerCredentials,
+        MemoryChannelSymmetry,
     ] {
         let entry = declaration
             .entries

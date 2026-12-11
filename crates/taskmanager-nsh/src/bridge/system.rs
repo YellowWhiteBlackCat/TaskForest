@@ -25,7 +25,7 @@ use taskmanager_application::snapshot_export::{
 };
 
 use taskforest_core::core::hardware::HardwareInfo;
-use taskforest_core::core::metrics::SystemSnapshot;
+use taskforest_core::core::metrics::{SmbiosMemorySnapshot, SystemSnapshot};
 use taskforest_core::core::npu::{NpuDevice, NpuInventorySnapshot};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::SmbiosMemoryState;
@@ -80,13 +80,59 @@ pub(super) fn memory_inventory_rows(
     units: UnitPreferences,
 ) -> Vec<(String, String)> {
     match state {
-        SmbiosMemoryState::Ready(ready) => smbios_memory_inventory_rows(&ready.snapshot, units),
+        SmbiosMemoryState::Ready(ready) => with_channel_population_row(
+            smbios_memory_inventory_rows(&ready.snapshot, units),
+            &ready.snapshot,
+        ),
         SmbiosMemoryState::Loading {
             last_good: Some(ready),
             ..
-        } => smbios_memory_inventory_rows(&ready.snapshot, units),
+        } => with_channel_population_row(
+            smbios_memory_inventory_rows(&ready.snapshot, units),
+            &ready.snapshot,
+        ),
         _ => Vec::new(),
     }
+}
+
+/// Multi-channel population verdict folded from the same SMBIOS
+/// inventory: distinct `Channel*` locator prefixes among populated
+/// modules. Modules without a channel locator (or unpopulated)
+/// contribute nothing; when no channel is identifiable the verdict
+/// row is absent rather than fabricated.
+fn with_channel_population_row(
+    mut rows: Vec<(String, String)>,
+    snapshot: &SmbiosMemorySnapshot,
+) -> Vec<(String, String)> {
+    let mut channels: Vec<&str> = Vec::new();
+    for module in &snapshot.modules {
+        if module.size_mb.is_none() {
+            continue;
+        }
+        let Some(locator) = module.locator.as_deref() else {
+            continue;
+        };
+        let Some(channel) = locator
+            .split('-')
+            .next()
+            .filter(|prefix| prefix.starts_with("Channel"))
+        else {
+            continue;
+        };
+        if !channels.contains(&channel) {
+            channels.push(channel);
+        }
+    }
+    channels.sort_unstable();
+    if !channels.is_empty() {
+        rows.push((
+            t("system.memory_channels").to_owned(),
+            t("system.memory_channels_value")
+                .replace("{count}", &channels.len().to_string())
+                .replace("{channels}", &channels.join(", ")),
+        ));
+    }
+    rows
 }
 
 /// GPUI NPU inventory rows (identity, utilization, engines, split

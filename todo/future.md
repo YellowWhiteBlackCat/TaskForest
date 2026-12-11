@@ -255,6 +255,13 @@
   scope 字段）、EnterprisePrivacyRedaction（无历史合规面）、
   MemoryDirtyPagePressure（无 owner 计算面）本批查无可绑定
   渲染，保持声明待后续。
+  Stage 43 已完成内存通道填充判定面：Hardware 内存清单在
+  owner 槽位行（locator 即 ChannelA/ChannelB 分配）之后，
+  按已填充模块的 Channel* locator 前缀派生通道判定行
+  （distinct 通道计数与列表；无通道标识符时诚实缺席、绝不
+  编造），新增 system.memory_channels 双语词条；种子化清单
+  锁定双通道判定与双 locator 行，MemoryChannelSymmetry
+  升级 Ported。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -287,6 +294,7 @@
   矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
   Stage 41 分区拓扑升级后 132/132 全绿；
   Stage 42 所有者凭据升级后 133/133 全绿；
+  Stage 43 内存通道判定升级后 134/134 全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

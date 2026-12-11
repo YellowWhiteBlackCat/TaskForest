@@ -486,3 +486,26 @@ fn process_surfaces_render_owner_credentials_from_canonical_metadata() {
         "properties overview renders the owning user:\n{text}"
     );
 }
+
+#[test]
+fn memory_inventory_verifies_multi_channel_population_when_seeded() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::smbios_memory::seed_shell_memory_inventory;
+
+    let mut session = Session::demo();
+    seed_shell_memory_inventory(&mut session.shell);
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    let expected_value = t("system.memory_channels_value")
+        .replace("{count}", "2")
+        .replace("{channels}", "ChannelA, ChannelB");
+    for needle in [
+        t("system.memory_channels").to_owned(),
+        expected_value,
+        "ChannelA-DIMM0".to_owned(),
+        "ChannelB-DIMM0".to_owned(),
+    ] {
+        assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
+    }
+}

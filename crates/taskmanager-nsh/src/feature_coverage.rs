@@ -131,6 +131,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::DiskDeviceTopology
         | FeatureId::ProcessOwnerCredentials
+        | FeatureId::MemoryChannelSymmetry
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -143,7 +144,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DirtyWritebackFlow
         | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::StorageTrimDiscardSupport
-        | FeatureId::MemoryChannelSymmetry
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
         | FeatureId::GlobalFdPoolCapacity

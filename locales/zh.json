@@ -793,6 +793,8 @@
   "system.ram_speed": "内存速率",
   "system.memory_type": "内存类型",
   "system.memory_slots": "内存插槽",
+  "system.memory_channels": "内存通道",
+  "system.memory_channels_value": "已填充 {count}（{channels}）",
   "system.memory_inventory": "内存清单",
   "system.memory_inventory_denied": "内存清单授权被拒绝",
   "system.memory_inventory_helper": "内存清单助手不可用",

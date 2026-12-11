@@ -793,6 +793,8 @@
   "system.ram_speed": "RAM speed",
   "system.memory_type": "Memory type",
   "system.memory_slots": "Memory slots",
+  "system.memory_channels": "Memory channels",
+  "system.memory_channels_value": "{count} populated ({channels})",
   "system.memory_inventory": "Memory inventory",
   "system.memory_inventory_denied": "Memory-inventory authorization was denied",
   "system.memory_inventory_helper": "Memory-inventory helper unavailable",
