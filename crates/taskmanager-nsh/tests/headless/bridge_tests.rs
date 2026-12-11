@@ -924,5 +924,9 @@ mod pages_tests;
 mod hardware_tests;
 
 #[cfg(test)]
+#[path = "bridge_settings_tests.rs"]
+mod settings_tests;
+
+#[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;

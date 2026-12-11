@@ -148,6 +148,14 @@
   类型化观测出现/消失）与 MemoryCompressionZswap（压缩比与
   zswap 开关行随观测出现/消失）由 Divergent 升级 Ported；
   `perf::{dynamic,memory}` 模块为测试可见性放宽至 pub(crate)。
+  Stage 28 已完成设置面对照审计：GPUI settings 十四个分区
+  （appearance/fonts/density/ui_size/rendering/history/
+  notifications/privilege_center/refresh/shortcuts/devices/
+  graphs/units/zero_values）的每一轴在 NSH 都有对应开关或循环
+  并经同一 config 快照持久化；新增完整性 census 测试逐轴锁定
+  （布尔翻转 + token 循环 + 安静时段），快捷键图例由 owner
+  `command_help` 行覆盖。形态差异仅呈现形式（全页表单 vs
+  文本条），事实与 token 一致。
   尚未完成：
   Hardware 图形卡片渲染，以及对话框、
   菜单、设置面的逐项对比还原。
