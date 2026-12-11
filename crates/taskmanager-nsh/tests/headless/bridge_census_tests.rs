@@ -602,6 +602,7 @@ fn service_log_stream_opens_renders_entries_and_controls() {
 #[test]
 fn process_menu_actions_copy_fields_and_batch_gates() {
     use crate::bridge::{ProcCopyField, ProcessBatchAction};
+    use taskforest_core::core::process::PriorityTier;
     use taskmanager_application::ConfirmationKind;
     use taskmanager_application::i18n::t;
     let mut session = Session::demo();
@@ -651,6 +652,16 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
         session.shell.confirmation_kind(),
         None,
         "single-row efficiency mode never arms the confirmation gate"
+    );
+
+    // Priority change is likewise an immediate typed batch action at
+    // single-row reach (GPUI action-bar SetPriority parity): it arms
+    // no confirmation and submits through the same shell gate.
+    session.request_process_batch(ProcessBatchAction::SetPriority(PriorityTier::High));
+    assert_eq!(
+        session.shell.confirmation_kind(),
+        None,
+        "single-row priority change never arms the confirmation gate"
     );
 
     // Tree end resolves the selected row identity into the same gate.

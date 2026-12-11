@@ -10,6 +10,7 @@ use super::{publish, spawn_confirm_dialog};
 use crate::bridge::{
     PageKind, ProcCopyField, ProcRow, ProcessBatchAction, SharedSession, ViewModel, borrow_session,
 };
+use taskforest_core::core::process::PriorityTier;
 #[cfg(target_os = "linux")]
 use taskforest_core::core::process::ProcessSignal;
 
@@ -282,6 +283,30 @@ pub(crate) fn proc_action_rows(
                             .child(proc_batch_button(
                                 ProcessBatchAction::Resume,
                                 "proc.resume",
+                                press_session.clone(),
+                                press_model,
+                                press_rows,
+                                press_search,
+                            ))
+                            .child(proc_batch_button(
+                                ProcessBatchAction::SetPriority(PriorityTier::High),
+                                PriorityTier::High.i18n_key(),
+                                press_session.clone(),
+                                press_model,
+                                press_rows,
+                                press_search,
+                            ))
+                            .child(proc_batch_button(
+                                ProcessBatchAction::SetPriority(PriorityTier::Normal),
+                                PriorityTier::Normal.i18n_key(),
+                                press_session.clone(),
+                                press_model,
+                                press_rows,
+                                press_search,
+                            ))
+                            .child(proc_batch_button(
+                                ProcessBatchAction::SetPriority(PriorityTier::Low),
+                                PriorityTier::Low.i18n_key(),
                                 press_session.clone(),
                                 press_model,
                                 press_rows,
