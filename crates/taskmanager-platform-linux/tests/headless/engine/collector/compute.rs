@@ -301,13 +301,15 @@ fn memory_observation_always_carries_all_granular_sources() {
     let first_at = Instant::now();
     let observation = collect_memory(
         &system,
-        &mut previous_used,
-        &mut previous_swap_activity,
-        &mut previous_direct_scan,
-        &mut previous_compact_stall,
-        &mut previous_thp_fault_alloc,
-        first_at,
-        100,
+        MemoryCollectionState {
+            previous_used: &mut previous_used,
+            previous_swap_activity: &mut previous_swap_activity,
+            previous_direct_scan: &mut previous_direct_scan,
+            previous_compact_stall: &mut previous_compact_stall,
+            previous_thp_fault_alloc: &mut previous_thp_fault_alloc,
+            now: first_at,
+            now_ms: 100,
+        },
     );
     let providers: Vec<&str> = observation
         .sources
@@ -370,13 +372,15 @@ fn memory_observation_always_carries_all_granular_sources() {
 
     let second = collect_memory(
         &system,
-        &mut previous_used,
-        &mut previous_swap_activity,
-        &mut previous_direct_scan,
-        &mut previous_compact_stall,
-        &mut previous_thp_fault_alloc,
-        first_at + std::time::Duration::from_secs(1),
-        200,
+        MemoryCollectionState {
+            previous_used: &mut previous_used,
+            previous_swap_activity: &mut previous_swap_activity,
+            previous_direct_scan: &mut previous_direct_scan,
+            previous_compact_stall: &mut previous_compact_stall,
+            previous_thp_fault_alloc: &mut previous_thp_fault_alloc,
+            now: first_at + std::time::Duration::from_secs(1),
+            now_ms: 200,
+        },
     );
     assert_eq!(
         second.value.current_used_rate_mib_per_sec(),

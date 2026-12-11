@@ -16,7 +16,7 @@ use taskforest_core::{
 };
 
 use super::{LinuxSystemDomainCollector, SourceQuality, source_quality, sysinfo_failure};
-use crate::engine::collector::compute::{collect_memory, memory_sources};
+use crate::engine::collector::compute::{MemoryCollectionState, collect_memory, memory_sources};
 
 /// Upper bound on SysV segments carried by one observation.
 const MAX_SYSV_SHM_SEGMENTS: usize = 256;
@@ -99,13 +99,15 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
         system.refresh_memory();
         let mut snapshot = collect_memory(
             system,
-            &mut self.previous_used,
-            &mut self.previous_swap_activity,
-            &mut self.previous_direct_scan,
-            &mut self.previous_compact_stall,
-            &mut self.previous_thp_fault_alloc,
-            now,
-            now_ms,
+            MemoryCollectionState {
+                previous_used: &mut self.previous_used,
+                previous_swap_activity: &mut self.previous_swap_activity,
+                previous_direct_scan: &mut self.previous_direct_scan,
+                previous_compact_stall: &mut self.previous_compact_stall,
+                previous_thp_fault_alloc: &mut self.previous_thp_fault_alloc,
+                now,
+                now_ms,
+            },
         );
         let segments = collect_sysv_shm_segments(Path::new("/proc"));
         let fd_pool = collect_fd_pool(Path::new("/proc"));

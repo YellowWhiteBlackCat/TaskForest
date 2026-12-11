@@ -37,6 +37,10 @@ use crate::bridge::captions;
 impl Session {
     /// Project the current shell state into the root's view model.
     #[must_use]
+    #[cfg_attr(
+        target_os = "linux",
+        allow(clippy::too_many_lines, reason = "projection boundary")
+    )]
     pub fn view_model(&self) -> ViewModel {
         if let Some(error) = &self.failed {
             return ViewModel::failed(error.clone());

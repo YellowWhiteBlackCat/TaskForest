@@ -209,16 +209,29 @@ pub(super) fn collect_cpu(
 /// Gather the memory breakdown and the signed used-memory delta rate for one
 /// tick. Static DMI facts and dynamic `/proc/meminfo` values are assembled into
 /// the shared memory model here, inside the native adapter.
+pub(crate) struct MemoryCollectionState<'a> {
+    pub(crate) previous_used: &'a mut Option<(u64, Instant)>,
+    pub(crate) previous_swap_activity: &'a mut Option<SwapActivitySample>,
+    pub(crate) previous_direct_scan: &'a mut Option<VmstatCounterSample>,
+    pub(crate) previous_compact_stall: &'a mut Option<VmstatCounterSample>,
+    pub(crate) previous_thp_fault_alloc: &'a mut Option<VmstatCounterSample>,
+    pub(crate) now: Instant,
+    pub(crate) now_ms: u64,
+}
+
 pub(super) fn collect_memory(
     sys: &System,
-    prev_mem_used: &mut Option<(u64, Instant)>,
-    prev_swap_activity: &mut Option<SwapActivitySample>,
-    prev_direct_scan: &mut Option<VmstatCounterSample>,
-    prev_compact_stall: &mut Option<VmstatCounterSample>,
-    prev_thp_fault_alloc: &mut Option<VmstatCounterSample>,
-    now: Instant,
-    now_ms: u64,
+    state: MemoryCollectionState<'_>,
 ) -> CompositeSourceSnapshot<MemoryMetrics> {
+    let MemoryCollectionState {
+        previous_used: prev_mem_used,
+        previous_swap_activity: prev_swap_activity,
+        previous_direct_scan: prev_direct_scan,
+        previous_compact_stall: prev_compact_stall,
+        previous_thp_fault_alloc: prev_thp_fault_alloc,
+        now,
+        now_ms,
+    } = state;
     let meminfo = observe_meminfo();
     let dmi = observe_dmi_memory();
     let compressed_swap = observe_compressed_swap();
