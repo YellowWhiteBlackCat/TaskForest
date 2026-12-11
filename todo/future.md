@@ -167,6 +167,12 @@
   `HardwareView`（hero 块 + 参数磁贴行 + 分区卡片组，GPUI 页序）
   驱动根视图卡片块渲染，文本正文由同一结构 flatten 以保持复制/
   导出与卡片一致；实机视觉对比仍单列 `RECV-0703`，不阻塞本条。
+  Stage 31 已运行 standard 门禁并如实记录（`NSH-0702`）：115 档
+  中 114 PASS、SKIP 为已退役探针与无 capture 收据的 presentation
+  项，唯一 FAIL 为 `ui-route`——UI 边界自基线 `ff8ddf` 变更后
+  要求 `--with-gui` 四前端交互验收（240m 驱动，属既定环境项，
+  非 NSH 回归），fail-fast 位于末档故全档实际执行完毕。本条与
+  `NSH-0702` 保持 `OPEN` 至该验收跑通（或所有者将其改判 manual）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -192,6 +198,9 @@
   离线运行）、NSH 同 fixture census 115/115 全绿、逐页对照表落
   `crates/taskmanager-nsh/README.md`；本条保持 `OPEN` 至 standard 档
   环境项记录闭环（实机 capture 仍走 `RECV-0703`）。
+  Stage 31 已跑 standard 全档：114/115 PASS（SKIP 为退役探针与无
+  收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 四前端交互验收
+  （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
   窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走

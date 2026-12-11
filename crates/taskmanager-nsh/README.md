@@ -79,11 +79,14 @@ cargo nextest run --locked -p taskmanager-nsh -j 4
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
 
-Snapshot of record (Stage 25): GPUI scoped batch 1205/1205 green across
+Snapshot of record (Stages 25/31): GPUI scoped batch 1205/1205 green across
 `taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui`; NSH
-115/115 green. The three migrated window-open sites stay spawned tasks
+120/120 green. The three migrated window-open sites stay spawned tasks
 (Stage 0); a synchronous `open_window` call there is a regression this
-matrix exists to catch.
+matrix exists to catch. Standard gate (Stage 31): 114/115 stages pass;
+the sole failure is `ui-route`, which requires the `--with-gui`
+four-frontend interaction acceptance whenever the UI boundary moves
+past its base — the recorded environment item, not an NSH regression.
 
 ## Module map
 
