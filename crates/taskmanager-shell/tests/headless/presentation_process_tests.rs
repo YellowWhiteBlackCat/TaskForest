@@ -109,6 +109,35 @@ fn zombie_thread_summary_counts_only_zombie_threads() {
 }
 
 #[test]
+fn handle_leak_trend_shares_the_memory_trend_classifier() {
+    let rising: Vec<f32> = (0..60).map(|index| (128 + index) as f32).collect();
+    assert_eq!(
+        handle_leak_trend_summary(&rising).as_deref(),
+        Some(t("proc_insights.handle_trend_growing"))
+    );
+    let flat = vec![64.0; 60];
+    assert_eq!(
+        handle_leak_trend_summary(&flat).as_deref(),
+        Some(t("proc_insights.handle_trend_stable"))
+    );
+    let falling: Vec<f32> = (0..60).map(|index| (256 - index) as f32).collect();
+    assert_eq!(
+        handle_leak_trend_summary(&falling).as_deref(),
+        Some(t("proc_insights.handle_trend_shrinking"))
+    );
+    assert_eq!(
+        handle_leak_trend_summary(&[128.0, 129.0]),
+        None,
+        "fewer than six samples yield no verdict"
+    );
+    assert_eq!(
+        handle_leak_trend_summary(&[0.0; 60]),
+        None,
+        "a zero-based history has no relative trend"
+    );
+}
+
+#[test]
 fn memory_leak_trend_summary_classifies_long_term_direction() {
     use taskmanager_application::i18n::t;
 

@@ -167,6 +167,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::IpcBufferSaturation
         | FeatureId::MandatoryAccessControlLabels
         | FeatureId::ThreadZombieDetection
+        | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -224,7 +225,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::UdsPeerAssociation
         | FeatureId::DeviceNodeHandleInspection
         | FeatureId::EmergencyCloseHandleAction
-        | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::WindowsAccessTokenAudit
         | FeatureId::MemfdSealsAudit
         | FeatureId::MountNamespaceRootLookup

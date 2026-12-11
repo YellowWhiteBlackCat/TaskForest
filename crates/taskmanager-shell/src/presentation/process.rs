@@ -93,8 +93,17 @@ pub fn zombie_thread_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
 /// shrinking; anything smaller is stable. Fewer than six finite
 /// samples (or a non-positive first-third mean) have no trend — the
 /// caller omits the row instead of fabricating a verdict.
-#[must_use]
-pub fn memory_leak_trend_summary(samples: &[f32]) -> Option<String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrendDirection {
+    Growing,
+    Shrinking,
+    Stable,
+}
+
+/// Shared first-third vs last-third classifier behind the trend
+/// summaries: fewer than six finite samples (or a non-positive
+/// first-third mean) have no trend.
+fn trend_direction(samples: &[f32]) -> Option<TrendDirection> {
     let finite: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
     if finite.len() < 6 {
         return None;
@@ -107,12 +116,35 @@ pub fn memory_leak_trend_summary(samples: &[f32]) -> Option<String> {
         return None;
     }
     let delta = (last - first) / first;
-    let key = if delta >= 0.05 {
-        "proc_insights.memory_trend_growing"
+    Some(if delta >= 0.05 {
+        TrendDirection::Growing
     } else if delta <= -0.05 {
-        "proc_insights.memory_trend_shrinking"
+        TrendDirection::Shrinking
     } else {
-        "proc_insights.memory_trend_stable"
+        TrendDirection::Stable
+    })
+}
+
+#[must_use]
+pub fn memory_leak_trend_summary(samples: &[f32]) -> Option<String> {
+    let key = match trend_direction(samples)? {
+        TrendDirection::Growing => "proc_insights.memory_trend_growing",
+        TrendDirection::Shrinking => "proc_insights.memory_trend_shrinking",
+        TrendDirection::Stable => "proc_insights.memory_trend_stable",
+    };
+    Some(i18n::t(key).to_owned())
+}
+
+/// Descriptor/handle trend over one process's shared history
+/// samples (counts): the same first-third vs last-third
+/// classifier as the memory trend, so a monotonic handle leak
+/// reads Growing while churn-flat counts stay Stable.
+#[must_use]
+pub fn handle_leak_trend_summary(samples: &[f32]) -> Option<String> {
+    let key = match trend_direction(samples)? {
+        TrendDirection::Growing => "proc_insights.handle_trend_growing",
+        TrendDirection::Shrinking => "proc_insights.handle_trend_shrinking",
+        TrendDirection::Stable => "proc_insights.handle_trend_stable",
     };
     Some(i18n::t(key).to_owned())
 }

@@ -1183,3 +1183,32 @@ fn threads_facet_flags_zombie_threads_when_seeded() {
         "one seeded zombie thread renders the lifecycle-leak line:\n{text}"
     );
 }
+
+#[test]
+fn properties_render_handle_leak_trend_from_history_samples() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_processes;
+    use taskmanager_shell::presentation::handle_leak_trend_summary;
+
+    let mut session = Session::demo();
+    let rising: Vec<f32> = (0..60).map(|index| (128 + index) as f32).collect();
+    let expected = handle_leak_trend_summary(&rising).expect("owner handle trend verdict");
+    edit_processes(&mut session.shell, |processes| {
+        let processes = processes.as_mut().expect("demo processes");
+        processes[0].handle_history = rising;
+    });
+    session.select_row(0);
+    session.open_properties();
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!(
+            "{}: {}",
+            t("proc_insights.handle_trend"),
+            expected
+        )),
+        "rendered handle trend line follows the owner classification:\n{text}"
+    );
+}

@@ -28,7 +28,9 @@ use taskmanager_application::process_details_vm::{
 use taskmanager_application::{
     ProcessInsightFacet, ProcessInsightFacetState, ProjectedProcessInsights,
 };
-use taskmanager_shell::presentation::{memory_leak_trend_summary, missing_value};
+use taskmanager_shell::presentation::{
+    handle_leak_trend_summary, memory_leak_trend_summary, missing_value,
+};
 
 mod facets;
 
@@ -131,6 +133,9 @@ pub(super) fn properties_text(
         }
         if let Some(trend) = memory_leak_trend_summary(&item.mem_history) {
             out.push_str(&format!("\n{}: {}", t("proc_insights.memory_trend"), trend));
+        }
+        if let Some(trend) = handle_leak_trend_summary(&item.handle_history) {
+            out.push_str(&format!("\n{}: {}", t("proc_insights.handle_trend"), trend));
         }
         if let Some(insights) = insights.filter(|projection| projection.target == *target) {
             let mut ready = 0_usize;

@@ -423,6 +423,7 @@ fn detail_and_service_surface_features_declare_ported() {
         IpcBufferSaturation,
         MandatoryAccessControlLabels,
         ThreadZombieDetection,
+        HandleLeakTrendAnalysis,
     ] {
         let entry = declaration
             .entries

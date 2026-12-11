@@ -125,6 +125,7 @@ pub struct ProcessItem {
     scalar_observations: ProcessScalarObservations,
     pub cpu_history: Vec<f32>,
     pub mem_history: Vec<f32>,
+    pub handle_history: Vec<f32>,
     pub disk_history: Vec<f32>,
     pub disk_read_history: Vec<f32>,
     pub disk_write_history: Vec<f32>,

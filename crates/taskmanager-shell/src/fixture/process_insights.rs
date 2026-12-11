@@ -414,6 +414,7 @@ pub fn seed_process_properties_observations(process: &mut ProcessItem) {
     process.mem_history = (0..60)
         .map(|index| (256 + index) as f32 * mib as f32)
         .collect();
+    process.handle_history = (0..60).map(|index| (128 + index) as f32).collect();
     process.disk_read_history = (0..60)
         .map(|index| (index % 9) as f32 * mib as f32)
         .collect();
