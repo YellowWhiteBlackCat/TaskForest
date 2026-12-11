@@ -135,6 +135,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::TelemetryPercentileAggregation
         | FeatureId::ProcessGpuAttribution
         | FeatureId::MemoryLeakTrend
+        | FeatureId::ThreadContextSwitchRates
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -271,7 +272,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         },
         FeatureId::MemoryVmaMap
         | FeatureId::HandleReversePathSearch
-        | FeatureId::ThreadContextSwitchRates
         | FeatureId::ListeningPortTopology
         | FeatureId::SocketQueueBacklog
         | FeatureId::UseBottleneckAttribution

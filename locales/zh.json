@@ -1045,6 +1045,7 @@
   "proc_insights.no_open_files": "无可读文件描述符",
   "proc_insights.unreadable": "不可读",
   "proc_insights.threads": "线程",
+  "proc_insights.ctx_switches": "上下文切换",
   "proc_insights.no_threads": "无线程",
   "proc_insights.thread_cpu_time": "CPU 时间",
   "proc_insights.thread_cpu_percent": "CPU %",

@@ -76,6 +76,8 @@ fn threads_facet_preserves_identity_bound_cpu_percent() {
                     wchan: None,
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: None,
+                    involuntary_context_switches: None,
                 }],
             },
         },

@@ -1045,6 +1045,7 @@
   "proc_insights.no_open_files": "No readable file descriptors",
   "proc_insights.unreadable": "unreadable",
   "proc_insights.threads": "Threads",
+  "proc_insights.ctx_switches": "ctx switches",
   "proc_insights.no_threads": "No threads",
   "proc_insights.thread_cpu_time": "CPU time",
   "proc_insights.thread_cpu_percent": "CPU %",

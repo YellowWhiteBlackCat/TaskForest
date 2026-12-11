@@ -495,6 +495,8 @@ fn format_thread_line_renders_runqueue_and_wait_diagnostics() {
         wchan: Some("futex_wait_queue_me".into()),
         run_queue_wait_ns: Some(2_500_000),
         wait_kind: Some(ThreadWaitKind::KernelLock),
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
     };
     let threads = ProcessThreads {
         state: DeviceState::healthy(1),
@@ -565,6 +567,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 102,
@@ -575,6 +579,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 103,
@@ -585,6 +591,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
             ProcessThreadInfo {
                 tid: 104,
@@ -595,6 +603,8 @@ fn threads_summary_empty_and_populated_with_gap_honesty() {
                 wchan: None,
                 run_queue_wait_ns: None,
                 wait_kind: None,
+                voluntary_context_switches: None,
+                involuntary_context_switches: None,
             },
         ],
     };

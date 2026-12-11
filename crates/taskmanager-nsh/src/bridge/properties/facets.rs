@@ -474,6 +474,19 @@ fn format_thread(thread: &ProcessThreadInfo) -> String {
         line.push_str("  ");
         line.push_str(&wait);
     }
+    if thread.voluntary_context_switches.is_some() || thread.involuntary_context_switches.is_some()
+    {
+        let voluntary = thread
+            .voluntary_context_switches
+            .map_or_else(missing_value, |value| value.to_string());
+        let involuntary = thread
+            .involuntary_context_switches
+            .map_or_else(missing_value, |value| value.to_string());
+        line.push_str(&format!(
+            "  {} {voluntary}/{involuntary}",
+            t("proc_insights.ctx_switches")
+        ));
+    }
     line
 }
 

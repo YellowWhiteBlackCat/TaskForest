@@ -360,6 +360,15 @@
   双层锁定测试（上升/下降/平稳/稀疏/NaN 过滤），
   MemoryLeakTrend 由 Unsupported 升级 Ported（GPUI 参考面
   仍 Unsupported），平台门基线 90→87 并同步 pinned 集。
+  Stage 57 已完成逐线程上下文切换跨层交付：
+  ProcessThreadInfo 新增 voluntary/involuntary 累计计数
+  （serde 默认缺省=typed 缺席），Linux provider 从任务
+  status 文件填充（解析器锁定测试），NSH threads facet
+  行尾渲染 vol/invol 计数（单侧缺失为共享破折号，双语
+  proc_insights.ctx_switches 词条）；ThreadContextSwitchRates
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  基线 87→84 并同步 pinned 集。注：计数为累计值而非速率
+  （速率需采样区间折算，留待 shell 历史折叠层）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -414,6 +423,8 @@
   Stage 55 发掘扫描收口与计数同步（无代码变更，139/139）；
   Stage 56 内存泄漏趋势交付后 NSH 140/140、shell 390/390、
   ui-contract 207/207 全绿（基线 87）；
+  Stage 57 上下文切换交付后 NSH 141/141、ui-contract
+  207/207 全绿（基线 84）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

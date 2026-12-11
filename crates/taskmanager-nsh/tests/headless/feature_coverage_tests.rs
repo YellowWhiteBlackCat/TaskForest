@@ -53,7 +53,6 @@ fn the_unsupported_feature_set_is_pinned() {
         [
             "memory.vma-map",
             "handles.reverse-path-search",
-            "threads.context-switch-rates",
             "network.listening-port-topology",
             "network.socket-queue-backlog",
             "gpu.engine-utilization",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         TelemetryPercentileAggregation,
         ProcessGpuAttribution,
         MemoryLeakTrend,
+        ThreadContextSwitchRates,
     ] {
         let entry = declaration
             .entries

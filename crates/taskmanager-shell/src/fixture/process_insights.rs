@@ -231,6 +231,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wchan: Some("poll".into()),
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: Some(1_234),
+                    involuntary_context_switches: Some(56),
                 },
                 ProcessThreadInfo {
                     tid: 4243,
@@ -241,6 +243,8 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wchan: None,
                     run_queue_wait_ns: None,
                     wait_kind: None,
+                    voluntary_context_switches: Some(77),
+                    involuntary_context_switches: None,
                 },
             ],
         },
