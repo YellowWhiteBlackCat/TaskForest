@@ -329,6 +329,23 @@ fn health_surface_renders_read_only_filesystem_row_when_seeded() {
 }
 
 #[test]
+fn health_surface_identifies_tmpfs_backing_when_seeded() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::health::seed_shell_health;
+
+    let mut session = Session::demo();
+    seed_shell_health(&mut session.shell);
+    session.set_system_section(SystemPageSection::Health);
+    let body = session.view_model().system_body;
+    let needle = format!("/dev/shm · tmpfs · {}", t("disk.backing_tmpfs"));
+    assert!(
+        body.contains(&needle),
+        "in-memory filesystem row carries its backing classification:\n{body}"
+    );
+}
+
+#[test]
 fn drain_alert_notifications_consumes_shell_queue_after_rule_fires() {
     use std::time::Duration;
 

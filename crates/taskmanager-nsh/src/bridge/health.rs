@@ -161,9 +161,12 @@ pub(super) fn health_text(
                     },
                 );
                 out.push_str(&format!(
-                    "\n{} · {} · {} · {}",
+                    "\n{} · {} · {} · {} · {}",
                     filesystem.mount_point.display(),
                     filesystem.fs_type,
+                    taskmanager_shell::presentation::filesystem_backing_label(
+                        filesystem.backing_kind,
+                    ),
                     t(filesystem_status_label(filesystem.status)),
                     capacity,
                 ));

@@ -153,6 +153,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DirtyWritebackFlow
         | FeatureId::GlobalFdPoolCapacity
         | FeatureId::PressureDStateRatio
+        | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -162,7 +163,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ServiceStateMachine
         | FeatureId::NetworkRollingBandwidth
-        | FeatureId::VirtualMemoryFsCapacity
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
