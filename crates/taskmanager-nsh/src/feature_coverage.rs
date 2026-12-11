@@ -122,14 +122,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PsiMultiWindowTelemetry
         | FeatureId::PressureLoadAverageNormalized
         | FeatureId::CpuInterruptAffinityBalance
+        | FeatureId::PressureSaturationGrade
+        | FeatureId::MemoryThrashingHealthScore
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::DiskDeviceTopology
         | FeatureId::HardwareTopologyTree
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::MemoryThrashingHealthScore
-        | FeatureId::PressureSaturationGrade
         | FeatureId::PressureDStateRatio
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::MultiFormatExport

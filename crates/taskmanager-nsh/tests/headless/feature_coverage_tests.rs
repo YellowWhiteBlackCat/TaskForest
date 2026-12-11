@@ -393,6 +393,8 @@ fn detail_and_service_surface_features_declare_ported() {
         PsiMultiWindowTelemetry,
         PressureLoadAverageNormalized,
         CpuInterruptAffinityBalance,
+        PressureSaturationGrade,
+        MemoryThrashingHealthScore,
     ] {
         let entry = declaration
             .entries

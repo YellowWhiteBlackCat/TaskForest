@@ -176,3 +176,56 @@ fn hardware_view_structures_hero_tiles_and_groups_for_cards() {
         "text opens with hero:\n{body}"
     );
 }
+
+#[test]
+fn hardware_health_score_renders_saturation_grade_and_thrashing_deduction() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{
+        PressureWindow, ResourcePressure, SystemPressureSnapshot,
+    };
+    use taskforest_core::core::system_health::HealthDeductionKind;
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::presentation::{health_score_for_snapshot, health_score_summary};
+    let mut session = Session::demo();
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.pressure = Some(SystemPressureSnapshot {
+            memory: ScalarObservation::available(
+                ResourcePressure::new(
+                    PressureWindow::new(20.0, 18.0, 15.0, 9_000),
+                    PressureWindow::new(5.0, 4.0, 3.0, 2_000),
+                ),
+                1_000,
+            ),
+            ..SystemPressureSnapshot::default()
+        });
+    });
+    let snapshot = session
+        .shell
+        .projection()
+        .snapshot
+        .clone()
+        .expect("demo snapshot");
+    let score = health_score_for_snapshot(&snapshot).expect("owner health score");
+    assert!(
+        score
+            .deductions
+            .iter()
+            .any(|deduction| deduction.kind == HealthDeductionKind::MemoryFullStall),
+        "seeded full-stall pressure produces the thrashing deduction: {:?}",
+        score.deductions
+    );
+    let expected = health_score_summary(&score);
+    assert!(
+        expected.contains(t("system.saturation_grade")),
+        "summary carries the saturation grade: {expected}"
+    );
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    assert!(
+        body.contains(&expected),
+        "hardware body renders the owner health summary verbatim:\n{body}"
+    );
+}

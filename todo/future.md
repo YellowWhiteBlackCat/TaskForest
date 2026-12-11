@@ -204,6 +204,13 @@
   （归一化负载行）、CpuInterruptAffinityBalance（中断行）补
   锁定测试并由 Divergent 升级 Ported（三项 GPUI 同为 reference
   渲染面，同一 owner 摘要）。
+  Stage 37 已完成第六批抽查升级：PressureSaturationGrade 与
+  MemoryThrashingHealthScore 由 Hardware 设备区既有健康分数行
+  覆盖（同一 owner 摘要含饱和等级与 MemoryFullStall 扣分）；
+  补锁定测试（种子化内存 full-stall 压力断言扣分种类与正文
+  逐字摘要）并升级 Ported。PressureDStateRatio/
+  VirtualMemoryFsCapacity/RaidPoolTopology/NetworkRollingBandwidth/
+  MultiFormatExport 本批查无 NSH 专用行，保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
