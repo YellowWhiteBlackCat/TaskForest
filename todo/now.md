@@ -11,6 +11,19 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0611 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：NSH ViewModel lint 修复提交遗漏 rustfmt 结果
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：提交 `e938a040` 的 Linux fast policy gate 重跑 `48840184204` 在
+  `fmt` 阶段失败。`crates/taskmanager-nsh/src/bridge/viewmodel.rs:151` 的
+  `dashboard_timeline` 链式表达式仍为单行，CI 的 `cargo fmt --all -- --check`
+  要求 rustfmt 的多行布局；因此后续 Linux job 被跳过。
+- **范围**：提交 rustfmt 对该表达式生成的规范布局，保持 ViewModel 行为与 lint 处置
+  不变；不放宽格式门禁，不跳过 CI。
+- **验收依据**：Linux fast policy gate 的 `fmt` 阶段通过，后续 Linux clippy、
+  workspace tests、release smoke 和其余矩阵恢复执行。
+- **证据**：GitHub Actions run `48840184204`；job `150177887579`；
+  日志明确指出 `viewmodel.rs:151` 的 rustfmt diff。
+
 ### BUG-0610 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：跨平台 lint 修复把 NSH ViewModel 文件推过 line-guard 硬上限
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：提交 `ef49032f` 修复 macOS/Windows 的 `clippy::too_many_lines` 后，
