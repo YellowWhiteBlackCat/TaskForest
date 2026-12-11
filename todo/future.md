@@ -468,6 +468,26 @@
   锁定测试与 NSH demo 渲染测试，GpuResetTdrLogs 由 Unsupported
   升级 Ported（GPUI 参考面仍 Unsupported），基线 42→39 并
   同步 pinned 集。
+  Stage 68–89 继续按同一自底向上节奏交付，二十二个阶段各自独立提交推送
+  （`611a7775` 起至 `9d32ed4b`）：GPU PCIe 链路读数与降级判定、OOM 预警、
+  dirty/writeback 流量、全局 FD 池、D 状态计数与占比、虚拟文件系统 backing
+  分类、服务状态机/EPP/拓扑树/滚动带宽审计升级、逐设备 TRIM、SysV 与 POSIX
+  消息队列、内存规整停顿与 THP 缺页、命名信号量、内核文件锁、IPC 缓冲饱和
+  判定、MAC 标签审计升级、僵尸线程判定、句柄泄漏趋势、off-CPU 阻塞分解、
+  memfd seals 解码。其中 Stage 80–89 均为 Divergent→Ported 升级或新事实交付。
+  **基线记账更正**：Stage 69–79 每阶段把平台门 NSH `Missing` 基线下调三格
+  直至 0，但这些阶段全是 `Divergent`→`Ported` 升级——`Divergent` 折叠为
+  `Partial`、从不产生 `Missing` 单元，NSH 的十二个 `Unsupported` 声明自
+  Stage 68 起从未减少（十二特性 × 三平台 = 36 单元）。基线因此被错误记到 0，
+  NSH 自己的门禁测试自 Stage 69 起一直以
+  `MissingCeilingExceeded { counted: 36, ceiling: 0 }` 失败；`ef3235c7` 把
+  基线恢复为实况 36 并在注释与 NSH README 写明“只有真正交付
+  `Unsupported` 声明才能下调该基线”。覆盖声明的实况为 225 特性中
+  120 `Ported` / 93 `Divergent` / 12 `Unsupported`。
+  Stage 74 新增的 tmpfs fixture 条目遗漏了三处计数断言与三处 capture marker
+  的 `== 3` 判定（后者使 storage-health / sensor-center 抓拍场景永不 ready），
+  `6007a4f7` 一并修正。`2b60f397` 把 NSH bridge 四处内联 owner 路径改为
+  模块边界 `use`（inline-path 门禁由 FAIL 转 PASS）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -483,6 +503,37 @@
 - **明确不做**：不 fork 词典、design token 或图标语义（ADR-063 单一权威）；不让
   NSH 直读 OS 源；全部页面 parity 完成前不做 GPUI→NSH 硬切换、不进 release
   matrix（ADR-065）。
+
+### INFRA-0703 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：行数预算门禁仍红（六个文件超预算）与 FUSE 宿主环境失败
+- 波次：0.7.0 门禁收口
+- **背景**：quick gate（`scripts/quality/local-gates.sh quick`）在 `codex/nsh-gpulinks-batch35`
+  上只剩 `line-guard` 一项红灯，另有一组只在当前宿主失败的 platform-linux 测试。两者都不是
+  本轮 Stage 68–89 引入的：它们在干净 HEAD（`cb0ac958`）上以完全相同的方式失败。
+- **line-guard 实况**（`scripts/quality/rust_line_guard.py --mode enforce`）：源文件预算 650
+  代码行、测试文件预算 999 代码行，六个文件超限——
+  `crates/taskmanager-nsh/src/bridge/projections.rs`（650）、
+  `crates/taskmanager-nsh/src/bridge/properties/facets.rs`（655）、
+  `crates/taskmanager-nsh/src/bridge/viewmodel.rs`（652）、
+  `crates/taskmanager-platform-linux/src/engine/collector/compute.rs`（668）、
+  `crates/taskmanager-nsh/tests/headless/bridge_hardware_tests.rs`（1213）、
+  `crates/taskmanager-nsh/tests/headless/bridge_sidebar_tests.rs`（1002）。
+  NSH 阶段持续向这五个 NSH 文件追加行数，`bridge_hardware_tests.rs` 在 Stage 89 由 1179
+  涨到 1213，债务在增长而非收敛。
+- **范围**：按仓库既有做法（`foo.rs` + `foo/` 模块树，不新增 `foo/mod.rs`）把上述文件按
+  职责拆成子模块，使每个文件回到预算内；拆分不得改变投影行为、不得引入转发 facade 或
+  类型再导出（ADR-047）。测试文件的拆分同样按 `#[path]` 子模块形状落地。
+- **验收依据**：`scripts/quality/rust_line_guard.py --mode enforce` 扫描 0 failure；
+  `scripts/quality/local-gates.sh quick` 全绿；受影响 crate 的 nextest 全绿；
+  `module_doc_guard` / `rust_surface_guard` / `test_layout_guard` 不出现新违例。
+- **明确不做**：不通过放宽 `SOURCE_LIMIT` / `TEST_LIMIT` 或把门禁改判 SKIP 来“变绿”；
+  不在本条内顺手重排无关文件。
+- **宿主环境失败（不属于本条修项，仅登记）**：当前工作区挂在 FUSE（`fuseblk`）上，
+  `chmod 000` 后目录仍可读（已实测），因此四个依赖权限拒绝夹具的测试无法在本机失败
+  成功判定：`engine::sensors::iio::tests::fake_iio_tree_collects_scaled_known_and_opaque_raw_channels`、
+  `engine::sensors::tests::denied_channel_enumeration_keeps_discovery_and_fails_enrichment`、
+  `engine::sensors::thermal::control::tests::denied_zone_field_is_typed_without_erasing_readable_siblings`、
+  `provider::npu_inventory::tests::unreadable_class_dir_is_a_typed_permission_failure`。
+  它们在干净 HEAD 上同样失败，需要一个尊重 POSIX 权限位的文件系统才能验证。
 
 ### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
 - 波次：0.7.0 GPUI 0.3 迁移收口
@@ -544,6 +595,14 @@
   （基线 42）；
   Stage 67 GPU reset 清单交付后五包 2374 测试通过（4 项既知
   Linux 环境失败除外；基线 39）；
+  Stage 68–89 期间 NSH 自身测试保持全绿（Stage 89 实测
+  `taskmanager-nsh` 169/169、`taskmanager-ui-contract` 207/207）；
+  GPUI scoped 批次（gpui/ui-contract/ui）自 Stage 44 的 1205/1205
+  之后**未再整批重跑**，官方 `gpui` 0.3.0 迁移（`52acffec`、
+  `531323c3`）落地后的全量 GPUI 回归属于本条未闭合的剩余动作；
+  NSH 后端链（`nsh-platform-gpui` → `gpui-fast` 0.1.22 → `gpui-pre`
+  0.3.16）仍钉在上游，crates.io 上 `gpui-fast` 尚无官方 0.3 版本，
+  NSH 迁移官方 0.3 属外部阻塞。
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
