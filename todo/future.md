@@ -325,6 +325,15 @@
   samples 独立计算 P50 并断言渲染，TelemetryPercentileAggregation
   由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
   平台门基线 96→93 并同步 pinned 集。
+  Stage 53 已完成逐进程 GPU 归因声明升级：复核发现 properties
+  GPU facet 早已双面渲染（逐设备 utilization + VRAM 内存归因、
+  逐引擎 usage + 累计时间）且 census 测试以夹具行锁定
+  （VRAM:/render 38% 8.0s/video 0% 1.5s），渲染与证据齐备，
+  ProcessGpuAttribution 由 Unsupported 升级 Ported（GPUI
+  参考面仍 Unsupported），平台门基线 93→90 并同步 pinned 集。
+  ListeningPortTopology/UnresponsiveAppDetection 本批查无
+  可绑定渲染面（监听拓扑无专用行、响应性投影无进程标记），
+  保持声明。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -372,6 +381,8 @@
   全绿（基线 96）；
   Stage 52 百分位聚合后 139/139、ui-contract 207/207 全绿
   （基线 93）；
+  Stage 53 GPU 归因升级后 139/139、ui-contract 207/207 全绿
+  （基线 90）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

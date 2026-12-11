@@ -763,7 +763,9 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   distribution delivery (per-node local memory + hit-ratio rows)
 ///   lowered it by three more to 96; the NSH Stage 52 percentile
 ///   aggregates over the shared history samples lowered it by
-///   three more to 93.
+///   three more to 93; the NSH Stage 53 per-process GPU attribution
+///   declaration (properties GPU facet) lowered it by three more
+///   to 90.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -781,7 +783,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 93),
+        (FrontendShape::Nsh, 90),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

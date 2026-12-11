@@ -58,7 +58,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "network.listening-port-topology",
             "network.socket-queue-backlog",
             "gpu.engine-utilization",
-            "gpu.process-attribution",
             "gpu.temperature-readout",
             "gpu.power-draw",
             "gpu.core-clock-frequency",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuThrottleReasons,
         NumaMemoryDistribution,
         TelemetryPercentileAggregation,
+        ProcessGpuAttribution,
     ] {
         let entry = declaration
             .entries

@@ -133,6 +133,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuThrottleReasons
         | FeatureId::NumaMemoryDistribution
         | FeatureId::TelemetryPercentileAggregation
+        | FeatureId::ProcessGpuAttribution
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -273,7 +274,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThreadContextSwitchRates
         | FeatureId::ListeningPortTopology
         | FeatureId::SocketQueueBacklog
-        | FeatureId::ProcessGpuAttribution
         | FeatureId::UseBottleneckAttribution
         | FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
