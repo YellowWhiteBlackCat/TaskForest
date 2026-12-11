@@ -683,3 +683,36 @@ fn cpu_detail_renders_numa_node_memory_and_hit_ratio_rows() {
         "unobserved hit ratio renders no fabricated row"
     );
 }
+
+#[test]
+fn dashboard_readouts_render_percentile_aggregates() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::TimelineMetric;
+
+    let session = Session::demo();
+    let series = session
+        .shell
+        .system_timeline_series(session.dashboard_window);
+    let mut cpu: Vec<f32> = series
+        .samples(TimelineMetric::Cpu)
+        .iter()
+        .copied()
+        .filter(|value| value.is_finite())
+        .collect();
+    assert!(!cpu.is_empty(), "demo history carries CPU samples");
+    cpu.sort_by(|a, b| a.partial_cmp(b).expect("finite samples order"));
+    let rank = (0.50 * cpu.len() as f64).ceil() as usize;
+    let expected_p50 = cpu[rank.clamp(1, cpu.len()) - 1];
+
+    let body = session.view_model().system_body;
+    for key in ["dashboard.p50", "dashboard.p90", "dashboard.p99"] {
+        assert!(
+            body.contains(t(key)),
+            "percentile label {key} renders:\n{body}"
+        );
+    }
+    assert!(
+        body.contains(&format!("{expected_p50:.1} %")),
+        "P50 value follows the shared history samples:\n{body}"
+    );
+}

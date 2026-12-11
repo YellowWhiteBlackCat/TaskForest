@@ -132,6 +132,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryChannelSymmetry
         | FeatureId::GpuThrottleReasons
         | FeatureId::NumaMemoryDistribution
+        | FeatureId::TelemetryPercentileAggregation
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -286,7 +287,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessEventTrace
         | FeatureId::CpuFlameGraph
         | FeatureId::TimeTravelScrubber
-        | FeatureId::TelemetryPercentileAggregation
         | FeatureId::HistoryChartImageExport => Unsupported {
             reason: "reference surface not yet delivered; no NSH surface \
                      renders this shared projection yet",

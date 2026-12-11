@@ -761,7 +761,9 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   deliveries (thermal-throttle-events promoted to Ported) lowered
 ///   it by three more to 99; the NSH Stage 51 NUMA memory
 ///   distribution delivery (per-node local memory + hit-ratio rows)
-///   lowered it by three more to 96.
+///   lowered it by three more to 96; the NSH Stage 52 percentile
+///   aggregates over the shared history samples lowered it by
+///   three more to 93.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -779,7 +781,7 @@ pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateB
         (FrontendShape::Iced, 69),
         (FrontendShape::Tui, 69),
         (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 96),
+        (FrontendShape::Nsh, 93),
     ],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,

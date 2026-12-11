@@ -81,7 +81,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "tracing.process-event-trace",
             "tracing.cpu-flame-graph",
             "history.time-travel-scrubber",
-            "history.percentile-aggregation",
             "history.chart-image-export",
         ]
     );
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MemoryChannelSymmetry,
         GpuThrottleReasons,
         NumaMemoryDistribution,
+        TelemetryPercentileAggregation,
     ] {
         let entry = declaration
             .entries

@@ -318,6 +318,13 @@
   缺席，NumaMemoryDistribution 由 Unsupported 升级 Ported
   （GPUI 参考面该项仍 Unsupported，NSH 超出参考面交付），
   平台门 NSH 缺口基线 99→96 并同步 pinned Unsupported 集。
+  Stage 52 已完成历史百分位聚合面：Dashboard 读数行在
+  Latest/Peak 之外新增 P50/P90/P99（对共享 TimelineSeries
+  samples 的 nearest-rank 纯折叠，空序列为 typed 不可用），
+  新增 dashboard.p50/p90/p99 双语词条；锁定测试从同一
+  samples 独立计算 P50 并断言渲染，TelemetryPercentileAggregation
+  由 Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），
+  平台门基线 96→93 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -363,6 +370,8 @@
   全绿；
   Stage 51 NUMA 分布交付后 138/138、ui-contract 207/207
   全绿（基线 96）；
+  Stage 52 百分位聚合后 139/139、ui-contract 207/207 全绿
+  （基线 93）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

@@ -543,8 +543,9 @@ const METRIC_UNITS: [(TimelineMetric, &str, &str); 4] = [
 ];
 
 /// Dashboard section body: the summary counts line (GPUI Counts form)
-/// followed by one Latest/Peak readout line per visible metric.
-/// Missing readouts render the typed unavailable copy, never a zero.
+/// followed by one Latest/Peak/percentile readout line per visible
+/// metric. Missing readouts render the typed unavailable copy, never
+/// a zero.
 pub(super) fn dashboard_text(
     series: &TimelineSeries,
     process_count: Option<usize>,
@@ -563,12 +564,18 @@ pub(super) fn dashboard_text(
         .filter(|(metric, _, _)| visible.contains(metric))
     {
         out.push_str(&format!(
-            "\n{}: {} {} · {} {}",
+            "\n{}: {} {} · {} {} · {} {} · {} {} · {} {}",
             t(label_key),
             t("dashboard.latest"),
             format_readout(series, metric, TimelineStatistic::Latest, unit),
             t("dashboard.peak"),
             format_readout(series, metric, TimelineStatistic::Peak, unit),
+            t("dashboard.p50"),
+            format_percentile(series, metric, 50.0, unit),
+            t("dashboard.p90"),
+            format_percentile(series, metric, 90.0, unit),
+            t("dashboard.p99"),
+            format_percentile(series, metric, 99.0, unit),
         ));
     }
     out
@@ -588,6 +595,26 @@ fn format_readout(
             || t("dashboard.unavailable").to_owned(),
             |readout| format!("{:.1} {unit}", readout.value),
         )
+}
+
+/// Nearest-rank percentile aggregate over the shared history samples
+/// for one metric (finite samples only); an empty series renders the
+/// typed unavailable line, never a fabricated zero.
+fn format_percentile(
+    series: &TimelineSeries,
+    metric: TimelineMetric,
+    pct: f64,
+    unit: &str,
+) -> String {
+    let samples = series.samples(metric);
+    let mut finite: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.is_empty() {
+        return t("dashboard.unavailable").to_owned();
+    }
+    finite.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let rank = (pct / 100.0 * finite.len() as f64).ceil() as usize;
+    let value = finite[rank.clamp(1, finite.len()) - 1];
+    format!("{value:.1} {unit}")
 }
 
 impl Session {
