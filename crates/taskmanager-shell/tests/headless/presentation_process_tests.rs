@@ -1,5 +1,6 @@
 use super::*;
 use taskforest_core::LimitValue;
+use taskforest_core::core::process_telemetry::ThreadWaitKind;
 use taskforest_core::core::process_telemetry::{ProcessThreadInfo, ThreadState};
 
 #[test]
@@ -105,6 +106,37 @@ fn zombie_thread_summary_counts_only_zombie_threads() {
         ])
         .as_deref(),
         Some(format!("{}: 2", t("proc_insights.zombie_threads")).as_str())
+    );
+}
+
+#[test]
+fn off_cpu_blocking_summary_breaks_down_by_wait_kind() {
+    let thread = |tid: u32, wait_kind: Option<ThreadWaitKind>, ns: Option<u64>| ProcessThreadInfo {
+        tid,
+        comm: "worker".into(),
+        state: ThreadState::Sleep,
+        cpu_time_secs: None,
+        cpu_percent: None,
+        wchan: None,
+        run_queue_wait_ns: ns,
+        wait_kind,
+        voluntary_context_switches: None,
+        involuntary_context_switches: None,
+    };
+    assert_eq!(
+        off_cpu_blocking_summary(&[thread(1, None, None)]),
+        None,
+        "unclassified waits yield no breakdown"
+    );
+    assert_eq!(
+        off_cpu_blocking_summary(&[
+            thread(1, Some(ThreadWaitKind::RunQueue), Some(2_500_000)),
+            thread(2, Some(ThreadWaitKind::KernelLock), None),
+            thread(3, Some(ThreadWaitKind::RunQueue), Some(1_500_000)),
+        ])
+        .as_deref(),
+        Some(format!("{}: runq 2 · 4.0ms · lock 1", t("proc_insights.off_cpu")).as_str()),
+        "runqueue waits sum their sampled durations; unsampled lock waits count only"
     );
 }
 

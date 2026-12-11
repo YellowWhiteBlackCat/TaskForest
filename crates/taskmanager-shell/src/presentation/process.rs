@@ -7,7 +7,7 @@ use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::process::{format_ancestor_lineage, process_ancestor_lineage};
 use taskforest_core::core::process_telemetry::{
-    OpenFileEntry, ProcessResourceSnapshot, ProcessThreadInfo, ThreadState,
+    OpenFileEntry, ProcessResourceSnapshot, ProcessThreadInfo, ThreadState, ThreadWaitKind,
 };
 use taskmanager_application::{ProcessInsightFacet, i18n, i18n::t, project_process_resources};
 
@@ -85,6 +85,56 @@ pub fn zombie_thread_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
         .filter(|thread| thread.state == ThreadState::Zombie)
         .count();
     (count > 0).then(|| format!("{}: {count}", i18n::t("proc_insights.zombie_threads")))
+}
+
+/// Off-CPU blocking breakdown over one process's threads: per
+/// wait kind (runqueue, kernel lock, uninterruptible I/O, other),
+/// the blocked-thread count and summed run-queue wait when sampled.
+/// Kinds with no threads are omitted; no classified waits at all
+/// yields no line.
+#[must_use]
+pub fn off_cpu_blocking_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    const KINDS: [ThreadWaitKind; 4] = [
+        ThreadWaitKind::RunQueue,
+        ThreadWaitKind::KernelLock,
+        ThreadWaitKind::UninterruptibleIo,
+        ThreadWaitKind::Other,
+    ];
+    let mut parts: Vec<String> = Vec::new();
+    for kind in KINDS {
+        let mut count = 0usize;
+        let mut total_ns: u64 = 0;
+        let mut sampled = false;
+        for thread in threads
+            .iter()
+            .filter(|thread| thread.wait_kind == Some(kind))
+        {
+            count += 1;
+            if let Some(ns) = thread.run_queue_wait_ns {
+                sampled = true;
+                total_ns = total_ns.saturating_add(ns);
+            }
+        }
+        if count == 0 {
+            continue;
+        }
+        parts.push(if sampled {
+            format!(
+                "{} {count} · {:.1}ms",
+                kind.as_str(),
+                total_ns as f64 / 1_000_000.0
+            )
+        } else {
+            format!("{} {count}", kind.as_str())
+        });
+    }
+    (!parts.is_empty()).then(|| {
+        format!(
+            "{}: {}",
+            i18n::t("proc_insights.off_cpu"),
+            parts.join(" · ")
+        )
+    })
 }
 
 /// Long-term memory trend over one process's shared history samples

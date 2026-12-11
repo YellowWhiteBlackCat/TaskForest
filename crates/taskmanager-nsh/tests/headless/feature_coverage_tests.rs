@@ -424,6 +424,7 @@ fn detail_and_service_surface_features_declare_ported() {
         MandatoryAccessControlLabels,
         ThreadZombieDetection,
         HandleLeakTrendAnalysis,
+        OffCpuBlockingAnalysis,
     ] {
         let entry = declaration
             .entries

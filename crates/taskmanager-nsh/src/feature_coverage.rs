@@ -168,6 +168,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MandatoryAccessControlLabels
         | FeatureId::ThreadZombieDetection
         | FeatureId::HandleLeakTrendAnalysis
+        | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -180,7 +181,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessIoPriority
         | FeatureId::UserServiceAggregation
-        | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::ProcessCgroupResourceLimiting
         | FeatureId::EnergyImpactScore
         | FeatureId::ServiceUnitFileDropIns

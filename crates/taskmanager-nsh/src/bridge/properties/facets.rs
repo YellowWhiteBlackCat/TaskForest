@@ -547,6 +547,11 @@ pub(super) fn threads_facet_text(
     {
         out.push_str(&format!("\n{summary}"));
     }
+    if let Some(summary) =
+        taskmanager_shell::presentation::off_cpu_blocking_summary(&threads.threads)
+    {
+        out.push_str(&format!("\n{summary}"));
+    }
     out.push_str(&format!(
         "\n{}  {}  {}  {}  {}  {}",
         t("proc_insights.thread_id_fallback"),
