@@ -127,6 +127,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ServiceCgroupResourceLimits
         | FeatureId::StorageTopAccessedFiles
         | FeatureId::MultiFormatExport
+        | FeatureId::DiskReadOnlyFailureAlert
+        | FeatureId::PressureNativeAlertIntegration
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::DiskDeviceTopology
@@ -134,7 +136,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuThrottleReasons
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
-        | FeatureId::PressureNativeAlertIntegration
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::ProcessOwnerCredentials
         | FeatureId::ServiceStateMachine
@@ -154,7 +155,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::UserServiceAggregation
         | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::ProcessCgroupResourceLimiting
-        | FeatureId::DiskReadOnlyFailureAlert
         | FeatureId::EnergyImpactScore
         | FeatureId::CpuEnergyPerformancePreference
         | FeatureId::ServiceUnitFileDropIns

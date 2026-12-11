@@ -398,6 +398,8 @@ fn detail_and_service_surface_features_declare_ported() {
         ServiceCgroupResourceLimits,
         StorageTopAccessedFiles,
         MultiFormatExport,
+        DiskReadOnlyFailureAlert,
+        PressureNativeAlertIntegration,
     ] {
         let entry = declaration
             .entries

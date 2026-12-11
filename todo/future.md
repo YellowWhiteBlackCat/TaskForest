@@ -225,6 +225,18 @@
   MultiFormatExport 补锁定测试（回执拼写、导出载荷与 owner
   序列化逐字一致）并升级 Ported。NetworkRollingBandwidth 本批
   查无 GPUI/NSH 滚动窗口渲染面，保持声明待后续。
+  Stage 40 已完成第八批抽查升级：DiskReadOnlyFailureAlert（System
+  健康面只读文件系统行，seed_shell_health 夹具锁定挂载点/类型/
+  状态标签）与 PressureNativeAlertIntegration（新增桌面通知
+  drain：shell typed 队列经平台原生通知端口以 GPUI 同款
+  severity 前缀标题投递，demo 无平台仍排空队列；即时 CPU 规则
+  触发后队列被 NSH 消费的锁定测试）补锁定测试并升级 Ported。
+  ProcessOwnerCredentials/ProcessCoreDump/ProcessIoPriority/
+  ProcessTrimWorkingSet/ProcessFreezeThawControl/ServiceStateMachine/
+  ProcessCustomLabel/ProcessAutoRestartRule/CpuThermalBoostStatus/
+  GlobalFdPoolCapacity（NSH 仅逐进程 open-files 饱和行，非系统
+  级 FD 池）/HardwareTopologyTree（仅拓扑汇总行，非 socket→NUMA
+  →core→thread 树）等本批查无专用渲染面，保持声明待后续。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -254,7 +266,8 @@
   收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 四前端交互验收
   （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
   Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
-  矩阵证据链继续累积；本条仍 `OPEN`。
+  矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
+  本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
   窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走

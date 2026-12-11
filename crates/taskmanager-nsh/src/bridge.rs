@@ -23,6 +23,7 @@ use devices::LocalBar;
 mod hardware_tiles;
 mod hardware_view;
 mod input;
+mod notifications;
 mod overlay;
 mod perf;
 mod projections;
@@ -605,6 +606,7 @@ impl Session {
             platform.set_telemetry_interval(self.shell.telemetry_interval());
             let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
         }
+        self.drain_alert_notifications();
         self.record_completed_batch();
         self.poll_service_log_follow();
     }

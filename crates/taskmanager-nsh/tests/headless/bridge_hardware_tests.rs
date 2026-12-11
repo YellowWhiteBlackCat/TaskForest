@@ -311,3 +311,80 @@ fn service_details_render_timer_and_socket_activation_rows() {
         assert!(text.contains(&needle), "missing {needle:?} in:\n{text}");
     }
 }
+
+#[test]
+fn health_surface_renders_read_only_filesystem_row_when_seeded() {
+    use taskmanager_application::i18n::t;
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::health::seed_shell_health;
+
+    let mut session = Session::demo();
+    seed_shell_health(&mut session.shell);
+    session.set_system_section(SystemPageSection::Health);
+    let body = session.view_model().system_body;
+    let read_only = t("health.read_only");
+    for needle in ["/srv/archive", "xfs", read_only] {
+        assert!(body.contains(needle), "missing {needle:?} in:\n{body}");
+    }
+}
+
+#[test]
+fn drain_alert_notifications_consumes_shell_queue_after_rule_fires() {
+    use std::time::Duration;
+
+    use taskforest_core::core::alerts::{
+        AlertMetric, AlertRule, AlertSeverity, NotificationPolicy,
+    };
+    use taskforest_core::core::metrics::{CpuMetrics, CpuScalarObservations, ScalarObservation};
+    use taskmanager_application::{
+        AlertRuleImportMode, ManagedAlertRule, ManagedAlertRuleEdit, PlatformEventBatch,
+    };
+    use taskmanager_shell::fixture::edit_snapshot;
+
+    let mut session = Session::demo();
+    session.shell.set_alert_policy(NotificationPolicy {
+        enabled: true,
+        cooldown_ms: 0,
+        ..NotificationPolicy::default()
+    });
+    session
+        .shell
+        .edit_alert_rules(ManagedAlertRuleEdit::Import {
+            rules: vec![ManagedAlertRule::new(
+                AlertRule::new(
+                    "cpu-high",
+                    AlertMetric::CpuUsagePercent,
+                    AlertSeverity::Warning,
+                    90.0,
+                    Duration::ZERO,
+                    0.0,
+                ),
+                true,
+            )],
+            mode: AlertRuleImportMode::Replace,
+        })
+        .expect("rule import");
+    let base_ts = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .map_or(0, |snapshot| snapshot.timestamp_ms);
+    let tick = base_ts + 100_000;
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.timestamp_ms = tick;
+        snapshot.cpu = CpuMetrics::from_observations(CpuScalarObservations {
+            global_usage_pct: ScalarObservation::available(95.0, tick),
+            ..Default::default()
+        });
+    });
+    session
+        .shell
+        .apply_platform_batch(PlatformEventBatch::default());
+    session.drain_alert_notifications();
+    assert!(
+        session.shell.drain_alert_notifications().is_empty(),
+        "NSH drain consumed the typed notification request"
+    );
+}
