@@ -2871,4 +2871,4 @@ TaskForest-B 纳入四端官方发行矩阵；“实验前端且不进入发行�
 - 原因：line-guard 曾有六个文件超出源文件 650 / 测试文件 999 代码行预算；FUSE 挂载忽略 `chmod 000`，导致四个权限夹具无法得到预期 PermissionDenied；另外 polkit、目录权限、安装规则权限与历史 store 的测试也暴露了同类宿主依赖。
 - 处理：按 `foo.rs` + `foo/` 拆分 NSH bridge、compute collector 与硬件测试；权限夹具在挂载不尊重 mode bits 时明确跳过，不伪造失败；安装规则测试对宿主重写权限位明确跳过；历史 store 改用 rename 置换 backing directory，避免依赖 `remove_dir_all` 的挂载行为；polkit 正向 fixture 只在 secure-install 条件真实成立时验证。
 - 验收：`rust_line_guard.py --mode enforce` 0 failure；`scripts/quality/local-gates.sh quick --keep-going` clean；workspace `cargo nextest run -j 4 --locked --no-fail-fast --workspace` 7787/7787 通过、3 skipped；GPUI scoped 0.3 回归 1205/1205 通过；`cargo check --workspace --tests --locked -j 4` clean。
-- 完成提交：`ecf18294`，已通过本分支验证，待合并 `main`。未进行实机验证。
+- 完成提交：`c7ad114e`、`715b3bce`、`6d048f6f`，已通过本分支验证，待合并 `main`。未进行实机验证。
