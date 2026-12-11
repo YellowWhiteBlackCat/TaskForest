@@ -154,43 +154,43 @@ fn swap_rate(
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct DirectScanSample {
-    pages: u64,
+pub(super) struct VmstatCounterSample {
+    value: u64,
     at: Instant,
 }
 
-/// Read the cumulative direct-reclaim scan counter. Direct reclaim
-/// (allocation-driven scanning, as opposed to background kswapd
-/// scanning) surging while memory is scarce is the kernel-side
-/// signature of allocation stalls on the way to OOM.
-fn read_direct_scan() -> Option<u64> {
+/// Read one cumulative `/proc/vmstat` counter by name. Direct
+/// reclaim (`pgscan_direct`) surging while memory is scarce is the
+/// kernel-side signature of allocation stalls on the way to OOM;
+/// `compact_stall` and `thp_fault_alloc` ride the same derivation.
+fn read_vmstat_counter(name: &str) -> Option<u64> {
     let text = std::fs::read_to_string("/proc/vmstat").ok()?;
-    parse_direct_scan(&text)
+    parse_vmstat_counter(&text, name)
 }
 
-fn parse_direct_scan(text: &str) -> Option<u64> {
+fn parse_vmstat_counter(text: &str, name: &str) -> Option<u64> {
     for line in text.lines() {
         let mut fields = line.split_whitespace();
-        if fields.next() == Some("pgscan_direct") {
+        if fields.next() == Some(name) {
             return fields.next().and_then(|value| value.parse::<u64>().ok());
         }
     }
     None
 }
 
-fn direct_scan_rate(
-    previous: Option<DirectScanSample>,
+fn vmstat_counter_rate(
+    previous: Option<VmstatCounterSample>,
     current: Option<u64>,
     now: Instant,
     now_ms: u64,
-) -> (ScalarObservation<u64>, Option<DirectScanSample>) {
-    let Some(pages) = current else {
+) -> (ScalarObservation<u64>, Option<VmstatCounterSample>) {
+    let Some(value) = current else {
         return (
             ScalarObservation::unavailable(FailureKind::Unsupported),
             previous,
         );
     };
-    let next = Some(DirectScanSample { pages, at: now });
+    let next = Some(VmstatCounterSample { value, at: now });
     let Some(previous) = previous else {
         return (
             ScalarObservation::unavailable(FailureKind::TemporarilyUnavailable),
@@ -206,13 +206,13 @@ fn direct_scan_rate(
             next,
         );
     };
-    if pages < previous.pages {
+    if value < previous.value {
         return (
             ScalarObservation::unavailable(FailureKind::ProviderFault),
             next,
         );
     }
-    let per_second = pages.saturating_sub(previous.pages).saturating_mul(1_000) / elapsed_ms;
+    let per_second = value.saturating_sub(previous.value).saturating_mul(1_000) / elapsed_ms;
     (ScalarObservation::available(per_second, now_ms), next)
 }
 
@@ -586,7 +586,9 @@ pub(super) fn collect_memory(
     sys: &System,
     prev_mem_used: &mut Option<(u64, Instant)>,
     prev_swap_activity: &mut Option<SwapActivitySample>,
-    prev_direct_scan: &mut Option<DirectScanSample>,
+    prev_direct_scan: &mut Option<VmstatCounterSample>,
+    prev_compact_stall: &mut Option<VmstatCounterSample>,
+    prev_thp_fault_alloc: &mut Option<VmstatCounterSample>,
     now: Instant,
     now_ms: u64,
 ) -> CompositeSourceSnapshot<MemoryMetrics> {
@@ -624,9 +626,27 @@ pub(super) fn collect_memory(
         |values| values.1,
     );
     *prev_swap_activity = next_swap;
-    let (direct_scan_obs, next_direct_scan) =
-        direct_scan_rate(*prev_direct_scan, read_direct_scan(), now, now_ms);
+    let (direct_scan_obs, next_direct_scan) = vmstat_counter_rate(
+        *prev_direct_scan,
+        read_vmstat_counter("pgscan_direct"),
+        now,
+        now_ms,
+    );
     *prev_direct_scan = next_direct_scan;
+    let (compaction_obs, next_compaction) = vmstat_counter_rate(
+        *prev_compact_stall,
+        read_vmstat_counter("compact_stall"),
+        now,
+        now_ms,
+    );
+    *prev_compact_stall = next_compaction;
+    let (thp_fault_obs, next_thp_fault) = vmstat_counter_rate(
+        *prev_thp_fault_alloc,
+        read_vmstat_counter("thp_fault_alloc"),
+        now,
+        now_ms,
+    );
+    *prev_thp_fault_alloc = next_thp_fault;
     let scalar_observations = MemoryScalarObservations {
         total_bytes: ScalarObservation::available(mem_total, now_ms),
         used_bytes: ScalarObservation::available(mem_used, now_ms),
@@ -640,6 +660,8 @@ pub(super) fn collect_memory(
         swap_in_bytes_per_sec: swap_in_rate,
         swap_out_bytes_per_sec: swap_out_rate,
         direct_scan_pages_per_sec: direct_scan_obs,
+        compaction_stall_per_sec: compaction_obs,
+        thp_fault_alloc_per_sec: thp_fault_obs,
     };
     let optional_observations = MemoryOptionalObservations {
         composition: MemoryCompositionObservations {

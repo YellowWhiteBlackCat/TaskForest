@@ -417,6 +417,7 @@ fn detail_and_service_surface_features_declare_ported() {
         NetworkRollingBandwidth,
         StorageTrimDiscardSupport,
         PosixSysvMessageQueues,
+        MemoryCompactionStall,
     ] {
         let entry = declaration
             .entries

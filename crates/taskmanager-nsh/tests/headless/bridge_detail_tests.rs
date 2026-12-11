@@ -285,6 +285,40 @@ fn memory_detail_renders_message_queue_inventory() {
         Some("32000"),
         "kernel queue ceiling renders from the limits fact"
     );
+    use taskmanager_shell::fixture::edit_snapshot;
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.memory = taskforest_core::core::metrics::MemoryMetrics::from_observations(
+            taskforest_core::core::metrics::MemoryScalarObservations {
+                compaction_stall_per_sec: taskforest_core::core::ScalarObservation::available(
+                    3, 100,
+                ),
+                thp_fault_alloc_per_sec: taskforest_core::core::ScalarObservation::available(
+                    41, 100,
+                ),
+                ..Default::default()
+            },
+            snapshot.memory.optional_observations().clone(),
+        );
+    });
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("mem.compaction_stall")).as_deref(),
+        Some("3"),
+        "compaction stall rate renders from the typed scalar"
+    );
+    assert_eq!(
+        row(t("mem.thp_fault_alloc")).as_deref(),
+        Some("41"),
+        "THP fault allocation rate renders beside it"
+    );
 }
 
 #[test]

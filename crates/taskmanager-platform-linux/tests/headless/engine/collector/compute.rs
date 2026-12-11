@@ -296,12 +296,16 @@ fn memory_observation_always_carries_all_granular_sources() {
     let mut previous_used = None;
     let mut previous_swap_activity = None;
     let mut previous_direct_scan = None;
+    let mut previous_compact_stall = None;
+    let mut previous_thp_fault_alloc = None;
     let first_at = Instant::now();
     let observation = collect_memory(
         &system,
         &mut previous_used,
         &mut previous_swap_activity,
         &mut previous_direct_scan,
+        &mut previous_compact_stall,
+        &mut previous_thp_fault_alloc,
         first_at,
         100,
     );
@@ -369,6 +373,8 @@ fn memory_observation_always_carries_all_granular_sources() {
         &mut previous_used,
         &mut previous_swap_activity,
         &mut previous_direct_scan,
+        &mut previous_compact_stall,
+        &mut previous_thp_fault_alloc,
         first_at + std::time::Duration::from_secs(1),
         200,
     );
@@ -402,6 +408,14 @@ fn memory_observation_always_carries_all_granular_sources() {
         second.value.current_writeback_bytes().is_some(),
         "meminfo Writeback is carried as a typed optional quantity"
     );
+    assert!(
+        second.value.current_compaction_stall_per_sec().is_some(),
+        "second sample derives the compaction-stall rate from vmstat"
+    );
+    assert!(
+        second.value.current_thp_fault_alloc_per_sec().is_some(),
+        "second sample derives the THP fault-alloc rate from vmstat"
+    );
 }
 
 #[test]
@@ -415,13 +429,26 @@ fn swap_activity_parser_requires_both_cumulative_counters() {
 }
 
 #[test]
-fn direct_scan_parser_reads_only_the_direct_reclaim_counter() {
+fn vmstat_counter_parser_reads_only_the_named_counter() {
     assert_eq!(
-        parse_direct_scan("pgscan_kswapd 900\npgscan_direct 42\npgsteal_direct 40\n"),
+        parse_vmstat_counter(
+            "pgscan_kswapd 900\npgscan_direct 42\npgsteal_direct 40\n",
+            "pgscan_direct"
+        ),
         Some(42)
     );
-    assert_eq!(parse_direct_scan("pgscan_kswapd 900\n"), None);
-    assert_eq!(parse_direct_scan("pgscan_direct nope\n"), None);
+    assert_eq!(
+        parse_vmstat_counter("compact_stall 7\ncompact_fail 3\n", "compact_stall"),
+        Some(7)
+    );
+    assert_eq!(
+        parse_vmstat_counter("pgscan_kswapd 900\n", "pgscan_direct"),
+        None
+    );
+    assert_eq!(
+        parse_vmstat_counter("pgscan_direct nope\n", "pgscan_direct"),
+        None
+    );
 }
 
 #[test]

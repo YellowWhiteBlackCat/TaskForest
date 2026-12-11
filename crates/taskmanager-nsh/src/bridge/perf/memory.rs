@@ -201,6 +201,18 @@ pub(crate) fn memory_detail(
             ));
         }
     }
+    if let Some(rate) = memory.current_compaction_stall_per_sec() {
+        rows.push(StatRow::text(
+            t("mem.compaction_stall"),
+            Some(rate.to_string()),
+        ));
+    }
+    if let Some(rate) = memory.current_thp_fault_alloc_per_sec() {
+        rows.push(StatRow::text(
+            t("mem.thp_fault_alloc"),
+            Some(rate.to_string()),
+        ));
+    }
     if !sysv_shm.is_empty() {
         rows.push(StatRow::text(
             t("mem.shm_segments"),

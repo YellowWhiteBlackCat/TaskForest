@@ -161,6 +161,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::NetworkRollingBandwidth
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PosixSysvMessageQueues
+        | FeatureId::MemoryCompactionStall
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -197,7 +198,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::BinarySignatureVerification
         | FeatureId::SoftirqSaturationAnalysis
         | FeatureId::FilesystemLockLatency
-        | FeatureId::MemoryCompactionStall
         | FeatureId::IpcBufferSaturation
         | FeatureId::DnsReverseLookup
         | FeatureId::GeoIpAsnLookup

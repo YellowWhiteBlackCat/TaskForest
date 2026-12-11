@@ -506,6 +506,8 @@
   "mem.msg_max_queues": "Queue ceiling",
   "mem.msg_max_bytes": "Queue bytes ceiling",
   "mem.msg_max_msg_bytes": "Message bytes ceiling",
+  "mem.compaction_stall": "Compaction stalls/s",
+  "mem.thp_fault_alloc": "THP fault allocs/s",
   "disk.discard": "TRIM/discard",
   "disk.discard_supported": "Supported",
   "disk.discard_unsupported": "Unsupported",

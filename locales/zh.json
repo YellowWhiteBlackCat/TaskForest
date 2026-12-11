@@ -506,6 +506,8 @@
   "mem.msg_max_queues": "队列数上限",
   "mem.msg_max_bytes": "单队列字节上限",
   "mem.msg_max_msg_bytes": "单条消息上限",
+  "mem.compaction_stall": "压缩停滞/秒",
+  "mem.thp_fault_alloc": "THP 缺页分配/秒",
   "disk.discard": "TRIM/丢弃",
   "disk.discard_supported": "支持",
   "disk.discard_unsupported": "不支持",

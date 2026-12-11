@@ -187,6 +187,14 @@ pub struct MemoryScalarObservations {
     /// Platforms without the counter report unavailable, never zero.
     #[serde(default)]
     pub direct_scan_pages_per_sec: ScalarObservation<u64>,
+    /// Compaction stalls per second, derived from the kernel's
+    /// cumulative `compact_stall` counter (Linux vmstat).
+    #[serde(default)]
+    pub compaction_stall_per_sec: ScalarObservation<u64>,
+    /// Transparent-huge-page fault allocations per second, derived
+    /// from the kernel's cumulative `thp_fault_alloc` counter.
+    #[serde(default)]
+    pub thp_fault_alloc_per_sec: ScalarObservation<u64>,
 }
 
 impl MemoryScalarObservations {
@@ -217,6 +225,12 @@ impl MemoryScalarObservations {
             direct_scan_pages_per_sec: self
                 .direct_scan_pages_per_sec
                 .retain_previous(previous.direct_scan_pages_per_sec),
+            compaction_stall_per_sec: self
+                .compaction_stall_per_sec
+                .retain_previous(previous.compaction_stall_per_sec),
+            thp_fault_alloc_per_sec: self
+                .thp_fault_alloc_per_sec
+                .retain_previous(previous.thp_fault_alloc_per_sec),
         }
     }
 
@@ -232,6 +246,8 @@ impl MemoryScalarObservations {
             swap_in_bytes_per_sec: ScalarObservation::unavailable(failure),
             swap_out_bytes_per_sec: ScalarObservation::unavailable(failure),
             direct_scan_pages_per_sec: ScalarObservation::unavailable(failure),
+            compaction_stall_per_sec: ScalarObservation::unavailable(failure),
+            thp_fault_alloc_per_sec: ScalarObservation::unavailable(failure),
         }
     }
 }
@@ -461,6 +477,22 @@ impl MemoryMetrics {
     pub fn current_direct_scan_pages_per_sec(&self) -> Option<u64> {
         self.scalar_observations
             .direct_scan_pages_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_compaction_stall_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .compaction_stall_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_thp_fault_alloc_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .thp_fault_alloc_per_sec
             .current_value()
             .copied()
     }
