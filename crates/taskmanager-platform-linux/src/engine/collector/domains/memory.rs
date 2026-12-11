@@ -25,6 +25,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     construction_failure: Option<FailureKind>,
     previous_used: Option<(u64, Instant)>,
     previous_swap_activity: Option<super::super::compute::SwapActivitySample>,
+    previous_direct_scan: Option<super::super::compute::DirectScanSample>,
     last_value: Option<(MemoryMetrics, u64)>,
     last_sysv_shm: Vec<SysvShmSegment>,
 }
@@ -41,6 +42,7 @@ impl LinuxMemoryTelemetryCollector {
             construction_failure,
             previous_used: None,
             previous_swap_activity: None,
+            previous_direct_scan: None,
             last_value: None,
             last_sysv_shm: Vec::new(),
         }
@@ -80,6 +82,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             system,
             &mut self.previous_used,
             &mut self.previous_swap_activity,
+            &mut self.previous_direct_scan,
             now,
             now_ms,
         );

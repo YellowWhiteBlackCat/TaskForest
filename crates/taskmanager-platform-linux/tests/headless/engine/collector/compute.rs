@@ -295,11 +295,13 @@ fn memory_observation_always_carries_all_granular_sources() {
     let system = System::new_all().expect("sysinfo memory fixture");
     let mut previous_used = None;
     let mut previous_swap_activity = None;
+    let mut previous_direct_scan = None;
     let first_at = Instant::now();
     let observation = collect_memory(
         &system,
         &mut previous_used,
         &mut previous_swap_activity,
+        &mut previous_direct_scan,
         first_at,
         100,
     );
@@ -352,11 +354,21 @@ fn memory_observation_always_carries_all_granular_sources() {
             .availability(),
         ScalarAvailability::Unavailable(FailureKind::TemporarilyUnavailable)
     );
+    assert_eq!(
+        observation
+            .value
+            .scalar_observations()
+            .direct_scan_pages_per_sec
+            .availability(),
+        ScalarAvailability::Unavailable(FailureKind::TemporarilyUnavailable),
+        "a direct-scan rate needs two counter readings"
+    );
 
     let second = collect_memory(
         &system,
         &mut previous_used,
         &mut previous_swap_activity,
+        &mut previous_direct_scan,
         first_at + std::time::Duration::from_secs(1),
         200,
     );
@@ -373,6 +385,15 @@ fn memory_observation_always_carries_all_granular_sources() {
             .last_success_ms(),
         Some(200)
     );
+    assert!(
+        second
+            .value
+            .scalar_observations()
+            .direct_scan_pages_per_sec
+            .current_value()
+            .is_some(),
+        "second sample derives the direct-scan rate from the vmstat counter"
+    );
 }
 
 #[test]
@@ -383,6 +404,16 @@ fn swap_activity_parser_requires_both_cumulative_counters() {
     );
     assert_eq!(parse_swap_activity("pswpin 12\n"), None);
     assert_eq!(parse_swap_activity("pswpin nope\npswpout 34\n"), None);
+}
+
+#[test]
+fn direct_scan_parser_reads_only_the_direct_reclaim_counter() {
+    assert_eq!(
+        parse_direct_scan("pgscan_kswapd 900\npgscan_direct 42\npgsteal_direct 40\n"),
+        Some(42)
+    );
+    assert_eq!(parse_direct_scan("pgscan_kswapd 900\n"), None);
+    assert_eq!(parse_direct_scan("pgscan_direct nope\n"), None);
 }
 
 #[test]

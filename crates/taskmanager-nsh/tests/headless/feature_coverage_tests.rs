@@ -405,6 +405,7 @@ fn detail_and_service_surface_features_declare_ported() {
         GpuResetTdrLogs,
         GpuLinkTopology,
         PcieLinkSpeedDegradation,
+        OomImminentWarning,
     ] {
         let entry = declaration
             .entries

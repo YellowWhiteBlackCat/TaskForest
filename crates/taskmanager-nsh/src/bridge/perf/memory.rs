@@ -134,6 +134,9 @@ pub(crate) fn memory_detail(
             Some(units.format_quantity(rate, QuantityFamily::Memory, true)),
         ));
     }
+    if let Some(verdict) = oom_imminent_warning(memory) {
+        rows.push(StatRow::text(t("mem.oom_risk"), Some(verdict)));
+    }
     if !sysv_shm.is_empty() {
         rows.push(StatRow::text(
             t("mem.shm_segments"),

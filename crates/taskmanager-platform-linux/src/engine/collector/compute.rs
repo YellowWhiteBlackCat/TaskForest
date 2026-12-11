@@ -153,6 +153,69 @@ fn swap_rate(
     (ScalarObservation::available(per_second, now_ms), next)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct DirectScanSample {
+    pages: u64,
+    at: Instant,
+}
+
+/// Read the cumulative direct-reclaim scan counter. Direct reclaim
+/// (allocation-driven scanning, as opposed to background kswapd
+/// scanning) surging while memory is scarce is the kernel-side
+/// signature of allocation stalls on the way to OOM.
+fn read_direct_scan() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/vmstat").ok()?;
+    parse_direct_scan(&text)
+}
+
+fn parse_direct_scan(text: &str) -> Option<u64> {
+    for line in text.lines() {
+        let mut fields = line.split_whitespace();
+        if fields.next() == Some("pgscan_direct") {
+            return fields.next().and_then(|value| value.parse::<u64>().ok());
+        }
+    }
+    None
+}
+
+fn direct_scan_rate(
+    previous: Option<DirectScanSample>,
+    current: Option<u64>,
+    now: Instant,
+    now_ms: u64,
+) -> (ScalarObservation<u64>, Option<DirectScanSample>) {
+    let Some(pages) = current else {
+        return (
+            ScalarObservation::unavailable(FailureKind::Unsupported),
+            previous,
+        );
+    };
+    let next = Some(DirectScanSample { pages, at: now });
+    let Some(previous) = previous else {
+        return (
+            ScalarObservation::unavailable(FailureKind::TemporarilyUnavailable),
+            next,
+        );
+    };
+    let elapsed_ms = u64::try_from(now.duration_since(previous.at).as_millis())
+        .ok()
+        .filter(|value| *value > 0);
+    let Some(elapsed_ms) = elapsed_ms else {
+        return (
+            ScalarObservation::unavailable(FailureKind::TemporarilyUnavailable),
+            next,
+        );
+    };
+    if pages < previous.pages {
+        return (
+            ScalarObservation::unavailable(FailureKind::ProviderFault),
+            next,
+        );
+    }
+    let per_second = pages.saturating_sub(previous.pages).saturating_mul(1_000) / elapsed_ms;
+    (ScalarObservation::available(per_second, now_ms), next)
+}
+
 fn observed_sysinfo_frequency_mhz(frequency_mhz: u64) -> Option<u64> {
     // sysinfo documents zero as unavailable on platforms/providers that cannot
     // report frequency. Keep a real cpufreq-file zero distinct, but never wrap
@@ -523,6 +586,7 @@ pub(super) fn collect_memory(
     sys: &System,
     prev_mem_used: &mut Option<(u64, Instant)>,
     prev_swap_activity: &mut Option<SwapActivitySample>,
+    prev_direct_scan: &mut Option<DirectScanSample>,
     now: Instant,
     now_ms: u64,
 ) -> CompositeSourceSnapshot<MemoryMetrics> {
@@ -560,6 +624,9 @@ pub(super) fn collect_memory(
         |values| values.1,
     );
     *prev_swap_activity = next_swap;
+    let (direct_scan_obs, next_direct_scan) =
+        direct_scan_rate(*prev_direct_scan, read_direct_scan(), now, now_ms);
+    *prev_direct_scan = next_direct_scan;
     let scalar_observations = MemoryScalarObservations {
         total_bytes: ScalarObservation::available(mem_total, now_ms),
         used_bytes: ScalarObservation::available(mem_used, now_ms),
@@ -572,6 +639,7 @@ pub(super) fn collect_memory(
         ),
         swap_in_bytes_per_sec: swap_in_rate,
         swap_out_bytes_per_sec: swap_out_rate,
+        direct_scan_pages_per_sec: direct_scan_obs,
     };
     let optional_observations = MemoryOptionalObservations {
         composition: MemoryCompositionObservations {

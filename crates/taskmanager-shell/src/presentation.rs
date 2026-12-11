@@ -56,7 +56,10 @@ pub use graph_readout::*;
 pub use graph_window::*;
 pub use help::*;
 pub use history_replay::format_peak;
-pub use memory::{MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC, memory_usage_rate_is_visible};
+pub use memory::{
+    MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC, OOM_WARNING_AVAILABLE_RATIO,
+    OOM_WATCH_AVAILABLE_RATIO, memory_usage_rate_is_visible, oom_imminent_warning,
+};
 pub use network::*;
 pub use percent::{observed_percentage, observed_precise_percentage, scalar_text};
 pub use process::*;

@@ -149,6 +149,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuResetTdrLogs
         | FeatureId::GpuLinkTopology
         | FeatureId::PcieLinkSpeedDegradation
+        | FeatureId::OomImminentWarning
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -195,7 +196,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SoftirqSaturationAnalysis
         | FeatureId::FilesystemLockLatency
         | FeatureId::MemoryCompactionStall
-        | FeatureId::OomImminentWarning
         | FeatureId::IpcBufferSaturation
         | FeatureId::DnsReverseLookup
         | FeatureId::GeoIpAsnLookup

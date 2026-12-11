@@ -132,6 +132,11 @@ pub struct MemoryScalarObservations {
     /// `pswpout` counter.
     #[serde(default)]
     pub swap_out_bytes_per_sec: ScalarObservation<u64>,
+    /// Pages scanned by direct reclaim per second, derived from the
+    /// kernel's cumulative `pgscan_direct` counter (Linux vmstat).
+    /// Platforms without the counter report unavailable, never zero.
+    #[serde(default)]
+    pub direct_scan_pages_per_sec: ScalarObservation<u64>,
 }
 
 impl MemoryScalarObservations {
@@ -159,6 +164,9 @@ impl MemoryScalarObservations {
             swap_out_bytes_per_sec: self
                 .swap_out_bytes_per_sec
                 .retain_previous(previous.swap_out_bytes_per_sec),
+            direct_scan_pages_per_sec: self
+                .direct_scan_pages_per_sec
+                .retain_previous(previous.direct_scan_pages_per_sec),
         }
     }
 
@@ -173,6 +181,7 @@ impl MemoryScalarObservations {
             used_rate_mib_per_sec: ScalarObservation::unavailable(failure),
             swap_in_bytes_per_sec: ScalarObservation::unavailable(failure),
             swap_out_bytes_per_sec: ScalarObservation::unavailable(failure),
+            direct_scan_pages_per_sec: ScalarObservation::unavailable(failure),
         }
     }
 }
@@ -394,6 +403,14 @@ impl MemoryMetrics {
     pub fn current_swap_out_bytes_per_sec(&self) -> Option<u64> {
         self.scalar_observations
             .swap_out_bytes_per_sec
+            .current_value()
+            .copied()
+    }
+
+    #[must_use]
+    pub fn current_direct_scan_pages_per_sec(&self) -> Option<u64> {
+        self.scalar_observations
+            .direct_scan_pages_per_sec
             .current_value()
             .copied()
     }

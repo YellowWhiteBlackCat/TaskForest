@@ -36,6 +36,59 @@ fn memory_detail_renders_sysv_shared_memory_segments() {
 }
 
 #[test]
+fn memory_detail_renders_oom_imminent_warning_from_typed_facts() {
+    use taskforest_core::core::ScalarObservation;
+    use taskforest_core::core::metrics::{MemoryMetrics, MemoryScalarObservations};
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_snapshot;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let row_of = |session: &Session, label: &str| {
+        session
+            .view_model()
+            .perf_detail
+            .expect("memory detail")
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert!(
+        row_of(&session, t("mem.oom_risk")).is_none(),
+        "healthy demo memory carries no OOM verdict row"
+    );
+
+    let stressed = |available: u64, direct_scan: u64, swap_in: u64| {
+        move |snapshot: &mut Option<taskforest_core::core::metrics::SystemSnapshot>| {
+            let snapshot = snapshot.as_mut().expect("demo snapshot");
+            snapshot.memory = MemoryMetrics::from_observations(
+                MemoryScalarObservations {
+                    total_bytes: ScalarObservation::available(1000, 100),
+                    available_bytes: ScalarObservation::available(available, 100),
+                    direct_scan_pages_per_sec: ScalarObservation::available(direct_scan, 100),
+                    swap_in_bytes_per_sec: ScalarObservation::available(swap_in, 100),
+                    ..Default::default()
+                },
+                snapshot.memory.optional_observations().clone(),
+            );
+        }
+    };
+    edit_snapshot(&mut session.shell, stressed(40, 500, 100));
+    assert_eq!(
+        row_of(&session, t("mem.oom_risk")).as_deref(),
+        Some(t("mem.oom_warning")),
+        "scarce memory with scanning and swap-in renders the warning verdict"
+    );
+    edit_snapshot(&mut session.shell, stressed(80, 500, 0));
+    assert_eq!(
+        row_of(&session, t("mem.oom_risk")).as_deref(),
+        Some(t("mem.oom_watch")),
+        "scanning alone inside the watch ratio renders the watch verdict"
+    );
+}
+
+#[test]
 fn gpu_detail_renders_temperature_power_clock_engines_and_firmware() {
     use taskforest_core::core::ScalarObservation;
     use taskforest_core::core::metrics::{GpuEngine, GpuEngineKind, GpuScalarObservations};
