@@ -23,6 +23,7 @@ use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
+use taskmanager_shell::presentation::{fan_rpm, power_w, temperature_c};
 use taskmanager_shell::{ShellApp, queue_effect};
 
 use super::Session;
@@ -251,9 +252,14 @@ pub struct HoverTexts {
     pub disk_write: String,
     pub net_rx: String,
     pub net_tx: String,
+    pub swap: String,
+    pub battery: String,
+    pub battery_power: String,
+    pub fan_rpm: String,
+    pub fan_temp: String,
 }
 
-const DECIMAL_BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
+pub(super) const DECIMAL_BYTES_PER_MEGABYTE: f64 = 1_000_000.0;
 
 pub(super) fn f32_samples(samples: &[CorrelatedMetricSample<f32>]) -> Vec<f32> {
     samples
@@ -265,7 +271,7 @@ pub(super) fn f32_samples(samples: &[CorrelatedMetricSample<f32>]) -> Vec<f32> {
         .collect()
 }
 
-fn u64_samples(samples: &[CorrelatedMetricSample<u64>], divisor: f64) -> Vec<f32> {
+pub(super) fn u64_samples(samples: &[CorrelatedMetricSample<u64>], divisor: f64) -> Vec<f32> {
     samples
         .iter()
         .map(|sample| match (sample.measured_at_ms, sample.value) {
@@ -346,7 +352,9 @@ pub(super) fn selected_device_series(
 #[derive(Clone, Copy)]
 pub(super) enum DynamicFamily {
     BatteryCapacity,
+    BatteryPower,
     FanRpm,
+    FanTemperature,
 }
 
 /// Generation-matched samples for one dynamic-history family (gap-aware
@@ -363,7 +371,9 @@ pub(super) fn dynamic_samples(
         DynamicFamily::BatteryCapacity => {
             matching(history.battery_capacity_pct(&device), generation)
         }
+        DynamicFamily::BatteryPower => matching(history.battery_power_w(&device), generation),
         DynamicFamily::FanRpm => matching(history.fan_rpm(&device), generation),
+        DynamicFamily::FanTemperature => matching(history.fan_temperature_c(&device), generation),
     };
     matched.map_or_else(Vec::new, |samples| f32_samples(&samples))
 }
@@ -430,7 +440,7 @@ pub(super) fn disk_temperature_samples(
     .map_or_else(Vec::new, |samples| f32_samples(&samples))
 }
 
-fn device_generation(snapshot: &SystemSnapshot, key: &str) -> Option<u64> {
+pub(super) fn device_generation(snapshot: &SystemSnapshot, key: &str) -> Option<u64> {
     let (prefix, id) = key.split_once(':')?;
     match prefix {
         "disk" => snapshot
@@ -465,6 +475,11 @@ pub(super) struct HoverTextsInput<'a> {
     pub disk_write: &'a [f32],
     pub net_rx: &'a [f32],
     pub net_tx: &'a [f32],
+    pub swap: &'a [f32],
+    pub battery: &'a [f32],
+    pub battery_power: &'a [f32],
+    pub fan_rpm: &'a [f32],
+    pub fan_temp: &'a [f32],
     pub network_is_device: bool,
     pub disk_is_device: bool,
     pub units: UnitPreferences,
@@ -485,6 +500,11 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
         disk_write,
         net_rx,
         net_tx,
+        swap,
+        battery,
+        battery_power,
+        fan_rpm: fan_rpm_series,
+        fan_temp,
         network_is_device,
         disk_is_device,
         units,
@@ -553,6 +573,11 @@ pub(super) fn hover_texts(input: HoverTextsInput<'_>) -> Option<HoverTexts> {
         disk_write: megabytes(disk_write, QuantityFamily::Drive),
         net_rx: megabytes(net_rx, QuantityFamily::Network),
         net_tx: megabytes(net_tx, QuantityFamily::Network),
+        swap: percent(swap),
+        battery: percent(battery),
+        battery_power: at(battery_power).map_or_else(|| "—".to_owned(), power_w),
+        fan_rpm: at(fan_rpm_series).map_or_else(|| "—".to_owned(), fan_rpm),
+        fan_temp: at(fan_temp).map_or_else(|| "—".to_owned(), temperature_c),
     })
 }
 

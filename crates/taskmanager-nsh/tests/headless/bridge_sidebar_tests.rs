@@ -424,3 +424,77 @@ fn perf_detail_unknown_device_is_absent_not_fabricated() {
         "an unknown device key projects no detail page"
     );
 }
+
+#[test]
+fn swap_and_per_core_series_project_from_demo_history() {
+    let session = Session::demo();
+    let model = session.view_model();
+    assert!(model.has_swap, "demo snapshot carries an 8 GiB swap total");
+    assert!(
+        !model.swap_series.is_empty(),
+        "swap headline lane projects from correlated history"
+    );
+    assert!(
+        !model.per_core_series.is_empty()
+            && model
+                .per_core_series
+                .iter()
+                .all(|series| !series.is_empty()),
+        "every per-core lane projects its tail"
+    );
+    assert_eq!(
+        model.per_core_series.len(),
+        model
+            .perf_detail
+            .as_ref()
+            .expect("cpu detail")
+            .core_labels
+            .len(),
+        "per-core lanes align with the detail core labels"
+    );
+}
+
+#[test]
+fn selected_disk_projects_aggregate_lane_beside_activity() {
+    let mut session = Session::demo();
+    let disk_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .map(|row| row.key.clone())
+        .expect("demo disk row");
+    session.select_device(&disk_key);
+    let model = session.view_model();
+    assert!(
+        !model.disk_aggregate_series.is_empty(),
+        "selected disk projects the aggregate throughput lane"
+    );
+    assert!(
+        !model.disk_series.is_empty(),
+        "selected disk keeps its activity lane as the secondary series"
+    );
+    assert!(model.battery_series.is_empty() && model.fan_series.is_empty());
+}
+
+#[test]
+fn dynamic_series_stay_absent_until_their_device_is_selected() {
+    let session = Session::demo();
+    let model = session.view_model();
+    assert!(model.battery_series.is_empty());
+    assert!(model.battery_power_series.is_empty());
+    assert!(model.fan_series.is_empty());
+    assert!(model.fan_temperature_series.is_empty());
+    assert_eq!(
+        model.fan_peak, 1000.0,
+        "fan peak floors at 1000 with no samples"
+    );
+    assert!(
+        model.gpu_engine_series.is_empty(),
+        "demo GPU declares no engines, so no engine lanes are fabricated"
+    );
+    let failed = Session::failed("boom".to_owned()).view_model();
+    assert!(!failed.has_swap);
+    assert!(failed.swap_series.is_empty());
+    assert_eq!(failed.fan_peak, 1000.0);
+}

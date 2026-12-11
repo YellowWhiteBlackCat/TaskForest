@@ -22,6 +22,7 @@ mod overlay;
 mod perf;
 mod projections;
 mod properties;
+mod series;
 mod service_details;
 mod settings_axes;
 mod viewmodel;
@@ -32,6 +33,7 @@ use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
 use projections::SettingsInfo;
 pub use projections::{ChartDialogInfo, ChartKind};
+pub use series::GpuEngineLaneView;
 
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -230,6 +232,24 @@ pub struct ViewModel {
     /// dynamic scaling is off.
     pub disk_lane_peak: f32,
     pub net_lane_peak: f32,
+    /// Swap-usage percentage series (memory swap headline lane) and its
+    /// presence gate (swap total observed above zero).
+    pub swap_series: Vec<f32>,
+    pub has_swap: bool,
+    /// Per-logical-core utilization tails for the CPU per-core grid.
+    pub per_core_series: Vec<Vec<f32>>,
+    /// Selected battery capacity % / power W and selected fan RPM /
+    /// companion temperature series (empty unless that device is selected).
+    pub battery_series: Vec<f32>,
+    pub battery_power_series: Vec<f32>,
+    pub fan_series: Vec<f32>,
+    pub fan_temperature_series: Vec<f32>,
+    /// Fan headline peak: greatest finite RPM sample floored at 1000.
+    pub fan_peak: f32,
+    /// Per-engine GPU lanes for the selected GPU.
+    pub gpu_engine_series: Vec<GpuEngineLaneView>,
+    /// Aggregate throughput lane for the selected disk (dual headline).
+    pub disk_aggregate_series: Vec<f32>,
     /// Selected-device detail-page projection (title/vital/stats/footer).
     pub perf_detail: Option<PerfDetailView>,
     pub total_processes: Option<usize>,
