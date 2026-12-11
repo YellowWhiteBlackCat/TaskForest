@@ -51,7 +51,6 @@ fn the_unsupported_feature_set_is_pinned() {
     assert_eq!(
         unsupported,
         [
-            "memory.vma-map",
             "handles.reverse-path-search",
             "gpu.engine-utilization",
             "gpu.temperature-readout",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         UseBottleneckAttribution,
         ListeningPortTopology,
         UdsPeerTopology,
+        MemoryVmaMap,
     ] {
         let entry = declaration
             .entries

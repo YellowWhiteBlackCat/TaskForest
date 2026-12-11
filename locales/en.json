@@ -1046,6 +1046,8 @@
   "proc_insights.host_process": "Host process",
   "proc_insights.open_files": "Open files",
   "proc_insights.no_open_files": "No readable file descriptors",
+  "proc_insights.memory_maps": "Memory map",
+  "proc_insights.no_memory_regions": "No memory regions observed",
   "proc_insights.unreadable": "unreadable",
   "proc_insights.threads": "Threads",
   "proc_insights.ctx_switches": "ctx switches",

@@ -226,3 +226,37 @@ fn threads_collector_carries_identity_and_parses_per_tid_stat() {
     assert_eq!(snapshot.value.threads[1].cpu_time_secs, Some(3.0));
     std::fs::remove_dir_all(root).expect("remove threads fixture");
 }
+#[cfg(target_os = "linux")]
+#[test]
+fn memory_maps_collector_parses_regions_and_flags_shared_segments() {
+    let root = fixture_root("memory-maps");
+    let process_dir = root.join("42");
+    std::fs::create_dir_all(&process_dir).expect("create fixture proc directory");
+    std::fs::write(
+        process_dir.join("maps"),
+        "55f000000000-55f000001000 r-xp 00000000 08:01 424242 /opt/app/worker\n\
+         55f000001000-55f000003000 rw-p 00000000 00:00 0\n\
+         7f0000000000-7f0000200000 rw-s 00000000 00:0d 777 /dev/shm/demo-seg\n\
+         malformed line without fields\n",
+    )
+    .expect("write fixture maps");
+
+    let maps = memory_maps::collect_memory_maps_from_proc_dir(&process_dir, 5_000);
+
+    assert_eq!(
+        maps.regions.len(),
+        3,
+        "malformed rows never fabricate regions"
+    );
+    let code = &maps.regions[0];
+    assert!(code.readable && code.executable && !code.shared);
+    assert_eq!(code.pathname.as_deref(), Some("/opt/app/worker"));
+    assert_eq!(code.size_bytes(), 0x1000);
+    let heap = &maps.regions[1];
+    assert_eq!(heap.pathname, None, "anonymous mappings stay unnamed");
+    let shm = &maps.regions[2];
+    assert!(shm.shared && shm.is_shared_memory());
+    assert_eq!(shm.pathname.as_deref(), Some("/dev/shm/demo-seg"));
+
+    std::fs::remove_dir_all(root).expect("remove fixture proc directory");
+}

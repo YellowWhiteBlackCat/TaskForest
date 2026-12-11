@@ -7,14 +7,16 @@ use taskforest_core::core::process::ProcessSignal;
 use taskmanager_application::{
     ProcessAffinityControlRequest, ProcessAffinityRequest, ProcessControlRequest,
     ProcessEnvironmentRequest, ProcessGpuRequest, ProcessIsolationRequest, ProcessListRequest,
-    ProcessNetworkEscalationRequest, ProcessNetworkRequest, ProcessOpenFilesRequest,
-    ProcessResourceControlRequest, ProcessResourcesRequest, ProcessThreadsRequest,
+    ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest, ProcessNetworkRequest,
+    ProcessOpenFilesRequest, ProcessResourceControlRequest, ProcessResourcesRequest,
+    ProcessThreadsRequest,
 };
 use taskmanager_platform_provider::{
     ProcessAffinityControlProvider, ProcessAffinityProvider, ProcessControlProvider,
     ProcessEnvironmentProvider, ProcessGpuProvider, ProcessIsolationProvider, ProcessListProvider,
-    ProcessNetworkEscalationProvider, ProcessNetworkProvider, ProcessOpenFilesProvider,
-    ProcessResourceControlProvider, ProcessResourcesProvider, ProcessThreadsProvider,
+    ProcessMemoryMapsProvider, ProcessNetworkEscalationProvider, ProcessNetworkProvider,
+    ProcessOpenFilesProvider, ProcessResourceControlProvider, ProcessResourcesProvider,
+    ProcessThreadsProvider,
 };
 use taskmanager_platform_runtime::{
     ProcessControlCompletion, ProcessControlExecutors, ProcessExecutors,
@@ -38,6 +40,8 @@ type OpenFilesRegistration =
     ProviderRegistration<ProcessOpenFilesRequest, Box<dyn ProcessOpenFilesProvider>>;
 type EnvironmentRegistration =
     ProviderRegistration<ProcessEnvironmentRequest, Box<dyn ProcessEnvironmentProvider>>;
+type MemoryMapsRegistration =
+    ProviderRegistration<ProcessMemoryMapsRequest, Box<dyn ProcessMemoryMapsProvider>>;
 type AffinityRegistration =
     ProviderRegistration<ProcessAffinityRequest, Box<dyn ProcessAffinityProvider>>;
 type AffinityControlRegistration =
@@ -65,6 +69,7 @@ pub struct ProcessObservationProviders {
     threads: ThreadsRegistration,
     open_files: OpenFilesRegistration,
     environment: EnvironmentRegistration,
+    memory_maps: MemoryMapsRegistration,
     affinity: AffinityRegistration,
 }
 
@@ -91,6 +96,8 @@ pub struct ProcessObservationProvidersParams {
     pub open_files: OpenFilesRegistration,
     /// Per-process environment provider.
     pub environment: EnvironmentRegistration,
+    /// Per-process memory-maps provider.
+    pub memory_maps: MemoryMapsRegistration,
     /// Per-process CPU-affinity provider.
     pub affinity: AffinityRegistration,
 }
@@ -107,6 +114,7 @@ impl ProcessObservationProviders {
             threads: params.threads,
             open_files: params.open_files,
             environment: params.environment,
+            memory_maps: params.memory_maps,
             affinity: params.affinity,
         }
     }
@@ -121,6 +129,7 @@ impl ProcessObservationProviders {
             threads,
             open_files,
             environment,
+            memory_maps,
             affinity,
         } = self;
         let mut list = list.into_provider();
@@ -131,6 +140,7 @@ impl ProcessObservationProviders {
         let mut threads = threads.into_provider();
         let mut open_files = open_files.into_provider();
         let mut environment = environment.into_provider();
+        let mut memory_maps = memory_maps.into_provider();
         let mut affinity = affinity.into_provider();
         ProcessObservationExecutors::new(
             move |observed_at_ms| list.refresh(observed_at_ms),
@@ -144,6 +154,9 @@ impl ProcessObservationProviders {
         .with_open_files(move |target, observed_at_ms| open_files.observe(&target, observed_at_ms))
         .with_environment(move |target, observed_at_ms| {
             environment.observe(&target, observed_at_ms)
+        })
+        .with_memory_maps(move |target, observed_at_ms| {
+            memory_maps.observe(&target, observed_at_ms)
         })
     }
 }
@@ -263,6 +276,7 @@ impl ProcessProviders {
         })
         .with_open_files(&self.observations.open_files)
         .with_environment(&self.observations.environment)
+        .with_memory_maps(&self.observations.memory_maps)
     }
 
     pub(crate) fn into_runtime(self) -> ProcessExecutors {

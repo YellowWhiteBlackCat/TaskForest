@@ -164,6 +164,7 @@ pub fn process_insight_facet_label(facet: ProcessInsightFacet) -> &'static str {
         ProcessInsightFacet::Threads => "proc_insights.threads",
         ProcessInsightFacet::OpenFiles => "proc_insights.open_files",
         ProcessInsightFacet::Environment => "prop.environment",
+        ProcessInsightFacet::MemoryMaps => "proc_insights.memory_maps",
     })
 }
 

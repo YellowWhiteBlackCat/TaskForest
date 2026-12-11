@@ -405,6 +405,18 @@
   ProcessNetworkSnapshot 本地连接行（Linux /proc/net/unix +
   fd inode 过滤）；UdsPeerTopology 由 Unsupported 升级 Ported
   （GPUI 参考面仍 Unsupported），基线 75→72 并同步 pinned 集。
+  Stage 62 已完成 VMA 内存映射 facet 跨层交付（新增第八 facet）：
+  core 新增 MemoryRegion/ProcessMemoryMaps typed fact（512 上限、
+  truncated_count、is_shared_memory 判定），application 新增
+  MemoryMaps facet 事件/请求端口（绑定既有 memory.vma-map
+  capability）、投影与终局物化、platform-runtime lane/spawn/
+  binding 接线，Linux provider 从 /proc/<pid>/maps 解析并按
+  start_token 锁定身份（假 proc 树锁定测试含畸形行过滤），
+  NSH/GPUI/Iced/Bevy 四前端各有诚实 facet 渲染（NSH 同步
+  8/8 census）；MemoryVmaMap 由 Unsupported 升级 Ported，
+  基线 72→69 并同步 pinned 集。顺带清除 bridge.rs 的
+  ProcessBatchAction 跨 crate pub use 转发（Stage 39 遗留，
+  重导出门禁）与 Iced 选择器计数。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -469,6 +481,9 @@
   1429 测试全绿、Linux 网络域锁定测试通过（基线 75）；
   Stage 61 Unix 对端拓扑交付后 NSH/ui-contract/shell 三包
   743 测试全绿（基线 72）；
+  Stage 62 VMA 映射交付后全仓 7738 测试中本阶段相关全绿
+  （余 8 项为 polkit 探针/权限/文件系统等宿主环境失败，
+  与本阶段无关；基线 69）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

@@ -61,7 +61,6 @@ use std::time::SystemTime;
 use taskforest_contract::RequestId;
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::DesktopAppearance;
-pub use taskforest_core::core::process::ProcessBatchAction;
 use taskforest_core::core::process::ProcessBatchHistory;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::SessionControlAction;

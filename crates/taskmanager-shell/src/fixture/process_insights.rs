@@ -13,12 +13,12 @@ use taskmanager_application::{
 use taskforest_core::core::identity::ProviderId;
 use taskforest_core::core::process_telemetry::{
     ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
-    IsolationKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind, NamespaceAuditEntry,
-    NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities, ProcessConnection,
-    ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice, ProcessGpuSnapshot,
-    ProcessIdentity, ProcessIsolation, ProcessNetworkSnapshot, ProcessOpenFiles,
-    ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads,
-    ResourceGroupMembership, ThreadState,
+    IsolationKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind, MemoryRegion,
+    NamespaceAuditEntry, NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities,
+    ProcessConnection, ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice,
+    ProcessGpuSnapshot, ProcessIdentity, ProcessIsolation, ProcessMemoryMaps,
+    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot,
+    ProcessThreadInfo, ProcessThreads, ResourceGroupMembership, ThreadState,
 };
 
 use taskforest_core::core::device_state::DeviceState;
@@ -225,6 +225,45 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
             ],
             truncated_count: 0,
         },
+        memory_maps: ProcessMemoryMaps {
+            state: DeviceState::healthy(now_ms),
+            regions: vec![
+                MemoryRegion {
+                    start: 0x55_5000_0000,
+                    end: 0x55_5002_1000,
+                    readable: true,
+                    writable: false,
+                    executable: true,
+                    shared: false,
+                    file_offset: 0,
+                    inode: 424_242,
+                    pathname: Some("/opt/app/telemetry-main".into()),
+                },
+                MemoryRegion {
+                    start: 0x55_5021_0000,
+                    end: 0x55_5041_0000,
+                    readable: true,
+                    writable: true,
+                    executable: false,
+                    shared: false,
+                    file_offset: 0,
+                    inode: 0,
+                    pathname: Some("[heap]".into()),
+                },
+                MemoryRegion {
+                    start: 0x7f00_0000_0000,
+                    end: 0x7f00_0020_0000,
+                    readable: true,
+                    writable: true,
+                    executable: false,
+                    shared: true,
+                    file_offset: 0,
+                    inode: 777,
+                    pathname: Some("/dev/shm/taskforest-demo".into()),
+                },
+            ],
+            truncated_count: 0,
+        },
         threads: ProcessThreads {
             state: DeviceState::healthy(now_ms),
             threads: vec![
@@ -311,6 +350,12 @@ pub fn process_insights_projection_from_snapshot(
             revision,
             identity,
             snapshot.environment,
+        )),
+        ProcessInsightFacetEvent::MemoryMaps(observation(
+            &target,
+            revision,
+            identity,
+            snapshot.memory_maps,
         )),
     ] {
         let _ = tracker.apply(&event);

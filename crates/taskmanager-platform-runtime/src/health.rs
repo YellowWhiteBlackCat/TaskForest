@@ -13,9 +13,9 @@ use taskforest_core::{
     ContainerRollup, CpuTelemetryObservation, DeviceState, DeviceStatus, GpuTelemetryObservation,
     HostRuntimeObservation, MemoryTelemetryObservation, NetworkTelemetryObservation,
     ProcessEnvironment, ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation,
-    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot,
-    ProcessThreads, StartupBootEvidenceSnapshot, StorageTelemetryObservation,
-    SystemObservationState, SystemSnapshot,
+    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
+    ProcessTelemetrySnapshot, ProcessThreads, StartupBootEvidenceSnapshot,
+    StorageTelemetryObservation, SystemObservationState, SystemSnapshot,
 };
 use taskmanager_application::{ProcessInsightObservation, SystemTelemetryRevision};
 
@@ -302,6 +302,12 @@ impl ObservationHealth for ProcessInsightSnapshot<ProcessEnvironment> {
     }
 }
 
+impl ObservationHealth for ProcessInsightSnapshot<ProcessMemoryMaps> {
+    fn observation_health(&self) -> CapabilityHealth {
+        device_state_health([self.value.state])
+    }
+}
+
 impl ObservationHealth for ProcessInsightObservation<ProcessNetworkSnapshot> {
     fn observation_health(&self) -> CapabilityHealth {
         self.snapshot.observation_health()
@@ -339,6 +345,12 @@ impl ObservationHealth for ProcessInsightObservation<ProcessOpenFiles> {
 }
 
 impl ObservationHealth for ProcessInsightObservation<ProcessEnvironment> {
+    fn observation_health(&self) -> CapabilityHealth {
+        self.snapshot.observation_health()
+    }
+}
+
+impl ObservationHealth for ProcessInsightObservation<ProcessMemoryMaps> {
     fn observation_health(&self) -> CapabilityHealth {
         self.snapshot.observation_health()
     }

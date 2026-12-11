@@ -10,10 +10,10 @@ use taskforest_core::ProviderId;
 use taskmanager_application::{
     DirectoryUsageRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
     ProcessControlRequest, ProcessEnvironmentRequest, ProcessGpuRequest, ProcessIsolationRequest,
-    ProcessListRequest, ProcessNetworkEscalationRequest, ProcessNetworkRequest,
-    ProcessOpenFilesRequest, ProcessResourceControlRequest, ProcessResourcesRequest,
-    ProcessThreadsRequest, SessionControlRequest, SessionInventoryRequest, StartupControlRequest,
-    StartupEvidenceRequest, StartupInventoryRequest,
+    ProcessListRequest, ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest,
+    ProcessNetworkRequest, ProcessOpenFilesRequest, ProcessResourceControlRequest,
+    ProcessResourcesRequest, ProcessThreadsRequest, SessionControlRequest, SessionInventoryRequest,
+    StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
 };
 #[cfg(not(target_os = "linux"))]
 use taskmanager_escalation::polkit::NetLaunchHandle;
@@ -22,8 +22,9 @@ use taskmanager_escalation::polkit::NetLauncherProcess;
 use taskmanager_escalation::polkit::PkexecNetLauncher;
 use taskmanager_platform_provider::{
     ProcessAffinityProvider, ProcessEnvironmentProvider, ProcessGpuProvider,
-    ProcessIsolationProvider, ProcessListProvider, ProcessNetworkProvider,
-    ProcessOpenFilesProvider, ProcessResourcesProvider, ProcessThreadsProvider,
+    ProcessIsolationProvider, ProcessListProvider, ProcessMemoryMapsProvider,
+    ProcessNetworkProvider, ProcessOpenFilesProvider, ProcessResourcesProvider,
+    ProcessThreadsProvider,
 };
 use taskmanager_platform_runtime::ProviderRegistration;
 use tracing::{info, warn};
@@ -38,8 +39,8 @@ use crate::engine::process::ProcessManager;
 use crate::engine::process::telemetry::ProcessNetworkAccountingBackend;
 use crate::engine::process::telemetry::{
     ProcessEnvironmentCollector, ProcessGpuCollector, ProcessIsolationCollector,
-    ProcessNetworkCollector, ProcessOpenFilesCollector, ProcessResourcesCollector,
-    ProcessThreadsCollector,
+    ProcessMemoryMapsCollector, ProcessNetworkCollector, ProcessOpenFilesCollector,
+    ProcessResourcesCollector, ProcessThreadsCollector,
 };
 // The AF_PACKET accounting backend exists only behind the Linux boundary crate.
 #[cfg(target_os = "linux")]
@@ -78,9 +79,9 @@ use process::{
     NativeProcessAffinityControlProvider, NativeProcessAffinityProvider,
     NativeProcessCgroupControlProvider, NativeProcessControlProvider,
     NativeProcessEnvironmentProvider, NativeProcessGpuProvider, NativeProcessIsolationProvider,
-    NativeProcessNetworkEscalationProvider, NativeProcessNetworkProvider,
-    NativeProcessOpenFilesProvider, NativeProcessResourcesProvider, NativeProcessThreadsProvider,
-    ProcfsProcessListProvider,
+    NativeProcessMemoryMapsProvider, NativeProcessNetworkEscalationProvider,
+    NativeProcessNetworkProvider, NativeProcessOpenFilesProvider, NativeProcessResourcesProvider,
+    NativeProcessThreadsProvider, ProcfsProcessListProvider,
 };
 use sensor::NativeSensorProvider;
 use service::{
@@ -142,6 +143,8 @@ const PROCESS_OPEN_FILES_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.process.insights.open_files");
 const PROCESS_ENVIRONMENT_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.process.insights.environment");
+const PROCESS_MEMORY_MAPS_PROVIDER: ProviderId =
+    ProviderId::borrowed("linux.process.insights.memory_maps");
 const PROCESS_AFFINITY_PROVIDER: ProviderId = ProviderId::borrowed("linux.process.affinity");
 const PROCESS_AFFINITY_CONTROL_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.process.affinity.control");
@@ -376,6 +379,13 @@ pub(super) fn real_provider_registry() -> LinuxProviderRegistry {
                         collector: ProcessEnvironmentCollector,
                         process_manager: ProcessManager::new(),
                     }) as Box<dyn ProcessEnvironmentProvider>,
+                ),
+                memory_maps: ProviderRegistration::<ProcessMemoryMapsRequest, _>::new(
+                    PROCESS_MEMORY_MAPS_PROVIDER.clone(),
+                    Box::new(NativeProcessMemoryMapsProvider {
+                        collector: ProcessMemoryMapsCollector,
+                        process_manager: ProcessManager::new(),
+                    }) as Box<dyn ProcessMemoryMapsProvider>,
                 ),
                 affinity: ProviderRegistration::<ProcessAffinityRequest, _>::new(
                     PROCESS_AFFINITY_PROVIDER.clone(),

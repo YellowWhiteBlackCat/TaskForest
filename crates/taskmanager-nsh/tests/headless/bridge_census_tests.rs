@@ -248,7 +248,8 @@ fn properties_text_replicates_gpui_census() {
         "4242  telemetry-main  S  12.5s  18.5%  [poll]",
         "fd 7 [file] → /var/log/telemetry.log",
         "PATH /usr/local/bin:/usr/bin:/bin",
-        "Insights: 7/7",
+        "Memory map · 3",
+        "Insights: 8/8",
     ] {
         assert!(
             text.contains(needle),
@@ -601,8 +602,8 @@ fn service_log_stream_opens_renders_entries_and_controls() {
 
 #[test]
 fn process_menu_actions_copy_fields_and_batch_gates() {
-    use crate::bridge::{ProcCopyField, ProcessBatchAction};
-    use taskforest_core::core::process::PriorityTier;
+    use crate::bridge::ProcCopyField;
+    use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
     use taskmanager_application::ConfirmationKind;
     use taskmanager_application::i18n::t;
     let mut session = Session::demo();

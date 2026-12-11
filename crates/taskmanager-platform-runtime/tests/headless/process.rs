@@ -49,6 +49,9 @@ fn process_bindings() -> RuntimeProviderBindings {
             environment: ProviderBinding::present(ProviderId::borrowed(
                 "fixture.process.environment",
             )),
+            memory_maps: ProviderBinding::present(ProviderId::borrowed(
+                "fixture.process.memory_maps",
+            )),
             affinity: ProviderBinding::present(ProviderId::borrowed("fixture.process.affinity")),
             affinity_control: ProviderBinding::present(ProviderId::borrowed(
                 "fixture.process.affinity-control",

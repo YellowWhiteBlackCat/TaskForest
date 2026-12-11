@@ -33,8 +33,9 @@ use taskmanager_shell::presentation::{memory_leak_trend_summary, missing_value};
 mod facets;
 
 use facets::{
-    environment_facet_text, facet_text, gpu_facet_text, isolation_facet_text, network_facet_text,
-    open_files_facet_text, resources_facet_text, threads_facet_text,
+    environment_facet_text, facet_text, gpu_facet_text, isolation_facet_text,
+    memory_maps_facet_text, network_facet_text, open_files_facet_text, resources_facet_text,
+    threads_facet_text,
 };
 
 /// The GPUI Overview section's field order (label keys + VM fields),
@@ -186,7 +187,13 @@ pub(super) fn properties_text(
                 environment_facet_text,
             );
             facet(text, is_ready);
-            out.push_str(&format!("\n{}: {ready}/7", t("prop.insights")));
+            let (text, is_ready) = facet_text(
+                ProcessInsightFacet::MemoryMaps,
+                &insights.memory_maps,
+                memory_maps_facet_text,
+            );
+            facet(text, is_ready);
+            out.push_str(&format!("\n{}: {ready}/8", t("prop.insights")));
         }
         Some(out)
     })

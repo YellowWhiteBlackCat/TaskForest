@@ -7,12 +7,10 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::{publish, spawn_confirm_dialog};
-use crate::bridge::{
-    PageKind, ProcCopyField, ProcRow, ProcessBatchAction, SharedSession, ViewModel, borrow_session,
-};
-use taskforest_core::core::process::PriorityTier;
+use crate::bridge::{PageKind, ProcCopyField, ProcRow, SharedSession, ViewModel, borrow_session};
 #[cfg(target_os = "linux")]
 use taskforest_core::core::process::ProcessSignal;
+use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
 
 /// Applications batch-action button (GPUI process-menu Kill/Suspend/
 /// Resume parity): arms or submits through the shell gate, then

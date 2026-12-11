@@ -18,8 +18,11 @@ use taskmanager_shell::presentation::network_connection_counters_summary;
 use taskmanager_shell::presentation::sandbox_details_summary;
 mod chips;
 mod helpers;
+mod memory_maps;
 pub(crate) use helpers::*;
 mod pills;
+
+use memory_maps::memory_maps_section;
 
 use iced::Element;
 use iced::widget::{column, text};
@@ -73,6 +76,7 @@ pub(super) fn insights_block<'a>(
         ProcessInsightFacet::Threads => threads_section(theme_snapshot, projection),
         ProcessInsightFacet::OpenFiles => open_files_section(theme_snapshot, projection),
         ProcessInsightFacet::Environment => environment_section(theme_snapshot, projection),
+        ProcessInsightFacet::MemoryMaps => memory_maps_section(theme_snapshot, projection),
     }
 }
 

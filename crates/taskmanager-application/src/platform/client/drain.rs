@@ -297,6 +297,8 @@ fn process_insight_facet(capability: &CapabilityId) -> Option<ProcessInsightFace
         Some(ProcessInsightFacet::Threads)
     } else if capability == &CapabilityId::PROCESS_INSIGHTS_OPEN_FILES {
         Some(ProcessInsightFacet::OpenFiles)
+    } else if capability == &CapabilityId::MEMORY_VMA_MAP {
+        Some(ProcessInsightFacet::MemoryMaps)
     } else {
         None
     }

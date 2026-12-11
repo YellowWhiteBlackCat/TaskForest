@@ -6,7 +6,7 @@ use taskforest_contract::{PartialSourceSnapshot, ProviderFailure};
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::{
     FrozenProcessIdentity, ProcessBatchIntent, ProcessBatchResult, ProcessEnvironment,
-    ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation, ProcessItem,
+    ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation, ProcessItem, ProcessMemoryMaps,
     ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessSignal,
     ProcessThreads, ResourceGroupLimitRequest,
 };
@@ -14,15 +14,17 @@ use taskmanager_escalation::polkit::NetLauncherProcess;
 use taskmanager_platform_provider::{
     ProcessAffinityControlProvider, ProcessAffinityProvider, ProcessControlProvider,
     ProcessEnvironmentProvider, ProcessGpuProvider, ProcessIsolationProvider, ProcessListProvider,
-    ProcessNetworkEscalationProvider, ProcessNetworkProvider, ProcessOpenFilesProvider,
-    ProcessResourceControlProvider, ProcessResourcesProvider, ProcessThreadsProvider,
+    ProcessMemoryMapsProvider, ProcessNetworkEscalationProvider, ProcessNetworkProvider,
+    ProcessOpenFilesProvider, ProcessResourceControlProvider, ProcessResourcesProvider,
+    ProcessThreadsProvider,
 };
 
 use crate::engine::process::batch::execute_process_batch;
 use crate::engine::process::telemetry::{
     CgroupCpuLimit, CgroupLimitRequest, ProcessEnvironmentCollector, ProcessGpuCollector,
-    ProcessIsolationCollector, ProcessNetworkCollector, ProcessOpenFilesCollector,
-    ProcessResourcesCollector, ProcessThreadsCollector, SharedAccountingBackend,
+    ProcessIsolationCollector, ProcessMemoryMapsCollector, ProcessNetworkCollector,
+    ProcessOpenFilesCollector, ProcessResourcesCollector, ProcessThreadsCollector,
+    SharedAccountingBackend,
 };
 // Cgroup-v2 write helpers are plain cgroupfs I/O and ship in release builds;
 // they are only reachable on Linux.
@@ -588,5 +590,31 @@ const fn native_signal(signal: ProcessSignal) -> nix::sys::signal::Signal {
         ProcessSignal::Interrupt => Signal::SIGINT,
         ProcessSignal::User1 => Signal::SIGUSR1,
         ProcessSignal::User2 => Signal::SIGUSR2,
+    }
+}
+pub(super) struct NativeProcessMemoryMapsProvider {
+    pub(super) collector: ProcessMemoryMapsCollector,
+    pub(super) process_manager: ProcessManager,
+}
+
+impl ProcessMemoryMapsProvider for NativeProcessMemoryMapsProvider {
+    fn observe(
+        &mut self,
+        target: &FrozenProcessIdentity,
+        observed_at_ms: u64,
+    ) -> Result<ProcessInsightSnapshot<ProcessMemoryMaps>, ProviderFailure> {
+        #[cfg(target_os = "linux")]
+        {
+            validate_process_identity(&mut self.process_manager, target)?;
+            validate_exact_start_token(target).map_err(ProviderFailure::from_kind)?;
+            let snapshot = self.collector.collect(target.pid, observed_at_ms)?;
+            validate_process_identity(&mut self.process_manager, target)?;
+            Ok(snapshot)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (target, observed_at_ms);
+            Err(ProviderFailure::TemporarilyUnavailable)
+        }
     }
 }

@@ -604,6 +604,46 @@ pub(super) fn open_files_facet_text(
     out
 }
 
+pub(super) fn memory_maps_facet_text(
+    maps: &taskforest_core::core::process_telemetry::ProcessMemoryMaps,
+) -> String {
+    let title = t("proc_insights.memory_maps");
+    if !is_healthy(maps.state.status) {
+        return format!("{title}: {}", status_label(maps.state.status));
+    }
+    if maps.regions.is_empty() {
+        return format!("{title}: {}", t("proc_insights.no_memory_regions"));
+    }
+    let header = if maps.truncated_count > 0 {
+        format!(
+            "{title} · {} · +{}",
+            maps.regions.len(),
+            maps.truncated_count,
+        )
+    } else {
+        format!("{title} · {}", maps.regions.len())
+    };
+    let mut out = header;
+    for region in maps.regions.iter().take(MAX_FACET_ROWS) {
+        let perms = format!(
+            "{}{}{}{}",
+            if region.readable { "r" } else { "-" },
+            if region.writable { "w" } else { "-" },
+            if region.executable { "x" } else { "-" },
+            if region.shared { "s" } else { "p" },
+        );
+        let path = region
+            .pathname
+            .as_deref()
+            .map_or_else(missing_value, |path| path.to_owned());
+        out.push_str(&format!("\n{path} {perms} {}", region.size_bytes()));
+    }
+    out.push_str(&more_rows_suffix(
+        maps.regions.len().saturating_sub(MAX_FACET_ROWS),
+    ));
+    out
+}
+
 pub(super) fn environment_facet_text(
     environment: &taskforest_core::core::process_telemetry::ProcessEnvironment,
 ) -> String {

@@ -140,6 +140,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::UseBottleneckAttribution
         | FeatureId::ListeningPortTopology
         | FeatureId::UdsPeerTopology
+        | FeatureId::MemoryVmaMap
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -274,8 +275,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH surface renders per-inference attribution",
         },
-        FeatureId::MemoryVmaMap
-        | FeatureId::HandleReversePathSearch
+        FeatureId::HandleReversePathSearch
         | FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection
