@@ -73,7 +73,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MultiResolutionRingBuffer
         | FeatureId::HistoryLttbDownsampling
         | FeatureId::ProcessAncestorLineage
-        | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::HandleFdLimitSaturation
         | FeatureId::MemoryPageFaults
         | FeatureId::MemoryTransparentHugePages
@@ -136,6 +135,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
         | FeatureId::ProcessSchedulerPolicy
+        | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::PressureDStateRatio
         | FeatureId::ProcessFreezeThawControl

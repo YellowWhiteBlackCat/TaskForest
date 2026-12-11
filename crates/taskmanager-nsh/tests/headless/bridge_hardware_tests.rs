@@ -509,3 +509,75 @@ fn memory_inventory_verifies_multi_channel_population_when_seeded() {
         assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
     }
 }
+
+#[test]
+fn alert_state_stays_visible_when_notification_delivery_disabled() {
+    use std::time::Duration;
+
+    use taskforest_core::core::alerts::{
+        AlertMetric, AlertRule, AlertSeverity, NotificationPolicy,
+    };
+    use taskforest_core::core::metrics::{CpuMetrics, CpuScalarObservations, ScalarObservation};
+    use taskmanager_application::{
+        AlertRuleImportMode, AppAction, ManagedAlertRule, ManagedAlertRuleEdit, PlatformEventBatch,
+    };
+    use taskmanager_shell::fixture::edit_snapshot;
+
+    let mut session = Session::demo();
+    session.shell.set_alert_policy(NotificationPolicy {
+        enabled: false,
+        cooldown_ms: 0,
+        ..NotificationPolicy::default()
+    });
+    session
+        .shell
+        .edit_alert_rules(ManagedAlertRuleEdit::Import {
+            rules: vec![ManagedAlertRule::new(
+                AlertRule::new(
+                    "cpu-high",
+                    AlertMetric::CpuUsagePercent,
+                    AlertSeverity::Warning,
+                    90.0,
+                    Duration::ZERO,
+                    0.0,
+                ),
+                true,
+            )],
+            mode: AlertRuleImportMode::Replace,
+        })
+        .expect("rule import");
+    let base_ts = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .map_or(0, |snapshot| snapshot.timestamp_ms);
+    let tick = base_ts + 200_000;
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.timestamp_ms = tick;
+        snapshot.cpu = CpuMetrics::from_observations(CpuScalarObservations {
+            global_usage_pct: ScalarObservation::available(95.0, tick),
+            ..Default::default()
+        });
+    });
+    session
+        .shell
+        .apply_platform_batch(PlatformEventBatch::default());
+    session.drain_alert_notifications();
+    assert!(
+        session.shell.drain_alert_notifications().is_empty(),
+        "disabled delivery queues no desktop notification"
+    );
+
+    session.act(AppAction::OpenAlerts);
+    let alerts = session
+        .view_model()
+        .alerts
+        .expect("alerts bar projects rows while open");
+    assert_eq!(
+        alerts.len(),
+        1,
+        "the fired alert stays visible on the surface despite disabled delivery"
+    );
+}

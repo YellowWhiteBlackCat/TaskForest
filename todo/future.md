@@ -294,6 +294,16 @@
   start/enable 专属双语确认词条，此前误用 stop 文案）、抽
   service_control_button helper 至 bars/service_details.rs，
   新增锁定测试断言三动作各自 arm 专属标题，声明自此五面齐备。
+  Stage 49 已完成两阶段终止声明审计与通知状态面锁定：
+  ProcessTwoPhaseTermination 规格含 bounded-timeout 后升级
+  SIGKILL，但已核 Linux 平台 End 仅单次 SIGTERM（其
+  finish_with_escalation 系权限升级而非终止升级），Windows/
+  macOS 未见等待后升级实现，owner 两阶段语义不存在，声明
+  由 Ported 降级 Divergent 待平台面落地（基线 99 不变，GPUI
+  Reference 同为渲染侧声明）。同时锁定 PressureNativeAlertIntegration
+  后半句：投递禁用时即时 CPU 规则仍触发告警、队列为空且
+  Alerts 面行可见（136 测）。SandboxEnvironmentDetection
+  渲染面（properties 沙箱指标+详情摘要）复核相符。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -333,6 +343,8 @@
   Stage 47 调度策略声明审计修正后仍 134/134、ui-contract
   207/207 全绿；
   Stage 48 服务生命周期动作补齐后 135/135 全绿；
+  Stage 49 两阶段终止审计修正 + 通知状态面锁定后 136/136
+  全绿；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
