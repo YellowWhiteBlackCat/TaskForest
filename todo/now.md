@@ -11,6 +11,22 @@
 
 ## 0.6.2 补丁窗口
 
+### BUG-0606 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：macOS workspace lib test 暴露 NSH Linux-only action 的未使用代码
+- 波次：0.6.2 补丁窗口 CI 收口
+- **背景**：PR #163 提交 `fa6153cc` 的 macOS compile + lib tests run
+  `48812868923` 在 `taskmanager-nsh` lib test 编译时因 `-D warnings` 失败：
+  `bridge/actions.rs:54` 的 `ProcessControlAvailability` 未使用，
+  `bridge/actions.rs:672` 的 `selected_frozen_process` 未使用，
+  `root/bars/proc_menu.rs:175` 的 `tail_row` 在没有 Linux signal 行时不需要可变。
+  Linux 编译路径使用这些项，所以此前 Linux 检查没有暴露该跨平台条件遗漏。
+- **范围**：为 Linux-only process signal capability/identity 路径补齐精确
+  `cfg(target_os = "linux")`，让非 Linux 仍编译同一 NSH library/test surface；
+  保留 Linux signal 菜单行为，不用 warning allow 掩盖未使用代码。
+- **验收依据**：macOS workspace lib nextest 完整通过；Linux NSH tests 继续通过；
+  `-D warnings` 下无新增 unused import/mut/dead-code。
+- **证据**：`.tmp/ci-macos-failed.log`；GitHub Actions run `48812868923`；
+  job `150081189562`。
+
 ### BUG-0605 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：workspace CI 未安装 NSH GPUI 后端需要的 xkbcommon X11 链接库
 - 波次：0.6.2 补丁窗口 CI 收口
 - **背景**：PR #163 新提交 `7d3ae761` 的 Linux workspace tests run
