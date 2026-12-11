@@ -132,7 +132,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig1-dev libxkbcommon-dev rpm file mold
+            libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev rpm file mold
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: ${{ matrix.musl_target }}
