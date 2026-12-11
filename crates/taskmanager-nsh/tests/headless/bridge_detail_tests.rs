@@ -218,6 +218,40 @@ fn network_rolling_bandwidth_curves_carry_distinct_rx_and_tx_series() {
 }
 
 #[test]
+fn disk_detail_renders_trim_discard_capability() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let disk_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("disk:"))
+        .expect("demo disk")
+        .key
+        .clone();
+    session.select_device(&disk_key);
+    let detail = session.view_model().perf_detail.expect("disk detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("disk.discard")).as_deref(),
+        Some(t("disk.discard_supported")),
+        "NVMe discard capability renders as supported"
+    );
+    assert!(
+        row(t("disk.discard_granularity")).is_some_and(|value| value.contains("512")),
+        "discard granularity renders beside the verdict: {:?}",
+        row(t("disk.discard_granularity"))
+    );
+}
+
+#[test]
 fn memory_detail_renders_global_fd_pool_occupancy() {
     use taskmanager_application::i18n::t;
 

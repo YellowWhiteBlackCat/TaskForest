@@ -32,8 +32,9 @@ pub use cpu_throttle::{
     aggregate_package_throttle_counters,
 };
 pub use disk::{
-    DiskMetrics, DiskPartition, DiskPartitionScalarObservations, DiskScalarObservations,
-    SMART_TOOL_PROBE_COMMAND, SmartAvailability, SmartToolGuidance, SmartToolRemediation,
+    DiskDiscardReadout, DiskMetrics, DiskPartition, DiskPartitionScalarObservations,
+    DiskScalarObservations, SMART_TOOL_PROBE_COMMAND, SmartAvailability, SmartToolGuidance,
+    SmartToolRemediation,
 };
 pub use gpu::{
     GpuClientProcess, GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint,

@@ -10,7 +10,8 @@ use std::time::Instant;
 use sysinfo::Disks;
 use taskforest_core::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceId, DeviceLifecycleRegistry, DeviceRefreshOutcome,
-    DiskMetrics, FailureKind, SourceOutcome, SourceStatus, StorageTelemetryObservation,
+    DiskDiscardReadout, DiskMetrics, FailureKind, SourceOutcome, SourceStatus,
+    StorageTelemetryObservation,
 };
 
 use super::{
@@ -37,6 +38,7 @@ pub(crate) struct LinuxStorageTelemetryCollector {
     provider_states: ProviderStateTracker,
     scalar_state: DiskScalarState,
     last_value: Option<(Vec<DiskMetrics>, u64)>,
+    last_disk_discards: Vec<DiskDiscardReadout>,
     target_registry: StorageTargetRegistry,
 }
 
@@ -61,6 +63,7 @@ impl LinuxStorageTelemetryCollector {
             provider_states: ProviderStateTracker::default(),
             scalar_state: DiskScalarState::default(),
             last_value: None,
+            last_disk_discards: Vec::new(),
             target_registry: StorageTargetRegistry::new(),
         }
     }
@@ -150,7 +153,8 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
                 }],
                 Vec::new(),
                 lifecycle_snapshot(&self.lifecycles),
-            );
+            )
+            .with_disk_discards(self.last_disk_discards.clone());
         };
         disks.refresh(true);
         self.tick = self.tick.wrapping_add(1);
@@ -196,11 +200,13 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
         sources.extend(snapshot.enrichments);
         let provider_states = self.provider_states.observe(&sources, now_ms);
         let lifecycles = lifecycle_snapshot(&self.lifecycles);
+        let discards = collect_disk_discards(&self.sysfs_root);
 
         let quality = device_quality(discovery.outcome, !discovered_devices.is_empty(), &sources);
         match quality {
             SourceQuality::Current => {
                 self.last_value = Some((metrics.clone(), now_ms));
+                self.last_disk_discards.clone_from(&discards);
                 StorageTelemetryObservation::current(
                     metrics,
                     now_ms,
@@ -208,9 +214,11 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
                     provider_states,
                     lifecycles,
                 )
+                .with_disk_discards(discards)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((metrics.clone(), now_ms));
+                self.last_disk_discards.clone_from(&discards);
                 StorageTelemetryObservation::partial(
                     metrics,
                     now_ms,
@@ -219,6 +227,7 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
                     provider_states,
                     lifecycles,
                 )
+                .with_disk_discards(discards)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
@@ -228,6 +237,7 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
                         provider_states.clone(),
                         lifecycles.clone(),
                     )
+                    .with_disk_discards(self.last_disk_discards.clone())
                 },
                 |(last_value, last_success_ms)| {
                     StorageTelemetryObservation::stale(
@@ -238,10 +248,53 @@ impl LinuxSystemDomainCollector for LinuxStorageTelemetryCollector {
                         provider_states.clone(),
                         lifecycles.clone(),
                     )
+                    .with_disk_discards(self.last_disk_discards.clone())
                 },
             ),
         }
     }
+}
+
+/// Upper bound on discard readouts carried by one observation.
+const MAX_DISK_DISCARDS: usize = 64;
+
+/// Read per-device discard capability from every whole block device
+/// under the sysfs block root (`queue/discard_granularity` and
+/// `queue/discard_max_bytes`). Partitions (marked by their
+/// `partition` file) are skipped — the parent device is the
+/// capability owner. Devices exposing neither file contribute no
+/// readout; values are carried verbatim.
+fn collect_disk_discards(sysfs_root: &Path) -> Vec<DiskDiscardReadout> {
+    let Ok(entries) = std::fs::read_dir(sysfs_root) else {
+        return Vec::new();
+    };
+    let mut readouts = Vec::new();
+    for entry in entries.flatten() {
+        let device_dir = entry.path();
+        if device_dir.join("partition").exists() {
+            continue;
+        }
+        let read_u64 = |file: &str| {
+            std::fs::read_to_string(device_dir.join("queue").join(file))
+                .map(|text| text.trim().parse::<u64>().ok())
+                .ok()
+                .flatten()
+        };
+        let (Some(granularity_bytes), Some(max_bytes)) = (
+            read_u64("discard_granularity"),
+            read_u64("discard_max_bytes"),
+        ) else {
+            continue;
+        };
+        readouts.push(DiskDiscardReadout {
+            device: entry.file_name().to_string_lossy().into_owned(),
+            granularity_bytes,
+            max_bytes,
+        });
+    }
+    readouts.sort_by(|left, right| left.device.cmp(&right.device));
+    readouts.truncate(MAX_DISK_DISCARDS);
+    readouts
 }
 
 #[cfg(test)]

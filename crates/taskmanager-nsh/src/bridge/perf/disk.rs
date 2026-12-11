@@ -9,6 +9,7 @@ pub(crate) fn disk_detail(
     d: &DiskMetrics,
     units: UnitPreferences,
     temperature_samples: &[f32],
+    discards: &[DiskDiscardReadout],
 ) -> PerfDetailView {
     let rate = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Drive, true))
@@ -48,6 +49,28 @@ pub(crate) fn disk_detail(
         ),
         StatRow::text(t("disk.capacity"), qty(d.current_capacity_bytes())),
         StatRow::text(t("disk.free"), qty(d.current_available_bytes())),
+    ];
+    if let Some(discard) = discards.iter().find(|readout| readout.device == d.name) {
+        let supported = discard.granularity_bytes > 0 && discard.max_bytes > 0;
+        stats.push(StatRow::text(
+            t("disk.discard"),
+            Some(
+                t(if supported {
+                    "disk.discard_supported"
+                } else {
+                    "disk.discard_unsupported"
+                })
+                .to_owned(),
+            ),
+        ));
+        if discard.granularity_bytes > 0 {
+            stats.push(StatRow::text(
+                t("disk.discard_granularity"),
+                qty(Some(discard.granularity_bytes)),
+            ));
+        }
+    }
+    stats.extend([
         StatRow::text(
             t("common.type"),
             (!d.disk_type.trim().is_empty()).then(|| d.disk_type.trim().to_string()),
@@ -56,7 +79,7 @@ pub(crate) fn disk_detail(
             t("disk.filesystem"),
             (!d.fs_type.trim().is_empty()).then(|| d.fs_type.trim().to_string()),
         ),
-    ];
+    ]);
     if d.current_read_merges_per_sec().is_some() || d.current_write_merges_per_sec().is_some() {
         stats.push(StatRow::text(
             t("disk.merged_requests"),

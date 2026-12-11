@@ -82,7 +82,7 @@ pub use metrics::{
     CounterDelta, CpuFrequencySource, CpuIdleState, CpuInterruptSnapshot, CpuMetrics,
     CpuPackageMetrics, CpuPerformancePolicy, CpuScalarObservations, CpuTelemetryObservation,
     CpuTemperatureSource, CpuThrottleCounterSample, CpuThrottleFailure, CpuThrottlePackageCounters,
-    CpuThrottleSnapshot, CumulativeCounter, DiskMetrics, DiskPartition,
+    CpuThrottleSnapshot, CumulativeCounter, DiskDiscardReadout, DiskMetrics, DiskPartition,
     DiskPartitionScalarObservations, DiskScalarObservations, DmiIdentityFacts, GpuEngine,
     GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint, GpuEngineRowsFailure,
     GpuEngineRowsSnapshot, GpuGraphicsApi, GpuMetricField, GpuMetricProvenance, GpuMetrics,

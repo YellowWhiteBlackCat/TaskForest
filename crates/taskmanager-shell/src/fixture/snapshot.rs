@@ -361,6 +361,18 @@ pub(super) fn snapshot() -> SystemSnapshot {
             unused: 128,
             max: 1_048_576,
         }),
+        disk_discards: vec![
+            taskforest_core::core::metrics::DiskDiscardReadout {
+                device: "nvme0n1".into(),
+                granularity_bytes: 512,
+                max_bytes: 2_199_023_255_040,
+            },
+            taskforest_core::core::metrics::DiskDiscardReadout {
+                device: "sdb".into(),
+                granularity_bytes: 0,
+                max_bytes: 0,
+            },
+        ],
     }
 }
 

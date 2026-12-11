@@ -226,6 +226,7 @@ fn minimal_snapshot() -> SystemSnapshot {
         gpu_resets: Vec::new(),
         gpu_links: Vec::new(),
         fd_pool: None,
+        disk_discards: Vec::new(),
     }
 }
 

@@ -13,9 +13,9 @@
 
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    CpuFrequencySource, CpuMetrics, DiskMetrics, FdPoolReadout, GpuClientProcess, GpuLinkReadout,
-    GpuMetrics, GpuResetReadout, ListeningSocket, MemoryMetrics, NetworkAdapterType,
-    NetworkMetrics, SystemSnapshot, SysvShmSegment,
+    CpuFrequencySource, CpuMetrics, DiskDiscardReadout, DiskMetrics, FdPoolReadout,
+    GpuClientProcess, GpuLinkReadout, GpuMetrics, GpuResetReadout, ListeningSocket, MemoryMetrics,
+    NetworkAdapterType, NetworkMetrics, SystemSnapshot, SysvShmSegment,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -110,7 +110,7 @@ pub(super) fn perf_detail(
                 .find(|disk| format!("disk:{}", disk.device_id) == key)?;
             let temp_samples =
                 disk_temperature_samples(shell, &disk.device_id, disk.device_generation.get());
-            Some(disk_detail(disk, units, &temp_samples))
+            Some(disk_detail(disk, units, &temp_samples, &snap.disk_discards))
         }
         "network" => {
             let snap = snapshot?;

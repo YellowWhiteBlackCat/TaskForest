@@ -27,7 +27,7 @@ use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
 use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
-use super::{FdPoolReadout, GpuClientProcess, GpuLinkReadout, GpuResetReadout};
+use super::{DiskDiscardReadout, FdPoolReadout, GpuClientProcess, GpuLinkReadout, GpuResetReadout};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -119,6 +119,9 @@ pub struct SystemSnapshot {
     /// File-descriptor pool occupancy from the memory domain
     /// observation. `None` when the provider collected none.
     pub fd_pool: Option<FdPoolReadout>,
+    /// Per-device discard (TRIM) capability readouts from the
+    /// storage domain observation. Empty when uncollected.
+    pub disk_discards: Vec<DiskDiscardReadout>,
 }
 
 impl SystemSnapshot {
@@ -242,6 +245,7 @@ impl SystemSnapshot {
             gpu_resets: domains.gpu.gpu_resets().to_vec(),
             gpu_links: domains.gpu.gpu_links().to_vec(),
             fd_pool: domains.memory.fd_pool(),
+            disk_discards: domains.storage.disk_discards().to_vec(),
         })
     }
 }

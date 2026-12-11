@@ -159,13 +159,13 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::CpuThermalBoostStatus
         | FeatureId::HardwareTopologyTree
         | FeatureId::NetworkRollingBandwidth
+        | FeatureId::StorageTrimDiscardSupport
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
         | FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessMasqueradingDetection
         | FeatureId::ProcessFreezeThawControl
-        | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
         | FeatureId::FileLocksAudit
