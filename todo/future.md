@@ -110,9 +110,13 @@
   的逐单元 ±ms 增量，基线缺席或单元无对照时不渲染；生产基线源
   与 GPUI 同为未接线的 opt-in 启动历史通道，共享
   boot-comparison client 待立项，不在此虚构数据）。
+  Stage 21 已完成 Hardware 的 SMBIOS 内存清单行（shell 所有的
+  请求会话 + owner 行投影，非 Ready 状态不渲染、授权走既有
+  权限中心）、NPU 清单行（成功库存的身份/利用率/引擎/拆分内存
+  行）与 Hardware 复制条（复制渲染正文）；`SmbiosMemorySlots` 与
+  `NpuTelemetry` 升级 Ported，平台门 NSH 缺口基线 105→102。
   尚未完成：
-  Hardware 图形面（hero/tiles/卡片、SMBIOS
-  内存清单、NPU 行、复制），以及对话框、
+  Hardware 图形面（hero/tiles/图形卡片），以及对话框、
   菜单、设置面的逐项对比还原。
 - **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
   语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless

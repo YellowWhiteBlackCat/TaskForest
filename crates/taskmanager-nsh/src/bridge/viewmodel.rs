@@ -157,9 +157,14 @@ impl Session {
             .then(|| self.shell.system_timeline_series(self.dashboard_window));
         let dashboard_window = self.dashboard_metric_window();
         let system_body = match self.system_section {
-            SystemPageSection::Hardware => {
-                system::hardware_text(store.hardware.as_ref(), self.appearance, snapshot, units)
-            }
+            SystemPageSection::Hardware => system::hardware_text(
+                store.hardware.as_ref(),
+                self.appearance,
+                snapshot,
+                units,
+                self.shell.smbios_memory_state(),
+                store.npu_inventory.as_ref(),
+            ),
             SystemPageSection::Health => health::health_text(
                 self.shell
                     .projection()

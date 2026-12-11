@@ -58,7 +58,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "network.listening-port-topology",
             "network.socket-queue-backlog",
             "hardware.numa-memory-distribution",
-            "accelerator.npu-telemetry",
             "gpu.engine-utilization",
             "gpu.process-attribution",
             "gpu.temperature-readout",
@@ -379,6 +378,8 @@ fn detail_and_service_surface_features_declare_ported() {
         SwapThroughputRate,
         ServiceInventoryStatus,
         ServiceUnitFileState,
+        SmbiosMemorySlots,
+        NpuTelemetry,
     ] {
         let entry = declaration
             .entries

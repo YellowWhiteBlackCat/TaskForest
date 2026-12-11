@@ -106,6 +106,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SwapThroughputRate
         | FeatureId::ServiceInventoryStatus
         | FeatureId::ServiceUnitFileState
+        | FeatureId::SmbiosMemorySlots
+        | FeatureId::NpuTelemetry
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessEfficiencyMode
@@ -126,7 +128,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PressureNativeAlertIntegration
         | FeatureId::MultiFormatExport
         | FeatureId::CpuInstructionFeatures
-        | FeatureId::SmbiosMemorySlots
         | FeatureId::BatteryRemainingTimeEstimate
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::MemoryCompressionZswap
@@ -261,8 +262,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuLinkTopology => Unsupported {
             reason: GPU_DETAIL_ABSENT,
         },
-        FeatureId::NpuTelemetry | FeatureId::NpuInferenceTelemetry => Unsupported {
-            reason: "no NSH surface renders NPU telemetry",
+        FeatureId::NpuInferenceTelemetry => Unsupported {
+            reason: "no NSH surface renders per-inference attribution",
         },
         FeatureId::MemoryVmaMap
         | FeatureId::MemoryLeakTrend

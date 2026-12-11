@@ -8,8 +8,9 @@
 //! (Device extras, CPU identity/clocks/caches, memory module facts,
 //! storage and graphics inventory), in GPUI section order and row
 //! spellings; GPUI's graphical hero/tile/card rendering, the SMBIOS
-//! memory-inventory card, the NPU inventory rows, and the copy
-//! affordance stay deferred (NSH-0701). The Health body reuses the
+//! memory-inventory graphical card and hero/tile rendering stay
+//! deferred; the inventory fact rows and NPU rows render below
+//! (NSH-0701). The Health body reuses the
 //! system-health
 //! builder behind the health bar. The Dashboard body folds the owner
 //! timeline readouts (Latest/Peak per metric, GPUI pill spellings)
@@ -19,7 +20,10 @@
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::SystemSnapshot;
+use taskforest_core::core::npu::{NpuDevice, NpuInventorySnapshot};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
+use taskmanager_application::SmbiosMemoryState;
+use taskmanager_application::i18n::npu_engine_kind_label;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
@@ -31,7 +35,8 @@ use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, Me
 use super::Session;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::{
-    gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary, missing_value,
+    gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
+    missing_value, observed_percentage, smbios_memory_inventory_rows,
 };
 
 /// The section pill order GPUI's System header renders.
@@ -72,6 +77,8 @@ pub(super) fn hardware_text(
     appearance: DesktopAppearance,
     snapshot: Option<&SystemSnapshot>,
     units: UnitPreferences,
+    smbios_state: &SmbiosMemoryState,
+    npu_inventory: Option<&NpuInventorySnapshot>,
 ) -> String {
     let Some(hardware) = hardware else {
         return t("empty.unavailable_title").to_owned();
@@ -103,16 +110,106 @@ pub(super) fn hardware_text(
         );
         append_group(
             &mut out,
+            t("system.memory_inventory"),
+            memory_inventory_rows(smbios_state, units),
+        );
+        append_group(
+            &mut out,
             t("system.section.storage"),
             storage_section_rows(snapshot, units),
         );
         append_group(
             &mut out,
             t("system.section.graphics"),
-            graphics_section_rows(snapshot, units),
+            graphics_section_rows(snapshot, npu_inventory, units),
         );
     }
     out
+}
+
+/// SMBIOS memory-inventory rows (GPUI card mirror): only an accepted
+/// payload renders rows; loading without a last-good payload, failure,
+/// and closed states paint nothing (the Settings permission center
+/// owns those states, exactly like GPUI).
+fn memory_inventory_rows(
+    state: &SmbiosMemoryState,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
+    match state {
+        SmbiosMemoryState::Ready(ready) => smbios_memory_inventory_rows(&ready.snapshot, units),
+        SmbiosMemoryState::Loading {
+            last_good: Some(ready),
+            ..
+        } => smbios_memory_inventory_rows(&ready.snapshot, units),
+        _ => Vec::new(),
+    }
+}
+
+/// GPUI NPU inventory rows (identity, utilization, engines, split
+/// memory facts) for one successful discovered inventory; no
+/// inventory or a typed failure renders nothing.
+fn npu_inventory_rows(
+    inventory: Option<&NpuInventorySnapshot>,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
+    let Some(inventory) = inventory.filter(|inventory| inventory.is_success()) else {
+        return Vec::new();
+    };
+    inventory
+        .devices
+        .iter()
+        .flat_map(|device| npu_device_rows(device, units))
+        .collect()
+}
+
+fn npu_device_rows(device: &NpuDevice, units: UnitPreferences) -> Vec<(String, String)> {
+    let prefix = format!("{} {}", t("npu.title"), device.device_id.as_str());
+    let qualified = |fact: &str| format!("{prefix} · {fact}");
+    let brand = device
+        .brand
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| t("npu.device_title"));
+    let driver = device
+        .driver
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map_or_else(String::new, |driver| format!(" ({driver})"));
+    let mut rows = vec![
+        (prefix.clone(), format!("{brand}{driver}")),
+        (
+            qualified(t("common.utilization")),
+            observed_percentage(device.utilization_pct.current_value().copied()),
+        ),
+    ];
+    for engine in &device.engines {
+        rows.push((
+            qualified(npu_engine_kind_label(engine.kind)),
+            observed_percentage(engine.utilization_pct.current_value().copied()),
+        ));
+    }
+    for (label_key, bytes) in [
+        (
+            "npu.dedicated_memory",
+            device.memory.dedicated_total_bytes.current_value().copied(),
+        ),
+        (
+            "npu.shared_memory",
+            device.memory.shared_total_bytes.current_value().copied(),
+        ),
+        (
+            "npu.sram",
+            device.memory.sram_total_bytes.current_value().copied(),
+        ),
+    ] {
+        if let Some(bytes) = bytes {
+            rows.push((
+                qualified(t(label_key)),
+                units.format_quantity(bytes, QuantityFamily::Memory, false),
+            ));
+        }
+    }
+    rows
 }
 
 /// Append one titled group of `label: value` rows; an empty group
@@ -384,9 +481,11 @@ fn storage_section_rows(
 }
 
 /// GPUI Graphics-section rows: one identity row per GPU plus
-/// conditional memory and slot rows (NPU inventory has no NSH lane).
+/// conditional memory and slot rows, followed by the discovered NPU
+/// inventory rows when a successful inventory exists.
 fn graphics_section_rows(
     snapshot: &SystemSnapshot,
+    npu_inventory: Option<&NpuInventorySnapshot>,
     units: UnitPreferences,
 ) -> Vec<(String, String)> {
     let gpu_count = snapshot.gpu.len();
@@ -442,6 +541,7 @@ fn graphics_section_rows(
             rows.push((t("system.graphics_slot").to_owned(), slot.to_owned()));
         }
     }
+    rows.extend(npu_inventory_rows(npu_inventory, units));
     rows
 }
 

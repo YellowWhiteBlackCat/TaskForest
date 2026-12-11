@@ -18,6 +18,7 @@ use crate::bridge::{
 
 mod alert_events;
 mod alert_rules;
+mod hardware;
 mod proc_menu;
 mod proc_status;
 mod saved_views;
@@ -28,6 +29,7 @@ mod users;
 
 pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
+pub(super) use hardware::hardware_copy_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use saved_views::saved_views_bar;
