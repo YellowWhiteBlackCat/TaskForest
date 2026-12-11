@@ -425,6 +425,7 @@ fn detail_and_service_surface_features_declare_ported() {
         ThreadZombieDetection,
         HandleLeakTrendAnalysis,
         OffCpuBlockingAnalysis,
+        MemfdSealsAudit,
     ] {
         let entry = declaration
             .entries

@@ -122,7 +122,7 @@ fn later_optional_facets_update_the_same_frozen_properties_request() {
         panic!("environment arrives");
     };
     assert_eq!(threads.threads.len(), 2);
-    assert_eq!(files.entries.len(), 4);
+    assert_eq!(files.entries.len(), 5);
     assert_eq!(environment.entries.len(), 3);
     assert!(
         !lifecycle.apply(complete),

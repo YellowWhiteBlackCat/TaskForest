@@ -233,6 +233,7 @@ pub(crate) fn open_files_value_from_boundary(
             kind,
             target: raw.target,
             deleted: false,
+            seals: None,
         });
     }
     entries.sort_unstable_by_key(|entry| entry.fd);

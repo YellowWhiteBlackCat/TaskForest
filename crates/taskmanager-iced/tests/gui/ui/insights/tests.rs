@@ -188,12 +188,14 @@ fn open_file_row_marks_an_unreadable_target_not_blank() {
         kind: OpenFileKind::File,
         target: Some("/dev/null".into()),
         deleted: false,
+        seals: None,
     };
     let unreadable = OpenFileEntry {
         fd: 9,
         kind: OpenFileKind::Other,
         target: None,
         deleted: false,
+        seals: None,
     };
     assert!(format_open_file_row(&readable, t("proc_insights.unreadable")).contains("/dev/null"));
     let denied_line = format_open_file_row(&unreadable, t("proc_insights.unreadable"));
@@ -221,6 +223,7 @@ fn open_file_row_marks_an_unreadable_target_not_blank() {
         kind: OpenFileKind::File,
         target: Some("/tmp/deleted.log".to_string()),
         deleted: true,
+        seals: None,
     };
     let deleted_rows = open_file_rows(&[deleted_entry], PREVIEW_CAP);
     assert!(
@@ -237,6 +240,7 @@ fn open_file_row_marks_an_unreadable_target_not_blank() {
             kind: OpenFileKind::File,
             target: Some(format!("/tmp/session-{index}.lock")),
             deleted: false,
+            seals: None,
         })
         .collect();
     assert_eq!(
@@ -552,6 +556,7 @@ fn open_files_section_renders_fd_limit_saturation() {
             kind: OpenFileKind::File,
             target: Some("/dev/null".into()),
             deleted: false,
+            seals: None,
         }],
         unreadable_count: 0,
     };

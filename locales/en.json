@@ -1083,6 +1083,8 @@
   "proc_insights.unreadable": "unreadable",
   "proc_insights.threads": "Threads",
   "proc_insights.zombie_threads": "Zombie threads",
+  "proc_insights.seals": "seals",
+  "proc_insights.seals_none": "none",
   "proc_insights.off_cpu": "Off-CPU blocking",
   "proc_insights.ctx_switches": "ctx switches",
   "proc_insights.queue_backlog": "queue",

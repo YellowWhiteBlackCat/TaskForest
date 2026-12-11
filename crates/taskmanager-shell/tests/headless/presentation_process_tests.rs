@@ -198,3 +198,48 @@ fn memory_leak_trend_summary_classifies_long_term_direction() {
         "non-finite samples are excluded, never classified"
     );
 }
+
+#[test]
+fn memfd_seal_names_decode_known_bits_and_keep_unknown_hex() {
+    assert_eq!(memfd_seal_names(0), "");
+    assert_eq!(memfd_seal_names(0x1), "F_SEAL_WRITE");
+    assert_eq!(
+        memfd_seal_names(0x7),
+        "F_SEAL_WRITE+F_SEAL_SHRINK+F_SEAL_GROW"
+    );
+    assert_eq!(
+        memfd_seal_names(0xf),
+        "F_SEAL_WRITE+F_SEAL_SHRINK+F_SEAL_GROW+F_SEAL_SEAL"
+    );
+    assert_eq!(
+        memfd_seal_names(0x10),
+        "0x10",
+        "unknown bits stay visible as hex"
+    );
+}
+
+#[test]
+fn open_file_row_renders_decoded_memfd_seals() {
+    let mut open = taskforest_core::core::process_telemetry::OpenFileEntry {
+        fd: 11,
+        kind: taskforest_core::core::process_telemetry::OpenFileKind::File,
+        target: Some("/memfd:telemetry (deleted)".into()),
+        deleted: true,
+        seals: Some(0x5),
+    };
+    let row = format_open_file_row(&open, "unreadable");
+    assert!(
+        row.contains("F_SEAL_WRITE+F_SEAL_GROW"),
+        "seal names decode onto the open-file row: {row}"
+    );
+    open.seals = Some(0);
+    let row = format_open_file_row(&open, "unreadable");
+    assert!(
+        row.contains(&format!(
+            "{} {}",
+            t("proc_insights.seals"),
+            t("proc_insights.seals_none")
+        )),
+        "a zero mask renders the honest none marker: {row}"
+    );
+}

@@ -158,12 +158,14 @@ fn format_open_file_row_keeps_unreadable_target_honest() {
         kind: OpenFileKind::File,
         target: Some("/dev/null".into()),
         deleted: false,
+        seals: None,
     };
     let unreadable = OpenFileEntry {
         fd: 9,
         kind: OpenFileKind::Other,
         target: None,
         deleted: false,
+        seals: None,
     };
     assert!(format_open_file_row(&readable, "unreadable").contains("/dev/null"),);
     assert!(
@@ -181,6 +183,7 @@ fn format_open_file_row_keeps_unreadable_target_honest() {
         kind: OpenFileKind::File,
         target: Some("/tmp/deleted.txt".into()),
         deleted: true,
+        seals: None,
     };
     let del_line = format_open_file_row(&deleted, "unreadable");
     assert!(del_line.contains("[file]"), "must classify handle type");
@@ -385,24 +388,28 @@ fn open_files_preview_renders_count_unreadable_and_rows() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 3,
                 kind: OpenFileKind::Socket,
                 target: Some("socket:[4242]".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 9,
                 kind: OpenFileKind::Other,
                 target: None,
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 10,
                 kind: OpenFileKind::Pipe,
                 target: Some("pipe:[5]".into()),
                 deleted: false,
+                seals: None,
             },
         ],
     };
@@ -462,12 +469,14 @@ fn open_files_preview_renders_fd_limit_saturation() {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 1,
                 kind: OpenFileKind::Socket,
                 target: Some("socket:[1234]".into()),
                 deleted: false,
+                seals: None,
             },
         ],
     };

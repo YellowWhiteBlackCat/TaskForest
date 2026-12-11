@@ -386,7 +386,7 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         .target
         .clone()
         .unwrap_or_else(|| unreadable.to_string());
-    if entry.deleted {
+    let mut row = if entry.deleted {
         format!(
             "fd {} [{}] → {} [deleted]",
             entry.fd,
@@ -395,5 +395,38 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         )
     } else {
         format!("fd {} [{}] → {}", entry.fd, entry.resolved_kind(), target)
+    };
+    if let Some(seals) = entry.seals {
+        let names = memfd_seal_names(seals);
+        let decoded = if names.is_empty() {
+            i18n::t("proc_insights.seals_none")
+        } else {
+            names.as_str()
+        };
+        row.push_str(&format!(" · {} {decoded}", i18n::t("proc_insights.seals")));
     }
+    row
+}
+
+/// Decode an `F_SEAL_*` bitmask into seal names joined by `+`.
+/// Unknown bits render as their hex value so nothing is silently
+/// dropped; a zero mask yields an empty string.
+#[must_use]
+pub fn memfd_seal_names(seals: u32) -> String {
+    const KNOWN: [(u32, &str); 4] = [
+        (0x0001, "F_SEAL_WRITE"),
+        (0x0002, "F_SEAL_SHRINK"),
+        (0x0004, "F_SEAL_GROW"),
+        (0x0008, "F_SEAL_SEAL"),
+    ];
+    let mut parts: Vec<String> = KNOWN
+        .iter()
+        .filter(|(bit, _)| seals & bit != 0)
+        .map(|(_, name)| (*name).to_owned())
+        .collect();
+    let unknown = seals & !0x000f;
+    if unknown != 0 {
+        parts.push(format!("0x{unknown:x}"));
+    }
+    parts.join("+")
 }

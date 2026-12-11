@@ -81,7 +81,7 @@ fn open_files_facet_renders_fd_limit_saturation() {
     });
     let text = demo_properties_text(&session);
     assert!(
-        text.contains("4 / 1024"),
+        text.contains("5 / 1024"),
         "the fd count renders against the soft limit with its saturation:\n{text}"
     );
     assert!(

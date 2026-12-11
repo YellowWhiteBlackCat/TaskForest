@@ -169,6 +169,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ThreadZombieDetection
         | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::OffCpuBlockingAnalysis
+        | FeatureId::MemfdSealsAudit
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessSchedulerPolicy
@@ -226,7 +227,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DeviceNodeHandleInspection
         | FeatureId::EmergencyCloseHandleAction
         | FeatureId::WindowsAccessTokenAudit
-        | FeatureId::MemfdSealsAudit
         | FeatureId::MountNamespaceRootLookup
         | FeatureId::EpollSubscriptionHotspots
         | FeatureId::ThreadCallstackSampling

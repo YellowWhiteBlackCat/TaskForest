@@ -30,12 +30,14 @@ fn populated_open_files() -> ProcessOpenFiles {
                 kind: OpenFileKind::File,
                 target: Some("/dev/null".into()),
                 deleted: false,
+                seals: None,
             },
             OpenFileEntry {
                 fd: 3,
                 kind: OpenFileKind::Socket,
                 target: Some("socket:[4242]".into()),
                 deleted: false,
+                seals: None,
             },
             // Readlink failed (privileged fd on a non-root reader): the row
             // is kept with a typed None target rather than dropped.
@@ -44,6 +46,7 @@ fn populated_open_files() -> ProcessOpenFiles {
                 kind: OpenFileKind::Other,
                 target: None,
                 deleted: false,
+                seals: None,
             },
         ],
     }
@@ -69,6 +72,7 @@ fn format_keeps_unreadable_target_honest() {
         kind: OpenFileKind::File,
         target: Some("/tmp/deleted.log".into()),
         deleted: true,
+        seals: None,
     };
     let deleted_line = format_open_file_row(&deleted_entry, unreadable);
     assert!(
@@ -140,6 +144,7 @@ fn oversized_fd_list_renders_through_the_capped_path(cx: &mut TestAppContext) {
                 kind: OpenFileKind::File,
                 target: Some(format!("/tmp/session-{i}.lock")),
                 deleted: false,
+                seals: None,
             })
             .collect(),
     };
