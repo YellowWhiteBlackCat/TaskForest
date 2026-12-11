@@ -13,9 +13,9 @@
 
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    CpuFrequencySource, CpuMetrics, DiskMetrics, GpuClientProcess, GpuLinkReadout, GpuMetrics,
-    GpuResetReadout, ListeningSocket, MemoryMetrics, NetworkAdapterType, NetworkMetrics,
-    SystemSnapshot, SysvShmSegment,
+    CpuFrequencySource, CpuMetrics, DiskMetrics, FdPoolReadout, GpuClientProcess, GpuLinkReadout,
+    GpuMetrics, GpuResetReadout, ListeningSocket, MemoryMetrics, NetworkAdapterType,
+    NetworkMetrics, SystemSnapshot, SysvShmSegment,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -95,7 +95,12 @@ pub(super) fn perf_detail(
     match prefix {
         "memory" => {
             let snap = snapshot?;
-            Some(memory_detail(&snap.memory, units, &snap.sysv_shm_segments))
+            Some(memory_detail(
+                &snap.memory,
+                units,
+                &snap.sysv_shm_segments,
+                snap.fd_pool,
+            ))
         }
         "disk" => {
             let snap = snapshot?;

@@ -28,6 +28,17 @@ pub struct SysvShmSegment {
     pub attached_count: u64,
 }
 
+/// System-wide file-descriptor pool occupancy as the kernel reports
+/// it (`/proc/sys/fs/file-nr`): allocated handles, allocated-but-
+/// unused handles, and the kernel maximum. Saturation is judged
+/// against `max`; the three counters are carried verbatim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FdPoolReadout {
+    pub allocated: u64,
+    pub unused: u64,
+    pub max: u64,
+}
+
 #[cfg(test)]
 #[path = "../../../tests/headless/metrics/memory.rs"]
 mod tests;

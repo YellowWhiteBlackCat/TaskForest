@@ -407,6 +407,7 @@ fn detail_and_service_surface_features_declare_ported() {
         PcieLinkSpeedDegradation,
         OomImminentWarning,
         DirtyWritebackFlow,
+        GlobalFdPoolCapacity,
     ] {
         let entry = declaration
             .entries

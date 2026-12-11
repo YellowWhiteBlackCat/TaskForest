@@ -151,6 +151,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PcieLinkSpeedDegradation
         | FeatureId::OomImminentWarning
         | FeatureId::DirtyWritebackFlow
+        | FeatureId::GlobalFdPoolCapacity
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -165,7 +166,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::StorageTrimDiscardSupport
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::GlobalFdPoolCapacity
         | FeatureId::FileLocksAudit
         | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping

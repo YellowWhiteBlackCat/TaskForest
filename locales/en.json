@@ -498,6 +498,7 @@
   "mem.oom_warning": "warning",
   "mem.dirty": "Dirty",
   "mem.writeback": "Writeback",
+  "mem.fd_pool": "File descriptors",
   "mem.committed": "Committed",
   "mem.compressed": "Compressed",
   "mem.zram_swap": "zram swap",

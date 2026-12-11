@@ -356,6 +356,11 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 max_link_width: Some("x16".into()),
             },
         ],
+        fd_pool: Some(taskforest_core::core::metrics::FdPoolReadout {
+            allocated: 18_432,
+            unused: 128,
+            max: 1_048_576,
+        }),
     }
 }
 

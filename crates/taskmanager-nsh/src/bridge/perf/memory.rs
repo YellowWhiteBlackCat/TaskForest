@@ -6,6 +6,7 @@ pub(crate) fn memory_detail(
     memory: &MemoryMetrics,
     units: UnitPreferences,
     sysv_shm: &[SysvShmSegment],
+    fd_pool: Option<FdPoolReadout>,
 ) -> PerfDetailView {
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
@@ -142,6 +143,20 @@ pub(crate) fn memory_detail(
     }
     if let Some(writeback) = memory.current_writeback_bytes() {
         rows.push(StatRow::text(t("mem.writeback"), qty(Some(writeback))));
+    }
+    if let Some(fd_pool) = fd_pool {
+        let value = if fd_pool.max > 0 {
+            let pct = fd_pool.allocated as f64 * 100.0 / fd_pool.max as f64;
+            format!(
+                "{} / {} ({})",
+                fd_pool.allocated,
+                fd_pool.max,
+                percent_text(pct)
+            )
+        } else {
+            format!("{} / {}", fd_pool.allocated, fd_pool.max)
+        };
+        rows.push(StatRow::text(t("mem.fd_pool"), Some(value)));
     }
     if !sysv_shm.is_empty() {
         rows.push(StatRow::text(

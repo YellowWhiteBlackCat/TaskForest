@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use sysinfo::System;
-use taskforest_core::core::metrics::SysvShmSegment;
+use taskforest_core::core::metrics::{FdPoolReadout, SysvShmSegment};
 use taskforest_core::{
     FailureKind, MemoryMetrics, MemoryTelemetryObservation, ProviderId, SourceOutcome, SourceStatus,
 };
@@ -28,6 +28,7 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     previous_direct_scan: Option<super::super::compute::DirectScanSample>,
     last_value: Option<(MemoryMetrics, u64)>,
     last_sysv_shm: Vec<SysvShmSegment>,
+    last_fd_pool: Option<FdPoolReadout>,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -45,6 +46,7 @@ impl LinuxMemoryTelemetryCollector {
             previous_direct_scan: None,
             last_value: None,
             last_sysv_shm: Vec::new(),
+            last_fd_pool: None,
         }
     }
 
@@ -75,7 +77,8 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     item_count: 0,
                 }],
             )
-            .with_sysv_shm_segments(self.last_sysv_shm.clone());
+            .with_sysv_shm_segments(self.last_sysv_shm.clone())
+            .with_fd_pool(self.last_fd_pool);
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -87,6 +90,7 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             now_ms,
         );
         let segments = collect_sysv_shm_segments(Path::new("/proc"));
+        let fd_pool = collect_fd_pool(Path::new("/proc"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
         }
@@ -95,12 +99,15 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             SourceQuality::Current => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
+                self.last_fd_pool = fd_pool;
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
                     .with_sysv_shm_segments(segments)
+                    .with_fd_pool(fd_pool)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
+                self.last_fd_pool = fd_pool;
                 MemoryTelemetryObservation::partial(
                     snapshot.value,
                     now_ms,
@@ -108,11 +115,13 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     snapshot.sources,
                 )
                 .with_sysv_shm_segments(segments)
+                .with_fd_pool(fd_pool)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
                     MemoryTelemetryObservation::unavailable(failure, snapshot.sources.clone())
                         .with_sysv_shm_segments(self.last_sysv_shm.clone())
+                        .with_fd_pool(self.last_fd_pool)
                 },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
@@ -122,10 +131,32 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                         snapshot.sources.clone(),
                     )
                     .with_sysv_shm_segments(self.last_sysv_shm.clone())
+                    .with_fd_pool(self.last_fd_pool)
                 },
             ),
         }
     }
+}
+
+/// Read system-wide file-descriptor pool occupancy from
+/// `<proc_root>/sys/fs/file-nr` (allocated, unused, maximum).
+/// Absent or malformed tables yield `None` — uncollected, never a
+/// fabricated zero pool.
+fn collect_fd_pool(proc_root: &Path) -> Option<FdPoolReadout> {
+    let text = std::fs::read_to_string(proc_root.join("sys/fs/file-nr")).ok()?;
+    parse_fd_pool(&text)
+}
+
+fn parse_fd_pool(text: &str) -> Option<FdPoolReadout> {
+    let mut fields = text.split_whitespace();
+    let allocated = fields.next()?.parse::<u64>().ok()?;
+    let unused = fields.next()?.parse::<u64>().ok()?;
+    let max = fields.next()?.parse::<u64>().ok()?;
+    Some(FdPoolReadout {
+        allocated,
+        unused,
+        max,
+    })
 }
 
 /// Parse `/proc/sysvipc/shm` under one proc root into the bounded

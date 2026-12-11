@@ -115,6 +115,29 @@ fn memory_detail_renders_dirty_and_writeback_quantities() {
 }
 
 #[test]
+fn memory_detail_renders_global_fd_pool_occupancy() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = detail
+        .stats
+        .iter()
+        .find(|row| row.label() == t("mem.fd_pool"))
+        .and_then(|row| row.value().map(ToOwned::to_owned))
+        .expect("fd pool row renders from the fixture readout");
+    assert!(
+        row.starts_with("18432 / 1048576"),
+        "allocated against kernel maximum renders verbatim: {row}"
+    );
+    assert!(
+        row.contains('%'),
+        "saturation percent renders beside the counts: {row}"
+    );
+}
+
+#[test]
 fn gpu_detail_renders_temperature_power_clock_engines_and_firmware() {
     use taskforest_core::core::ScalarObservation;
     use taskforest_core::core::metrics::{GpuEngine, GpuEngineKind, GpuScalarObservations};

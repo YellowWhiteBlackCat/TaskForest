@@ -27,7 +27,7 @@ use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
 use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
-use super::{GpuClientProcess, GpuLinkReadout, GpuResetReadout};
+use super::{FdPoolReadout, GpuClientProcess, GpuLinkReadout, GpuResetReadout};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -116,6 +116,9 @@ pub struct SystemSnapshot {
     /// PCIe link readouts from the GPU domain observation. Empty
     /// when the provider collected none.
     pub gpu_links: Vec<GpuLinkReadout>,
+    /// File-descriptor pool occupancy from the memory domain
+    /// observation. `None` when the provider collected none.
+    pub fd_pool: Option<FdPoolReadout>,
 }
 
 impl SystemSnapshot {
@@ -238,6 +241,7 @@ impl SystemSnapshot {
             gpu_clients: domains.gpu.gpu_clients().to_vec(),
             gpu_resets: domains.gpu.gpu_resets().to_vec(),
             gpu_links: domains.gpu.gpu_links().to_vec(),
+            fd_pool: domains.memory.fd_pool(),
         })
     }
 }

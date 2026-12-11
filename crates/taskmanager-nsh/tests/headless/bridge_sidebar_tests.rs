@@ -823,7 +823,12 @@ fn memory_compression_rows_follow_typed_observations() {
         MemoryScalarObservations, OptionalObservation,
     };
     use taskforest_core::core::units::UnitPreferences;
-    let empty = memory_detail(&MemoryMetrics::default(), UnitPreferences::default(), &[]);
+    let empty = memory_detail(
+        &MemoryMetrics::default(),
+        UnitPreferences::default(),
+        &[],
+        None,
+    );
     assert!(
         empty
             .stats
@@ -843,7 +848,7 @@ fn memory_compression_rows_follow_typed_observations() {
             ..Default::default()
         },
     );
-    let detail = memory_detail(&memory, UnitPreferences::default(), &[]);
+    let detail = memory_detail(&memory, UnitPreferences::default(), &[], None);
     assert_eq!(
         row_value(&detail.stats, "mem.compression_ratio"),
         Some("3.0:1"),

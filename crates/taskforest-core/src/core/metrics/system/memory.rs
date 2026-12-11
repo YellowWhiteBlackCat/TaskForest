@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
-use crate::core::metrics::SysvShmSegment;
+use crate::core::metrics::{FdPoolReadout, SysvShmSegment};
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
 /// Memory facts and source truth on the memory sampler's own cadence.
@@ -16,6 +16,11 @@ pub struct MemoryTelemetryObservation {
     /// decoding as an empty (uncollected) inventory.
     #[serde(default)]
     sysv_shm_segments: Vec<SysvShmSegment>,
+    /// System-wide file-descriptor pool occupancy collected
+    /// alongside the memory values. `#[serde(default)]` keeps older
+    /// payloads decoding as uncollected.
+    #[serde(default)]
+    fd_pool: Option<FdPoolReadout>,
 }
 
 impl MemoryTelemetryObservation {
@@ -24,6 +29,7 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             sysv_shm_segments: Vec::new(),
+            fd_pool: None,
         }
     }
 
@@ -37,6 +43,7 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
+            fd_pool: None,
         }
     }
 
@@ -50,6 +57,7 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
+            fd_pool: None,
         }
     }
 
@@ -58,6 +66,7 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::unavailable(failure, sources),
             sysv_shm_segments: Vec::new(),
+            fd_pool: None,
         }
     }
 
@@ -75,6 +84,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub fn sysv_shm_segments(&self) -> &[SysvShmSegment] {
         &self.sysv_shm_segments
+    }
+
+    /// Attach the file-descriptor pool readout collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_fd_pool(mut self, fd_pool: Option<FdPoolReadout>) -> Self {
+        self.fd_pool = fd_pool;
+        self
+    }
+
+    /// The file-descriptor pool readout carried by this observation
+    /// (`None` when uncollected).
+    #[must_use]
+    pub const fn fd_pool(&self) -> Option<FdPoolReadout> {
+        self.fd_pool
     }
 
     #[must_use]

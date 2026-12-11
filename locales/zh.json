@@ -498,6 +498,7 @@
   "mem.oom_warning": "警告",
   "mem.dirty": "脏页",
   "mem.writeback": "回写中",
+  "mem.fd_pool": "文件描述符",
   "mem.committed": "已提交",
   "mem.compressed": "已压缩",
   "mem.zram_swap": "zram 交换",
