@@ -76,7 +76,7 @@
 |---|---|---|
 | `UIFRAME-156` | core | 新事实的共享词汇、FeatureId、场景 Token、布局预算与 capture 路由 |
 | `GPUI-0701` | gpui | 参考面接入显示、服务日志、打开文件、exact identity 与容器运行时图标 |
-| `NSH-0701` | nsh | 第五前端逐页对齐 GPUI 发布面：Stage 0–18 各页/面逐项对齐（性能页、服务/启动/用户/系统页、对话框与菜单组、覆盖审计、Dashboard 窗口/选择、规则剪贴板转移、事件中心、Applications 状态过滤、已保存视图面板），余 Hardware 图形面、基线增量与切换审计 |
+| `NSH-0701` | nsh | 第五前端逐页对齐 GPUI 发布面：Stage 0–19 各页/面逐项对齐（性能页、服务/启动/用户/系统页、对话框与菜单组、覆盖审计、Dashboard 窗口/选择、规则剪贴板转移、事件中心、Applications 状态过滤、已保存视图面板、Hardware 分区事实行），余 Hardware 图形面、基线增量与切换审计 |
 | `NSH-0702` | gpui | GPUI 0.3 发布面全页离线回归矩阵（六页 census、图表分离窗口、旧 `open_window` 不得回退） |
 | `ICED-0701` | iced | Iced 同场景消费，新增行进入 198 场景矩阵 |
 | `TUI-0701` | tui | 终端表格/详情/状态行承载同一事实，保持键盘与 dirty draw |

@@ -3,9 +3,14 @@
 //! The section vocabulary and order mirror GPUI's header pills
 //! (Dashboard / Hardware / Health). The Hardware body folds the
 //! shared system-information groups — the single cross-frontend owner
-//! projection the About surface also binds; GPUI's graphical hero/
-//! tile/card rendering, memory-inventory card, and copy affordance
-//! stay deferred (NSH-0701). The Health body reuses the system-health
+//! projection the About surface also binds — followed by the GPUI
+//! System page's section facts that the owner groups do not carry
+//! (Device extras, CPU identity/clocks/caches, memory module facts,
+//! storage and graphics inventory), in GPUI section order and row
+//! spellings; GPUI's graphical hero/tile/card rendering, the SMBIOS
+//! memory-inventory card, the NPU inventory rows, and the copy
+//! affordance stay deferred (NSH-0701). The Health body reuses the
+//! system-health
 //! builder behind the health bar. The Dashboard body folds the owner
 //! timeline readouts (Latest/Peak per metric, GPUI pill spellings)
 //! plus the process/alert summary counts; the graphical history grid,
@@ -13,16 +18,21 @@
 
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
+use taskforest_core::core::metrics::SystemSnapshot;
+use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
     TimelineStatistic,
 };
+use taskmanager_application::truncate_text;
 use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, MetricPaging};
 
 use super::Session;
-use taskmanager_shell::presentation::missing_value;
 use taskmanager_shell::presentation::system_information::groups;
+use taskmanager_shell::presentation::{
+    gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary, missing_value,
+};
 
 /// The section pill order GPUI's System header renders.
 pub(crate) const SYSTEM_SECTIONS: [SystemPageSection; 3] = [
@@ -53,25 +63,386 @@ pub(crate) const fn section_label_key(section: SystemPageSection) -> &'static st
 
 /// Hardware section body: grouped owner rows in group order. No
 /// hardware fact renders the shared unavailable line, never a
-/// fabricated group.
+/// fabricated group. The owner groups (shared with the About surface)
+/// come first; GPUI System-page section facts the groups do not carry
+/// follow in GPUI order (Device extras, CPU, Memory, Storage,
+/// Graphics). Live-snapshot rows appear only when a snapshot exists.
 pub(super) fn hardware_text(
     hardware: Option<&HardwareInfo>,
     appearance: DesktopAppearance,
+    snapshot: Option<&SystemSnapshot>,
+    units: UnitPreferences,
 ) -> String {
     let Some(hardware) = hardware else {
         return t("empty.unavailable_title").to_owned();
     };
     let mut out = String::new();
     for group in groups(hardware, appearance) {
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(t(group.title_key));
-        for row in group.rows {
-            out.push_str(&format!("\n{}: {}", t(row.label_key), row.value));
-        }
+        let rows = group
+            .rows
+            .into_iter()
+            .map(|row| (t(row.label_key).to_owned(), row.value))
+            .collect();
+        append_group(&mut out, t(group.title_key), rows);
+    }
+    append_group(
+        &mut out,
+        t("system.section.device"),
+        device_extra_rows(hardware, snapshot),
+    );
+    append_group(
+        &mut out,
+        t("system.section.cpu"),
+        cpu_section_rows(hardware, snapshot, units),
+    );
+    if let Some(snapshot) = snapshot {
+        append_group(
+            &mut out,
+            t("system.section.memory"),
+            memory_section_rows(snapshot, units),
+        );
+        append_group(
+            &mut out,
+            t("system.section.storage"),
+            storage_section_rows(snapshot, units),
+        );
+        append_group(
+            &mut out,
+            t("system.section.graphics"),
+            graphics_section_rows(snapshot, units),
+        );
     }
     out
+}
+
+/// Append one titled group of `label: value` rows; an empty group
+/// renders nothing (GPUI section-omission discipline).
+fn append_group(out: &mut String, title: &str, rows: Vec<(String, String)>) {
+    if rows.is_empty() {
+        return;
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(title);
+    for (label, value) in rows {
+        out.push_str(&format!("\n{label}: {value}"));
+    }
+}
+
+/// GPUI Device-section facts the owner groups do not carry: kernel
+/// module count, truncated boot args, kernel errors, product/chipset
+/// identity, firmware, secure boot, and the health score.
+fn device_extra_rows(
+    hardware: &HardwareInfo,
+    snapshot: Option<&SystemSnapshot>,
+) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    if let Some(count) = hardware.kernel_modules_count {
+        rows.push((t("system.kernel_modules").to_owned(), count.to_string()));
+    }
+    if let Some(args) = hardware.kernel_cmdline.as_deref() {
+        rows.push((t("system.boot_args").to_owned(), truncate_text(args, 80)));
+    }
+    if let Some(errors) = kernel_error_summary(hardware) {
+        rows.push((t("system.kernel_errors").to_owned(), errors));
+    }
+    rows.push((
+        t("system.model").to_owned(),
+        hardware.product_name.clone().unwrap_or_else(missing_value),
+    ));
+    if let Some(version) = hardware
+        .product_version
+        .as_deref()
+        .map(str::trim)
+        .filter(|version| !version.is_empty())
+    {
+        rows.push((t("system.product_version").to_owned(), version.to_owned()));
+    }
+    if let Some(chipset) = hardware
+        .chipset
+        .as_deref()
+        .map(str::trim)
+        .filter(|chipset| !chipset.is_empty())
+    {
+        rows.push((t("system.field.chipset").to_owned(), chipset.to_owned()));
+    }
+    rows.push((
+        t("system.firmware").to_owned(),
+        joined_optional(
+            hardware.firmware_vendor.as_deref(),
+            hardware.firmware_version.as_deref(),
+        ),
+    ));
+    if let Some(secure_boot) = hardware.secure_boot {
+        rows.push((
+            t("system.secure_boot").to_owned(),
+            t(if secure_boot {
+                "common.enabled"
+            } else {
+                "common.disabled"
+            })
+            .to_owned(),
+        ));
+    }
+    if let Some(snapshot) = snapshot
+        && let Some(score) = health_score_for_snapshot(snapshot)
+    {
+        rows.push((
+            t("system.health_score").to_owned(),
+            health_score_summary(&score),
+        ));
+    }
+    rows
+}
+
+/// Join two optional facts with a space; both absent renders the
+/// shared missing-value dash (GPUI `joined_optional_text` mirror).
+fn joined_optional(first: Option<&str>, second: Option<&str>) -> String {
+    let parts: Vec<&str> = [first, second]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        missing_value()
+    } else {
+        parts.join(" ")
+    }
+}
+
+/// GPUI CPU-section rows the owner groups do not carry: identity
+/// rows, heterogeneous classes, sockets, clocks, multiplier, caches.
+/// Snapshot-fed rows render only when a snapshot exists.
+fn cpu_section_rows(
+    hardware: &HardwareInfo,
+    snapshot: Option<&SystemSnapshot>,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    if let Some(codename) = hardware.cpu_identity.codename() {
+        rows.push((t("system.cpu_codename").to_owned(), codename.to_owned()));
+    }
+    if let Some(process) = hardware.cpu_identity.process_node() {
+        rows.push((t("system.cpu_process").to_owned(), process.to_owned()));
+    }
+    if let Some(vendor) = hardware.cpu_identity.vendor_id.as_deref() {
+        rows.push((t("system.cpu_vendor").to_owned(), vendor.to_owned()));
+    }
+    if let Some(code) = hardware.cpu_identity.code() {
+        rows.push((t("system.cpu_identity").to_owned(), code));
+    }
+    let core = &hardware.core_breakdown;
+    if core.e_cores > 0 || core.lp_cores > 0 {
+        for (label_key, count) in [
+            ("cpu.performance_cores", core.p_cores),
+            ("cpu.efficiency_cores", core.e_cores),
+            ("cpu.low_power_cores", core.lp_cores),
+        ] {
+            if count > 0 {
+                rows.push((t(label_key).to_owned(), count.to_string()));
+            }
+        }
+    }
+    rows.push((
+        t("common.sockets").to_owned(),
+        hardware
+            .sockets
+            .map_or_else(missing_value, |count| count.to_string()),
+    ));
+    rows.push((
+        t("system.base_clock").to_owned(),
+        hardware
+            .base_freq_mhz
+            .map_or_else(missing_value, |mhz| gigahertz(mhz as f64)),
+    ));
+    if let Some(snapshot) = snapshot {
+        rows.push((
+            t("cpu.multiplier").to_owned(),
+            snapshot
+                .cpu
+                .clock_multiplier(hardware.base_freq_mhz)
+                .map_or_else(missing_value, |multiplier| format!("×{multiplier:.1}")),
+        ));
+        rows.push((
+            t("system.max_clock").to_owned(),
+            snapshot
+                .cpu
+                .current_max_frequency_mhz()
+                .filter(|mhz| *mhz > 0)
+                .map_or_else(missing_value, |mhz| gigahertz(mhz as f64)),
+        ));
+        for (label_key, kb) in [
+            ("common.l1_data_cache", snapshot.cpu.l1d_cache_kb),
+            ("common.l1_instruction_cache", snapshot.cpu.l1i_cache_kb),
+            ("common.l2_cache", snapshot.cpu.l2_cache_kb),
+            ("common.l3_cache", snapshot.cpu.l3_cache_kb),
+        ] {
+            rows.push((
+                t(label_key).to_owned(),
+                kb.map_or_else(missing_value, |value| {
+                    units.format_quantity(value * 1024, QuantityFamily::Memory, false)
+                }),
+            ));
+        }
+    }
+    rows
+}
+
+/// GPUI Memory-section conditional rows (installed capacity already
+/// renders in the owner hardware group).
+fn memory_section_rows(snapshot: &SystemSnapshot, units: UnitPreferences) -> Vec<(String, String)> {
+    let memory = &snapshot.memory;
+    let mut rows = Vec::new();
+    if let Some(total) = memory.current_swap_total_bytes().filter(|total| *total > 0) {
+        rows.push((
+            t("mem.swap").to_owned(),
+            units.format_quantity(total, QuantityFamily::Memory, false),
+        ));
+    }
+    if let Some(mhz) = memory.current_speed_mhz().filter(|mhz| *mhz > 0) {
+        rows.push((t("system.ram_speed").to_owned(), format!("{mhz} MT/s")));
+    }
+    for (label_key, value) in [
+        ("system.memory_type", memory.current_module_type()),
+        (
+            "system.memory_manufacturer",
+            memory.current_module_manufacturer(),
+        ),
+        (
+            "system.memory_form_factor",
+            memory.current_module_form_factor(),
+        ),
+        (
+            "system.memory_part_number",
+            memory.current_module_part_number(),
+        ),
+        (
+            "system.memory_serial",
+            memory.current_module_serial_number(),
+        ),
+    ] {
+        if let Some(value) = value {
+            rows.push((t(label_key).to_owned(), value.to_owned()));
+        }
+    }
+    if let (Some(used), Some(total)) = (memory.current_slots_used(), memory.current_slots_total()) {
+        rows.push((
+            t("system.memory_slots").to_owned(),
+            format!("{used} / {total} {}", t("common.used")),
+        ));
+    }
+    rows
+}
+
+/// GPUI Storage-section rows: one identity row per disk plus
+/// conditional revision/serial rows.
+fn storage_section_rows(
+    snapshot: &SystemSnapshot,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
+    let disk_count = snapshot.disks.len();
+    let mut rows = Vec::new();
+    for (index, disk) in snapshot.disks.iter().enumerate() {
+        let label = if disk_count > 1 {
+            format!("{} {}", t("common.disk"), index + 1)
+        } else {
+            t("common.disk").to_owned()
+        };
+        let identity = if !disk.model.trim().is_empty() {
+            disk.model.trim().to_owned()
+        } else if !disk.name.trim().is_empty() {
+            disk.name.trim().to_owned()
+        } else {
+            missing_value()
+        };
+        let mut details = vec![identity];
+        if !disk.disk_type.trim().is_empty() {
+            details.push(disk.disk_type.trim().to_owned());
+        }
+        if let Some(capacity) = disk.current_capacity_bytes() {
+            details.push(units.format_quantity(capacity, QuantityFamily::Drive, false));
+        }
+        rows.push((label, details.join(" · ")));
+        if let Some(revision) = disk
+            .revision
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            rows.push((t("disk.revision").to_owned(), revision.to_owned()));
+        }
+        if let Some(serial) = disk
+            .serial
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            rows.push((t("disk.serial").to_owned(), serial.to_owned()));
+        }
+    }
+    rows
+}
+
+/// GPUI Graphics-section rows: one identity row per GPU plus
+/// conditional memory and slot rows (NPU inventory has no NSH lane).
+fn graphics_section_rows(
+    snapshot: &SystemSnapshot,
+    units: UnitPreferences,
+) -> Vec<(String, String)> {
+    let gpu_count = snapshot.gpu.len();
+    let mut rows = Vec::new();
+    for (index, gpu) in snapshot.gpu.iter().enumerate() {
+        let label = if gpu_count > 1 {
+            format!("{} {index}", t("common.gpu"))
+        } else {
+            t("common.gpu").to_owned()
+        };
+        let marketing = gpu
+            .marketing_name
+            .as_deref()
+            .filter(|name| !name.trim().is_empty());
+        let mut value = marketing.map_or_else(
+            || {
+                let brand = gpu.brand.trim();
+                if brand.is_empty() {
+                    missing_value()
+                } else {
+                    brand.to_owned()
+                }
+            },
+            str::to_owned,
+        );
+        if let Some(brand) = marketing.and_then(|marketing| {
+            (!gpu.brand.trim().is_empty() && gpu.brand.trim() != marketing.trim())
+                .then_some(gpu.brand.trim())
+        }) {
+            value.push_str(" · ");
+            value.push_str(brand);
+        }
+        rows.push((label, value));
+        if let Some(memory) = gpu
+            .current_dedicated_vram_total_bytes()
+            .or_else(|| gpu.current_memory_total_bytes())
+        {
+            let memory_label = if gpu_count > 1 {
+                format!("{} {}", t("system.graphics_memory"), index + 1)
+            } else {
+                t("system.graphics_memory").to_owned()
+            };
+            rows.push((
+                memory_label,
+                units.format_quantity(memory, QuantityFamily::Memory, false),
+            ));
+        }
+        if let Some(slot) = gpu
+            .pci_slot
+            .as_deref()
+            .filter(|slot| !slot.trim().is_empty())
+        {
+            rows.push((t("system.graphics_slot").to_owned(), slot.to_owned()));
+        }
+    }
+    rows
 }
 
 /// GPUI history-card label/unit vocabulary per metric.

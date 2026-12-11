@@ -158,7 +158,7 @@ impl Session {
         let dashboard_window = self.dashboard_metric_window();
         let system_body = match self.system_section {
             SystemPageSection::Hardware => {
-                system::hardware_text(store.hardware.as_ref(), self.appearance)
+                system::hardware_text(store.hardware.as_ref(), self.appearance, snapshot, units)
             }
             SystemPageSection::Health => health::health_text(
                 self.shell

@@ -872,3 +872,72 @@ fn saved_views_restore_from_config_snapshot_preserves_identity() {
     let rows = session.view_model().saved_views.expect("rows");
     assert_eq!(rows[0].id, id_before, "republication preserves identity");
 }
+
+#[test]
+fn hardware_body_carries_gpui_section_facts_beyond_owner_groups() {
+    use taskforest_core::core::metrics::{DiskMetrics, GpuMetrics};
+    use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_application::{i18n::t, truncate_text};
+    use taskmanager_shell::fixture::{edit_hardware, edit_snapshot};
+    use taskmanager_shell::presentation::gigahertz;
+    let mut session = Session::demo();
+    let long_cmdline = "x".repeat(120);
+    edit_hardware(&mut session.shell, |hardware| {
+        let hardware = hardware.as_mut().expect("demo hardware");
+        hardware.kernel_modules_count = Some(421);
+        hardware.kernel_cmdline = Some(long_cmdline.clone());
+        hardware.product_name = Some("DemoBoard 3000".to_owned());
+        hardware.chipset = Some("DemoChipset Z".to_owned());
+        hardware.firmware_vendor = Some("DemoFirmware".to_owned());
+        hardware.firmware_version = Some("1.2.3".to_owned());
+        hardware.secure_boot = Some(true);
+        hardware.sockets = Some(2);
+        hardware.base_freq_mhz = Some(3400);
+    });
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        snapshot.cpu.l1d_cache_kb = Some(48);
+        let mut disk = DiskMetrics::default();
+        disk.model = "DemoSSD 990".to_owned();
+        disk.disk_type = "NVMe".to_owned();
+        disk.serial = Some("DSN-1".to_owned());
+        snapshot.disks = vec![disk];
+        let mut gpu = GpuMetrics::default();
+        gpu.marketing_name = Some("DemoRTX 9000".to_owned());
+        gpu.brand = "DemoBrand".to_owned();
+        gpu.pci_slot = Some("0000:01:00.0".to_owned());
+        snapshot.gpu = vec![gpu];
+    });
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.view_model().system_body;
+    for needle in [
+        t("system.section.device").to_owned(),
+        format!("{}: 421", t("system.kernel_modules")),
+        format!(
+            "{}: {}",
+            t("system.boot_args"),
+            truncate_text(&long_cmdline, 80)
+        ),
+        format!("{}: DemoBoard 3000", t("system.model")),
+        format!("{}: DemoChipset Z", t("system.field.chipset")),
+        format!("{}: DemoFirmware 1.2.3", t("system.firmware")),
+        format!("{}: {}", t("system.secure_boot"), t("common.enabled")),
+        t("system.section.cpu").to_owned(),
+        format!("{}: 2", t("common.sockets")),
+        format!("{}: {}", t("system.base_clock"), gigahertz(3400.0)),
+        format!(
+            "{}: {}",
+            t("common.l1_data_cache"),
+            UnitPreferences::default().format_quantity(48 * 1024, QuantityFamily::Memory, false)
+        ),
+        t("system.section.storage").to_owned(),
+        "DemoSSD 990 · NVMe".to_owned(),
+        format!("{}: DSN-1", t("disk.serial")),
+        t("system.section.graphics").to_owned(),
+        "DemoRTX 9000 · DemoBrand".to_owned(),
+        format!("{}: 0000:01:00.0", t("system.graphics_slot")),
+    ] {
+        assert!(body.contains(&needle), "missing {needle:?} in:\n{body}");
+    }
+}
