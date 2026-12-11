@@ -398,6 +398,13 @@
   测试与 NSH demo fixture 渲染测试，ListeningPortTopology 由
   Unsupported 升级 Ported（GPUI 参考面仍 Unsupported），基线
   78→75 并同步 pinned 集。
+  Stage 61 已完成 Unix 套接字对端拓扑交付：NSH 网络 facet 在
+  常规连接行之外追加本地套接字拓扑段（proc_insights.unix_sockets
+  双语词条），按 listener/connected 状态渲染路径或 inode
+  （provider_key 无数字 inode 时破折号），数据面即已交付的
+  ProcessNetworkSnapshot 本地连接行（Linux /proc/net/unix +
+  fd inode 过滤）；UdsPeerTopology 由 Unsupported 升级 Ported
+  （GPUI 参考面仍 Unsupported），基线 75→72 并同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -460,6 +467,8 @@
   全绿（三包 741 测试，基线 78）；
   Stage 60 监听端口交付后 NSH/core/ui-contract/shell 四包
   1429 测试全绿、Linux 网络域锁定测试通过（基线 75）；
+  Stage 61 Unix 对端拓扑交付后 NSH/ui-contract/shell 三包
+  743 测试全绿（基线 72）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

@@ -197,6 +197,34 @@ pub(super) fn network_facet_text(
             snapshot.connections.len().saturating_sub(MAX_FACET_ROWS),
         ));
     }
+    let unix_sockets: Vec<&ProcessConnection> = snapshot
+        .connections
+        .iter()
+        .filter(|connection| connection.transport == ConnectionTransport::Local)
+        .collect();
+    if !unix_sockets.is_empty() {
+        out.push_str(&format!(
+            "\n{} · {}",
+            t("proc_insights.unix_sockets"),
+            unix_sockets.len()
+        ));
+        for connection in unix_sockets.iter().take(MAX_FACET_ROWS) {
+            let inode = connection
+                .provider_key
+                .as_ref()
+                .and_then(|key| key.as_numeric())
+                .map_or_else(missing_value, |value| value.to_string());
+            out.push_str(&format!(
+                "\n{} · {} · ino {inode}",
+                connection.local, connection.state
+            ));
+        }
+        if unix_sockets.len() > MAX_FACET_ROWS {
+            out.push_str(&more_rows_suffix(
+                unix_sockets.len().saturating_sub(MAX_FACET_ROWS),
+            ));
+        }
+    }
     out
 }
 

@@ -858,6 +858,61 @@ fn connection_lines_render_socket_queue_depths() {
 }
 
 #[test]
+fn network_facet_renders_unix_socket_peer_topology() {
+    use taskforest_core::core::process_telemetry::{
+        ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
+        ProcessConnection,
+    };
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::process_insights::{
+        process_insights_projection_from_snapshot, process_insights_snapshot,
+    };
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
+
+    let mut session = Session::demo();
+    session.select_row(0);
+    session.open_properties();
+    let target = session
+        .shell
+        .process_properties_target()
+        .expect("demo row freezes a properties target");
+    let mut snapshot = process_insights_snapshot();
+    snapshot.network.connections.push(ProcessConnection {
+        transport: ConnectionTransport::Local,
+        family: ConnectionAddressFamily::Local,
+        local: ConnectionEndpoint::Unspecified,
+        remote: ConnectionEndpoint::Unspecified,
+        state: ConnectionState::Established,
+        provider_key: Some(9002.into()),
+        rtt_ms: None,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
+    });
+    let projection = process_insights_projection_from_snapshot(target.clone(), snapshot)
+        .expect("fixture snapshot projects for the frozen target");
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::ProcessInsights(Box::new(Some(projection))),
+    );
+    let text = session
+        .view_model()
+        .properties
+        .expect("open properties surface projects text");
+    assert!(
+        text.contains(&format!("{} · 2", t("proc_insights.unix_sockets"))),
+        "unix topology header carries both local endpoints:\n{text}"
+    );
+    assert!(
+        text.contains("/run/taskmanager.sock · LISTEN"),
+        "named listener renders with its listen state:\n{text}"
+    );
+    assert!(
+        text.contains("ESTABLISHED · ino 9002"),
+        "unnamed connected peer renders by inode:\n{text}"
+    );
+}
+
+#[test]
 fn health_surface_renders_use_bottleneck_attribution() {
     use taskforest_core::core::ScalarObservation;
     use taskforest_core::core::metrics::{

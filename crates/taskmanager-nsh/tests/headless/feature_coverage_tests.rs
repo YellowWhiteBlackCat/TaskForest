@@ -67,7 +67,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
             "ipc.shared-memory-segments",
-            "ipc.uds-peer-topology",
             "ipc.pipe-deadlock",
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
@@ -404,6 +403,7 @@ fn detail_and_service_surface_features_declare_ported() {
         SocketQueueBacklog,
         UseBottleneckAttribution,
         ListeningPortTopology,
+        UdsPeerTopology,
     ] {
         let entry = declaration
             .entries
