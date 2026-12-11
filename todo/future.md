@@ -457,6 +457,17 @@
   shell 差分单元测试与 NSH 事件面锁定测试，
   ProcessEventTrace 由 Unsupported 升级 Ported
   （GPUI 参考面仍 Unsupported），基线 45→42 并同步 pinned 集。
+  Stage 67 已完成 GPU reset 计数清单跨层交付：core 新增
+  GpuResetReadout typed fact（设备/来源/计数原样，驱动不暴露
+  计数器时无行不编造 0）与 SystemSnapshot.gpu_resets 字段
+  （GPU observation 携带，serde default 空），Linux GPU domain
+  collector 扫描 /sys/class/drm/card<N>/device 的 reset_count/
+  gpu_reset_count/engine_reset_count 与 i915 error 文件
+  Reset count 行（连接器目录跳过，64 上限确定性排序），NSH
+  GPU 详情追加 reset 行（gpu.resets 双语词条）；假 sysfs 树
+  锁定测试与 NSH demo 渲染测试，GpuResetTdrLogs 由 Unsupported
+  升级 Ported（GPUI 参考面仍 Unsupported），基线 42→39 并
+  同步 pinned 集。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
   Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
@@ -531,6 +542,8 @@
   Linux 环境失败除外；基线 45）；
   Stage 66 进程追踪交付后 shell/NSH/ui-contract 750 测试全绿
   （基线 42）；
+  Stage 67 GPU reset 清单交付后五包 2374 测试通过（4 项既知
+  Linux 环境失败除外；基线 39）；
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离

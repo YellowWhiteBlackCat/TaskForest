@@ -46,3 +46,39 @@ fn gpu_client_scan_enumerates_drm_fds_with_fdinfo_attribution() {
     );
     assert_eq!(clients[1].memory_bytes, None);
 }
+
+#[test]
+fn gpu_reset_scan_reads_kernel_counters_per_card() {
+    let root = crate::test_support::repo_temp_dir().join("gpu-resets-sys");
+    let card0 = root.join("class/drm/card0/device");
+    std::fs::create_dir_all(&card0).expect("create fake card0 device dir");
+    std::fs::write(card0.join("reset_count"), "2\n").expect("write amdgpu reset_count");
+    std::fs::write(card0.join("gpu_reset_count"), "2\n").expect("write gpu_reset_count");
+    let card1 = root.join("class/drm/card1/device");
+    std::fs::create_dir_all(&card1).expect("create fake card1 device dir");
+    std::fs::write(
+        card1.join("error"),
+        "i915 error state\nReset count: 7\nEpoch: 1\n",
+    )
+    .expect("write i915 error file");
+    // Connector dirs and counter-less cards contribute nothing.
+    std::fs::create_dir_all(root.join("class/drm/card0-DP-1/device"))
+        .expect("create connector dir");
+    std::fs::write(root.join("class/drm/card0-DP-1/device/reset_count"), "9\n")
+        .expect("write connector reset_count");
+
+    let readouts = collect_gpu_resets(&root);
+
+    assert_eq!(
+        readouts
+            .iter()
+            .map(|r| (r.device.as_str(), r.source.as_str(), r.count))
+            .collect::<Vec<_>>(),
+        [
+            ("card0", "gpu_reset_count", 2),
+            ("card0", "reset_count", 2),
+            ("card1", "error", 7),
+        ],
+        "connector dirs are skipped and i915 error reset count is read"
+    );
+}

@@ -150,6 +150,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::GpuFirmwareApiRuntime
         | FeatureId::GpuProcessClients
         | FeatureId::ProcessEventTrace
+        | FeatureId::GpuResetTdrLogs
         | FeatureId::SandboxEnvironmentDetection => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::HardwareTopologyTree
@@ -270,7 +271,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
-        FeatureId::GpuResetTdrLogs | FeatureId::GpuLinkTopology => Unsupported {
+        FeatureId::GpuLinkTopology => Unsupported {
             reason: GPU_DETAIL_ABSENT,
         },
         FeatureId::NpuInferenceTelemetry => Unsupported {

@@ -235,6 +235,7 @@ fn test_system_snapshot_with_gpu() {
         listening_sockets: Vec::new(),
         sysv_shm_segments: Vec::new(),
         gpu_clients: Vec::new(),
+        gpu_resets: Vec::new(),
     };
 
     assert_eq!(snapshot.gpu.len(), 1);

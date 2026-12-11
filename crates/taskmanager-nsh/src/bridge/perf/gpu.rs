@@ -7,6 +7,7 @@ pub(crate) fn gpu_detail(
     index: usize,
     units: UnitPreferences,
     clients: &[GpuClientProcess],
+    resets: &[GpuResetReadout],
 ) -> PerfDetailView {
     let identity = gpu_display_identity(g);
     let title = identity
@@ -209,6 +210,18 @@ pub(crate) fn gpu_detail(
             stats.push(StatRow::text(
                 format!("{} {}", client.pid, name),
                 Some(format!("{device} · {memory}")),
+            ));
+        }
+    }
+    if index == 0 && !resets.is_empty() {
+        stats.push(StatRow::text(
+            t("gpu.resets"),
+            Some(resets.len().to_string()),
+        ));
+        for readout in resets.iter().take(16) {
+            stats.push(StatRow::text(
+                format!("{} {}", readout.device, readout.source),
+                Some(readout.count.to_string()),
             ));
         }
     }

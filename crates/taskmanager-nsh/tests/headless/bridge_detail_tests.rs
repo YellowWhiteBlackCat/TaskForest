@@ -224,3 +224,38 @@ fn events_surface_renders_process_lifecycle_trace() {
         "renamed pid under the same identity renders an exec trace row:\n{joined}"
     );
 }
+
+#[test]
+fn gpu_detail_renders_kernel_reset_readouts() {
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    let gpu_key = session
+        .view_model()
+        .sidebar_devices
+        .iter()
+        .find(|row| row.key.starts_with("gpu:"))
+        .expect("demo gpu")
+        .key
+        .clone();
+    session.select_device(&gpu_key);
+    let detail = session.view_model().perf_detail.expect("gpu detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert_eq!(
+        row(t("gpu.resets")).as_deref(),
+        Some("2"),
+        "reset header carries the fixture readout count"
+    );
+    assert_eq!(
+        row("card0 reset_count").as_deref(),
+        Some("2"),
+        "kernel reset counter renders verbatim"
+    );
+    assert_eq!(row("card0 gpu_reset_count").as_deref(), Some("2"));
+}

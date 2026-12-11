@@ -95,6 +95,19 @@ pub struct GpuClientProcess {
     pub memory_bytes: Option<u64>,
 }
 
+/// One kernel-reported GPU reset counter for one DRM device: the
+/// counter file name and its exact value (for example amdgpu
+/// `reset_count`, i915 `error` reset count). Devices whose driver
+/// exposes no counter contribute no readout — never a fabricated 0.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GpuResetReadout {
+    /// DRM card name (`card0`).
+    pub device: String,
+    /// Counter source as the kernel names it (`reset_count`, ...).
+    pub source: String,
+    pub count: u64,
+}
+
 /// One finite per-engine utilization value retained by correlated history.
 /// This is separate from [`GpuEngine`] so history owns an immutable,
 /// provider-neutral point rather than retaining a mutable snapshot row.

@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use taskforest_core::core::metrics::GpuClientProcess;
+use taskforest_core::core::metrics::{GpuClientProcess, GpuResetReadout};
 use taskforest_core::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceLifecycleRegistry, DeviceRefreshOutcome,
     DeviceStatus, GpuMetrics, GpuTelemetryObservation,
@@ -21,6 +21,12 @@ use taskforest_core::SourceOutcome;
 /// Upper bound on GPU client rows carried by one observation.
 const MAX_GPU_CLIENTS: usize = 256;
 
+/// Upper bound on GPU reset readouts carried by one observation.
+const MAX_GPU_RESETS: usize = 64;
+
+/// Kernel reset-counter files probed per DRM card device directory.
+const RESET_COUNTER_FILES: [&str; 3] = ["reset_count", "gpu_reset_count", "engine_reset_count"];
+
 /// fdinfo memory keys in priority order (kernel DRM drivers differ).
 const FDINFO_MEMORY_KEYS: [&str; 3] = ["drm-vram-memory", "drm-memory", "drm-gtt-memory"];
 
@@ -31,6 +37,7 @@ pub(crate) struct LinuxGpuTelemetryCollector {
     lifecycles: DeviceLifecycleRegistry,
     last_value: Option<(Vec<GpuMetrics>, u64)>,
     last_clients: Vec<GpuClientProcess>,
+    last_resets: Vec<GpuResetReadout>,
 }
 
 impl LinuxGpuTelemetryCollector {
@@ -41,6 +48,7 @@ impl LinuxGpuTelemetryCollector {
             lifecycles: DeviceLifecycleRegistry::new(DEFAULT_DEVICE_ABSENCE_RETENTION_MS),
             last_value: None,
             last_clients: Vec::new(),
+            last_resets: Vec::new(),
         }
     }
 
@@ -72,6 +80,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
 
         let lifecycles = lifecycle_snapshot(&self.lifecycles);
         let clients = collect_gpu_clients(Path::new("/proc"));
+        let resets = collect_gpu_resets(Path::new("/sys"));
         let quality = device_quality(
             match refresh {
                 DeviceRefreshOutcome::Complete => SourceOutcome::Available,
@@ -86,6 +95,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
             SourceQuality::Current => {
                 self.last_value = Some((metrics.clone(), now_ms));
                 self.last_clients.clone_from(&clients);
+                self.last_resets.clone_from(&resets);
                 GpuTelemetryObservation::current(
                     metrics,
                     now_ms,
@@ -94,10 +104,12 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                     lifecycles,
                 )
                 .with_gpu_clients(clients)
+                .with_gpu_resets(resets)
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((metrics.clone(), now_ms));
                 self.last_clients.clone_from(&clients);
+                self.last_resets.clone_from(&resets);
                 GpuTelemetryObservation::partial(
                     metrics,
                     now_ms,
@@ -107,6 +119,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                     lifecycles,
                 )
                 .with_gpu_clients(clients)
+                .with_gpu_resets(resets)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
@@ -117,6 +130,7 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                         lifecycles.clone(),
                     )
                     .with_gpu_clients(self.last_clients.clone())
+                    .with_gpu_resets(self.last_resets.clone())
                 },
                 |(last_value, last_success_ms)| {
                     GpuTelemetryObservation::stale(
@@ -128,10 +142,70 @@ impl LinuxSystemDomainCollector for LinuxGpuTelemetryCollector {
                         lifecycles.clone(),
                     )
                     .with_gpu_clients(self.last_clients.clone())
+                    .with_gpu_resets(self.last_resets.clone())
                 },
             ),
         }
     }
+}
+
+/// Read kernel reset counters from every DRM card device directory
+/// under `<sys_root>/class/drm/card<N>/device`: the known counter
+/// files plus the i915 `error` file's `Reset count:` line when
+/// readable. Drivers without counters contribute no readout.
+fn collect_gpu_resets(sys_root: &Path) -> Vec<GpuResetReadout> {
+    let Ok(entries) = std::fs::read_dir(sys_root.join("class/drm")) else {
+        return Vec::new();
+    };
+    let mut readouts = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(suffix) = name.strip_prefix("card") else {
+            continue;
+        };
+        if suffix.is_empty() || !suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        let device_dir = entry.path().join("device");
+        for source in RESET_COUNTER_FILES {
+            let Ok(text) = std::fs::read_to_string(device_dir.join(source)) else {
+                continue;
+            };
+            if let Some(count) = text
+                .split_whitespace()
+                .next()
+                .and_then(|token| token.parse::<u64>().ok())
+            {
+                readouts.push(GpuResetReadout {
+                    device: name.clone(),
+                    source: source.to_owned(),
+                    count,
+                });
+            }
+        }
+        if let Ok(text) = std::fs::read_to_string(device_dir.join("error"))
+            && let Some(count) = parse_i915_reset_count(&text)
+        {
+            readouts.push(GpuResetReadout {
+                device: name,
+                source: "error".to_owned(),
+                count,
+            });
+        }
+    }
+    readouts
+        .sort_by(|left, right| (&left.device, &left.source).cmp(&(&right.device, &right.source)));
+    readouts.truncate(MAX_GPU_RESETS);
+    readouts
+}
+
+/// The i915 error file carries a `Reset count: N` line among its
+/// hang-record dump; absent or unreadable means no readout.
+fn parse_i915_reset_count(text: &str) -> Option<u64> {
+    text.lines().find_map(|line| {
+        let value = line.trim().strip_prefix("Reset count:")?;
+        value.trim().parse::<u64>().ok()
+    })
 }
 
 /// Enumerate GPU client processes by scanning proc fd tables for

@@ -6,12 +6,12 @@ use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
     CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuClientProcess, GpuGraphicsApi,
-    GpuMetrics, GpuScalarObservations, ListeningSocket, MemoryCompositionObservations,
-    MemoryCompressionObservations, MemoryMetrics, MemoryModuleObservations,
-    MemoryOptionalObservations, MemoryScalarObservations, NetworkAdapterType, NetworkMetrics,
-    NetworkScalarObservations, NetworkWirelessObservations, OptionalObservation, ScalarObservation,
-    ScalarObservationGroup, SystemLoadAverage, SystemSnapshot, SysvShmSegment,
-    VirtualMemoryCommitObservations,
+    GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
+    MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
+    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
+    OptionalObservation, ScalarObservation, ScalarObservationGroup, SystemLoadAverage,
+    SystemSnapshot, SysvShmSegment, VirtualMemoryCommitObservations,
 };
 use taskforest_core::core::process_telemetry::{ConnectionAddressFamily, ConnectionTransport};
 
@@ -318,6 +318,18 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 device: Some("/dev/dri/renderD128".into()),
                 client_id: None,
                 memory_bytes: None,
+            },
+        ],
+        gpu_resets: vec![
+            GpuResetReadout {
+                device: "card0".into(),
+                source: "reset_count".into(),
+                count: 2,
+            },
+            GpuResetReadout {
+                device: "card0".into(),
+                source: "gpu_reset_count".into(),
+                count: 2,
             },
         ],
     }

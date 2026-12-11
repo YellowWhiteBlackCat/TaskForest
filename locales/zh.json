@@ -634,6 +634,7 @@
   "system.saturation_critical": "红色 · 严重",
   "gpu.vram_in_use": "显存占用",
   "gpu.clients": "GPU 客户端",
+  "gpu.resets": "GPU 重置",
   "trace.started": "已启动",
   "trace.exited": "已退出",
   "trace.exec": "已执行",

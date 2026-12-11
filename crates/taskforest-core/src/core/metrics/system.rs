@@ -22,12 +22,12 @@ pub use memory::MemoryTelemetryObservation;
 pub use network::NetworkTelemetryObservation;
 pub use storage::StorageTelemetryObservation;
 
-use super::GpuClientProcess;
 use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
 use super::memory::{MemoryMetrics, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
+use super::{GpuClientProcess, GpuResetReadout};
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
 use crate::core::{ProviderId, SourceStatus};
 
@@ -110,6 +110,9 @@ pub struct SystemSnapshot {
     /// memory when the provider could read it. Empty when the
     /// provider collected no inventory.
     pub gpu_clients: Vec<GpuClientProcess>,
+    /// Kernel GPU reset-counter readouts from the GPU domain
+    /// observation. Empty when the provider collected none.
+    pub gpu_resets: Vec<GpuResetReadout>,
 }
 
 impl SystemSnapshot {
@@ -230,6 +233,7 @@ impl SystemSnapshot {
             listening_sockets: domains.network.listening_sockets().to_vec(),
             sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
             gpu_clients: domains.gpu.gpu_clients().to_vec(),
+            gpu_resets: domains.gpu.gpu_resets().to_vec(),
         })
     }
 }

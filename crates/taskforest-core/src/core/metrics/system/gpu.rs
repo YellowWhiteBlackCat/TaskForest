@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use super::{ProviderRuntimeState, sorted_provider_states};
-use crate::core::metrics::GpuClientProcess;
+use crate::core::metrics::{GpuClientProcess, GpuResetReadout};
 use crate::core::{DeviceId, DeviceLifecycle, FailureKind, GpuMetrics, SourceStatus};
 
 /// GPU observations own GPU discovery lifecycle and runtime provider health.
@@ -22,6 +22,11 @@ pub struct GpuTelemetryObservation {
     /// an empty (uncollected) inventory.
     #[serde(default)]
     gpu_clients: Vec<GpuClientProcess>,
+    /// Kernel GPU reset-counter readouts collected alongside the
+    /// device values. `#[serde(default)]` keeps older payloads
+    /// decoding as an empty (uncollected) inventory.
+    #[serde(default)]
+    gpu_resets: Vec<GpuResetReadout>,
 }
 
 impl GpuTelemetryObservation {
@@ -38,6 +43,7 @@ impl GpuTelemetryObservation {
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
             gpu_clients: Vec::new(),
+            gpu_resets: Vec::new(),
         }
     }
 
@@ -55,6 +61,7 @@ impl GpuTelemetryObservation {
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
             gpu_clients: Vec::new(),
+            gpu_resets: Vec::new(),
         }
     }
 
@@ -72,6 +79,7 @@ impl GpuTelemetryObservation {
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
             gpu_clients: Vec::new(),
+            gpu_resets: Vec::new(),
         }
     }
 
@@ -87,6 +95,7 @@ impl GpuTelemetryObservation {
             provider_states: sorted_provider_states(provider_states),
             device_lifecycles,
             gpu_clients: Vec::new(),
+            gpu_resets: Vec::new(),
         }
     }
 
@@ -104,6 +113,21 @@ impl GpuTelemetryObservation {
     #[must_use]
     pub fn gpu_clients(&self) -> &[GpuClientProcess] {
         &self.gpu_clients
+    }
+
+    /// Attach the GPU reset-counter readouts collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_gpu_resets(mut self, resets: Vec<GpuResetReadout>) -> Self {
+        self.gpu_resets = resets;
+        self
+    }
+
+    /// The GPU reset-counter readouts carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn gpu_resets(&self) -> &[GpuResetReadout] {
+        &self.gpu_resets
     }
 
     #[must_use]
