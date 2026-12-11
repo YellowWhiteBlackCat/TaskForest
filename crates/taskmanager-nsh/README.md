@@ -58,6 +58,33 @@ decision, backend selection, and feature policy live in
 (`#![forbid(unsafe_code)]`), ships no `ui-*` feature, and enters the shared
 CLI harness as values only (ADR-051).
 
+### GPUI 0.3 offline regression matrix (NSH-0702)
+
+GPUI Kit 0.13 / `gpui-pre` 0.3.16 line, headless evidence only; real-device
+capture parity is the separate manual ledger `RECV-0703` and never blocks
+this matrix. Re-run:
+
+```bash
+cargo nextest run --locked -p taskmanager-gpui -p taskmanager-ui-contract -p taskmanager-ui -j 4
+cargo nextest run --locked -p taskmanager-nsh -j 4
+```
+
+| Surface | GPUI pure builders / tests | NSH census counterparts |
+| --- | --- | --- |
+| Applications + properties | `processes_view` rows, properties facets | `bridge_census_tests.rs`, `bridge_tests.rs` |
+| Performance (per device) | `perf_views`, CPU/GPU/memory details | `bridge_sidebar_tests.rs`, `bridge_census_tests.rs` |
+| Services + log feed | services rows, log stream gates | `bridge_census_tests.rs`, `bridge_pages_tests.rs` |
+| Startup + boot timeline | `startup_view`, `boot_evidence` deltas | `bridge_pages_tests.rs` (filter, waterfall, baseline deltas) |
+| Users | users six-column census | `bridge_pages_tests.rs` |
+| System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
+| Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
+
+Snapshot of record (Stage 25): GPUI scoped batch 1205/1205 green across
+`taskmanager-gpui` + `taskmanager-ui-contract` + `taskmanager-ui`; NSH
+115/115 green. The three migrated window-open sites stay spawned tasks
+(Stage 0); a synchronous `open_window` call there is a regression this
+matrix exists to catch.
+
 ## Module map
 
 ```text

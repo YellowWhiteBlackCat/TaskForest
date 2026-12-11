@@ -129,6 +129,10 @@
   产品名/主机名标题、主机名·系统·内核副标题、虚拟化徽章行，
   置于正文之首；卡片图形几何仍未接，实机 capture 走单列
   `RECV-0703`）。
+  Stage 25 已形式化 GPUI 0.3 离线回归矩阵（`NSH-0702`）：GPUI 侧
+  scoped nextest（gpui/ui-contract/ui）1205/1205 全绿、NSH 115/115
+  全绿，逐页 census 对照表写入 `crates/taskmanager-nsh/README.md`；
+  本条保持 `OPEN`（standard 档环境项与实机 capture 仍单列）。
   尚未完成：
   Hardware 图形卡片渲染，以及对话框、
   菜单、设置面的逐项对比还原。
@@ -149,6 +153,10 @@
 - **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
   窗口打开站点已改为 spawned async task；后续 NSH 各阶段都会触碰共享投影与
   图表面，需要一条在 0.3 线上可重复的全页回归证据链，防止迁移回退或共享面漂移。
+  Stage 25 已形式化矩阵：GPUI scoped nextest 1205/1205 全绿（2026-12-11
+  离线运行）、NSH 同 fixture census 115/115 全绿、逐页对照表落
+  `crates/taskmanager-nsh/README.md`；本条保持 `OPEN` 至 standard 档
+  环境项记录闭环（实机 capture 仍走 `RECV-0703`）。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
   窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走
