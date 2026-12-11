@@ -487,8 +487,16 @@ fn storage_surface_renders_device_and_partition_topology_when_seeded() {
     let lines = session.view_model().disk_partition_lines;
     let joined = lines.join("\n");
     assert!(
-        joined.contains("/dev/nvmedemo0p1 \u{00b7} /data \u{00b7} btrfs"),
-        "partition topology line renders device/mount/type:\n{joined}"
+        joined.contains("nvmedemo0p1"),
+        "partition topology line renders the seeded device name:\n{joined}"
+    );
+    assert!(
+        joined.contains("\u{00b7} /data \u{00b7} btrfs"),
+        "partition topology line renders mount point and filesystem:\n{joined}"
+    );
+    assert!(
+        joined.contains("50.0 GiB") && joined.contains("150.0 GiB Free") && joined.contains("25%"),
+        "partition topology line renders capacity facts:\n{joined}"
     );
 
     session.set_system_section(SystemPageSection::Hardware);
