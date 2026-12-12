@@ -2,47 +2,29 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="crates/taskmanager-assets/assets/product/taskforest-cover-dark.png">
-  <img alt="TaskForest — Eye-friendly native system monitor" src="crates/taskmanager-assets/assets/product/taskforest-cover.png" width="2172" height="724">
+  <img alt="TaskForest — 护眼原生系统监视器" src="crates/taskmanager-assets/assets/product/taskforest-cover.png" width="1200">
 </picture>
 
-> **护眼原生系统监视器** —— 面向进程、服务、设备与系统健康。
+> **护眼原生系统监视器**：查看进程、服务、设备与系统健康，并对平台差异保持诚实。
 
-TaskForest 是一个用 **Rust 2024** 构建的跨平台系统监视器，运行在 **Linux、Windows 和
-macOS** 上。它想回答一个很朴素的问题：当我们长时间盯着一台机器时，怎样既能看清它，
-又不让眼睛和情绪被它拖垮。
+[![CI](https://github.com/YellowWhiteBlackCat/TaskForest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YellowWhiteBlackCat/TaskForest/actions/workflows/ci.yml)
+[![Portability](https://github.com/YellowWhiteBlackCat/TaskForest/actions/workflows/portability.yml/badge.svg?branch=main)](https://github.com/YellowWhiteBlackCat/TaskForest/actions/workflows/portability.yml)
+[![Latest release](https://img.shields.io/github/v/release/YellowWhiteBlackCat/TaskForest?display_name=tag)](https://github.com/YellowWhiteBlackCat/TaskForest/releases/latest)
+[![License](https://img.shields.io/github/license/YellowWhiteBlackCat/TaskForest)](LICENSE)
 
-## 名字里的森林
+TaskForest 是一个用 **Rust 2024** 构建的跨平台系统监视器，目标平台是 Linux、Windows 和
+macOS。它共享同一套领域事实、命令和状态投影，同时提供四个独立前端。
 
-一台正在运行的机器，从来不是一行行等待清点的数字，而更像一片此起彼伏的森林：有新生的
-进程，有休眠的服务，有早已枯死却仍占着内存的旧枝，偶尔也有失控蔓延的东西。监视器的意义
-不是替你去"清理"，而是让你在长久注视之后，依然看得清这片林子真实的样子——谁在生长，
-谁在沉睡，哪里是真的安静，哪里只是没被看见。
+> **当前状态**：实验阶段，尚无稳定版本。最新正式发布版本是 [`v0.6.1`](https://github.com/YellowWhiteBlackCat/TaskForest/releases/tag/v0.6.1)。
+> 不要把它作为生产环境的唯一监控或管理工具。
 
-**任务森林**取的正是这层意思：不打扰，但看得清。
+## 先看这里
 
-## 为什么是"护眼"
-
-护眼不只是把界面调暗。TaskForest 有一套名为 **EyeForest（护眼森林）** 的低眩光、低饱和
-绿色主题，专为长时间注视而设计：它克制刺目的红，不靠闪烁和弹窗制造焦虑，让异常以清楚而
-安静的方式被看见。
-
-同时，界面支持亮色、暗色、高对比度、键盘导航、英中双语和无障碍语义——舒服地看，也应该
-让所有人都能看。
-
-## 我们如何看待数据
-
-这是 TaskForest 与"又一个任务管理器"最不一样的地方：
-
-- **诚实优先于好看。** 未知、真实的零、暂时失败、权限不足和平台不支持，是五种不同的
-  东西。读不到就如实说读不到，TaskForest 不会用空列表或 `0` 把失败伪装成平静。
-- **克制优先于全能。** 主程序始终以普通用户身份运行；需要更高权限的能力单独申请、单独
-  撤销，每一步都可见。
-- **同一语义优先于表面一致。** 平台能力可以不同，但同一个概念在三平台、四前端上的含义
-  必须相同：标签、缺失性和后果一致，像素和手势可以不同。做不到的能力以明确的"不支持"
-  呈现，而不是一个点了却没有反应的按钮。
-
-这些原则不是口号，而是仓库的硬约束。想了解它们如何落到分层、权限与验证上，见
-[AGENTS.md](AGENTS.md) 与[当前架构](docs/ARCH.md)。
+- [构建一个前端](#快速开始)
+- [下载已发布产物](https://github.com/YellowWhiteBlackCat/TaskForest/releases)
+- [查看文档中心](docs/README.md)
+- [了解平台状态](#平台状态)
+- [了解当前限制](#当前限制)
 
 ## 主要能力
 
@@ -50,37 +32,38 @@ macOS** 上。它想回答一个很朴素的问题：当我们长时间盯着一
 - 应用与进程树、搜索、排序、列配置、批量操作和详情检查；
 - 服务、启动项、登录会话与 cgroups 容器沙箱识别（Docker/Podman/Flatpak/Snap）；
 - 亮色、暗色、EyeForest 护眼主题，键盘导航、英中双语和无障碍语义；
-- 后台守护进程模式（`taskforest-daemon`）、JSON 快照、类型化失败状态与可选高级采集。
+- `taskforest-daemon` 后台守护进程、JSON 快照、类型化失败状态与可选高级采集。
 
-不同系统和硬件上的可用字段并不完全相同。缺少数据源或权限时，界面会显示明确的不可用
-原因，而不是留白或归零。
+不同系统和硬件上的字段并不完全相同。缺少数据源或权限时，界面显示明确的不可用原因，
+而不是留白或归零。
 
 ## 前端
 
-四个前端是四个独立产品，共享同一组领域事实、命令和状态投影，各自拥有独立的安装包：
+四个前端是独立的 product crate，共享下层语义，但拥有各自的入口和安装包：
 
-| 前端 | 产品 | 二进制 | 定位 |
-|---|---|---|---|
-| GPUI | TaskForestG | `taskforest-g` | GPU 加速桌面，当前主桌面表面（Wayland-only） |
-| Iced | TaskForestI | `taskforest-i` | 响应式桌面（Wayland-only） |
-| Ratatui | TaskForest | `taskforest-t` | 终端前端，不依赖显示服务器 |
-| Bevy | TaskForestB | `taskforest-b` | 实验性 ECS 开发前端（Wayland-only） |
+| 前端 | 二进制 | 定位 |
+|---|---|---|
+| GPUI | `taskforest-g` | 当前主桌面表面，Wayland-only |
+| Iced | `taskforest-i` | 响应式桌面，Wayland-only |
+| Ratatui | `taskforest-t` | 终端前端，不依赖显示服务器 |
+| Bevy | `taskforest-b` | 实验性 ECS 开发前端，Wayland-only |
 
 ## 平台状态
 
 | 平台 | 当前状态 |
 |---|---|
 | Linux / Wayland | 主要开发平台，覆盖最完整 |
-| Windows | 原生边界和核心功能可用，仍在扩大真机验证 |
-| macOS | 架构和平台适配已建立，真机验证与打包尚未完成 |
+| Windows | 原生边界和核心功能可用，仍在扩大实机验证 |
+| macOS | 架构和平台适配已建立，实机验证与打包尚未完成 |
 
-平台能力以类型化结果呈现：要么是可用值，要么是明确的不可用原因。平台按真实原因诚实降级是
-产品承诺的一部分，因此"四端平权"指发行物与前端语义同权，并不意味着三个平台具备相同的
-系统级能力。
+“跨平台”不等于每个平台都提供相同的系统级能力。TaskForest 用类型化结果表达可用值、
+缺失、权限不足、暂时失败和平台不支持，并保留这些差异。
 
-## 构建与安装
+## 快速开始
 
-每个前端是独立的 product crate（ADR-051），可以单独构建：
+环境要求：Rust **1.100.0**（见根目录 `Cargo.toml` 的 `rust-version`）。
+
+在仓库根目录按需构建：
 
 ```bash
 cargo build --locked --release -p taskmanager-gpui    # target/release/taskforest-g
@@ -89,38 +72,39 @@ cargo build --locked --release -p taskmanager-tui     # target/release/taskfores
 cargo build --locked --release -p taskmanager-bevy-ui # target/release/taskforest-b
 ```
 
-只有推送与根 `Cargo.toml` 版本一致的 `vX.Y.Z` 或 `vX.Y.Z-rcN` tag，才会创建正式 Release
-并生成官方产物：
+## 已发布产物
 
-- Linux `.deb`：`amd64`、`arm64`；`.rpm`：`x86_64`、`aarch64`；四端各一套；
-- Linux Flatpak 单文件沙箱包与可选 `taskforest-daemon` 系统守护进程包；
-- Windows `.msi`：`x64`、`arm64`；四端各一套；
-- 共享数据包 `taskforest-common` 与四端安装包配合分发。
+[GitHub Releases](https://github.com/YellowWhiteBlackCat/TaskForest/releases) 提供已发布的
+Linux 与 Windows 产物，包括四个前端的安装包和共享数据包。正式 Release 由与根
+`Cargo.toml` 版本一致的 `VX.Y.Z` 或 `VX.Y.Z-rcN` tag 触发。
 
-已发布的 Linux 与 Windows 安装包可在 GitHub Releases 获取。macOS 打包、签名和公证暂缓。
-四个前端共享同一套 core/application/shell/theme 下层栈，平台差异是唯一的条件编译轴；
-Rust 版本、平台依赖、包内容和发布规则见[文档中心](docs/README.md)与
-[发布说明](docs/RELEASE.md)。
+macOS 的打包、签名和公证暂缓；Windows 安装包在配置 Authenticode 证书前为未签名包。
 
-> [!WARNING]
-> TaskForest 仍处于实验阶段，尚无稳定版本。最新发布版本为 `0.3.2`。
-> 部分平台数据源、安装流程、签名和真实硬件验证仍在持续完善，请勿把它作为
-> 生产环境的唯一监控或管理工具。
+## 诚实数据原则
+
+TaskForest 把“看起来正常”让位给“知道发生了什么”：
+
+- 未知、真实的零、暂时失败、权限不足和平台不支持不会被混成一个空值；
+- 主程序以普通用户身份运行，需要更高权限的能力单独申请、单独撤销；
+- 四个前端共享同一语义，无法提供的能力会明确显示为不可用；
+- 真实设备收据、主机截图和内部验证材料不会被伪装成公开演示。
+
+更完整的分层、权限和验证说明见 [架构文档](docs/ARCH.md)、
+[权限模型](docs/PERMISSION_MODEL.md) 和 [质量门禁](docs/QUALITY_GATES.md)。
 
 ## 当前限制
 
 - 尚未完成所有平台和硬件组合的真实数据验证；
-- Windows 安装包在配置 Authenticode 证书前为未签名包；
-- macOS 暂无正式安装包、签名和公证流程；
 - 部分 SMART、GPU、风扇、节流、网络归因和无障碍场景仍依赖目标设备验证；
+- Windows 包尚未配置 Authenticode 证书；
+- macOS 暂无正式安装包、签名和公证流程；
 - 公开仓库不提交真实主机截图、系统快照、测试回执、内部评分、路线图或 TODO。
 
-产品截图将在确定性演示数据和隐私检查流程完成后发布；当前仓库刻意不展示真实设备采集画面。
+因此当前 README 不添加未经隐私检查的真实设备截图，也不添加无法由仓库或 CI 复核的性能数字。
 
 ## 文档
 
-产品定位和成熟度从本页了解，动手改代码前请按任务查[文档中心](docs/README.md)的权威路由：
-
+- [文档中心](docs/README.md)
 - [当前架构](docs/ARCH.md) · [状态所有权](docs/STATE_OWNERSHIP.md)
 - [权限与信任边界](docs/PERMISSION_MODEL.md) · [质量门禁](docs/QUALITY_GATES.md)
 - [发布与打包](docs/RELEASE.md) · [产品身份](docs/PRODUCT_IDENTITY.md)
