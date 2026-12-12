@@ -15,7 +15,7 @@
 TaskForest 是一个用 **Rust 2024** 构建的跨平台系统监视器，目标平台是 Linux、Windows 和
 macOS。它共享同一套领域事实、命令和状态投影，同时提供四个独立前端。
 
-> **当前状态**：实验阶段。最新正式发布版本是 [`v0.6.1`](https://github.com/YellowWhiteBlackCat/TaskForest/releases/tag/v0.6.1)。
+> **当前状态**：实验阶段，尚无稳定版本。最新正式发布版本是 [`v0.6.1`](https://github.com/YellowWhiteBlackCat/TaskForest/releases/tag/v0.6.1)。
 > 不要把它作为生产环境的唯一监控或管理工具。
 
 ## 先看这里
