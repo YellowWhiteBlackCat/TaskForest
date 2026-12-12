@@ -1,14 +1,16 @@
 # Native portability CI.
 #
 # Windows and macOS are compile/test peers of the Linux CI on every pull
-# request and main push. macOS has no packaging or real-device visual evidence
-# job here; it proves the target builds and its library contracts compile/run.
+# request. The merge commit reuses the exact validated PR tree, so rerunning
+# these non-Linux jobs on every main push would double runner minutes without
+# adding coverage. macOS has no packaging or real-device visual evidence job
+# here; it proves the target builds and its library contracts compile/run.
 name: Portability
 
 on:
+  # Portability is a PR merge gate. Keep manual and monthly runs for drift
+  # detection, but avoid a duplicate macOS/Windows run after every merge.
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
   workflow_dispatch:
   schedule:
