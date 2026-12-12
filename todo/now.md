@@ -200,6 +200,7 @@
   冒充已验证，完整逐行映射登记为 `INFRA-0704`。
 
 ### REL-0621 `OPEN` [line: mainline] [version: 0.6.2] [kind: release] [target: infra]：0.6.2 补丁版本收口
+- **版本策略补充**：根版本与当前 0.6.1 发布线 crates 升至 0.6.2；`taskforest-core`、`taskmanager-application`、`taskmanager-platform-linux`、`taskmanager-platform-runtime`、`taskmanager-ui-contract` 保持 0.7.0（它们含破坏性公开 API 变化），相关 path 依赖按目标 crate 的实际版本同步，不能全局替换。
 - 波次：0.6.2 补丁发布
 - **范围**：把本窗口内全部 `kind: bug` 条目修完，更新 `CHANGELOG.md` 的 `0.6.2` 段，
   统一 workspace 版本与内部依赖到 `0.6.2`，跑完整发布门禁后由所有者授权 tag `v0.6.2`。
