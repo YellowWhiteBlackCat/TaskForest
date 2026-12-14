@@ -6,6 +6,18 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.6.2] — Unreleased
+
+0.6.2 是当前补丁收口候选；发布 tag 与正式 Release 仍须经所有者授权。
+
+### 修复
+
+- **NSH 跨平台门禁收口**：修正 ViewModel 的 rustfmt/line-guard/clippy 处置，以及 Windows 存储分区测试中硬编码 Linux 设备名和 `/dev/` 路径断言。
+- **跨平台 CI 稳定性**：补齐 NSH GPUI 后端所需的 xkbcommon/X11 链接库，并修复 macOS workspace 测试下 Linux-only action 的未使用代码。
+- **Windows 历史清理**：修复 history-store 失败 flush 夹具对仍打开目录的错误重命名。
+- **遥测清单一致性**：更正 Windows 能力描述，并加入清单与能力目录的一致性防漂移门禁。
+- **版本边界**：0.6.1 发布线 crate 同步至 0.6.2；含破坏性公开 API 的五个 crate 继续保持 0.7.0。
+
 ## [0.6.1] — 2026-12-02
 
 维护性补丁：不包含新的产品能力、公开 API 破坏或平台行为变更。

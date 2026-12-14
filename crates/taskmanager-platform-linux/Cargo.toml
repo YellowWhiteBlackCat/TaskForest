@@ -50,16 +50,16 @@ taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
 # Per-feature escalation seam (ADR-023): consulted at the Intel PMU denial point
 # to type a perf_event_open EACCES as RequiresEscalation(IntelPmu) rather than a
 # bare PermissionDenied. Pure safe-Rust leaf, no transitive capability grant.
-taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.6.1" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.6.1" }
-taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.1" }
-taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.1" }
+taskmanager-escalation = { path = "../taskmanager-escalation", version = "0.6.2" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.6.2" }
+taskmanager-platform-portable = { path = "../taskmanager-platform-portable", version = "0.6.2" }
+taskmanager-platform-provider = { path = "../taskmanager-platform-provider", version = "0.6.2" }
 taskmanager-platform-runtime = { path = "../taskmanager-platform-runtime", version = "0.7.0" }
 # ONE authority for SMBIOS record parsing (ADR-023 C1): this unprivileged
 # raw-DMI probe and the pkexec-escalated `taskmanager-smbios-helper` decode
 # Memory Device records through the same pure parser so the two readers can
 # never drift on offsets or sentinel semantics. Pure safe-Rust leaf.
-taskmanager-smbios-tables = { path = "../taskmanager-smbios-tables", version = "0.6.1" }
+taskmanager-smbios-tables = { path = "../taskmanager-smbios-tables", version = "0.6.2" }
 tracing = "0.1"
 zhuge-ui-core.workspace = true
 
@@ -73,8 +73,8 @@ zhuge-ui-core.workspace = true
 # NOTE: target tables absorb every bare line that follows — keep this last in
 # the dependency layout.
 [target.'cfg(target_os = "linux")'.dependencies]
-taskmanager-afpacket = { path = "../taskmanager-afpacket", version = "0.6.1" }
-taskmanager-perf-ioctl = { path = "../taskmanager-perf-ioctl", version = "0.6.1" }
+taskmanager-afpacket = { path = "../taskmanager-afpacket", version = "0.6.2" }
+taskmanager-perf-ioctl = { path = "../taskmanager-perf-ioctl", version = "0.6.2" }
 wayland-backend = { version = "0.3", features = ["dlopen"] }
 wayland-client = { version = "0.31", features = ["dlopen"] }
 wayland-scanner = "0.31"
