@@ -1,15 +1,16 @@
 # 现在佛：当前主攻实现及直接前置
 
-> 当前发布基线：`v0.6.1`（`e47df0ca`，2026-12-02 已发布）；0.6.2 候选分支中根包与 41 个补丁线成员
-> crate 为 `0.6.2`，5 个含破坏性公开 API 的成员 crate 保持 `0.7.0`。
-> 当前窗口：`0.6.2` 补丁窗口；`0.7.0` / `0.8.0` / `0.9.0` / `1.0.0` 条目只住
+> 当前发布基线：最新公开 tag 仍为 `v0.6.1`（`e47df0ca`，2026-12-02）；补丁线 `0.6.2` 已于
+> 2026-12-14 合并到 `main`（merge commit `f4e188873ef86d0bbf05d3cb022b8b4ac8f61fdc`），尚未创建 `v0.6.2` tag。
+> 根包与 41 个补丁线成员 crate 为 `0.6.2`，5 个含破坏性公开 API 的成员 crate 保持 `0.7.0`。
+> 当前窗口：`0.7.0` 功能窗口；`0.8.0` / `0.9.0` / `1.0.0` 条目只住
 > [future.md](future.md)。
 > 每条 task 的 header 必须同时登记 `[version: ...]`、`[kind: ...]`、`[target: ...]`；
 > 规则见 [README.md](README.md)。待验证收口读 [past.md](past.md)。
 > 0.6.1 窗口的五条（`BUG-0601`/`DOC-0601`/`INFRA-0601`/`DEP-0602`/`REL-0614`）已办结并
 > 迁入 [archive.md](archive.md)。
 
-## 0.6.2 补丁窗口
+## 0.6.2 补丁窗口（已合并；未发布 tag）
 
 ### BUG-0611 `DONE` [line: mainline] [version: 0.6.2] [kind: bug] [target: infra]：NSH ViewModel lint 修复提交遗漏 rustfmt 结果
 - 波次：0.6.2 补丁窗口 CI 收口
