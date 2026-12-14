@@ -918,7 +918,7 @@
 ### DEP-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：0.7 依赖锁步升级与最新稳定版基线
 - 波次：0.7.0 依赖治理
 - **背景**：0.6.0 已把 `gpui-kit` 升到 0.12.0（`gpui-pre`/`gpui-pre-platform` 0.3.15），但四端工具链、共享 UI 包与平台依赖仍需在 0.7 开工前做一次锁步审计，避免平台事实工作被旧依赖卡住。
-- **范围**：逐项核对 `gpui-kit 0.12.0`、`iced 0.14.0`、`bevy 0.20.1`、`ratatui 0.30.2`、`winit 0.30.13`、`wgpu` 27/30 双链、`zhuge-ui-core 0.1.19`、`zhuge-ui-tokens 0.1.2`、`zhuge-ui-kit-iced 0.3.0`、`zhuge-ui-kit-bevy 0.4.2` 的 crates.io 最新稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。
+- **范围**：逐项核对 `gpui-kit 0.12.0`、`iced 0.14.0`、`bevy 0.20.1`、`ratatui 0.30.2`、`winit 0.30.13`、`wgpu` 27/30/31 三条外部链、`zhuge-ui-core 0.1.19`、`zhuge-ui-tokens 0.1.2`、`zhuge-ui-kit-iced 0.3.0`、`zhuge-ui-kit-bevy 0.4.2` 的 crates.io 最新稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。
 - **验收依据**：`cargo metadata --locked` 干净；`cargo tree -d` 的重复项逐条有理由；`cargo deny`/advisories、semver、四端 nextest、quick gate 全绿；`Cargo.lock` diff 可复核；不引入 vendor/fork/patch 作为升级捷径。
 - **明确不做**：不为“最新”盲目跨 major；不把上游未发布 master 当稳定版；不保留无理由的旧 pin。
 
