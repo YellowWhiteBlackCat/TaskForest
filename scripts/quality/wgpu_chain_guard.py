@@ -16,12 +16,12 @@ from pathlib import Path
 
 EXPECTED = ("27.0.1", "30.0.2", "31.0.1")
 WGPUT_PACKAGE = re.compile(
-    r'^\\[\\[package\\]\\]\\s*'
-    r'name = "wgpu"\\s*'
+    r'^\[\[package\]\]\s*'
+    r'name = "wgpu"\s*'
     r'version = "([^"]+)"',
     re.MULTILINE,
 )
-DOC_MARKER = "`wgpu` 27/30/31 三条外部链"
+DOC_MARKER = chr(96) + "wgpu" + chr(96) + " 27/30/31 三条外部链"
 
 
 def read_wgpu_versions(lock_text: str) -> tuple[str, ...]:
@@ -45,9 +45,9 @@ def check(lock_path: Path, future_path: Path) -> list[str]:
 
 def self_test() -> int:
     sample = (
-        '[[package]]\\nname = "wgpu"\\nversion = "27.0.1"\\n\\n'
-        '[[package]]\\nname = "wgpu"\\nversion = "30.0.2"\\n\\n'
-        '[[package]]\\nname = "wgpu"\\nversion = "31.0.1"\\n'
+        '[[package]]\nname = "wgpu"\nversion = "27.0.1"\n\n'
+        '[[package]]\nname = "wgpu"\nversion = "30.0.2"\n\n'
+        '[[package]]\nname = "wgpu"\nversion = "31.0.1"\n'
     )
     assert read_wgpu_versions(sample) == EXPECTED
     assert read_wgpu_versions(sample.replace("31.0.1", "30.0.3")) != EXPECTED
