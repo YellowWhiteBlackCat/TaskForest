@@ -439,3 +439,29 @@ fn detail_and_service_surface_features_declare_ported() {
         );
     }
 }
+
+/// Stage 0.7.0 guard: the NSH declaration census must move deliberately.
+///
+/// The declaration already proves totality and pins the unsupported set, but
+/// those checks could still let a Ported/Divergent row silently change sides.
+/// Pinning the three support totals makes every coverage promotion or
+/// regression update this test in the same commit as its evidence.
+#[test]
+fn feature_support_counts_are_pinned_to_stage_89() {
+    let declaration = feature_coverage_declaration();
+    let mut ported = 0usize;
+    let mut divergent = 0usize;
+    let mut unsupported = 0usize;
+    for entry in &declaration.entries {
+        match entry.support {
+            CapabilitySupport::Ported => ported += 1,
+            CapabilitySupport::Divergent { .. } => divergent += 1,
+            CapabilitySupport::Unsupported { .. } => unsupported += 1,
+            CapabilitySupport::Reference | CapabilitySupport::Native { .. } => {}
+        }
+    }
+    assert_eq!(declaration.entries.len(), 225, "FeatureId::ALL census moved");
+    assert_eq!(ported, 120, "NSH Ported census moved");
+    assert_eq!(divergent, 93, "NSH Divergent/SUMMARY_ONLY census moved");
+    assert_eq!(unsupported, 12, "NSH Unsupported census moved");
+}

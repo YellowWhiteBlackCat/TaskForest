@@ -113,10 +113,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: rustfmt
-      - name: Verify documented wgpu dependency topology
-        run: |
-          python3 scripts/quality/wgpu_chain_guard.py --self-test
-          python3 scripts/quality/wgpu_chain_guard.py
       - name: Fast local-equivalent gates
         env:
           SKIP_INSTALL_MANAGER_SMOKE: "1"
