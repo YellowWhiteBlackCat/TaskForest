@@ -1,0 +1,21 @@
+name: Dev (environment-safe guards)
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-guards:
+    name: Dev (static dependency guards)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the environment-safe wgpu topology guard
+        run: |
+          python3 scripts/quality/wgpu_chain_guard.py --self-test
+          python3 scripts/quality/wgpu_chain_guard.py
