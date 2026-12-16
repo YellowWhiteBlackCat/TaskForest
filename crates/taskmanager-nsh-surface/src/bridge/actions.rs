@@ -25,8 +25,8 @@ use taskmanager_application::i18n::{
 };
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
-    AppAction, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
-    request_submission_failure,
+    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ShellUiActionIntent,
+    TelemetryInterval, request_submission_failure,
 };
 use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
@@ -43,7 +43,9 @@ use taskmanager_application::PlatformEffect;
 use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
 use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
-use taskmanager_shell::{ShellApp, queue_effect};
+use taskmanager_shell::{
+    FeedbackLifecycle, FeedbackSeverity, FeedbackSource, ShellApp, queue_effect,
+};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -204,7 +206,12 @@ impl Session {
     /// and request its insight facets (refresh path de-duplicates while
     /// a collection for the same target is already running).
     pub fn open_properties(&mut self) {
-        if !self.process_table_active() || self.focused_process().is_none() || self.failed.is_some()
+        // An explicit panel-to-panel request releases its old inspector
+        // before sending the base-page action. Raw callbacks cannot.
+        if self.shell.interaction_surface().is_some()
+            || self.confirmation_active()
+            || self.focused_process().is_none()
+            || self.failed.is_some()
         {
             return;
         }
@@ -339,15 +346,13 @@ impl Session {
         let Some(client) = self.config.as_mut() else {
             return;
         };
-        let snapshot = match client.drain() {
-            ConfigDrain::Empty => None,
-            ConfigDrain::Publications(publications) => {
-                publications.last().map(|latest| latest.snapshot().clone())
+        if let Some(latest) = client.drain().latest().cloned() {
+            self.apply_config_snapshot(latest.snapshot().clone());
+            if let ConfigPublicationOutcome::SaveFailed { error, .. } = latest.outcome() {
+                self.report_config_edit_error(
+                    t("settings.config_not_saved").replace("{kind}", error.kind().stable_code()),
+                );
             }
-            ConfigDrain::ResyncRequired { latest, .. } => Some(latest.snapshot().clone()),
-        };
-        if let Some(snapshot) = snapshot {
-            self.apply_config_snapshot(snapshot);
         }
     }
 
@@ -386,16 +391,31 @@ impl Session {
     }
 
     pub(super) fn mutate_config(&mut self, mutate: impl FnOnce(&mut Config)) {
-        let mut next = (*self.config_snapshot).clone();
+        let previous = self.config_snapshot.clone();
+        let mut next = (*previous).clone();
         mutate(&mut next);
-        if next.graph_data_points != self.config_snapshot.graph_data_points {
+        if let Some(client) = self.config.as_ref()
+            && let Err(error) = client.try_submit_transition(previous.clone(), next.clone())
+        {
+            self.report_config_edit_error(
+                t("settings.config_not_queued").replace("{error}", &error.to_string()),
+            );
+            return;
+        }
+        if next.graph_data_points != previous.graph_data_points {
             self.shell
                 .set_history_capacity(next.graph_data_points as usize);
         }
-        self.config_snapshot = Arc::new(next.clone());
-        if let Some(client) = self.config.as_ref() {
-            let _ = client.try_submit(next);
-        }
+        self.config_snapshot = Arc::new(next);
+    }
+
+    fn report_config_edit_error(&mut self, text: String) {
+        self.shell.report_notice(
+            FeedbackSource::Settings,
+            FeedbackSeverity::Error,
+            FeedbackLifecycle::UntilReplaced,
+            text,
+        );
     }
 
     /// Open the frontend-local Settings bar.
@@ -537,10 +557,10 @@ impl Session {
     /// current selection through the one shell confirmation gate
     /// (GPUI Kill/Suspend/Resume menu parity).
     pub fn request_process_batch(&mut self, action: ProcessBatchAction) {
-        self.proc_action_feedback = None;
         if !self.process_actions_available() {
             return;
         }
+        self.proc_action_feedback = None;
         let effect = self.shell.request_process_batch(action);
         self.queue(effect);
     }
@@ -548,10 +568,10 @@ impl Session {
     /// Freeze the selected process tree into the shared batch
     /// confirmation slot (GPUI End-process-tree parity).
     pub fn request_process_tree_end(&mut self) {
-        self.proc_action_feedback = None;
         if !self.process_table_active() {
             return;
         }
+        self.proc_action_feedback = None;
         let Some(identity) = self
             .focused_process()
             .and_then(ProcessLiveKey::from_process)

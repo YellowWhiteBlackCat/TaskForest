@@ -193,11 +193,13 @@ impl ShellApp {
             .map(|open| open.feed.visible_entries(now_micros))
     }
 
-    /// The open stream's provider state (availability / last-success / failure)
-    /// for honest empty/unavailable rendering. `None` when no stream is open.
+    /// State belonging to the lane that supplied the displayed rows, or
+    /// an observed source if neither lane has rows. `None` without an open log.
     #[must_use]
     pub fn service_log_provider_state(&self) -> Option<&ServiceLogProviderState> {
-        self.service_log.as_ref().map(|open| &open.feed.provider)
+        self.service_log
+            .as_ref()
+            .map(|open| open.feed.provider_state())
     }
 
     /// Queue at most one incremental log follow per second for the open

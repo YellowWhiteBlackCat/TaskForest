@@ -266,7 +266,8 @@ fn service_log_fallback_is_bounded_untimed_and_frozen_while_paused() {
     feed.paused = true;
     feed.apply_snapshot_at(ServiceLogState::Empty, 20);
     assert_eq!(feed.entries().len(), max);
-    assert_eq!(feed.provider.last_success_ms, Some(10));
+    assert_eq!(feed.provider_state().last_success_ms, Some(10));
+    assert_eq!(feed.provider.last_success_ms, None);
     assert!(
         feed.next_follow_query(&ServiceId::new("fixture:read-only"))
             .is_none()

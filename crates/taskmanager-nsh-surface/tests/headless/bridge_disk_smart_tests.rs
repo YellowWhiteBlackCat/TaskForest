@@ -170,6 +170,29 @@ fn smart_tool_denial_is_readable_without_a_fake_temperature_or_test_action() {
 }
 
 #[test]
+fn covered_smart_command_can_only_arm_a_review_on_the_active_performance_page() {
+    let (mut session, _) = fixture(|disk| {
+        report(disk);
+        disk.smart_self_test_capabilities.short = SmartSelfTestSupport::Supported;
+    });
+    session.open_settings();
+    session.request_smart_test();
+    assert!(session.shell.pending_smart_self_test().is_none());
+    assert!(session.view_model().settings.is_some());
+
+    session.dismiss_panel();
+    session.act(AppAction::SelectPage(AppPage::System));
+    session.request_smart_test();
+    assert!(session.shell.pending_smart_self_test().is_none());
+
+    session.act(AppAction::SelectPage(AppPage::Performance));
+    session.request_smart_test();
+    assert!(session.shell.pending_smart_self_test().is_some());
+    session.dismiss_overlay();
+    assert!(session.shell.pending_smart_self_test().is_none());
+}
+
+#[test]
 fn smart_background_test_cannot_cross_an_event_clear_review() {
     let (mut session, _) = fixture(|disk| {
         report(disk);

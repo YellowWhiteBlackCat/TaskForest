@@ -5,12 +5,15 @@
 
 use std::time::Instant;
 
-use taskmanager_application::{AppAction, AppPage, KeyCode, Modifiers, RefreshRequest};
+use taskmanager_application::{
+    AppAction, AppPage, ConfirmationKind, KeyCode, Modifiers, RefreshRequest,
+};
 use taskmanager_shell::app::search_input::SEARCH_QUERY_MAX;
 use taskmanager_shell::{SearchSlot, ShellKeyEvent, queue_effect};
 
 use super::app_history::HistoryAction;
 use super::performance_replay::PerformanceReplayAction;
+use super::settings_axes;
 use super::{GlobalAction, LocalBar, PageKind, ProcessView, Session, ViewModel};
 
 impl ViewModel {
@@ -35,12 +38,80 @@ impl ViewModel {
 }
 
 impl Session {
+    /// Apply one shell action and queue its platform effect, if any.
+    pub fn act(&mut self, action: AppAction) {
+        if self.signal_review.is_some() || self.events.reviewing() {
+            if action == AppAction::DismissOverlay {
+                self.signal_review = None;
+                let _ = self.events.cancel_review();
+            }
+            return;
+        }
+        // A programmatic command cannot bypass the same frozen review
+        // that owns the NSH keymap. Match the kind before revalidating:
+        // a delayed Service confirmation must not dismiss a Startup review.
+        if let Some(kind) = self.shell.confirmation_kind()
+            && !matches!(
+                (kind, action),
+                (_, AppAction::DismissOverlay)
+                    | (ConfirmationKind::EndTask, AppAction::ConfirmEndTask)
+                    | (
+                        ConfirmationKind::ServiceControl,
+                        AppAction::ConfirmServiceControl
+                    )
+            )
+        {
+            return;
+        }
+        if action == AppAction::ConfirmServiceControl && !self.inventory_confirmation_current() {
+            self.dismiss_overlay();
+            return;
+        }
+        if matches!(
+            action,
+            AppAction::SelectPage(_)
+                | AppAction::FocusSearch
+                | AppAction::MoveFocus(_)
+                | AppAction::MoveSelection(_)
+                | AppAction::Refresh(_)
+        ) && !self.base_page_owns_input()
+        {
+            return;
+        }
+        if !self.accepts_process_command(action) {
+            return;
+        }
+        if action == AppAction::OpenAlerts {
+            self.open_alerts();
+        }
+        if let AppAction::SelectPage(page) = action {
+            let token = settings_axes::page_token(page);
+            self.mutate_config(|config| config.last_page = token.to_owned());
+        }
+        let opening_properties =
+            action == AppAction::OpenProperties && self.shell.process_properties_target().is_none();
+        let before = self.shell.page();
+        let effect = self.shell.apply_action(action);
+        if opening_properties {
+            self.process_properties_opened();
+        }
+        if before != self.shell.page() || matches!(action, AppAction::SelectPage(_)) {
+            self.reset_table_cursor();
+        }
+        if let Some(effect) = effect
+            && let Some(platform) = self.platform.as_mut()
+        {
+            queue_effect(&mut self.shell, platform, effect);
+        }
+        self.open_history_if_needed();
+    }
+
     /// Queue a targeted refresh through the shared shell action (the
     /// source-notice retry affordance, GPUI `request_refresh` parity).
     pub fn request_refresh(&mut self, request: RefreshRequest) {
         // This is manual input. Owner completions and scheduled telemetry
         // still arrive through the ordinary drain without any modal gate.
-        if self.confirmation_active() {
+        if !self.base_page_owns_input() {
             return;
         }
         if self.shell.page() == AppPage::AppHistory {
@@ -67,6 +138,14 @@ impl Session {
         }
     }
 
+    /// An active inspector or review owns the shell instead of the page.
+    /// Reject older page commands and text before they change hidden state.
+    pub(super) fn base_page_owns_input(&self) -> bool {
+        self.local_bar == LocalBar::None
+            && !self.confirmation_active()
+            && self.shell.interaction_surface().is_none()
+    }
+
     /// End text editing without discarding this page's filter.
     pub fn finish_search(&mut self) {
         self.shell.close_search();
@@ -74,7 +153,7 @@ impl Session {
 
     /// Replace the active page-owned search query from the text widget.
     pub fn set_search(&mut self, text: &str) {
-        if self.confirmation_active() || self.shell.interaction_surface().is_some() {
+        if !self.base_page_owns_input() {
             return;
         }
         let slot = match self.shell.page() {
@@ -329,3 +408,7 @@ fn key_code_for(character: char) -> Option<KeyCode> {
 #[cfg(test)]
 #[path = "../../tests/headless/bridge_modal_routes_tests.rs"]
 mod modal_routes_tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_inspector_input_tests.rs"]
+mod inspector_input_tests;

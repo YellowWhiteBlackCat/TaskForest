@@ -311,3 +311,107 @@ fn service_log_snapshot_text_is_never_a_provider_resume_cursor() {
         "snapshot empty does not erase native entries"
     );
 }
+
+fn apply_follow_state(
+    app: &mut ShellApp,
+    id: u64,
+    observed_at_ms: u64,
+    state: ServiceLogStreamState,
+) {
+    let request = RequestId::new(id).expect("follow request");
+    let open = app.service_log.as_mut().expect("open log");
+    let query = open
+        .feed
+        .next_follow_query(open.service_id().expect("service id"))
+        .expect("active follow");
+    assert!(open.lifecycle.begin(request, query.clone()));
+    app.apply_service_log_update(
+        request,
+        ServiceLogStreamSnapshot { query, state },
+        observed_at_ms,
+    );
+}
+
+fn fake_log_timeout() -> ServiceLogFailure {
+    ServiceLogFailure {
+        kind: ServiceLogErrorKind::TimedOut,
+        detail: None,
+    }
+}
+
+#[test]
+fn structured_service_log_state_is_not_recovered_by_discarded_text_refresh() {
+    let mut app = crate::demo_app();
+    app.application.active_page = AppPage::Services;
+    let _ = app.open_service_log();
+    let query = app
+        .service_log
+        .as_ref()
+        .and_then(|open| open.feed.next_follow_query(open.service_id()?))
+        .expect("follow query");
+    let rows = ServiceLogStreamState::from_query_entries(
+        &query,
+        vec![ServiceLogEntry {
+            cursor: "native:1".into(),
+            realtime_timestamp_micros: Some(10_000),
+            priority: Some(4),
+            level: ServiceLogLevel::Warning,
+            message: "real retained row".into(),
+        }],
+    );
+    apply_follow_state(&mut app, 1, 10, rows);
+    apply_follow_state(
+        &mut app,
+        2,
+        20,
+        ServiceLogStreamState::Unavailable(fake_log_timeout()),
+    );
+    let timeout = app
+        .service_log_provider_state()
+        .expect("follow status")
+        .clone();
+    assert_eq!(timeout.availability, ServiceLogAvailability::Stale);
+    assert_eq!(timeout.last_success_ms, Some(10));
+    for (id, state) in [
+        (10, ServiceLogState::from_lines(vec!["text only".into()])),
+        (11, ServiceLogState::Empty),
+        (
+            12,
+            ServiceLogState::Unavailable(ServiceLogFailure {
+                kind: ServiceLogErrorKind::PermissionDenied,
+                detail: None,
+            }),
+        ),
+    ] {
+        accept_log_snapshot(&mut app, id, state);
+        assert_eq!(visible_messages(&app), ["real retained row"]);
+        assert_eq!(app.service_log_provider_state(), Some(&timeout));
+    }
+}
+
+#[test]
+fn text_service_log_state_is_not_recovered_by_a_successful_empty_follow() {
+    let mut app = crate::demo_app();
+    app.application.active_page = AppPage::Services;
+    let _ = app.open_service_log();
+    accept_log_snapshot(
+        &mut app,
+        10,
+        ServiceLogState::from_lines(vec!["retained text-only row".into()]),
+    );
+    accept_log_snapshot(
+        &mut app,
+        11,
+        ServiceLogState::Unavailable(fake_log_timeout()),
+    );
+    let timeout = app
+        .service_log_provider_state()
+        .expect("snapshot status")
+        .clone();
+    assert_eq!(timeout.availability, ServiceLogAvailability::Stale);
+    assert_eq!(timeout.failure, Some(fake_log_timeout()));
+
+    apply_follow_state(&mut app, 20, 30, ServiceLogStreamState::Empty);
+    assert_eq!(visible_messages(&app), ["retained text-only row"]);
+    assert_eq!(app.service_log_provider_state(), Some(&timeout));
+}

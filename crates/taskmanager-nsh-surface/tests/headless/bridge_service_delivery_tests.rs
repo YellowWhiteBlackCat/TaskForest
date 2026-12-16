@@ -94,6 +94,15 @@ fn service_success_reaches_the_inventory_port_once_after_changing_pages() {
     session.act(AppAction::SelectPage(AppPage::Services));
     session.drain();
     let baseline = inventory.0.lock().expect("refresh record").len();
+    session.open_settings();
+    session.act(AppAction::Refresh(RefreshRequest::Services));
+    session.request_refresh(RefreshRequest::Services);
+    assert_eq!(
+        baseline,
+        inventory.0.lock().expect("refresh record").len(),
+        "late manual refreshes cannot issue base-page requests behind Settings"
+    );
+    session.dismiss_panel();
     let anchor = session
         .view_model()
         .service_controls
@@ -225,7 +234,6 @@ fn service_stream_reply(
     message: &str,
 ) {
     let observed_at_ms = request.submitted_at_ms + 1;
-    let query = request.payload.query.clone();
     let entry = ServiceLogEntry {
         cursor: format!("fixture:{sequence}"),
         realtime_timestamp_micros: Some(observed_at_ms * 1_000),
@@ -233,7 +241,18 @@ fn service_stream_reply(
         level: ServiceLogLevel::Warning,
         message: message.to_owned(),
     };
-    let state = ServiceLogStreamState::from_query_entries(&query, vec![entry]);
+    let state = ServiceLogStreamState::from_query_entries(&request.payload.query, vec![entry]);
+    service_stream_state_reply(events, request, sequence, state);
+}
+
+fn service_stream_state_reply(
+    events: &Events,
+    request: &RequestEnvelope<ServiceLogStreamRequest>,
+    sequence: u64,
+    state: ServiceLogStreamState,
+) {
+    let observed_at_ms = request.submitted_at_ms + 1;
+    let query = request.payload.query.clone();
     events
         .0
         .lock()
@@ -252,6 +271,132 @@ fn service_stream_reply(
                 },
             ))),
         });
+}
+
+fn check_snapshot_updates(
+    session: &mut Session,
+    lease: &ServiceDetailsLease,
+    events: &Events,
+    snapshot: &Record<ServiceLogSnapshotRequest>,
+) {
+    let snapshots = || snapshot.0.lock().expect("snapshot reads").clone();
+    for (sequence, state, expected, message) in [
+        (3, ServiceLogState::Loading, t("svc.logs_loading"), None),
+        (4, ServiceLogState::Empty, t("svc.logs_empty"), None),
+        (
+            5,
+            ServiceLogState::from_lines(vec!["previously loaded".to_owned()]),
+            "",
+            Some("[Unknown] previously loaded"),
+        ),
+        (
+            6,
+            ServiceLogState::from_lines(vec!["replacement at the same position".to_owned()]),
+            "",
+            Some("[Unknown] replacement at the same position"),
+        ),
+        (
+            7,
+            ServiceLogState::Unavailable(ServiceLogFailure {
+                kind: ServiceLogErrorKind::TimedOut,
+                detail: None,
+            }),
+            t("svc.logs_timeout"),
+            Some("[Unknown] replacement at the same position"),
+        ),
+    ] {
+        assert!(
+            session
+                .service_log_action_for(lease, ServiceLogAction::Refresh)
+                .is_none()
+        );
+        let request = snapshots().pop().expect("one-shot read");
+        service_snapshot_reply(events, &request, sequence, state);
+        session.drain();
+        let logs = session
+            .view_model()
+            .service_details
+            .expect("open details")
+            .logs;
+        assert_eq!(logs.notice.as_deref().unwrap_or_default(), expected);
+        assert_eq!(logs.rows.first().map(|row| row.text.as_str()), message);
+        assert_eq!(logs.rows.len(), usize::from(message.is_some()));
+        if sequence == 7 {
+            assert!(logs.retained && logs.caution);
+        }
+    }
+}
+
+fn check_independent_log_sources(
+    session: &mut Session,
+    lease: &ServiceDetailsLease,
+    events: &Events,
+    snapshot: &Record<ServiceLogSnapshotRequest>,
+    resumed: &RequestEnvelope<ServiceLogStreamRequest>,
+) {
+    let snapshots = || snapshot.0.lock().expect("snapshot reads").clone();
+    let permission = ServiceLogFailure {
+        kind: ServiceLogErrorKind::PermissionDenied,
+        detail: None,
+    };
+    assert!(
+        session
+            .service_log_action_for(lease, ServiceLogAction::Refresh)
+            .is_none()
+    );
+    let denied = snapshots().pop().expect("independent snapshot");
+    service_snapshot_reply(
+        events,
+        &denied,
+        12,
+        ServiceLogState::Unavailable(permission),
+    );
+    session.drain();
+    let healthy = session
+        .view_model()
+        .service_details
+        .expect("open details")
+        .logs;
+    assert!(!healthy.caution && !healthy.retained && healthy.notice.is_none());
+    assert_eq!(healthy.rows[0].text, "[Warning] fresh stream");
+    assert!(healthy.sources[0].degraded);
+    assert_eq!(healthy.sources[0].status, t("svc.logs_permission_denied"));
+    assert!(!healthy.sources[1].degraded);
+
+    service_stream_state_reply(
+        events,
+        resumed,
+        13,
+        ServiceLogStreamState::Unavailable(ServiceLogFailure {
+            kind: ServiceLogErrorKind::TimedOut,
+            detail: None,
+        }),
+    );
+    session.drain();
+    assert!(
+        session
+            .service_log_action_for(lease, ServiceLogAction::Refresh)
+            .is_none()
+    );
+    let later = snapshots().pop().expect("healthy independent snapshot");
+    service_snapshot_reply(
+        events,
+        &later,
+        14,
+        ServiceLogState::from_lines(vec!["not the displayed structured row".to_owned()]),
+    );
+    session.drain();
+    let retained = session
+        .view_model()
+        .service_details
+        .expect("open details")
+        .logs;
+    assert!(retained.caution && retained.retained);
+    assert_eq!(retained.notice.as_deref(), Some(t("svc.logs_timeout")));
+    assert_eq!(retained.rows[0].text, "[Warning] fresh stream");
+    assert!(!retained.sources[0].degraded);
+    assert!(retained.sources[1].degraded);
+    assert_eq!(retained.sources[1].status, t("svc.logs_timeout"));
 }
 
 #[test]
@@ -335,43 +480,7 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
     );
     assert!(denied.logs.caution);
 
-    for (sequence, state, expected, message) in [
-        (3, ServiceLogState::Loading, t("svc.logs_loading"), None),
-        (4, ServiceLogState::Empty, t("svc.logs_empty"), None),
-        (
-            5,
-            ServiceLogState::from_lines(vec!["previously loaded".to_owned()]),
-            "",
-            Some("[Unknown] previously loaded"),
-        ),
-        (
-            6,
-            ServiceLogState::from_lines(vec!["replacement at the same position".to_owned()]),
-            "",
-            Some("[Unknown] replacement at the same position"),
-        ),
-        (
-            7,
-            ServiceLogState::Unavailable(ServiceLogFailure {
-                kind: ServiceLogErrorKind::TimedOut,
-                detail: None,
-            }),
-            t("svc.logs_timeout"),
-            Some("[Unknown] replacement at the same position"),
-        ),
-    ] {
-        action(&mut session, &first.lease, ServiceLogAction::Refresh);
-        let request = snapshots().pop().expect("one-shot read");
-        service_snapshot_reply(&events, &request, sequence, state);
-        session.drain();
-        let logs = copied(&session).logs;
-        assert_eq!(logs.notice.as_deref().unwrap_or_default(), expected);
-        assert_eq!(logs.rows.first().map(|row| row.text.as_str()), message);
-        assert_eq!(logs.rows.len(), usize::from(message.is_some()));
-        if sequence == 7 {
-            assert!(logs.retained && logs.caution);
-        }
-    }
+    check_snapshot_updates(&mut session, &first.lease, &events, &snapshot);
 
     action(&mut session, &first.lease, ServiceLogAction::Pause);
     action(&mut session, &first.lease, ServiceLogAction::Level);
@@ -463,6 +572,8 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
         resumed.payload.query.after_cursor.as_deref(),
         Some("fixture:10")
     );
+
+    check_independent_log_sources(&mut session, &reopened.lease, &events, &snapshot, &resumed);
 
     session.select_list_row(1);
     session.open_service_details();

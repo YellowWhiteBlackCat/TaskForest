@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use taskforest_core::config::ProcessViewPresetConfig;
+use taskmanager_application::i18n::t;
 use taskmanager_application::{
-    AppAction, ConfigBootstrap, ConfigCoordinator, ConfigDrain, ConfigStore,
+    AppAction, ConfigBootstrap, ConfigCoordinator, ConfigDrain, ConfigStore, ConfigStoreErrorKind,
+    ConfigSubmitError,
 };
-use taskmanager_shell::ProcessStatusFilter;
+use taskmanager_shell::{FeedbackSource, ProcessStatusFilter};
 
 const WAIT: Duration = Duration::from_secs(3);
 
@@ -123,6 +125,52 @@ fn persisted_sort_tracks_desktop_header_and_terminal_keys_through_restart() {
     let (_owner, reopened) = open(&path);
     assert_eq!(reopened.shell.process_sort, (next, SortDir::Desc));
     assert_eq!(reopened.view_model().selected_pid, None);
+}
+
+#[test]
+fn two_header_clicks_before_draining_persist_the_return_without_overwriting_another_client() {
+    let scratch = Scratch::new();
+    let path = scratch.config();
+    let store = ConfigStore::new(&path);
+    let original = Config {
+        last_page: "apps".to_owned(),
+        process_sort_col: "PID".to_owned(),
+        process_sort_asc: true,
+        ..Config::default()
+    };
+    store.save(&original).expect("seed");
+    let (owner, mut session) = open(&path);
+    let mut other = owner.client();
+    assert!(matches!(
+        other.wait_for_initial(WAIT),
+        ConfigBootstrap::Published(_)
+    ));
+    session.sort_by_column(SortCol::Pid);
+    assert_eq!(session.shell.process_sort, (SortCol::Pid, SortDir::Desc));
+    assert!(!session.config_snapshot.process_sort_asc);
+    let gray_zero_values = !original.gray_zero_values;
+    other
+        .try_submit(Config {
+            gray_zero_values,
+            ..original.clone()
+        })
+        .expect("queue independent edit");
+    // No config drain between the clicks: the client's observation is still
+    // the original ascending pair, even if the worker already saved B.
+    session.sort_by_column(SortCol::Pid);
+    assert!(session.config_snapshot.process_sort_asc);
+    commit(&mut session);
+    let saved = store.load().expect("durable settings");
+    assert_eq!(saved.gray_zero_values, gray_zero_values);
+    check_sort(&saved, (SortCol::Pid, SortDir::Asc));
+    assert_eq!(session.shell.process_sort, (SortCol::Pid, SortDir::Asc));
+
+    drop(other);
+    drop(session);
+    drop(owner);
+    let (_owner, reopened) = open(&path);
+    assert_eq!(reopened.shell.process_sort, (SortCol::Pid, SortDir::Asc));
+    assert_eq!(reopened.config_snapshot.gray_zero_values, gray_zero_values);
 }
 
 #[test]
@@ -287,4 +335,59 @@ fn a_flat_sort_publication_or_preset_never_promotes_the_new_first_process() {
     assert!(session.view_model().selected_pid.is_none());
     session.open_properties();
     assert!(session.view_model().properties.is_none());
+}
+
+#[test]
+fn a_configuration_edit_not_accepted_by_the_owner_stays_unsaved() {
+    let scratch = Scratch::new();
+    let path = scratch.config();
+    let owner = ConfigCoordinator::start_path(&path).expect("temporary config worker");
+    let mut session = Session::demo();
+    let before = session.config_snapshot.clone();
+    session.config = Some(owner.client()); // This client has not observed a revision.
+    session.mutate_config(|config| config.gray_zero_values = !before.gray_zero_values);
+    assert_eq!(session.config_snapshot, before);
+    let notice = session
+        .shell
+        .feedback_notice()
+        .expect("typed rejection surfaced through the owner");
+    assert_eq!(notice.source(), FeedbackSource::Settings);
+    assert_eq!(
+        notice.text(),
+        t("settings.config_not_queued")
+            .replace("{error}", &ConfigSubmitError::NotReady.to_string())
+    );
+    assert!(!path.exists(), "no unaccepted preference reached the file");
+}
+
+#[test]
+fn the_config_owner_can_reject_a_queued_edit_without_a_saved_state() {
+    let scratch = Scratch::new();
+    let blocker = scratch.0.join("blocked");
+    fs::write(&blocker, b"not a directory").expect("isolated fixture");
+    let (_owner, mut session) = open(&blocker.join("config.json"));
+    let previous = session.config_snapshot.clone();
+    session.mutate_config(|config| config.gray_zero_values = !previous.gray_zero_values);
+    assert_ne!(
+        session.config_snapshot.gray_zero_values, previous.gray_zero_values,
+        "queued is only local"
+    );
+    commit(&mut session);
+    assert_eq!(
+        session.config_snapshot.gray_zero_values, previous.gray_zero_values,
+        "owner's canonical snapshot"
+    );
+    let notice = session
+        .shell
+        .feedback_notice()
+        .expect("owner failure surfaced");
+    assert_eq!(notice.source(), FeedbackSource::Settings);
+    assert_eq!(
+        notice.text(),
+        t("settings.config_not_saved").replace(
+            "{kind}",
+            ConfigStoreErrorKind::CreateDirectory.stable_code()
+        )
+    );
+    assert!(blocker.is_file());
 }

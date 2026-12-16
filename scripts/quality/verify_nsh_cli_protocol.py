@@ -102,10 +102,13 @@ def terminal_cleanup(binary: Path, scratch: Path, env: dict[str, str]) -> None:
     import fcntl
     import pty
     import select
+    import signal
     import struct
     import termios
 
-    for key in (b"q", b"\x03"):
+    cases = (("q", b"q", 0), ("Ctrl+C", b"\x03", 0),
+             ("SIGTERM", None, 128 + signal.SIGTERM))
+    for label, key, status in cases:
         master, slave = pty.openpty()
         original = termios.tcgetattr(slave)
         child = None
@@ -130,15 +133,20 @@ def terminal_cleanup(binary: Path, scratch: Path, env: dict[str, str]) -> None:
                 pump()
             require(b"Demo data" in transcript and termios.tcgetattr(slave) != original,
                     "isolated demo never entered raw terminal mode")
-            os.write(master, key)
+            if key is None:
+                # Only the child we just started on this private PTY.
+                child.send_signal(signal.SIGTERM)
+            else:
+                os.write(master, key)
             deadline = time.monotonic() + TIMEOUT
             for _ in range(TIMEOUT * 200):
                 if child.poll() is not None or time.monotonic() >= deadline:
                     break
                 pump()
             pump()
-            require(child.poll() == 0, "demo failed to exit cleanly")
-            require(termios.tcgetattr(slave) == original, "demo left termios changed")
+            actual = child.poll()
+            require(actual == status, f"{label}: expected exit {status}, got {actual}")
+            require(termios.tcgetattr(slave) == original, f"{label}: demo left termios changed")
             for mode in (b"1049", b"2004", b"1004", b"1000", b"1006"):
                 require(b"\x1b[?" + mode + b"h" in transcript and
                         b"\x1b[?" + mode + b"l" in transcript,
@@ -158,7 +166,7 @@ def main() -> int:
     suffix = ".exe" if os.name == "nt" else ""
     parser.add_argument("--desktop", type=Path, default=ROOT / f"target/debug/taskforest-n{suffix}")
     parser.add_argument("--terminal", type=Path, default=ROOT / f"target/debug/taskforest-nt{suffix}")
-    parser.add_argument("--pty", action="store_true", help="also check normal POSIX terminal restoration")
+    parser.add_argument("--pty", action="store_true", help="also check POSIX restoration on q, Ctrl+C and SIGTERM")
     options = parser.parse_args()
     if options.pty and os.name != "posix":
         parser.error("--pty requires a POSIX pseudo-terminal")

@@ -111,7 +111,7 @@ impl Session {
             && let Some(open) = self.shell.service_log.as_mut()
         {
             let failure = service_submission_failure(kind);
-            open.feed.provider.observe_failure(ServiceLogFailure {
+            open.feed.observe_snapshot_failure(ServiceLogFailure {
                 kind: ServiceLogErrorKind::from_failure(failure),
                 detail: None,
             });

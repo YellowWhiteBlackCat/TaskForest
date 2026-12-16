@@ -1,4 +1,7 @@
-use super::{DashboardView, MetricPaging, Session, SystemIntent, SystemPlan, SystemRow};
+use super::{
+    DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent, SystemPlan, SystemRow,
+};
+use crate::bridge::PageKind;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
@@ -141,4 +144,37 @@ fn hardware_tiles_and_health_states_are_readable_documents_without_repeat() {
     assert!(body.contains("/srv/archive"));
     assert!(!body.contains(t("dashboard.active_alerts")));
     assert!(crate::snapshot::frame_rows_at(&model, 40, 8, usize::MAX).1 > 0);
+}
+
+#[test]
+fn late_dashboard_choices_cannot_change_a_device_or_range_behind_an_inspector() {
+    let mut session = system();
+    session.select_device("cpu");
+    let prior = session.view_model();
+    let window = prior.dashboard.expect("initial dashboard").window;
+    assert_eq!(prior.selected_device.as_deref(), Some("cpu"));
+
+    session.open_settings();
+    assert!(session.view_model().settings.is_some());
+    session.system_intent(SystemIntent::Window(SystemHistoryWindow::SixtyMinutes));
+    session.system_intent(SystemIntent::DashboardDestination(
+        DashboardDestination::Memory,
+    ));
+
+    let blocked = session.view_model();
+    assert_eq!(blocked.selected_device.as_deref(), Some("cpu"));
+    assert_eq!(blocked.page, PageKind::System);
+    assert!(blocked.settings.is_some());
+    assert_eq!(
+        blocked.dashboard.expect("unchanged dashboard").window,
+        window
+    );
+
+    session.dismiss_panel();
+    session.system_intent(SystemIntent::DashboardDestination(
+        DashboardDestination::Memory,
+    ));
+    let accepted = session.view_model();
+    assert_eq!(accepted.page, PageKind::Performance);
+    assert_eq!(accepted.selected_device.as_deref(), Some("memory"));
 }

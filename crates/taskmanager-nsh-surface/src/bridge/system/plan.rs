@@ -28,7 +28,7 @@ impl Session {
     /// existing keyboard routes. Detached/stale controls do not act on
     /// another page or escalate a hardware operation.
     pub fn system_intent(&mut self, intent: SystemIntent) {
-        if self.shell.page() != AppPage::System || self.confirmation_active() {
+        if self.shell.page() != AppPage::System || !self.base_page_owns_input() {
             return;
         }
         match intent {

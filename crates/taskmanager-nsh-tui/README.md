@@ -33,7 +33,10 @@ The UI drains a live session once a second, not on every draw.
 Both stdin and stdout must be terminals for interactive use. Linux does
 not require a Wayland session. Raw mode, mouse capture, bracketed paste,
 focus reporting and the alternate screen are scoped to the interactive
-run. Set `NO_COLOR=1` for monochrome output. The shared CLI's
+run. On Unix, SIGTERM requests the same cleanup as a normal quit and
+exits with status 143 after restoration. This requires a responsive
+terminal loop; crashes and SIGKILL cannot guarantee restoration.
+Set `NO_COLOR=1` for monochrome output. The shared CLI's
 `--snapshot [W H]` is the demo body rather than an ANSI recording of the
 interactive tab and command bars.
 

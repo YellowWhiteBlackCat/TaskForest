@@ -59,23 +59,37 @@ impl HistoryView {
         page: usize,
     ) -> Arc<Self> {
         let status = model.status;
-        let previous = model
-            .rows_window
-            .filter(|&window| window != model.selected_window);
-        let notice = if status != ApplicationHistoryStatus::Ready {
+        let previous = model.rows_window.filter(|&window| {
+            window != model.selected_window || model.refreshing || model.failure.is_some()
+        });
+        let source = previous.map(|window| {
+            format!(
+                "{}: {}",
+                t(if model.rows.is_empty() {
+                    "perf.replay.last_good_window"
+                } else {
+                    "history.application.loaded_window"
+                }),
+                history_window_label(window),
+            )
+        });
+        // Ready means the retained rows can still be read, not that the
+        // requested range or refresh succeeded. Keep independent evidence
+        // of the failure and the source that actually supplied those rows.
+        let status_notice = if let Some(failure) = &model.failure {
+            Some(t("perf.replay.load_failed").replace("{kind}", failure.kind().stable_code()))
+        } else if status != ApplicationHistoryStatus::Ready {
             let (heading, detail) = status.copy_text();
             Some(model.unavailable_reason.map_or_else(
                 || format!("{heading}\n{detail}"),
                 |reason| format!("{heading}\n{detail} ({})", reason.stable_code()),
             ))
         } else {
-            previous.map(|window| {
-                format!(
-                    "{}: {}",
-                    t("history.application.loaded_window"),
-                    history_window_label(window),
-                )
-            })
+            None
+        };
+        let notice = match (status_notice, source) {
+            (Some(first), Some(second)) => Some(format!("{first}\n{second}")),
+            (first, second) => first.or(second),
         };
         let count = model.rows.len();
         let current_page = clamped_page(page, count, MAX_ROWS);

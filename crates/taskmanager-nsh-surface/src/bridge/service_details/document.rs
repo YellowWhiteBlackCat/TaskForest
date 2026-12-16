@@ -4,8 +4,8 @@
 use taskforest_contract::{CapabilityId, CapabilityStatus};
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::services::{
-    ServiceItem, ServiceLogAvailability, ServiceLogErrorKind, ServiceLogLevel,
-    ServiceLogLevelFilter, ServiceLogTimeFilter, ServiceRelationKind,
+    ServiceItem, ServiceLogAvailability, ServiceLogErrorKind, ServiceLogFeed, ServiceLogLevel,
+    ServiceLogLevelFilter, ServiceLogProviderState, ServiceLogTimeFilter, ServiceRelationKind,
 };
 use taskforest_core::core::target::ServiceId;
 use taskmanager_application::i18n::{control_error_detail, t};
@@ -205,6 +205,40 @@ impl LogGate {
     }
 }
 
+fn log_source_failure(state: &ServiceLogProviderState) -> Option<String> {
+    if let Some(failure) = &state.failure {
+        let text = t(match failure.kind {
+            ServiceLogErrorKind::PermissionDenied => "svc.logs_permission_denied",
+            ServiceLogErrorKind::MissingTool | ServiceLogErrorKind::Unsupported => {
+                "svc.logs_unsupported"
+            }
+            ServiceLogErrorKind::TimedOut => "svc.logs_timeout",
+            ServiceLogErrorKind::ProviderFailed | ServiceLogErrorKind::TemporarilyUnavailable => {
+                "svc.logs_failed"
+            }
+        });
+        Some(
+            failure
+                .detail
+                .as_deref()
+                .filter(|detail| !detail.trim().is_empty())
+                .map_or_else(
+                    || text.to_owned(),
+                    |detail| format!("{text}: {}", one_line(detail)),
+                ),
+        )
+    } else if matches!(
+        state.availability,
+        ServiceLogAvailability::Stale
+            | ServiceLogAvailability::Disconnected
+            | ServiceLogAvailability::Unavailable
+    ) {
+        Some(t("svc.logs_failed").to_owned())
+    } else {
+        None
+    }
+}
+
 impl Session {
     fn log_gate(&self, feed: bool, rows: bool) -> LogGate {
         LogGate {
@@ -235,6 +269,7 @@ impl Session {
         capability: &CapabilityId,
         label: &'static str,
         failure: Option<FailureKind>,
+        observation: Option<&ServiceLogProviderState>,
     ) -> ServiceLogSource {
         let descriptor = self.shell.projection().capability_descriptor(capability);
         let registered = descriptor.map_or_else(Vec::new, |descriptor| {
@@ -244,18 +279,27 @@ impl Session {
                 .map(|id| one_line(id.as_str()).into_owned())
                 .collect()
         });
-        let (status, degraded) = match (descriptor.map(|value| value.status), failure) {
-            (Some(CapabilityStatus::Degraded(reason)), None) => {
-                (control_error_detail(reason), true)
-            }
-            (_, Some(reason)) => (control_error_detail(reason), true),
-            (Some(CapabilityStatus::Available), _) => (t("svc.logs_source_available"), false),
-            _ if self.demo => (t("svc.logs_source_demo"), false),
-            _ => (t("svc.logs_source_unobserved"), true),
+        let observed_problem = failure
+            .is_none()
+            .then(|| observation.and_then(log_source_failure))
+            .flatten();
+        let (status, degraded) = if let Some(problem) = observed_problem {
+            (problem, true)
+        } else {
+            let (text, degraded) = match (descriptor.map(|value| value.status), failure) {
+                (Some(CapabilityStatus::Degraded(reason)), None) => {
+                    (control_error_detail(reason), true)
+                }
+                (_, Some(reason)) => (control_error_detail(reason), true),
+                (Some(CapabilityStatus::Available), _) => (t("svc.logs_source_available"), false),
+                _ if self.demo => (t("svc.logs_source_demo"), false),
+                _ => (t("svc.logs_source_unobserved"), true),
+            };
+            (text.to_owned(), degraded)
         };
         ServiceLogSource {
             label,
-            status: status.to_owned(),
+            status,
             registered,
             degraded,
         }
@@ -373,42 +417,15 @@ impl Session {
             .collect();
         let rows_present = !rows.is_empty();
         let gate = self.log_gate(feed.is_some(), rows_present);
-        let state = feed.map(|feed| &feed.provider);
+        let state = feed.map(ServiceLogFeed::provider_state);
+        let observed_problem = state.and_then(log_source_failure);
         let caution = gate.snapshot_failure.is_some() && gate.follow_failure.is_some()
-            || state.is_some_and(|state| {
-                state.failure.is_some()
-                    || matches!(
-                        state.availability,
-                        ServiceLogAvailability::Stale
-                            | ServiceLogAvailability::Disconnected
-                            | ServiceLogAvailability::Unavailable
-                    )
-            });
-        // The stream lane may be absent while one-shot snapshots still work.
-        // An unsupported follow never hides a good snapshot.
+            || observed_problem.is_some();
         let notice =
             if let (Some(snapshot), Some(stream)) = (gate.snapshot_failure, gate.follow_failure) {
                 Some(control_error_detail(snapshot.stronger(stream)).to_owned())
-            } else if let Some(failure) = state.and_then(|state| state.failure.as_ref()) {
-                let text = t(match failure.kind {
-                    ServiceLogErrorKind::PermissionDenied => "svc.logs_permission_denied",
-                    ServiceLogErrorKind::MissingTool | ServiceLogErrorKind::Unsupported => {
-                        "svc.logs_unsupported"
-                    }
-                    ServiceLogErrorKind::TimedOut => "svc.logs_timeout",
-                    ServiceLogErrorKind::ProviderFailed
-                    | ServiceLogErrorKind::TemporarilyUnavailable => "svc.logs_failed",
-                });
-                Some(
-                    failure
-                        .detail
-                        .as_deref()
-                        .filter(|detail| !detail.trim().is_empty())
-                        .map_or_else(
-                            || text.to_owned(),
-                            |detail| format!("{text}: {}", one_line(detail)),
-                        ),
-                )
+            } else if observed_problem.is_some() {
+                observed_problem
             } else if self.demo
                 && !rows_present
                 && state.is_some_and(|state| state.availability == ServiceLogAvailability::Loading)
@@ -416,11 +433,6 @@ impl Session {
                 Some(t("demo.no_host_actions").to_owned())
             } else {
                 match state.map(|state| state.availability) {
-                    Some(
-                        ServiceLogAvailability::Stale
-                        | ServiceLogAvailability::Disconnected
-                        | ServiceLogAvailability::Unavailable,
-                    ) => Some(t("svc.logs_failed").to_owned()),
                     Some(ServiceLogAvailability::Loading) | None if !rows_present => {
                         Some(t("svc.logs_loading").to_owned())
                     }
@@ -488,11 +500,13 @@ impl Session {
                     &CapabilityId::SERVICE_LOGS,
                     t("svc.logs_source_snapshot"),
                     gate.snapshot_failure,
+                    feed.and_then(ServiceLogFeed::snapshot_provider_state),
                 ),
                 self.log_source(
                     &CapabilityId::SERVICE_LOG_STREAM,
                     t("svc.logs_source_follow"),
                     gate.follow_failure,
+                    feed.map(|feed| &feed.provider),
                 ),
             ],
             controls,

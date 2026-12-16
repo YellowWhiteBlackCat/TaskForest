@@ -76,9 +76,9 @@ impl ServiceLogFailure {
     }
 }
 
-/// Refresh lifecycle for an incremental service-log feed. A failure preserves
-/// `last_success_ms`; callers can therefore keep the last trustworthy entries
-/// and cursor while exposing a typed stale state.
+/// Observations for one log source. A failure preserves its own last
+/// success, letting a retained display stay readable without implying
+/// that a different source refreshed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ServiceLogProviderState {
     pub availability: ServiceLogAvailability,
@@ -427,8 +427,10 @@ pub struct ServiceLogFeed {
     // A one-shot reply carries text, not a resume token or stream identity.
     // This bounded fallback is held only until structured rows arrive.
     snapshot_rows: Vec<ServiceLogEntry>,
+    snapshot_provider: Option<ServiceLogProviderState>,
     seen_cursors: HashSet<String>,
     last_cursor: Option<String>,
+    /// Structured stream observation, independent of text snapshots.
     pub provider: ServiceLogProviderState,
     pub follow: bool,
     pub paused: bool,
@@ -441,6 +443,7 @@ impl Default for ServiceLogFeed {
         Self {
             entries: Vec::new(),
             snapshot_rows: Vec::new(),
+            snapshot_provider: None,
             seen_cursors: HashSet::new(),
             last_cursor: None,
             provider: ServiceLogProviderState::default(),
@@ -487,6 +490,35 @@ impl ServiceLogFeed {
             .or_else(|| self.entries.last().map(|entry| entry.cursor.as_str()))
     }
 
+    /// The source status for the visible data. Without retained rows,
+    /// prefer an observed structured result over an unobserved stream,
+    /// otherwise use the available one-shot result.
+    #[must_use]
+    pub fn provider_state(&self) -> &ServiceLogProviderState {
+        if self.entries.is_empty()
+            && let Some(snapshot) = self.snapshot_provider_state()
+            && (!self.snapshot_rows.is_empty() || self.provider.last_success_ms.is_none())
+        {
+            snapshot
+        } else {
+            &self.provider
+        }
+    }
+
+    /// The independently observed one-shot lane, if any response or
+    /// admission failure has reported on it.
+    #[must_use]
+    pub fn snapshot_provider_state(&self) -> Option<&ServiceLogProviderState> {
+        self.snapshot_provider.as_ref()
+    }
+
+    /// A rejected one-shot request only reports failure for that lane.
+    pub fn observe_snapshot_failure(&mut self, failure: ServiceLogFailure) {
+        self.snapshot_provider
+            .get_or_insert_with(ServiceLogProviderState::default)
+            .observe_failure(failure);
+    }
+
     /// Replace a bounded, text-only fallback from an accepted one-shot read.
     /// This lane does not enter the structured cursor set. It only supplies
     /// the display while no observed structured entries are available.
@@ -494,12 +526,18 @@ impl ServiceLogFeed {
         if self.paused {
             return;
         }
+        let provider = self
+            .snapshot_provider
+            .get_or_insert_with(ServiceLogProviderState::default);
         match state {
-            ServiceLogState::Loading => self.observe_loading(),
+            ServiceLogState::Loading => {
+                if provider.last_success_ms.is_none() {
+                    *provider = ServiceLogProviderState::default();
+                }
+            }
             ServiceLogState::Empty => {
                 self.snapshot_rows = Vec::new();
-                let empty = self.entries.is_empty();
-                self.provider.observe_success(empty, now_ms);
+                provider.observe_success(true, now_ms);
             }
             ServiceLogState::Ready(lines) => {
                 if self.entries.is_empty() {
@@ -518,9 +556,9 @@ impl ServiceLogFeed {
                         })
                         .collect();
                 }
-                self.provider.observe_success(false, now_ms);
+                provider.observe_success(false, now_ms);
             }
-            ServiceLogState::Unavailable(failure) => self.provider.observe_failure(failure),
+            ServiceLogState::Unavailable(failure) => provider.observe_failure(failure),
         }
     }
 
@@ -565,8 +603,8 @@ impl ServiceLogFeed {
                     .observe_success(self.entries.is_empty(), now_ms);
             }
             ServiceLogStreamState::Empty => {
-                let empty = self.entries().is_empty();
-                self.provider.observe_success(empty, now_ms);
+                self.provider
+                    .observe_success(self.entries.is_empty(), now_ms);
             }
             ServiceLogStreamState::Ended(end) => {
                 self.provider.observe_stream_end(end, now_ms);

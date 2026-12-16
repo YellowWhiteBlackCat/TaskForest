@@ -54,6 +54,7 @@ impl Session {
         }
         if self.local_bar != bar {
             self.dismiss_panel();
+            self.finish_search();
             self.local_bar = bar;
         }
         true

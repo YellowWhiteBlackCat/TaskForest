@@ -277,6 +277,7 @@ impl ConfigStore {
             &self.lock_path(),
             reserved_base.as_ref(),
             config,
+            None,
             Self::LOCK_TIMEOUT,
         )?;
         state.base = Some(config.clone());
@@ -292,6 +293,27 @@ impl ConfigStore {
     /// stale clients safe: disjoint fields compose, while the last accepted
     /// patch for the same field wins in coordinator order.
     pub fn commit_patch(&self, base: &Config, local: &Config) -> Result<Config, ConfigStoreError> {
+        self.commit_patch_with_fallback(base, local, None)
+    }
+
+    /// A pending frontend value is only the comparison base for this
+    /// field delta. If the file is absent, merge into the last canonical
+    /// snapshot the worker committed/loaded, not the optimistic draft.
+    pub(crate) fn commit_transition(
+        &self,
+        before: &Config,
+        after: &Config,
+        canonical: &Config,
+    ) -> Result<Config, ConfigStoreError> {
+        self.commit_patch_with_fallback(before, after, Some(canonical))
+    }
+
+    fn commit_patch_with_fallback(
+        &self,
+        base: &Config,
+        local: &Config,
+        missing_fallback: Option<&Config>,
+    ) -> Result<Config, ConfigStoreError> {
         let mut state = self.state();
         let merged = commit_snapshot(
             &self.path,
@@ -299,9 +321,14 @@ impl ConfigStore {
             &self.lock_path(),
             Some(base),
             local,
+            missing_fallback,
             Self::LOCK_TIMEOUT,
         )?;
-        state.base = Some(local.clone());
+        state.base = Some(if missing_fallback.is_some() {
+            merged.clone()
+        } else {
+            local.clone()
+        });
         Ok(merged)
     }
 }
@@ -312,6 +339,7 @@ fn commit_snapshot(
     lock_path: &Path,
     base: Option<&Config>,
     local: &Config,
+    missing_fallback: Option<&Config>,
     lock_timeout: Duration,
 ) -> Result<Config, ConfigStoreError> {
     if let Some(parent) = path.parent()
@@ -324,7 +352,9 @@ fn commit_snapshot(
     let _lock = acquire_config_lock(lock_path, lock_timeout)?;
     let current = match fs::metadata(path) {
         Ok(_) => load_config_from(path)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => base.cloned().unwrap_or_default(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            missing_fallback.or(base).cloned().unwrap_or_default()
+        }
         Err(error) => {
             return Err(ConfigStoreError::new(
                 ConfigStoreErrorKind::Read,

@@ -72,6 +72,8 @@ fn filtered_service_control_details_and_stream_match_the_painted_row() {
     assert!(!session.view_model().has_panel());
     assert!(session.shell.service_log.is_none());
     session.open_service_details();
+    assert!(session.shell.service_log.is_some());
+    session.dismiss_panel();
     session.set_search("demo-failed.service");
     assert!(session.shell.service_log.is_none());
     let result = session.view_model();

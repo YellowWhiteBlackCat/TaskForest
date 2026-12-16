@@ -24,6 +24,9 @@ taskmanager-cli = { path = "../taskmanager-cli" }
 taskmanager-nsh-surface = { path = "../taskmanager-nsh-surface" }
 taskmanager-shell = { path = "../taskmanager-shell" }
 
+[target.'cfg(unix)'.dependencies]
+signal-hook = { version = "0.3.18", default-features = false }
+
 [features]
 default = ["hardware-all"]
 hardware-all = ["taskmanager-app-host/hardware-all"]

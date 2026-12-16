@@ -62,6 +62,8 @@ cargo build --locked -j 4 -p taskmanager-nsh -p taskmanager-nsh-tui
 python3 scripts/quality/verify_nsh_cli_protocol.py
 ```
 
-Add `--pty` on POSIX to run the terminal demo in a private pseudo-terminal
-and check that `q` and Ctrl+C restore terminal attributes and mode switches.
-This does not launch a desktop window or test externally forced shutdown.
+Add `--pty` on POSIX to run the terminal demo in a private pseudo-terminal.
+It checks that `q`, Ctrl+C and a controlled SIGTERM restore its original
+terminal attributes and mode switches. The tool sends SIGTERM only to
+its own demo child; the default check does not exercise signals. SIGKILL,
+crashes and an unresponsive event loop are outside this guarantee.

@@ -11331,6 +11331,7 @@ dependencies = [
  "nsh-core",
  "nsh-platform-tui",
  "ratatui",
+ "signal-hook",
  "taskforest-core",
  "taskmanager-app-host",
  "taskmanager-application",

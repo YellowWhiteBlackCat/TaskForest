@@ -4,6 +4,10 @@
 use std::cell::RefCell;
 use std::io::{self, IsTerminal};
 use std::rc::Rc;
+#[cfg(unix)]
+use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use nsh_platform_tui::{
     AppOptions, AppView, CacheOptions, ColorDepth, Input, Modifiers, MouseButton, MouseInput,
@@ -21,6 +25,9 @@ use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+
+#[cfg(unix)]
+use signal_hook::{SigId, consts::SIGTERM, flag, low_level};
 
 use crate::clipboard::ClipboardQueue;
 use crate::root::app;
@@ -58,12 +65,64 @@ impl Drop for Screen {
     }
 }
 
-pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<()> {
+/// One request bit for the process-owned terminal session. The handler
+/// never paints, touches the terminal, or stops the engine itself.
+struct Shutdown {
+    #[cfg(unix)]
+    requested: Arc<AtomicBool>,
+    #[cfg(unix)]
+    registration: SigId,
+}
+
+impl Shutdown {
+    #[cfg(unix)]
+    fn register() -> io::Result<Self> {
+        let requested = Arc::new(AtomicBool::new(false));
+        let registration = flag::register(SIGTERM, Arc::clone(&requested))?;
+        Ok(Self {
+            requested,
+            registration,
+        })
+    }
+
+    fn status(&self) -> Option<i32> {
+        #[cfg(unix)]
+        if self.requested.load(Ordering::Relaxed) {
+            return Some(128 + SIGTERM);
+        }
+        None
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Shutdown {
+    fn drop(&mut self) {
+        // The standalone binary exits immediately after the session ends.
+        low_level::unregister(self.registration);
+    }
+}
+
+pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<i32> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other(
             "interactive mode requires a terminal; use --snapshot 80 24 for a text frame",
         ));
     }
+    // Hook registration must succeed before touching raw mode. Leave
+    // before opening the terminal if the request was already delivered.
+    #[cfg(unix)]
+    let shutdown = Shutdown::register()?;
+    #[cfg(not(unix))]
+    let shutdown = Shutdown {};
+    if let Some(status) = shutdown.status() {
+        return Ok(status);
+    }
+    let result = run_surface(app_id, demo, &shutdown);
+    // run_surface has stopped the engine and released the Screen guard.
+    shutdown.status().map_or_else(|| result.map(|()| 0), Ok)
+}
+
+fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::Result<()> {
     let mut options = AppOptions::default();
     options.cache = CacheOptions::off();
     if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
@@ -85,14 +144,26 @@ pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     view.load(app(app_id, demo))?;
     run_app(&mut terminal, &mut view, |timeout| {
+        if shutdown.status().is_some() {
+            return Ok(RunEvent::Exit);
+        }
         if let Some(error) = failure.borrow_mut().take() {
             return Err(error);
         }
         clipboard.write_next(io::stdout());
-        if event::poll(timeout)? {
-            event::read().map(translate)
+        // NSH supplies a bounded wait. A request during a write, poll,
+        // or read (including an interrupted call) converges on Exit.
+        let input = event::poll(timeout).and_then(|ready| {
+            if ready {
+                event::read().map(translate)
+            } else {
+                Ok(RunEvent::Idle)
+            }
+        });
+        if shutdown.status().is_some() {
+            Ok(RunEvent::Exit)
         } else {
-            Ok(RunEvent::Idle)
+            input
         }
     })
 }

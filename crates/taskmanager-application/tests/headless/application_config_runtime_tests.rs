@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -154,6 +155,104 @@ fn same_field_uses_command_acceptance_order_and_exact_noop_does_not_publish() {
 }
 
 #[test]
+fn local_transitions_return_to_the_observed_value_without_losing_a_disjoint_edit() {
+    let path = test_path("local-transitions");
+    let (coordinator, mut observer) = start(&path);
+    let mut client = coordinator.client();
+    let mut second = coordinator.client();
+    observe_initial(&mut client);
+    observe_initial(&mut second);
+    let accepted_base = client.revision().expect("observed base");
+    let original = client.snapshot().expect("observed config").clone();
+    let temporary = changed(&client, |config| config.ui_size = "Large".into());
+    assert_eq!(
+        client.try_submit_transition(original.clone(), temporary.clone()),
+        Ok(ConfigSubmissionStatus::Queued)
+    );
+    second
+        .try_submit(changed(&second, |config| {
+            config.gray_zero_values = !original.gray_zero_values
+        }))
+        .expect("independent field");
+    assert_eq!(client.revision(), Some(accepted_base));
+    assert_eq!(
+        client.try_submit_transition(Arc::new(temporary), (*original).clone()),
+        Ok(ConfigSubmissionStatus::Queued)
+    );
+    assert_eq!(
+        client.try_submit_transition(original.clone(), (*original).clone()),
+        Ok(ConfigSubmissionStatus::NoChange)
+    );
+    observer
+        .synchronize(Duration::from_secs(2))
+        .expect("process accepted commands");
+    let ConfigDrain::Publications(publications) = observer.drain() else {
+        panic!("expected immutable publications");
+    };
+    assert_eq!(publications.len(), 3);
+    assert_eq!(publications[0].snapshot().ui_size, "Large");
+    let last = publications.last().expect("reversion publication");
+    assert!(
+        matches!(last.outcome(), ConfigPublicationOutcome::Saved { accepted_base: base } if *base == accepted_base)
+    );
+    assert_eq!(last.snapshot().ui_size, original.ui_size);
+    assert_ne!(last.snapshot().gray_zero_values, original.gray_zero_values);
+    assert_eq!(
+        ConfigStore::new(&path).load().expect("disk config"),
+        **last.snapshot()
+    );
+    drop(second);
+    drop(client);
+    drop(observer);
+    drop(coordinator);
+    let _ = std::fs::remove_dir_all(path.parent().expect("config parent"));
+}
+
+#[test]
+fn local_transition_missing_file_fallback_uses_only_canonical_worker_state() {
+    let path = test_path("transition-missing-file");
+    let (coordinator, mut observer) = start(&path);
+    let mut client = coordinator.client();
+    observe_initial(&mut client);
+    let base = client.snapshot().expect("observed config").clone();
+    observer
+        .try_submit(changed(&observer, |config| {
+            config.gray_zero_values = !base.gray_zero_values
+        }))
+        .expect("queue committed value");
+    let committed = wait_for(&mut observer, |update| {
+        update.snapshot().gray_zero_values != base.gray_zero_values
+    });
+
+    // Losing the file doesn't turn the caller's unaccepted draft into
+    // a baseline. The existing canonical value still precedes the edit.
+    std::fs::remove_file(&path).expect("remove only this fixture's file");
+    let unaccepted = changed(&client, |config| config.skin = "KDE".into());
+    let after = Config {
+        ui_size: "Large".into(),
+        ..unaccepted.clone()
+    };
+    assert_eq!(
+        client.try_submit_transition(Arc::new(unaccepted), after),
+        Ok(ConfigSubmissionStatus::Queued)
+    );
+    observer
+        .synchronize(Duration::from_secs(2))
+        .expect("transition committed");
+    let stored = ConfigStore::new(&path).load().expect("restored file");
+    assert_eq!(stored.ui_size, "Large");
+    assert_eq!(stored.skin, base.skin);
+    assert_eq!(
+        stored.gray_zero_values,
+        committed.snapshot().gray_zero_values
+    );
+    drop(client);
+    drop(observer);
+    drop(coordinator);
+    let _ = std::fs::remove_dir_all(path.parent().expect("config parent"));
+}
+
+#[test]
 fn stale_same_value_commit_is_a_lock_level_noop_without_an_extra_publication() {
     let path = test_path("stale-same-value");
     let (coordinator, mut observer) = start(&path);
@@ -213,6 +312,55 @@ fn full_command_lane_returns_typed_backpressure_without_blocking() {
         client.try_submit(changed(&client, |config| config.ui_size = "Large".into())),
     ];
     assert!(attempts.contains(&Err(ConfigSubmitError::Backpressure)));
+    drop(holder);
+    drop(client);
+    drop(coordinator);
+    let _ = std::fs::remove_dir_all(path.parent().expect("config parent"));
+}
+
+#[test]
+fn local_transitions_report_unobserved_and_backpressured_edits_without_accepting_them() {
+    let path = test_path("transition-backpressure");
+    let coordinator = ConfigCoordinator::start_with_options(
+        ConfigStore::new(&path),
+        ConfigRuntimeOptions {
+            command_capacity: 1,
+            publication_capacity: 4,
+            refresh_interval: Duration::from_secs(60),
+        },
+    )
+    .expect("start runtime");
+    let mut client = coordinator.client();
+    let initial = Arc::new(Config::default());
+    let edited = Config {
+        ui_size: "Large".into(),
+        ..(*initial).clone()
+    };
+    assert_eq!(
+        client.try_submit_transition(initial, edited.clone()),
+        Err(ConfigSubmitError::NotReady)
+    );
+    observe_initial(&mut client);
+    std::fs::create_dir_all(path.parent().expect("config parent")).expect("create parent");
+    let holder = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("json.lock"))
+        .expect("isolated lock holder");
+    holder.try_lock().expect("hold writer lock");
+    let before = client.snapshot().expect("observed config").clone();
+    let mut count = 0;
+    for _ in 0..8 {
+        match client.try_submit_transition(before.clone(), edited.clone()) {
+            Ok(ConfigSubmissionStatus::Queued) => {}
+            Err(ConfigSubmitError::Backpressure) => count += 1,
+            other => panic!("untruthful transition outcome: {other:?}"),
+        }
+    }
+    assert!(count > 0, "a full lane cannot accept every edit");
+    assert!(!path.exists(), "held writer has not committed anything");
     drop(holder);
     drop(client);
     drop(coordinator);

@@ -16,9 +16,13 @@ use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 use taskmanager_nsh_surface::snapshot::snapshot_text;
 
 fn run_terminal(app_id: Option<String>, demo: bool) {
-    if let Err(error) = transport::run(app_id, demo) {
-        eprintln!("taskforest-nt: {error}");
-        std::process::exit(1);
+    match transport::run(app_id, demo) {
+        Ok(0) => {}
+        Ok(status) => std::process::exit(status),
+        Err(error) => {
+            eprintln!("taskforest-nt: {error}");
+            std::process::exit(1);
+        }
     }
 }
 

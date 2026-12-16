@@ -152,7 +152,7 @@ use taskmanager_application::{
     AppAction, AppPage, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
 use taskmanager_shell::presentation::smart::self_test_intent;
-use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter, queue_effect};
+use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter};
 
 /// Maximum process rows the root surface binds per tick.
 pub const MAX_ROWS: usize = 60;
@@ -699,63 +699,6 @@ impl Session {
         }
     }
 
-    /// Apply one shell action and queue its platform effect, if any.
-    pub fn act(&mut self, action: AppAction) {
-        if self.signal_review.is_some() || self.events.reviewing() {
-            if action == AppAction::DismissOverlay {
-                self.signal_review = None;
-                let _ = self.events.cancel_review();
-            }
-            return;
-        }
-        // A programmatic command cannot bypass the same frozen review
-        // that owns the NSH keymap. Match the kind before revalidating:
-        // a delayed Service confirmation must not dismiss a Startup review.
-        if let Some(kind) = self.shell.confirmation_kind()
-            && !matches!(
-                (kind, action),
-                (_, AppAction::DismissOverlay)
-                    | (ConfirmationKind::EndTask, AppAction::ConfirmEndTask)
-                    | (
-                        ConfirmationKind::ServiceControl,
-                        AppAction::ConfirmServiceControl
-                    )
-            )
-        {
-            return;
-        }
-        if action == AppAction::ConfirmServiceControl && !self.inventory_confirmation_current() {
-            self.dismiss_overlay();
-            return;
-        }
-        if !self.accepts_process_command(action) {
-            return;
-        }
-        if action == AppAction::OpenAlerts {
-            self.open_alerts();
-        }
-        if let AppAction::SelectPage(page) = action {
-            let token = settings_axes::page_token(page);
-            self.mutate_config(|config| config.last_page = token.to_owned());
-        }
-        let opening_properties =
-            action == AppAction::OpenProperties && self.shell.process_properties_target().is_none();
-        let before = self.shell.page();
-        let effect = self.shell.apply_action(action);
-        if opening_properties {
-            self.process_properties_opened();
-        }
-        if before != self.shell.page() || matches!(action, AppAction::SelectPage(_)) {
-            self.reset_table_cursor();
-        }
-        if let Some(effect) = effect
-            && let Some(platform) = self.platform.as_mut()
-        {
-            queue_effect(&mut self.shell, platform, effect);
-        }
-        self.open_history_if_needed();
-    }
-
     /// Arm the shared end-task confirmation for the selected row.
     pub fn request_end_task(&mut self) {
         if !self.process_actions_available()
@@ -774,7 +717,7 @@ impl Session {
     /// owner intent freeze rejects unsupported or stale-generation
     /// devices; confirmation then runs the shared overlay flow.
     pub fn request_smart_test(&mut self) {
-        if self.confirmation_active() {
+        if self.shell.page() != AppPage::Performance || !self.base_page_owns_input() {
             return;
         }
         let Some(disk) = self

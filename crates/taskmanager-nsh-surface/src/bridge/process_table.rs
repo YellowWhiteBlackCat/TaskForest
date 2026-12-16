@@ -130,9 +130,7 @@ impl Session {
     }
 
     pub(super) fn process_table_active(&self) -> bool {
-        self.shell.page() == AppPage::Applications
-            && self.shell.interaction_surface().is_none()
-            && self.signal_review.is_none()
+        self.shell.page() == AppPage::Applications && self.base_page_owns_input()
     }
 
     pub(super) fn accepts_tree_keyboard(&self) -> bool {

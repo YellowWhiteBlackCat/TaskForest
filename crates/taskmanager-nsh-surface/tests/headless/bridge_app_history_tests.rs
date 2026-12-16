@@ -1,12 +1,17 @@
 // test-intent: behavior
 use std::sync::Arc;
 
-use taskforest_core::core::history::{ApplicationHistoryIdentity, HistoryWindow};
+use taskforest_core::core::history::{
+    ApplicationHistoryIdentity, HistoryMetric, HistorySeriesKey, HistoryWindow,
+};
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::{history_window_label, t};
 use taskmanager_application::{
-    AppAction, AppPage, ApplicationHistoryMetricSeries, ApplicationHistoryProjection,
-    ApplicationHistoryRow, ApplicationHistoryStatus,
+    AppAction, AppPage, ApplicationHistoryCapability, ApplicationHistoryMetricSeries,
+    ApplicationHistoryProjection, ApplicationHistoryRow, ApplicationHistoryStatus,
+    HistoryReplayCompletion, HistoryReplayCompletionDisposition, HistoryReplayCompletionOutcome,
+    HistoryReplayController, HistoryReplayError, HistoryReplayErrorKind, HistoryReplayRequest,
+    HistoryReplayRow,
 };
 use taskmanager_shell::presentation::missing_value;
 
@@ -80,4 +85,183 @@ fn disabled_demo_never_invents_a_replay_or_accepts_a_request() {
             .as_ref()
             .is_some_and(|state| state.contains(t("history.application.disabled")))
     );
+}
+
+fn completed_app_read(value: f32) -> HistoryReplayCompletionOutcome {
+    let identity = ApplicationHistoryIdentity::verified_launcher("fixture.example.Editor")
+        .expect("fixture launcher");
+    HistoryReplayCompletionOutcome::Loaded(Arc::from([HistoryReplayRow {
+        key: HistorySeriesKey::for_application(HistoryMetric::ApplicationCpuUsagePct, identity),
+        samples: Arc::from([value]),
+        sample_times_ms: Arc::from([1_000]),
+        peak_value: Some(f64::from(value)),
+        peak_measured_at_ms: Some(900),
+        observed: 1,
+        gaps: 0,
+        clock_jumps: 0,
+    }]))
+}
+
+fn complete(
+    owner: &mut HistoryReplayController,
+    request: HistoryReplayRequest,
+    outcome: HistoryReplayCompletionOutcome,
+) {
+    assert_eq!(
+        owner.complete(HistoryReplayCompletion {
+            request,
+            loaded_at_ms: request.id().get() * 1_000,
+            outcome,
+        }),
+        HistoryReplayCompletionDisposition::Applied,
+    );
+}
+
+fn read_view(owner: &HistoryReplayController) -> Arc<HistoryView> {
+    HistoryView::project(
+        owner.application_history_projection(ApplicationHistoryCapability::Available),
+        UnitPreferences::default(),
+        true,
+        0,
+    )
+}
+
+fn fixture_reader() -> HistoryReplayController {
+    let mut owner = HistoryReplayController::default();
+    let initial = owner.open().expect("request the first hour");
+    complete(&mut owner, initial, completed_app_read(42.0));
+    owner
+}
+
+fn assert_retained_failure(view: &HistoryView, kind: HistoryReplayErrorKind, scope: HistoryWindow) {
+    let notice = view.notice.as_deref().expect("failed read must be visible");
+    let expected = t("perf.replay.load_failed").replace("{kind}", kind.stable_code());
+    assert!(notice.contains(&expected), "missing failure in {notice:?}");
+    assert!(
+        notice.contains(history_window_label(scope)),
+        "missing last successful range in {notice:?}",
+    );
+    assert!(!notice.contains("fixture-private-error-detail"));
+}
+
+#[test]
+fn app_history_same_window_failure_does_not_pass_off_retained_rows_as_fresh() {
+    let mut owner = fixture_reader();
+    let good = read_view(&owner);
+    assert_eq!(good.rows.len(), 1);
+    assert!(good.notice.is_none());
+
+    let reload = owner.refresh().expect("refresh the same hour");
+    complete(
+        &mut owner,
+        reload,
+        HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
+            HistoryReplayErrorKind::Read,
+            "fixture-private-error-detail",
+        )),
+    );
+    let projection = owner.application_history_projection(ApplicationHistoryCapability::Available);
+    assert_eq!(projection.status, ApplicationHistoryStatus::Ready);
+    assert_eq!(projection.rows_window, Some(HistoryWindow::OneHour));
+    assert_eq!(
+        projection.failure.as_ref().map(HistoryReplayError::kind),
+        Some(HistoryReplayErrorKind::Read),
+    );
+    let retained = read_view(&owner);
+    assert_eq!(retained.window, HistoryWindow::OneHour);
+    assert_eq!(retained.rows, good.rows);
+    assert!(!retained.refreshing);
+    assert_retained_failure(
+        &retained,
+        HistoryReplayErrorKind::Read,
+        HistoryWindow::OneHour,
+    );
+}
+
+#[test]
+fn app_history_failed_window_change_preserves_its_old_scope_until_a_successful_retry() {
+    let mut owner = fixture_reader();
+    let good = read_view(&owner);
+    let requested = owner
+        .select_window(HistoryWindow::TwentyFourHours)
+        .expect("request a wider window");
+    complete(
+        &mut owner,
+        requested,
+        HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
+            HistoryReplayErrorKind::Decode,
+            "fixture-private-error-detail",
+        )),
+    );
+    let projection = owner.application_history_projection(ApplicationHistoryCapability::Available);
+    assert_eq!(projection.status, ApplicationHistoryStatus::Ready);
+    assert_eq!(projection.rows_window, Some(HistoryWindow::OneHour));
+    assert_eq!(
+        projection.failure.as_ref().map(HistoryReplayError::kind),
+        Some(HistoryReplayErrorKind::Decode),
+    );
+    let retained = read_view(&owner);
+    assert_eq!(retained.window, HistoryWindow::TwentyFourHours);
+    assert_eq!(retained.rows, good.rows);
+    assert_retained_failure(
+        &retained,
+        HistoryReplayErrorKind::Decode,
+        HistoryWindow::OneHour,
+    );
+
+    let retry = owner.refresh().expect("retry the wider window");
+    let refreshing = read_view(&owner);
+    assert!(refreshing.refreshing);
+    assert_eq!(refreshing.rows, good.rows);
+    assert!(
+        refreshing
+            .notice
+            .as_deref()
+            .is_some_and(|notice| notice.contains(history_window_label(HistoryWindow::OneHour))),
+    );
+    assert_eq!(
+        owner.complete(HistoryReplayCompletion {
+            request: requested,
+            loaded_at_ms: 9_000,
+            outcome: completed_app_read(99.0),
+        }),
+        HistoryReplayCompletionDisposition::StaleIgnored,
+    );
+    complete(&mut owner, retry, completed_app_read(18.0));
+    let current = read_view(&owner);
+    assert_eq!(current.window, HistoryWindow::TwentyFourHours);
+    assert_ne!(current.rows, good.rows);
+    assert!(!current.refreshing);
+    assert!(current.notice.is_none());
+}
+
+#[test]
+fn app_history_empty_last_success_keeps_its_real_scope_after_a_read_failure() {
+    let mut owner = HistoryReplayController::default();
+    let first = owner.open().expect("request a first empty window");
+    complete(
+        &mut owner,
+        first,
+        HistoryReplayCompletionOutcome::Loaded(Arc::from([])),
+    );
+    let wider = owner
+        .select_window(HistoryWindow::TwentyFourHours)
+        .expect("try a wider empty window");
+    complete(
+        &mut owner,
+        wider,
+        HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
+            HistoryReplayErrorKind::Read,
+            "fixture-private-error-detail",
+        )),
+    );
+    let view = read_view(&owner);
+    assert!(view.rows.is_empty());
+    assert!(
+        view.notice
+            .as_deref()
+            .is_some_and(|notice| notice.contains(t("perf.replay.last_good_window")))
+    );
+    assert_eq!(view.window, HistoryWindow::TwentyFourHours);
+    assert_retained_failure(&view, HistoryReplayErrorKind::Read, HistoryWindow::OneHour);
 }
