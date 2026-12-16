@@ -28,6 +28,12 @@
 
 ### NSH-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: nsh]：NSH 逐页对齐 GPUI 发布面（自底向上分阶段落实）
 - 波次：0.7.0 NSH 落实（ADR-065 Tier-1 后继面）
+- **双宿主统一基准**：以 `42e72a7` 中 `0.6.2` 的 GPUI／TUI 实际页面为基准。
+  两端实际挂载 `taskmanager-nsh-surface::ui` 的导航、搜索、状态、确认、进程动作、
+  性能图卡和应用历史；选择、警告、日志和时间窗不按后端重写。后端适配窗口、点／字符
+  度量、绘制和平台输入。下一步逐项核对剩余的专用页面布局、可展开进程树、设置面和
+  概要替代专用控件的条目。原生窗口／终端回执统一进 [RECV-0703](manual.md)，不阻塞
+  代码迭代和快进提交，也不由无头截图或文字帧冒充。覆盖声明只因真实能力证据升级。
 - **背景**：Stage 0 已完成 GPUI 发布面迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
   三处 `open_window` 改为 spawn 任务）并落地第五前端 `crates/taskmanager-nsh`
   （`nsh-platform-gpui` 宿主、纯 Rust 根、共享 shell/application 投影）；

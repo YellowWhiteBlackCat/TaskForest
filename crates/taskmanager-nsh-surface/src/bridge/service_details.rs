@@ -1,27 +1,42 @@
-//! Selected-service details text for the ServiceDetails bar.
-//!
-//! Row order and spellings replicate GPUI's `render_details`: name,
-//! description, typed status, load/active/sub states, supervisor
-//! diagnostic rows, then the four dependency relations with GPUI's
-//! 80-character truncation. The GPUI journal/log feed section is not
-//! yet replicated (NSH-0701 Stage 3b); dependency failure folds to
-//! empty relations exactly as GPUI's projected-default does. The log
-//! section renders the shell-owned feed (`visible_service_log_entries`)
-//! with the composed-track availability mapping for the empty states.
+//! The NSH service-session adapters reuse the shell's existing lifecycle
+//! and correlation. Shared catalog and document projections serve both hosts.
 
+pub(crate) mod catalog;
+mod document;
+
+pub use catalog::{ServiceColumn, ServiceControlBlock, ServiceControls, ServicesSourceNotice};
+pub use document::{
+    ServiceDetailSection, ServiceDetailsView, ServiceLogAction, ServiceLogControl, ServiceLogView,
+};
+
+use std::time::SystemTime;
+use taskforest_contract::CapabilityId;
 use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::services::{
-    ServiceDeps, ServiceItem, ServiceLogAvailability, ServiceLogLevelFilter, ServiceLogTimeFilter,
-    ServiceRelationKind, ServiceStatus,
+    ServiceItem, ServiceLogErrorKind, ServiceLogFailure, ServiceLogLevelFilter,
+    ServiceLogTimeFilter, ServiceStatus,
 };
+use taskforest_core::core::target::ServiceId;
+use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
-use taskmanager_shell::presentation::{ALERT_MARKER, missing_value, service_diagnostics_rows};
+use taskmanager_application::service_submission_failure;
+use taskmanager_shell::InventoryRowAnchor;
+use taskmanager_shell::presentation::ALERT_MARKER;
+
+use crate::text::one_line;
 use taskmanager_shell::service_cycle_members;
-use taskmanager_shell::{InventoryRowId, ShellApp};
+use taskmanager_shell::{InventoryRowId, ShellApp, queue_effect_result};
 
 use super::{ListRow, LocalBar, MAX_ROWS, Session};
 
 impl Session {
+    /// Open details for the same target that supplied an action button.
+    pub fn open_service_details_for(&mut self, target: &InventoryRowAnchor) {
+        if self.service_is_selected(target) {
+            self.open_service_details();
+        }
+    }
+
     /// Open the frontend-local service-details bar for the cursor service:
     /// dependencies through the shared shell effect, then the shell-owned
     /// log stream (initial query) plus a one-shot snapshot fill — the
@@ -35,13 +50,29 @@ impl Session {
         }
         self.service_log_copy_feedback = None;
         self.service_log_export_notice = None;
-        let effect = ShellApp::request_service_dependencies(service.id.clone());
-        self.queue(Some(effect));
-        let stream_effect = self.shell.open_service_log_for(service.id.clone());
-        self.queue(stream_effect);
-        self.queue(Some(ShellApp::request_service_log_snapshot(
-            service.id.clone(),
-        )));
+        if self.shell.service_dependencies.target() != Some(&service.id)
+            && self
+                .service_capability_failure(&CapabilityId::SERVICE_DEPENDENCIES)
+                .is_none()
+        {
+            let effect = ShellApp::request_service_dependencies(service.id.clone());
+            self.queue(Some(effect));
+        }
+        let can_follow = self
+            .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+            .is_none();
+        let can_snapshot = self
+            .service_capability_failure(&CapabilityId::SERVICE_LOGS)
+            .is_none();
+        if can_follow || can_snapshot {
+            let stream_effect = self.shell.open_service_log_for(service.id.clone());
+            if can_follow {
+                self.queue(stream_effect);
+            }
+            if can_snapshot {
+                self.refresh_service_logs();
+            }
+        }
     }
 
     /// Close the service-details bar and its log stream.
@@ -57,13 +88,84 @@ impl Session {
 
     /// Refresh the open log stream with a fresh one-shot snapshot.
     pub fn refresh_service_logs(&mut self) {
+        if self.shell.pending_confirmation().is_some()
+            || self
+                .service_capability_failure(&CapabilityId::SERVICE_LOGS)
+                .is_some()
+        {
+            return;
+        }
         let Some(service_id) = self
             .selected_log_service()
             .map(|service| service.id.clone())
         else {
             return;
         };
-        self.queue(Some(ShellApp::request_service_log_snapshot(service_id)));
+        let effect = ShellApp::request_service_log_snapshot(service_id);
+        if let Some(platform) = self.platform.as_mut()
+            && let Err(kind) = queue_effect_result(&mut self.shell, platform, effect)
+            && let Some(open) = self.shell.service_log.as_mut()
+        {
+            let failure = service_submission_failure(kind);
+            open.feed.provider.observe_failure(ServiceLogFailure {
+                kind: ServiceLogErrorKind::from_failure(failure),
+                detail: None,
+            });
+        }
+    }
+
+    /// Apply a shared log control. Copy returns the visible text for the
+    /// host clipboard; other actions update the shell projection.
+    fn service_log_action(&mut self, action: ServiceLogAction) -> Option<String> {
+        let now_micros = unix_millis(SystemTime::now()) * 1000;
+        if !self.log_controls_ready() {
+            return None;
+        }
+        match action {
+            ServiceLogAction::Refresh => self.refresh_service_logs(),
+            ServiceLogAction::Follow => self.toggle_service_log_follow(),
+            ServiceLogAction::Pause => self.toggle_service_log_pause(),
+            ServiceLogAction::Level => self.cycle_service_log_level(),
+            ServiceLogAction::Time => self.cycle_service_log_time(),
+            ServiceLogAction::Copy => return self.service_log_copy_text(now_micros),
+            ServiceLogAction::Export => self.export_service_logs(now_micros),
+        }
+        None
+    }
+
+    /// Dispatch only to the identity whose detail controls are painted.
+    pub fn service_log_action_for(
+        &mut self,
+        id: &ServiceId,
+        action: ServiceLogAction,
+    ) -> Option<String> {
+        if self
+            .selected_log_service()
+            .is_none_or(|service| &service.id != id)
+        {
+            return None;
+        }
+        let copied = self.service_log_action(action);
+        if action == ServiceLogAction::Copy && copied.is_none() && self.log_controls_ready() {
+            self.service_log_copy_feedback = Some(ServiceLogCopyFeedback::NoData);
+        }
+        copied
+    }
+
+    /// The asynchronous clipboard result must not attach to a new service.
+    pub fn finish_service_log_copy(&mut self, id: &ServiceId, feedback: ServiceLogCopyFeedback) {
+        if self
+            .selected_log_service()
+            .is_some_and(|service| &service.id == id)
+        {
+            self.service_log_copy_feedback = Some(feedback);
+        }
+    }
+
+    pub(super) fn log_controls_ready(&self) -> bool {
+        self.local_bar == LocalBar::ServiceDetails
+            && self.shell.pending_confirmation().is_none()
+            && self.selected_log_service().is_some()
     }
 }
 
@@ -72,7 +174,9 @@ impl Session {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceLogCopyFeedback {
     Copied,
+    Requested,
     NoData,
+    Failed,
 }
 
 impl ServiceLogCopyFeedback {
@@ -80,91 +184,10 @@ impl ServiceLogCopyFeedback {
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Copied => "hint.copied",
+            Self::Requested => "svc.logs_copy_requested",
             Self::NoData => "svc.logs_nothing_to_copy",
+            Self::Failed => "svc.logs_copy_failed",
         }
-    }
-}
-
-/// Selected-service details text for the ServiceDetails bar.
-pub(super) fn service_details_text(
-    shell: &ShellApp,
-    service: Option<&ServiceItem>,
-    now_micros: u64,
-) -> String {
-    service
-        .map(|service| {
-            let mut out = format!(
-                "{}\n{}: {}\n{}: {}\n{}: {}\n{}: {}\n{}: {}\n{}: {}",
-                t("dialog.service_details"),
-                t("common.name"),
-                service.name,
-                t("common.description"),
-                service.description,
-                t("common.status"),
-                service.status,
-                t("svc.load_state"),
-                service.load_state,
-                t("svc.active_state"),
-                service.active_state,
-                t("svc.sub_state"),
-                service.sub_state,
-            );
-            for (label, value) in service_diagnostics_rows(service.diagnostics()) {
-                out.push_str(&format!("\n{label}: {value}"));
-            }
-            let dependencies = &shell.service_dependencies;
-            let own_target = dependencies.target() == Some(&service.id);
-            let projected = if own_target {
-                dependencies.projected().cloned().unwrap_or_default()
-            } else {
-                ServiceDeps::default()
-            };
-            for (key, kind) in [
-                ("svc.requires", ServiceRelationKind::Requires),
-                ("svc.wants", ServiceRelationKind::Wants),
-                ("svc.wanted_by", ServiceRelationKind::WantedBy),
-                ("svc.after", ServiceRelationKind::After),
-            ] {
-                out.push_str(&format!(
-                    "\n{}: {}",
-                    t(key),
-                    format_dependencies(&projected, &kind)
-                ));
-            }
-            if own_target && dependencies.is_loading() {
-                out.push_str(&format!("\n{}", t("svc.details_loading")));
-            }
-            if shell
-                .service_log
-                .as_ref()
-                .and_then(|stream| stream.service_id())
-                == Some(&service.id)
-            {
-                out.push_str(&format!("\n{}", t("svc.logs")));
-                for line in log_lines(shell, now_micros) {
-                    out.push_str(&format!("\n{line}"));
-                }
-            }
-            out
-        })
-        .unwrap_or_else(|| t("feedback.target_changed").to_owned())
-}
-
-/// GPUI `format_dependencies`: space-joined targets, the shared dash
-/// when empty, and an 80-character truncation with an ellipsis.
-fn format_dependencies(dependencies: &ServiceDeps, kind: &ServiceRelationKind) -> String {
-    const MAX_CHARS: usize = 80;
-    let joined = dependencies
-        .relation_targets(kind)
-        .map(|target| target.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    if joined.is_empty() {
-        missing_value()
-    } else if joined.chars().count() > MAX_CHARS {
-        format!("{}…", joined.chars().take(MAX_CHARS).collect::<String>())
-    } else {
-        joined
     }
 }
 
@@ -239,11 +262,12 @@ pub(super) fn service_rows(shell: &ShellApp, filter: ServiceFilter, start: usize
                 .and_then(|id| shell.anchor_inventory_row(&id)),
             key: service.id.as_str().to_owned(),
             title: if cycle_members.contains(&service.id) {
-                format!("{ALERT_MARKER} {}", service.name)
+                format!("{ALERT_MARKER} {}", one_line(&service.name))
             } else {
-                service.name.clone()
+                one_line(&service.name).into_owned()
             },
-            detail: format!("{} · {}", service.status.as_str(), service.description),
+            detail: one_line(&service.description).into_owned(),
+            service_status: Some(service.status),
             enabled: false,
         })
         .collect()
@@ -268,28 +292,19 @@ pub(super) fn log_time_label(filter: ServiceLogTimeFilter) -> &'static str {
     }
 }
 
-/// Log lines for the details section: visible feed entries in GPUI's
-/// `[Level] message` spelling, or the single typed empty-state line
-/// for the open stream's provider availability.
-fn log_lines(shell: &ShellApp, now_micros: u64) -> Vec<String> {
-    match visible_log_lines(shell, now_micros) {
-        Some(lines) => lines,
-        None => vec![log_empty_text(shell)],
-    }
-}
-
 /// Visible feed entries in GPUI's `[Level] message` spelling; `None`
 /// when the feed shows nothing (the copy-outcome no-data case).
 pub(super) fn visible_log_lines(shell: &ShellApp, now_micros: u64) -> Option<Vec<String>> {
     match shell.visible_service_log_entries(now_micros) {
-        Some(entries) if !entries.is_empty() => Some(
-            entries
-                .iter()
-                .map(|entry| format!("[{:?}] {}", entry.level, entry.message))
-                .collect(),
-        ),
+        Some(entries) if !entries.is_empty() => {
+            Some(entries.iter().map(|entry| log_entry_text(entry)).collect())
+        }
         _ => None,
     }
+}
+
+fn log_entry_text(entry: &ServiceLogEntry) -> String {
+    format!("[{:?}] {}", entry.level, one_line(&entry.message))
 }
 
 /// GPUI export file name: the display name sanitized to
@@ -315,22 +330,6 @@ pub(super) fn service_logs_export_contents(entries: &[ServiceLogEntry]) -> Resul
     serde_json::to_string_pretty(entries).map_err(|error| error.to_string())
 }
 
-fn log_empty_text(shell: &ShellApp) -> String {
-    match shell
-        .service_log_provider_state()
-        .map(|state| state.availability)
-    {
-        Some(ServiceLogAvailability::Empty) => t("svc.logs_empty").to_owned(),
-        Some(ServiceLogAvailability::Loading) => t("svc.logs_loading").to_owned(),
-        Some(ServiceLogAvailability::CaughtUp) => t("svc.logs_time_all").to_owned(),
-        Some(
-            ServiceLogAvailability::Disconnected
-            | ServiceLogAvailability::Unavailable
-            | ServiceLogAvailability::Stale,
-        ) => t("svc.logs_failed").to_owned(),
-        // Available with filters hiding every entry, or no provider
-        // state yet: the loading spelling is the honest pending line
-        // (no fabricated catalog-free text).
-        Some(ServiceLogAvailability::Available) | None => t("svc.logs_loading").to_owned(),
-    }
-}
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_service_workspace_tests.rs"]
+mod tests;

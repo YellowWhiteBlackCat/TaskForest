@@ -182,7 +182,8 @@ fn switching_pages_replaces_rows_and_pointer_ownership_in_both_locales() {
             session.act(AppAction::SelectPage(AppPage::AppHistory));
             let history = session.view_model();
             let status = history
-                .history_status
+                .history
+                .notice
                 .as_deref()
                 .expect("no persisted demo history");
             assert!(

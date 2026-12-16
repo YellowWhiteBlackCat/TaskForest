@@ -2,21 +2,24 @@
 //! selection details, list contents and the system report have explicit
 //! scroll owners. The table and performance host own their own viewports.
 
-use nsh_base::theme;
+use nsh_base::{ButtonElement, theme};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::ShellUi;
 use super::bars::{
-    action_bar, hardware_actions_bar, proc_action_rows, proc_status_filter_rows,
-    service_filter_rows, startup_page_controls, system_section_rows, users_controls,
+    action_bar, hardware_actions_bar, proc_action_rows, proc_status_filter_rows, service_cells,
+    service_filter_rows, services_header, services_toolbar, startup_page_controls,
+    system_section_rows, users_controls,
 };
 use super::charts::{dashboard_charts, performance_charts};
 use super::hardware_cards::hardware_cards;
 use super::page_text::{page_body, page_list, stats_line};
 use super::table::{Pager, applications_table, page_controls};
 use taskmanager_nsh_surface::bridge::{ListRow, PageKind};
+use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
 
 impl ShellUi {
     pub(super) fn page_content(&self, page: PageKind) -> AnyElement {
@@ -24,15 +27,30 @@ impl ShellUi {
             PageKind::Applications => self.applications().into_element(),
             PageKind::Performance => self.performance().into_element(),
             PageKind::System => self.system().into_element(),
-            PageKind::Services
-            | PageKind::Startup
-            | PageKind::Users
-            | PageKind::AppHistory
-            | PageKind::Other => self.inventory(page).into_element(),
+            PageKind::Services | PageKind::Startup | PageKind::Users | PageKind::Other => {
+                self.inventory(page).into_element()
+            }
+            PageKind::AppHistory => self.application_history().into_element(),
         }
     }
 
-    fn disclosure(&self, label: &'static str) -> impl IntoElement + use<> {
+    fn application_history(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let frame = self.frame;
+        let state = self.clone();
+        app_history(
+            computed(move || model.with(|vm| vm.history.clone())),
+            HistoryLayout {
+                compact: computed(move || {
+                    frame.get().layout.profile == LayoutProfile::UltraCompact
+                }),
+                cell_height: None,
+            },
+            move |action| state.dispatch(|session| session.history_action(action)),
+        )
+    }
+
+    fn disclosure(&self, label: &'static str, press: impl Fn() + 'static) -> ButtonElement {
         let expanded = self.expanded;
         let frame = self.frame;
         nsh_base::button()
@@ -51,8 +69,24 @@ impl ShellUi {
             })
             .hover(|s| s.bg(move || theme().muted))
             .focus_visible(|s| s.border_1().border_color(move || theme().ring))
-            .on_press(move || expanded.set(!expanded.get_untracked()))
+            .on_press(press)
             .child(text(t(label)).text_color(move || theme().foreground))
+    }
+
+    pub(super) fn show_process_menu(&self) {
+        if let Some(menu) = self.model.with_untracked(|vm| vm.process_menu.clone()) {
+            self.process_menu_lease.set(Some(menu));
+            self.expanded.set(true);
+        }
+    }
+
+    pub(super) fn toggle_process_menu(&self) {
+        if self.expanded.get_untracked() {
+            self.expanded.set(false);
+            self.process_menu_lease.set(None);
+        } else {
+            self.show_process_menu();
+        }
     }
 
     fn applications(&self) -> impl IntoElement + use<> {
@@ -79,8 +113,11 @@ impl ShellUi {
                             .text_color(move || theme().foreground),
                     )
                     .child(when(
-                        move || model.with(|vm| vm.selected_pid.is_some()),
-                        move || actions.disclosure("proc.actions"),
+                        move || model.with(|vm| vm.process_menu.is_some()),
+                        move || {
+                            let toggle = actions.clone();
+                            actions.disclosure("proc.actions", move || toggle.toggle_process_menu())
+                        },
                     )),
             )
             .child(
@@ -130,12 +167,20 @@ impl ShellUi {
                         .child(when(
                             move || expanded.get(),
                             move || {
-                                // The table keeps the remaining flex slot. Dense batch
-                                // actions scroll sideways; verbose details scroll vertically.
+                                // The table keeps its remaining flex slot; the
+                                // shared action groups wrap and scroll vertically.
                                 scroll()
                                     .test_id("nsh-process-details")
-                                    .max_h(move || px(frame.get().control * 2.0))
-                                    .child(scroll().horizontal().child(more.bind(proc_action_rows)))
+                                    .max_h(move || {
+                                        let frame = frame.get();
+                                        let rows = match frame.layout.vertical_space {
+                                            VerticalSpace::Constrained => 2.0,
+                                            VerticalSpace::Standard => 4.0,
+                                            VerticalSpace::Generous => 6.0,
+                                        };
+                                        px(frame.control * rows)
+                                    })
+                                    .child(proc_action_rows(more.clone()))
                                     .child(
                                         text(move || {
                                             model.with(|vm| {
@@ -147,6 +192,17 @@ impl ShellUi {
                                     )
                             },
                         ))
+                },
+            ))
+            .child(when(
+                move || model.with(|vm| vm.proc_action_feedback.is_some()),
+                move || {
+                    text(move || {
+                        model.with(|vm| vm.proc_action_feedback.clone().unwrap_or_default())
+                    })
+                    .test_id("nsh-process-action-feedback")
+                    .truncate()
+                    .text_color(move || theme().muted_foreground)
                 },
             ))
     }
@@ -174,7 +230,9 @@ impl ShellUi {
                             .truncate()
                             .text_color(move || theme().muted_foreground),
                     )
-                    .child(self.disclosure("sidebar.devices")),
+                    .child(self.disclosure("sidebar.devices", move || {
+                        expanded.set(!expanded.get_untracked())
+                    })),
             )
             .child(
                 when(
@@ -238,11 +296,27 @@ impl ShellUi {
     fn inventory(&self, page: PageKind) -> impl IntoElement + use<> {
         let model = self.model;
         let controls = self.clone();
-        let mut top = view().gap_2().child(
-            text(move || model.with(page_body))
-                .number_of_lines(2u32)
-                .text_color(move || theme().muted_foreground),
-        );
+        let summary = text(move || model.with(page_body))
+            .number_of_lines(2u32)
+            .min_w_0()
+            .text_color(move || theme().muted_foreground);
+        // The Services count and status filters share a measured row. On
+        // wide-short windows the table keeps its runway instead of spending
+        // another tall chrome row on a short count; long labels can wrap.
+        let first_row = if page == PageKind::Services {
+            view()
+                .test_id("nsh-services-summary-controls")
+                .flex_row()
+                .flex_wrap()
+                .min_w_0()
+                .items_center()
+                .gap_2()
+                .child(summary)
+                .child(self.bind(service_filter_rows))
+        } else {
+            view().child(summary)
+        };
+        let mut top = view().gap_2().child(first_row);
         if matches!(
             page,
             PageKind::Services | PageKind::Startup | PageKind::Users
@@ -254,18 +328,20 @@ impl ShellUi {
             ));
         }
         if page == PageKind::Services {
-            top = top.child(self.bind(service_filter_rows));
+            top = top.child(services_toolbar(self.clone())).child(when(
+                move || model.with(|vm| !vm.services.is_empty()),
+                {
+                    let columns = self.clone();
+                    move || services_header(columns.clone())
+                },
+            ));
         }
-        if matches!(page, PageKind::Services | PageKind::Startup) {
+        if page == PageKind::Startup {
             top = top.child(when(
                 move || {
                     model.with(|vm| {
-                        let rows = if page == PageKind::Services {
-                            &vm.services
-                        } else {
-                            &vm.startup
-                        };
-                        rows.get(vm.list_cursor)
+                        vm.startup
+                            .get(vm.list_cursor)
                             .is_some_and(|item| item.anchor.is_some())
                     })
                 },
@@ -351,19 +427,29 @@ impl ShellUi {
                             let _ = session.select_list_item(page, position, &item);
                         })
                     })
-                    .child(
-                        text(move || row.with(|(_, item)| item.title.clone()))
-                            .min_w_0()
+                    .child(if page == PageKind::Services {
+                        service_cells(row).into_element()
+                    } else {
+                        view()
+                            .flex_row()
+                            .gap_3()
                             .flex_1()
-                            .text_color(move || theme().foreground),
-                    )
-                    .child(
-                        text(move || row.with(|(_, item)| item.detail.clone()))
                             .min_w_0()
-                            .flex_1()
-                            .flex_grow(2.0)
-                            .text_color(move || theme().foreground),
-                    )
+                            .child(
+                                text(move || row.with(|(_, item)| item.title.clone()))
+                                    .min_w_0()
+                                    .flex_1()
+                                    .text_color(move || theme().foreground),
+                            )
+                            .child(
+                                text(move || row.with(|(_, item)| item.detail.clone()))
+                                    .min_w_0()
+                                    .flex_1()
+                                    .flex_grow(2.0)
+                                    .text_color(move || theme().foreground),
+                            )
+                            .into_element()
+                    })
             },
         )
     }

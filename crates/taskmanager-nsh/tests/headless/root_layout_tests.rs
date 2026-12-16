@@ -230,7 +230,6 @@ impl Desktop {
 #[test]
 fn mounted_routes_keep_navigation_content_and_status_visible_across_resize() {
     let mut app = Desktop::new(1180.0, 780.0);
-    let wide = app.measure("nsh-navigation").frame.size.width.0;
     for (width, height) in [
         (1180.0, 780.0),
         (720.0, 480.0),
@@ -240,8 +239,9 @@ fn mounted_routes_keep_navigation_content_and_status_visible_across_resize() {
     ] {
         app.core.set_viewport(size(px(width), px(height)));
         app.flush();
-        if width <= 720.0 {
-            assert!(app.measure("nsh-navigation").frame.size.width.0 < wide);
+        app.visible("nsh-navigation", width, height);
+        for name in ["chrome.toggle_orientation", "tab.alerts", "tab.settings"] {
+            app.visible(name, width, height);
         }
         for item in page_descriptors() {
             let label = item.command.label_key();
@@ -267,12 +267,15 @@ fn mounted_routes_keep_navigation_content_and_status_visible_across_resize() {
                 AppPage::Applications => "nsh-process-list",
                 AppPage::Performance => "nsh-performance",
                 AppPage::System => "nsh-system-report",
+                AppPage::AppHistory => "nsh-history-page",
                 _ => "nsh-list",
             };
             app.visible(viewport, width, height);
+            let geometry = app.measure(viewport);
             assert!(
-                app.measure(viewport).frame.size.height.0 >= 70.0,
-                "collapsed {viewport} at {width}x{height}"
+                geometry.frame.size.height.0 >= 70.0,
+                "collapsed {:?} ({viewport}) at {width}x{height}: viewport={geometry:?}, body={body:?}, header={header:?}",
+                item.page
             );
             if item.page == AppPage::Performance {
                 app.visible("nsh-chart-headline", width, height);
@@ -357,7 +360,7 @@ fn mounted_search_ime_chords_and_confirmation_keep_their_input_scope() {
     app.edit("", 2);
     app.shortcut("escape", true);
     app.shortcut("ArrowDown", false);
-    app.click("proc.actions");
+    app.shortcut("shift+f10", false);
     app.visible("nsh-process-details", 720.0, 480.0);
     app.shortcut("escape", false);
     assert!(!app.has("nsh-process-details"));
@@ -443,3 +446,65 @@ mod process_table;
 
 #[path = "charts_mounted_tests.rs"]
 mod charts;
+
+#[test]
+fn shared_navigation_reorients_in_place_and_keeps_confirmation_controls_visible() {
+    let mut app = Desktop::new(1180.0, 780.0);
+    let wide = app.measure("nsh-navigation");
+    assert!(wide.frame.size.width.0 > wide.frame.size.height.0);
+    let table = app.id("nsh-process-list");
+    let editor = app.id("nsh-search");
+    let page = app.measure("nsh-page");
+    assert!(page.page.y.0 > wide.page.y.0);
+    app.click("chrome.toggle_orientation");
+    let rail = app.measure("nsh-navigation");
+    assert!(rail.frame.size.height.0 > rail.frame.size.width.0);
+    assert!(app.measure("nsh-page").page.x.0 >= rail.frame.size.width.0);
+    assert_eq!(app.id("nsh-process-list"), table);
+    assert_eq!(app.id("nsh-search"), editor);
+    app.core.set_viewport(size(px(600.0), px(480.0)));
+    app.flush();
+    assert!(app.measure("nsh-navigation").frame.size.width.0 < rail.frame.size.width.0);
+    app.visible("tab.settings", 600.0, 480.0);
+    app.visible("chrome.toggle_orientation", 600.0, 480.0);
+    app.click("chrome.toggle_orientation");
+
+    app.shortcut("Home", false);
+    app.shortcut("Delete", false);
+    assert!(!app.has("nsh-navigation"));
+    assert!(!app.has("nsh-search"));
+    app.core.set_viewport(size(px(530.0), px(310.0)));
+    app.flush();
+    for name in [
+        "nsh-confirm-title",
+        "nsh-confirm-body",
+        "nsh-cancel",
+        "nsh-confirm",
+    ] {
+        app.visible(name, 530.0, 310.0);
+    }
+    assert!(app.measure("nsh-cancel").page.x.0 < app.measure("nsh-confirm").page.x.0);
+    app.click("nsh-cancel");
+    app.visible("nsh-status", 530.0, 310.0);
+    assert!(app.has("nsh-process-list"));
+}
+
+#[test]
+fn desktop_mount_reaches_shared_history_header_windows_and_disabled_state() {
+    let mut desktop = Desktop::new(720.0, 480.0);
+    desktop.shortcut("alt+7", false);
+    desktop.visible("nsh-history-page", 720.0, 480.0);
+    assert!(
+        desktop
+            .mount
+            .texts
+            .values()
+            .any(|copy| copy.contains(t("history.application.disabled")))
+    );
+    assert!(desktop.has("nsh-history-refresh"));
+    assert!(desktop.has("perf.replay.window.7d"));
+    assert!(!desktop.has("nsh-list"));
+}
+
+#[path = "root_service_tests.rs"]
+mod services;

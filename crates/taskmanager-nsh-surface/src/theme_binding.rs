@@ -10,6 +10,8 @@
 use std::sync::OnceLock;
 
 use nsh_core::element::{AdaptiveColor, Hsla, Tokens};
+use nsh_core::geometry::{Points, px};
+use taskforest_core::config::Config;
 use taskmanager_theme::{
     Color, FONT_MISANS_VF, FONT_ROBOTO_MONO, FontAvailability, FontChoice, FontPreference,
     HighContrast, LightDark, ModePreference, Palette, ResolvedFonts, Skin, Theme, resolve_fonts,
@@ -88,34 +90,68 @@ pub(crate) fn next_font_choice(current: FontChoice, availability: &FontAvailabil
 /// adaptive slots to that palette (the NSH backend resolves a slot by
 /// OS appearance, so a forced choice must not depend on it); System
 /// and unknown tokens keep the adaptive pair.
-fn mode_slots(mode_token: &str) -> (LightDark, LightDark) {
-    match ModePreference::from_config_token(mode_token) {
+fn mode_slots(mode: ModePreference) -> (LightDark, LightDark) {
+    match mode {
         ModePreference::Explicit(mode) => (mode, mode),
         ModePreference::FollowNative => (LightDark::Light, LightDark::Dark),
     }
 }
 
-/// NSH tokens for one skin plus the persisted font tokens, color mode,
-/// and high-contrast axis, resolved against the enumerated host
-/// catalog. All four axes project owner palettes — no forked values.
-#[must_use]
-pub fn tokens_for_skin_fonts(
-    skin: Skin,
-    ui_token: &str,
-    mono_token: &str,
-    mode_token: &str,
-    high_contrast: bool,
-) -> Tokens {
-    let availability = font_availability();
-    let pref = FontPreference::from_config_tokens(ui_token, mono_token, availability);
-    let fonts = resolve_fonts(pref, skin, availability);
-    let (light_mode, dark_mode) = mode_slots(mode_token);
-    build_tokens(
-        &palette_for_fonts(skin, light_mode, fonts, high_contrast),
-        &palette_for_fonts(skin, dark_mode, fonts, high_contrast),
-        fonts.ui,
-        fonts.mono,
-    )
+/// Typed projection of the persisted owner axes. Font family names are data,
+/// not a separator-delimited theme key. Colors are identical for both hosts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppearanceBinding {
+    pub skin: Skin,
+    pub mode: ModePreference,
+    pub high_contrast: bool,
+    ui_font: String,
+    mono_font: String,
+}
+
+/// A cell host uses font metrics supplied by the terminal; only a graphical
+/// host resolves a user-selected system family.
+#[derive(Clone, Copy)]
+pub enum FontBinding {
+    Configured,
+    HostCells,
+}
+
+impl AppearanceBinding {
+    pub(crate) fn from_config(config: &Config) -> Self {
+        Self {
+            skin: Skin::from_config_token(&config.skin).unwrap_or(Skin::Gnome),
+            mode: ModePreference::from_config_token(&config.mode),
+            high_contrast: config.hc,
+            ui_font: config.ui_font.clone(),
+            mono_font: config.mono_font.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn tokens(&self, binding: FontBinding) -> Tokens {
+        let fonts = match binding {
+            FontBinding::Configured => {
+                let availability = font_availability();
+                let pref = FontPreference::from_config_tokens(
+                    &self.ui_font,
+                    &self.mono_font,
+                    availability,
+                );
+                resolve_fonts(pref, self.skin, availability)
+            }
+            FontBinding::HostCells => ResolvedFonts {
+                ui: FONT_MISANS_VF,
+                mono: FONT_ROBOTO_MONO,
+            },
+        };
+        let (light, dark) = mode_slots(self.mode);
+        build_tokens(
+            &palette_for_fonts(self.skin, light, fonts, self.high_contrast),
+            &palette_for_fonts(self.skin, dark, fonts, self.high_contrast),
+            fonts.ui,
+            fonts.mono,
+        )
+    }
 }
 
 fn build_tokens(light: &Palette, dark: &Palette, ui_font: &str, mono_font: &str) -> Tokens {
@@ -130,9 +166,20 @@ fn build_tokens(light: &Palette, dark: &Palette, ui_font: &str, mono_font: &str)
         );
     }
     tokens.set_number("radius", light.control_radius.0);
+    tokens.set_number(PANEL_RADIUS_TOKEN, light.panel_radius.0);
     tokens.set_font("font-sans", ui_font);
     tokens.set_font("font-mono", mono_font);
     tokens
+}
+
+const PANEL_RADIUS_TOKEN: &str = "panel-radius";
+
+pub(crate) fn panel_radius() -> Points {
+    let theme = nsh_base::theme();
+    theme
+        .tokens()
+        .number(PANEL_RADIUS_TOKEN)
+        .map_or(theme.radius, px)
 }
 
 type PalettePick = fn(&Palette) -> Color;
@@ -175,7 +222,11 @@ fn palette_for_fonts(skin: Skin, mode: LightDark, fonts: ResolvedFonts, hc: bool
     } else {
         HighContrast::Off
     };
-    Theme::build(skin, mode, contrast, fonts).palette()
+    // NSH applies focus-visible to the individual mounted node. Bind the
+    // owner ink for that state, not the transparent unfocused GPUI color.
+    Theme::build(skin, mode, contrast, fonts)
+        .with_focus_visible(true)
+        .palette()
 }
 
 /// Owner sRGB color → NSH `Hsla` (hue as a 0..=1 turn, per nsh-core).

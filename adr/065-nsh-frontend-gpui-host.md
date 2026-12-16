@@ -69,6 +69,14 @@ GPUI product pending the parity hard cutover)
    its cell grid and Crossterm transport. Neither product depends on a
    sibling product. The CLI uses the injected host type to check Wayland
    and route tracing, independently of headless text support.
+9. **One component set.** The shared `ui` module defines the NSH navigation,
+   search, status, confirmation, process-command, performance-card and
+   application-history components mounted by both products. Hosts supply
+   layout metrics and capability adapters (for example Canvas vs cell
+   plots); they do not create separate action inventories or copy. The
+   baseline for matching behavior and the visual hierarchy is the actual
+   0.6.2 product source, not the headless frame. Deferred native checks
+   live together under [RECV-0703](../todo/manual.md).
 
 ## Consequences
 

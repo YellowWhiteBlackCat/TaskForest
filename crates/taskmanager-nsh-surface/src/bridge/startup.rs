@@ -57,6 +57,7 @@ pub(super) fn startup_rows(
         .skip(start)
         .take(MAX_ROWS)
         .map(|entry| ListRow {
+            service_status: None,
             anchor: InventoryRowId::from_startup(entry)
                 .and_then(|id| shell.anchor_inventory_row(&id)),
             key: entry.locator.as_str().to_owned(),

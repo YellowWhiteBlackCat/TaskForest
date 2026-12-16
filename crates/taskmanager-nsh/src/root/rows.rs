@@ -119,7 +119,7 @@ pub(super) fn proc_row(table: Table, at: Position) -> impl IntoElement {
                 accepted = session.pick_process_row(&row, ProcessPick::Context);
             });
             if accepted {
-                context.expanded.set(true);
+                context.show_process_menu();
             }
         })
         .on_press(move |event: &PressEvent| {

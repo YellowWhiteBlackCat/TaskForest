@@ -6,9 +6,14 @@ use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
 use nsh_core::keymap::{OverFocused, When};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcessPick, SYSTEM_SECTIONS, ServiceFilter, Session, ViewModel, section_token,
+    PageKind, ProcessPick, SYSTEM_SECTIONS, ServiceFilter, ServiceLogAction, Session, ViewModel,
+    section_token,
 };
+use taskmanager_nsh_surface::ui::navigation::active_page;
+use taskmanager_nsh_surface::ui::search::search_label;
 use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter, page_help};
+
+use taskmanager_nsh_surface::bridge::app_history::HistoryAction;
 
 use super::menu::Menu;
 use super::{Controls, Hit, active_device, inventory};
@@ -39,15 +44,23 @@ impl Controls {
             "delete",
             "f",
             "g",
+            "w",
             "p",
             "l",
             "t",
+            "e",
             "s",
             "shift+s",
+            "shift+up",
+            "shift+down",
+            "m",
             "q",
         ] {
             let mut options = shortcut();
-            options.repeat = matches!(key, "up" | "down" | "pageup" | "pagedown");
+            options.repeat = matches!(
+                key,
+                "up" | "down" | "pageup" | "pagedown" | "shift+up" | "shift+down"
+            );
             if key == "escape" {
                 options.when = When::Always;
             }
@@ -71,12 +84,9 @@ impl Controls {
 
     pub(super) fn begin_search(&self) {
         let model = self.model.get_untracked();
-        if matches!(
-            model.page,
-            PageKind::Applications | PageKind::Services | PageKind::Startup
-        ) && self.menu.get_untracked().is_none()
-            && model.overlay.is_none()
-            && !model.has_panel()
+        if search_label(model.page).is_some()
+            && self.menu.get_untracked().is_none()
+            && self.grid.get_untracked().search_input
         {
             self.editing.set(true);
             self.apply(|session| session.set_search(&model.search_query));
@@ -145,8 +155,9 @@ impl Controls {
                     && *at == model.list_cursor
                     && *page == AppPage::Services
                     && event.clicks == 2
+                    && let Some(anchor) = &row.anchor
                 {
-                    session.open_service_details();
+                    session.open_service_details_for(anchor);
                 }
             }
             _ => {}
@@ -172,12 +183,25 @@ impl Controls {
             return;
         }
         if let Some(menu) = self.menu.get_untracked() {
-            menu.handle(self, &model, key);
+            menu.handle(self, key);
             return;
         }
         if model.has_panel() {
             self.panel(&model, key);
             return;
+        }
+        if model.page == PageKind::AppHistory {
+            let action = match key {
+                "w" => Some(HistoryAction::CycleWindow),
+                "f5" => Some(HistoryAction::Refresh),
+                "pageup" => Some(HistoryAction::PreviousPage),
+                "pagedown" => Some(HistoryAction::NextPage),
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.apply(|session| session.history_action(action));
+                return;
+            }
         }
         match key {
             "tab" | "right" => self.goto(adjacent_page(model.page, true)),
@@ -187,12 +211,11 @@ impl Controls {
             "up" | "down" | "home" | "end" | "pagedown" | "pageup" => self.navigate(&model, key),
             "enter" => self.open(&model),
             "f5" => self.apply(|session| session.request_refresh(model.refresh_request())),
-            "f9" | "delete" if !self.frame.with_untracked(super::Frame::focused) => {}
-            "f9" | "delete" if model.page == PageKind::Applications => {
+            "f9" | "delete"
+                if !self.grid.get_untracked().footer
+                    || !self.frame.with_untracked(super::Frame::focused) => {}
+            "delete" if model.page == PageKind::Applications => {
                 self.apply(Session::request_end_task);
-            }
-            "f9" if model.page == PageKind::Startup && model.list_cursor < model.startup.len() => {
-                self.apply(Session::request_startup_toggle);
             }
             "f9" => {
                 let grid = self.grid.get_untracked();
@@ -200,6 +223,16 @@ impl Controls {
                     self.frame
                         .with_untracked(|frame| Menu::open(&model, frame, grid)),
                 );
+            }
+            "shift+up" | "shift+down" if model.page == PageKind::Applications => {
+                let delta = if key == "shift+up" { -1 } else { 1 };
+                self.apply(|session| session.extend_process_selection_by(delta));
+            }
+            "m" if model.page == PageKind::Applications => {
+                self.apply(Session::toggle_focused_process_mark);
+            }
+            "s" | "shift+s" if model.page == PageKind::Services => {
+                self.apply(|session| session.cycle_service_sort(key != "s"));
             }
             "s" | "shift+s" if model.page == PageKind::Applications => {
                 let sort = if key == "s" { "s" } else { "S" };
@@ -222,16 +255,28 @@ impl Controls {
                 self.apply(Session::dismiss_panel);
             }
             "up" | "down" | "home" | "end" | "pagedown" | "pageup" => self.scroll(key),
-            _ if model.service_details.is_some() => {
-                let action = match key {
-                    "f" => Session::toggle_service_log_follow,
-                    "p" => Session::toggle_service_log_pause,
-                    "l" => Session::cycle_service_log_level,
-                    "t" => Session::cycle_service_log_time,
-                    "f5" => Session::refresh_service_logs,
+            _ if let Some(properties) = &model.properties => {
+                let section = properties.section_selected;
+                let selected = match key {
+                    "left" | "shift+tab" => section.prev(),
+                    "right" | "tab" => section.next(),
+                    "f5" => return self.apply(Session::refresh_process_properties),
                     _ => return,
                 };
-                self.apply(action);
+                self.offset.set(0);
+                self.apply(|session| session.select_process_details_section(selected));
+            }
+            _ if let Some(details) = &model.service_details => {
+                let action = details.logs.controls.iter().find(|control| {
+                    control.enabled
+                        && control.action != ServiceLogAction::Copy
+                        && control.action.key() == key
+                });
+                if let Some(control) = action {
+                    self.apply(|session| {
+                        let _ = session.service_log_action_for(&details.id, control.action);
+                    });
+                }
             }
             _ => {}
         }
@@ -292,13 +337,7 @@ impl Controls {
                     session.navigate_inventory(key, slots);
                 }
             }
-            page => {
-                let rows = inventory(model);
-                let at = step(model.list_cursor, key, slots, rows.len());
-                if let Some(row) = rows.get(at) {
-                    let _ = session.select_list_item(page, at, row);
-                }
-            }
+            PageKind::AppHistory | PageKind::Other => {}
         });
     }
 
@@ -347,24 +386,11 @@ fn step(at: usize, key: &str, page: usize, len: usize) -> usize {
     .min(last)
 }
 
-pub(super) fn page_for(page: PageKind) -> Option<AppPage> {
-    Some(match page {
-        PageKind::Applications => AppPage::Applications,
-        PageKind::Performance => AppPage::Performance,
-        PageKind::Services => AppPage::Services,
-        PageKind::Startup => AppPage::Startup,
-        PageKind::Users => AppPage::Users,
-        PageKind::System => AppPage::System,
-        PageKind::AppHistory => AppPage::AppHistory,
-        PageKind::Other => return None,
-    })
-}
-
 fn adjacent_page(page: PageKind, next: bool) -> AppPage {
     let pages = AppPage::ALL;
     let current = pages
         .iter()
-        .position(|p| Some(*p) == page_for(page))
+        .position(|p| Some(*p) == active_page(page))
         .unwrap_or_default();
     let delta = if next { 1 } else { pages.len() - 1 };
     pages[(current + delta) % pages.len()]

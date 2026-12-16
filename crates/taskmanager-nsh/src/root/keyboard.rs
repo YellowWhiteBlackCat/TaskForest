@@ -2,13 +2,14 @@
 //! editor never bubbles raw keys. Register shortcuts at the window and
 //! leave its normal text edits, focus traversal and IME to the platform.
 
-use super::{ShellUi, chrome::search_label};
+use super::ShellUi;
 use nsh_core::element::KeyEvent;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use taskmanager_application::{AppAction, KeyCode, Modifiers};
+use taskmanager_application::AppAction;
 use taskmanager_nsh_surface::bridge::{PageKind, Session, ViewModel};
-use taskmanager_ui_contract::{page_descriptors, page_key_chord};
+use taskmanager_nsh_surface::ui::search::search_label;
+use taskmanager_shell::page_help;
 
 impl ShellUi {
     pub(super) fn bind_shortcuts(&self) {
@@ -29,28 +30,10 @@ impl ShellUi {
             if blocked.get() {
                 return;
             }
-            for item in page_descriptors() {
-                let Some(chord) = page_key_chord(item.page) else {
-                    continue;
-                };
-                if chord.modifiers != Modifiers::ALT {
-                    continue;
-                }
-                // Convert the shared chord at the adapter boundary; do
-                // not give the renderer a second page ordering.
-                let stroke = match chord.key {
-                    KeyCode::Digit1 => "alt+1",
-                    KeyCode::Digit2 => "alt+2",
-                    KeyCode::Digit3 => "alt+3",
-                    KeyCode::Digit4 => "alt+4",
-                    KeyCode::Digit5 => "alt+5",
-                    KeyCode::Digit6 => "alt+6",
-                    KeyCode::Digit7 => "alt+7",
-                    _ => continue,
-                };
+            for route in page_help() {
                 let page = ui.clone();
-                on_key_with(stroke, global, move |_| {
-                    page.select_page(item.command.action());
+                on_key_with(route.shortcut, global, move |_| {
+                    page.select_page(AppAction::SelectPage(route.page));
                 });
             }
             let alerts = ui.clone();
@@ -105,6 +88,33 @@ impl ShellUi {
                     });
                 }
             }
+            if current == PageKind::Applications {
+                let menu = ui.clone();
+                on_key_with(
+                    "shift+f10",
+                    KeyOptions {
+                        when: When::NotEditing,
+                        ..Default::default()
+                    },
+                    move |_| menu.toggle_process_menu(),
+                );
+                for (stroke, key) in [("shift+up", "ArrowUp"), ("shift+down", "ArrowDown")] {
+                    let table = ui.clone();
+                    on_key_with(
+                        stroke,
+                        KeyOptions {
+                            when: When::NotEditing,
+                            repeat: true,
+                            ..Default::default()
+                        },
+                        move |_| {
+                            table.dispatch(|session| {
+                                session.handle_key(key, false, false, true, false)
+                            })
+                        },
+                    );
+                }
+            }
         });
     }
 
@@ -134,7 +144,11 @@ impl ShellUi {
             self.editing.set(false);
             self.dispatch(Session::finish_search);
         } else if self.expanded.get_untracked() {
-            self.expanded.set(false);
+            if self.page.get_untracked() == PageKind::Applications {
+                self.toggle_process_menu();
+            } else {
+                self.expanded.set(false);
+            }
         } else {
             self.dispatch(|session| session.handle_key("Escape", false, false, false, false));
         }

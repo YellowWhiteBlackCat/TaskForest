@@ -2,9 +2,11 @@
 //! point-size viewport; NSH spends the shared rail, padding and target
 //! decisions once. The body receives only the space left by the chrome.
 
+use nsh_core::geometry::px;
 use nsh_core::{Points, Size};
-use taskmanager_theme::tokens::{RowDensity, UiSize};
+use taskmanager_theme::tokens::{RowDensity, SPACE_6, UiSize};
 use taskmanager_ui_contract::FrontendShape;
+use taskmanager_ui_contract::navigation::NavOrientation;
 use taskmanager_ui_contract::presentation::{
     budget::PageLayoutBudget,
     sizes::{ControlRole, ControlState, DensityPoint, UiSizePoint, resolve_size},
@@ -13,6 +15,7 @@ use taskmanager_ui_contract::presentation::{
 };
 
 use taskmanager_nsh_surface::bridge::ViewModel;
+use taskmanager_nsh_surface::ui::ChromeMetrics;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Frame {
@@ -23,7 +26,11 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub fn for_window(viewport: Size<Points>, model: &ViewModel) -> Self {
+    pub fn for_window(
+        viewport: Size<Points>,
+        model: &ViewModel,
+        orientation: NavOrientation,
+    ) -> Self {
         // The shared host publishes resolved metrics, not a second config
         // decoder. Lift them back to their owner roles for other rungs.
         let size = UiSize::ALL
@@ -52,11 +59,18 @@ impl Frame {
             measurement.hit_target.unwrap_or(measurement.extent)
         };
         let control = target(ControlRole::Tab);
-        let layout = PageLayoutBudget::for_vertical_frame(
-            viewport.width.0,
-            viewport.height.0 - control - BOTTOM_SAFETY_BAND,
-            &bands(FrontendShape::Nsh),
-        );
+        let bands = bands(FrontendShape::Nsh);
+        let page_height = viewport.height.0 - control - BOTTOM_SAFETY_BAND;
+        let layout = match orientation {
+            NavOrientation::Horizontal => PageLayoutBudget::for_viewport(
+                viewport.width.0,
+                page_height - control - SPACE_6.0 * 2.0,
+                &bands,
+            ),
+            NavOrientation::Vertical => {
+                PageLayoutBudget::for_vertical_frame(viewport.width.0, page_height, &bands)
+            }
+        };
         Self {
             layout,
             size,
@@ -65,11 +79,16 @@ impl Frame {
         }
     }
 
-    pub fn labeled(self) -> bool {
-        self.layout.navigation == NavigationPresentation::Labeled
-    }
-
-    pub fn rail_width(self) -> f32 {
-        self.layout.navigation.rail_width() + bands(FrontendShape::Nsh).navigation_horizontal_inset
+    pub fn chrome(self) -> ChromeMetrics {
+        ChromeMetrics {
+            control: px(self.control),
+            icon: px(self.size.icon_size().0),
+            section_font: px(self.size.section_title_font_size().0),
+            status_font: px(self.size.header_font_size().0),
+            padding: px(self.layout.page_padding),
+            rail_width: px(self.layout.navigation.rail_width()
+                + bands(FrontendShape::Nsh).navigation_horizontal_inset),
+            labeled: self.layout.navigation == NavigationPresentation::Labeled,
+        }
     }
 }

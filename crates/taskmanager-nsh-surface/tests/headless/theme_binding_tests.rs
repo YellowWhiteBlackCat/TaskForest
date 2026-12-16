@@ -1,5 +1,5 @@
-use super::{hsla, tokens};
-use taskmanager_theme::{Color, FontAvailability, LightDark, Palette};
+use super::{AppearanceBinding, FontBinding, hsla, tokens};
+use taskmanager_theme::{Color, FontAvailability, LightDark, ModePreference, Palette, Skin};
 
 #[test]
 fn tokens_carry_both_appearances_from_owner_palettes() {
@@ -36,8 +36,6 @@ fn hsla_conversion_covers_primaries_and_grey() {
 
 #[test]
 fn tokens_for_each_skin_resolve_from_its_owner_palette() {
-    use taskmanager_theme::Skin;
-
     for skin in Skin::ALL {
         let bound = super::tokens_for(skin);
         let chart = bound.color("chart-1").expect("chart-1 token is bound");
@@ -50,7 +48,7 @@ fn skin_fonts_resolve_bundled_and_system_choices() {
     use taskmanager_theme::{FONT_MISANS_VF, FontChoice, FontRole, Skin};
 
     let availability = super::font_availability();
-    let bundled = super::tokens_for_skin_fonts(
+    let bundled = tokens_for_skin_fonts(
         Skin::Gnome,
         FontChoice::Bundled.config_token(FontRole::Ui),
         FontChoice::Bundled.config_token(FontRole::Mono),
@@ -61,7 +59,7 @@ fn skin_fonts_resolve_bundled_and_system_choices() {
         bundled.font("font-sans").map(|v| v.as_ref()),
         Some(FONT_MISANS_VF)
     );
-    let system = super::tokens_for_skin_fonts(Skin::Gnome, "system", "system", "System", false);
+    let system = tokens_for_skin_fonts(Skin::Gnome, "system", "system", "System", false);
     assert_eq!(
         system.font("font-sans").map(|v| v.as_ref()),
         Some(availability.resolved_for(Skin::Gnome).ui)
@@ -71,10 +69,8 @@ fn skin_fonts_resolve_bundled_and_system_choices() {
 
 #[test]
 fn forced_color_mode_pins_both_adaptive_slots() {
-    use taskmanager_theme::Skin;
-
     for token in ["Light", "Dark", "EyeForest"] {
-        let bound = super::tokens_for_skin_fonts(Skin::Gnome, "", "", token, false);
+        let bound = tokens_for_skin_fonts(Skin::Gnome, "", "", token, false);
         let background = bound
             .color("background")
             .expect("background token is bound");
@@ -83,7 +79,7 @@ fn forced_color_mode_pins_both_adaptive_slots() {
             "{token} must pin both slots to the forced palette"
         );
     }
-    let adaptive = super::tokens_for_skin_fonts(Skin::Gnome, "", "", "System", false);
+    let adaptive = tokens_for_skin_fonts(Skin::Gnome, "", "", "System", false);
     let background = adaptive
         .color("background")
         .expect("background token is bound");
@@ -92,10 +88,8 @@ fn forced_color_mode_pins_both_adaptive_slots() {
 
 #[test]
 fn high_contrast_axis_changes_owner_palette() {
-    use taskmanager_theme::Skin;
-
-    let plain = super::tokens_for_skin_fonts(Skin::Gnome, "", "", "System", false);
-    let contrast = super::tokens_for_skin_fonts(Skin::Gnome, "", "", "System", true);
+    let plain = tokens_for_skin_fonts(Skin::Gnome, "", "", "System", false);
+    let contrast = tokens_for_skin_fonts(Skin::Gnome, "", "", "System", true);
     let differs = super::BINDINGS.iter().any(|(name, _)| {
         plain.color(name).expect("bound").light != contrast.color(name).expect("bound").light
             || plain.color(name).expect("bound").dark != contrast.color(name).expect("bound").dark
@@ -138,4 +132,55 @@ fn next_font_choice_walks_bundled_system_then_custom_families() {
         super::next_font_choice(FontChoice::System, &bundled_only),
         FontChoice::Bundled
     );
+}
+
+#[test]
+fn focus_ink_and_panel_corner_follow_each_skin_in_both_appearances() {
+    use taskmanager_theme::{HighContrast, ResolvedFonts, Skin, Theme};
+
+    for skin in Skin::ALL {
+        let bound = super::tokens_for(skin);
+        let ring = bound.color("ring").expect("NSH focus ink");
+        let light = Theme::build(
+            skin,
+            LightDark::Light,
+            HighContrast::Off,
+            ResolvedFonts::system_for(skin),
+        )
+        .with_focus_visible(true)
+        .palette();
+        let dark = Theme::build(
+            skin,
+            LightDark::Dark,
+            HighContrast::Off,
+            ResolvedFonts::system_for(skin),
+        )
+        .with_focus_visible(true)
+        .palette();
+        assert_eq!(ring.light, hsla(light.ring));
+        assert_eq!(ring.dark, hsla(dark.ring));
+        assert!(ring.light.a > 0.0 && ring.dark.a > 0.0);
+        assert_eq!(
+            bound.number(super::PANEL_RADIUS_TOKEN),
+            Some(light.panel_radius.0)
+        );
+        assert_eq!(bound.number("radius"), Some(light.control_radius.0));
+    }
+}
+
+fn tokens_for_skin_fonts(
+    skin: Skin,
+    ui_token: &str,
+    mono_token: &str,
+    mode_token: &str,
+    high_contrast: bool,
+) -> nsh_core::element::Tokens {
+    AppearanceBinding {
+        skin,
+        mode: ModePreference::from_config_token(mode_token),
+        high_contrast,
+        ui_font: ui_token.to_owned(),
+        mono_font: mono_token.to_owned(),
+    }
+    .tokens(FontBinding::Configured)
 }

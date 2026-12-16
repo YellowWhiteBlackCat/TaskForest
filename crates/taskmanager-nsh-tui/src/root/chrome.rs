@@ -1,175 +1,125 @@
-//! Terminal chrome uses the shell's route order, labels and bindings.
-//! Keep hit regions, shortcut labels and the input on whole cell rows.
+//! Terminal geometry/keyboard hints for the shared NSH chrome. The terminal
+//! never creates a parallel tab, editor or confirmation tree.
 
-use nsh_core::element::{input, on_key_with};
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{PageKind, Session, ViewModel};
-use taskmanager_shell::{PageHelp, page_help};
+use taskmanager_nsh_surface::bridge::{PageKind, ServiceLogAction, Session, ViewModel};
+use taskmanager_nsh_surface::ui::{
+    navigation::{NavigationLayout, active_page, navigation},
+    review::{self, ReviewLayout},
+    search::{self, SearchField, SearchLayout, search_label},
+    status::{self, HeadingLayout, notice},
+};
 use unicode_width::UnicodeWidthStr;
 
-use super::Controls;
-use super::controls::{page_for, shortcut};
 use super::menu::Menu;
+use super::{Controls, Frame, Grid, menu};
 
 pub(super) fn tabs(controls: Controls, height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let model = controls.model;
-    let pages = page_help();
-    let full = 4 + pages
-        .iter()
-        .map(|page| page.label.width() + 4)
-        .sum::<usize>();
+    let active = computed(move || model.with(|m| active_page(m.page)));
+    let columns = computed(move || grid.get().width);
     when(
         move || grid.get().tabs,
         move || {
-            view()
-                .h(height)
-                .flex_row()
-                .role(AccessibilityRole::Tablist)
-                .child(text("Alt+"))
-                .children(pages.into_iter().map(|page| {
-                    let controls = controls.clone();
-                    let selected = move || model.with(|m| page_for(m.page) == Some(page.page));
-                    view()
-                        .h(height)
-                        .role(AccessibilityRole::Tab)
-                        .label(page.label)
-                        .accessibility_state(move || AccessibilityState {
-                            selected: selected(),
-                            ..AccessibilityState::default()
-                        })
-                        .focusable(false)
-                        .on_press(move |_: &PressEvent| controls.goto(page.page))
-                        .child(
-                            text(move || {
-                                tab_label(page, selected(), grid.get().width.into(), full)
-                            })
-                            .number_of_lines(1),
-                        )
-                }))
+            let controls = controls.clone();
+            navigation(
+                NavigationLayout::Cells { columns, height },
+                active,
+                move |page| controls.goto(page),
+                (),
+            )
         },
     )
 }
 
-fn tab_label(page: PageHelp, selected: bool, width: usize, full: usize) -> String {
-    let number = page.shortcut.strip_prefix("Alt+").unwrap_or(page.shortcut);
-    // Reserve one field for every route even at 20 columns. Once the active
-    // label fits, expand that tab before admitting the rest of the labels.
-    let all = width >= full;
-    let label = all || (selected && width >= 20 + page.label.width());
-    let content = if label {
-        format!("{number} {}", page.label)
-    } else {
-        number.to_owned()
-    };
-    if selected {
-        format!("[{content}]")
-    } else if all {
-        format!(" {content} ")
-    } else {
-        format!(" {content}")
-    }
+pub(super) fn heading(controls: Controls, height: Points) -> impl IntoElement {
+    let grid = controls.grid;
+    let model = controls.model;
+    let page = computed(move || model.with(|m| m.page));
+    let notice = computed(move || model.with(|m| notice(m)));
+    let layout = HeadingLayout::Cells(height);
+    when(
+        move || grid.get().heading,
+        move || {
+            view()
+                .h(height)
+                .flex_row()
+                .min_w_0()
+                .child(status::heading(layout, page, || false))
+                .child(status::status(layout, notice))
+        },
+    )
 }
 
 pub(super) fn search(controls: Controls, height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let model = controls.model;
-    let editing = controls.editing;
+    let state = SearchField {
+        page: computed(move || model.with(|m| m.page)),
+        query: computed(move || model.with(|m| m.search_query.clone())),
+        editing: controls.editing,
+        composing: signal(false),
+        element: element_ref(),
+    };
     when(
         move || grid.get().search,
         move || {
             let change = controls.clone();
             let submit = controls.clone();
             let open = controls.clone();
-            when(
-                move || editing.get(),
-                move || {
-                    let change = change.clone();
-                    let submit = submit.clone();
-                    input()
-                        .h(height)
-                        .auto_focus(true)
-                        .placeholder(move || {
-                            model
-                                .with(|m| match m.page {
-                                    PageKind::Services => t("search.services"),
-                                    PageKind::Startup => t("search.startup"),
-                                    _ => t("search.processes"),
-                                })
-                                .to_owned()
-                        })
-                        .value(move || model.with(|m| m.search_query.clone()))
-                        .on_change(move |value: &str| change.edit(value))
-                        .on_submit(move |_: &str| submit.finish_search(false))
-                },
+            search::search(
+                SearchLayout::Cells(height),
+                state,
+                move |value| change.edit(value),
+                move || open.begin_search(),
+                move || submit.finish_search(false),
             )
-            .otherwise(move || {
-                let open = open.clone();
-                view()
-                    .h(height)
-                    .focusable(false)
-                    .on_press(move |_: &PressEvent| open.begin_search())
-                    .child(
-                        text(move || model.with(|m| format!("/ {}", m.search_query)))
-                            .number_of_lines(1),
-                    )
-            })
         },
+    )
+}
+
+pub(super) fn confirmation(controls: Controls, height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let grid = controls.grid;
+    let frame = controls.frame;
+    let accept = controls.clone();
+    review::confirmation(
+        ReviewLayout::Cells {
+            columns: computed(move || grid.get().width),
+            rows: computed(move || grid.get().body_height),
+            height,
+        },
+        computed(move || model.with(|m| m.overlay.clone())),
+        move || {
+            if frame.with_untracked(|f| f.can_confirm) {
+                accept.apply(Session::confirm_overlay);
+            }
+        },
+        move || controls.apply(Session::dismiss_overlay),
     )
 }
 
 pub(super) fn footer(controls: Controls, height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let frame = controls.frame;
-    let menu = controls.menu;
     let editing = controls.editing;
     let model = controls.model;
+    let open = controls.menu;
     when(
         move || grid.get().footer,
         move || {
             let controls = controls.clone();
-            // Bind y to the mounted, fully visible prompt only. A stale binding
-            // must also fail closed if the terminal just became too small.
             when(
-                move || frame.with(|f| f.can_confirm),
-                move || {
-                    let controls = controls.clone();
-                    on_key_with("y", shortcut(), move |_| {
-                        if frame.with_untracked(|f| f.can_confirm)
-                            && model.with_untracked(|m| m.overlay.is_some())
-                        {
-                            controls.apply(Session::confirm_overlay);
-                        }
-                    });
-                    text(format!(
-                        "y {} · Esc {}",
-                        t("common.confirm"),
-                        t("common.cancel")
-                    ))
-                    .h(height)
-                    .number_of_lines(1)
-                },
+                move || open.with(Option::is_some),
+                move || menu::element(controls.clone(), height),
             )
             .otherwise(move || {
                 text(move || {
                     let model = model.get();
                     let grid = grid.get();
-                    frame.with(|frame| {
-                        if let Some(menu) = menu.get() {
-                            return menu
-                                .hint(&model, frame, grid)
-                                .unwrap_or_else(|| "Esc".to_owned());
-                        }
-                        let actions = Menu::open(&model, frame, grid).is_some();
-                        hints(
-                            &model,
-                            editing.get(),
-                            actions,
-                            frame.focused(),
-                            grid.width.into(),
-                        )
-                    })
+                    frame.with(|frame| hints(&model, frame, grid, editing.get()))
                 })
                 .h(height)
                 .number_of_lines(1)
@@ -180,7 +130,8 @@ pub(super) fn footer(controls: Controls, height: Points) -> impl IntoElement {
 
 /// Never truncate an action mid-label. On small terminals the core
 /// commands take priority over secondary shortcuts.
-fn hints(model: &ViewModel, editing: bool, actions: bool, focused: bool, width: usize) -> String {
+fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String {
+    let width = usize::from(grid.width);
     let mut out = String::new();
     let mut add = |key: &str, label: &str| {
         let sep = if out.is_empty() { "" } else { " · " };
@@ -191,55 +142,59 @@ fn hints(model: &ViewModel, editing: bool, actions: bool, focused: bool, width: 
         }
     };
     if model.overlay.is_some() {
-        add("Esc", t("common.cancel"));
-    } else if editing {
+        return String::new();
+    }
+    if editing {
         add("Esc", t("common.clear"));
         add("Enter", t("common.close"));
     } else if model.has_panel() {
-        if model.service_details.is_some() && t("svc.logs_controls").width() <= width {
-            add(t("svc.logs_controls"), "");
-        } else {
-            add("Esc", t("common.close"));
+        add("Esc", t("common.close"));
+        if let Some(details) = &model.service_details {
+            for item in details
+                .logs
+                .controls
+                .iter()
+                .filter(|c| c.enabled && c.action != ServiceLogAction::Copy)
+            {
+                let key = if item.action == ServiceLogAction::Refresh {
+                    "F5"
+                } else {
+                    item.action.key()
+                };
+                add(key, &item.label);
+            }
+        }
+        if model.properties.is_some() {
+            add("←→/Tab", "");
         }
         add("PgUp/PgDn", "");
         add("q", t("tray.quit"));
     } else {
         add("q", t("tray.quit"));
-        if actions {
+        if Menu::available(model, frame, grid) {
             add("F9", t("common.actions"));
         }
-        if matches!(
-            model.page,
-            PageKind::Applications | PageKind::Startup | PageKind::Services
-        ) {
+        if search_label(model.page).is_some() {
             add("/", t("settings.keys_search"));
             if !model.search_query.is_empty() {
                 add("Esc", t("common.clear"));
             }
-            if model.page != PageKind::Startup {
+            let details = frame.focused()
+                && (model.page == PageKind::Applications
+                    || (model.page == PageKind::Services
+                        && model.service_controls.target.is_some()));
+            if details {
                 add("Enter", t("common.details"));
             }
-            if model.page == PageKind::Applications {
-                add("s", t("proc.focus_sort"));
+            if matches!(model.page, PageKind::Applications | PageKind::Services) {
+                add("s/S", t("proc.focus_sort"));
+            }
+            if model.page == PageKind::Applications && frame.focused() {
+                add("m", t("help.binding.mark_batch"));
             }
             add("f", t("proc.status_filter"));
-            if model.page == PageKind::Applications && focused {
-                add("F9", t("proc.end_task"));
-            } else if model.page == PageKind::Startup
-                && focused
-                && let Some(row) = model
-                    .startup
-                    .get(model.list_cursor)
-                    .filter(|row| row.anchor.is_some())
-            {
-                add(
-                    "F9",
-                    if row.enabled {
-                        t("common.disable")
-                    } else {
-                        t("common.enable")
-                    },
-                );
+            if model.page == PageKind::Applications && frame.focused() {
+                add("Delete", t("proc.end_task"));
             }
         }
         if matches!(model.page, PageKind::Performance | PageKind::System) {

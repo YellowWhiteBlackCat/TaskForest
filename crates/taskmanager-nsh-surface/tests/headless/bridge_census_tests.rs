@@ -173,7 +173,8 @@ fn service_details_projects_dependency_facts() {
     let text = session
         .view_model()
         .service_details
-        .expect("open service details projects text");
+        .expect("open service details projects text")
+        .text();
     for target in ["network-online.target", "db.service", "logging.service"] {
         assert!(
             text.contains(target),
@@ -297,12 +298,8 @@ fn service_filter_projects_typed_status_rows() {
         .iter()
         .zip(session.shell.visible_services().iter())
     {
-        assert!(
-            row.detail
-                .starts_with(&format!("{} · ", service.status.as_str())),
-            "row detail opens with the typed status token: {}",
-            row.detail
-        );
+        assert_eq!(row.service_status, Some(service.status));
+        assert_eq!(row.detail, service.description);
         assert_eq!(row.title, service.name);
     }
     session.set_service_filter(ServiceFilter::Failed);
@@ -310,15 +307,16 @@ fn service_filter_projects_typed_status_rows() {
     assert_eq!(model.service_filter, "failed");
     assert_eq!(model.services.len(), 1);
     assert!(model.services[0].title.contains("demo-failed.service"));
-    assert!(model.services[0].detail.starts_with("Failed"));
+    assert!(
+        model.services[0].service_status
+            == Some(taskforest_core::core::services::ServiceStatus::Failed)
+    );
     session.set_service_filter(ServiceFilter::Active);
     let model = session.view_model();
     assert_eq!(model.services.len(), 3);
     assert!(
-        model
-            .services
-            .iter()
-            .all(|row| row.detail.starts_with("Active"))
+        model.services.iter().all(|row| row.service_status
+            == Some(taskforest_core::core::services::ServiceStatus::Active))
     );
     session.set_service_filter(ServiceFilter::All);
     assert_eq!(session.view_model().services.len(), 5);
@@ -359,7 +357,8 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     let keys = [
         "common.name",
         "common.description",
@@ -418,7 +417,8 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     let requires_line = text
         .lines()
         .find(|line| line.starts_with(&format!("{}:", t("svc.requires"))))
@@ -440,170 +440,6 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
 }
 
 #[test]
-fn service_log_stream_opens_renders_entries_and_controls() {
-    use crate::bridge::ServiceLogCopyFeedback;
-    use crate::bridge::service_details::service_logs_export_file_name;
-    use std::time::SystemTime;
-    use taskforest_core::core::DiagnosticBundleErrorKind;
-    use taskforest_core::core::services::{
-        ServiceLogEntry, ServiceLogLevel, ServiceLogLevelFilter, ServiceLogQuery,
-        ServiceLogStreamSnapshot, ServiceLogStreamState, ServiceLogTimeFilter,
-    };
-    use taskforest_core::core::time::unix_millis;
-    use taskmanager_application::i18n::t;
-    let mut session = Session::demo();
-    session.act(AppAction::SelectPage(AppPage::Services));
-    session.open_service_details();
-    assert!(
-        session.shell.service_log.is_some(),
-        "opening details opens the shell-owned log stream"
-    );
-    let text = session
-        .view_model()
-        .service_details
-        .expect("service details projects");
-    assert!(text.contains(t("svc.logs")), "logs heading:\n{text}");
-    assert!(
-        [
-            t("svc.logs_empty"),
-            t("svc.logs_loading"),
-            t("svc.logs_failed")
-        ]
-        .iter()
-        .any(|line| text.contains(line)),
-        "empty stream renders one typed state line:\n{text}"
-    );
-
-    let service_id = session
-        .shell
-        .service_log
-        .as_ref()
-        .and_then(|open| open.service_id().cloned())
-        .expect("open stream target");
-    let now_ms = unix_millis(SystemTime::now());
-    let query = ServiceLogQuery {
-        service_id: service_id.clone(),
-        level: ServiceLogLevelFilter::All,
-        time: ServiceLogTimeFilter::All,
-        after_cursor: None,
-    };
-    let entries = vec![
-        ServiceLogEntry {
-            cursor: "c1".to_owned(),
-            realtime_timestamp_micros: Some(now_ms * 1000),
-            priority: Some(6),
-            level: ServiceLogLevel::Info,
-            message: "hello-log".to_owned(),
-        },
-        ServiceLogEntry {
-            cursor: "c2".to_owned(),
-            realtime_timestamp_micros: Some(now_ms * 1000),
-            priority: Some(3),
-            level: ServiceLogLevel::Error,
-            message: "bad-thing".to_owned(),
-        },
-    ];
-    let snapshot = ServiceLogStreamSnapshot {
-        state: ServiceLogStreamState::from_query_entries(&query, entries),
-        query,
-    };
-    session
-        .shell
-        .service_log
-        .as_mut()
-        .expect("open stream")
-        .feed
-        .apply_at(snapshot, now_ms);
-    let text = session
-        .view_model()
-        .service_details
-        .expect("service details projects");
-    assert!(text.contains("[Info] hello-log"), "info line:\n{text}");
-    assert!(text.contains("[Error] bad-thing"), "error line:\n{text}");
-
-    // Copy text joins the visible lines; no feedback shows initially.
-    assert_eq!(
-        session.service_log_copy_text(now_ms * 1000),
-        Some("[Info] hello-log\n[Error] bad-thing".to_owned())
-    );
-    assert!(
-        session.view_model().service_log_copy_feedback.is_none(),
-        "no copy outcome is pending"
-    );
-    session.set_service_log_copy_feedback(Some(ServiceLogCopyFeedback::Copied));
-    let text = session
-        .view_model()
-        .service_details
-        .expect("service details projects");
-    assert!(
-        text.contains(t("hint.copied")),
-        "copied feedback appends after the log section:\n{text}"
-    );
-    assert_eq!(
-        session.view_model().service_log_copy_feedback.as_deref(),
-        Some(t("hint.copied"))
-    );
-
-    session.toggle_service_log_pause();
-    assert!(session.view_model().service_log_paused);
-    session.toggle_service_log_follow();
-    assert!(!session.view_model().service_log_follow);
-    session.cycle_service_log_level();
-    assert!(
-        session.view_model().service_log_copy_feedback.is_none(),
-        "changing the visible filter clears stale copy feedback"
-    );
-    assert_eq!(
-        session.view_model().service_log_level_label,
-        t("svc.logs_level_errors")
-    );
-    session.cycle_service_log_time();
-    assert_eq!(
-        session.view_model().service_log_time_label,
-        t("svc.logs_time_hour")
-    );
-    session.refresh_service_logs();
-    assert!(
-        session.shell.service_log.is_some(),
-        "refresh keeps the stream open"
-    );
-    // Export in demo: no diagnostic runtime installed, honest failure.
-    assert_eq!(
-        service_logs_export_file_name("My Service!"),
-        "taskmanager-My-Service--logs.json"
-    );
-    session.export_service_logs(now_ms * 1000);
-    let expected_notice = format!(
-        "{}: {}",
-        t("svc.logs_export_failed"),
-        DiagnosticBundleErrorKind::Unavailable.stable_code()
-    );
-    assert_eq!(
-        session.view_model().service_log_export_notice.as_deref(),
-        Some(expected_notice.as_str())
-    );
-    let text = session
-        .view_model()
-        .service_details
-        .expect("service details projects");
-    assert!(
-        text.contains(&expected_notice),
-        "export notice renders:\n{text}"
-    );
-    session.close_service_details();
-    assert!(session.shell.service_log.is_none());
-    assert!(session.view_model().service_details.is_none());
-    // Empty feed export reports nothing-to-export (GPUI notice).
-    session.open_service_details();
-    session.export_service_logs(now_ms * 1000);
-    assert_eq!(
-        session.view_model().service_log_export_notice.as_deref(),
-        Some(t("svc.logs_nothing_to_export"))
-    );
-    session.close_service_details();
-}
-
-#[test]
 fn process_menu_actions_copy_fields_and_batch_gates() {
     use crate::bridge::ProcCopyField;
     use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
@@ -612,14 +448,11 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
     let mut session = Session::demo();
     let first = session.view_model().rows[0].clone();
 
-    let (name_text, what) = session.selected_process_copy_text(ProcCopyField::Name);
-    assert_eq!(what, "name");
+    let name_text = session.selected_process_copy_text(ProcCopyField::Name);
     assert_eq!(name_text.as_deref(), Some(first.name.as_str()));
-    let (pid_text, what) = session.selected_process_copy_text(ProcCopyField::Pid);
-    assert_eq!(what, "PID");
+    let pid_text = session.selected_process_copy_text(ProcCopyField::Pid);
     assert_eq!(pid_text.as_deref(), Some(first.pid.to_string().as_str()));
-    let (cmdline_text, what) = session.selected_process_copy_text(ProcCopyField::Cmdline);
-    assert_eq!(what, "command line");
+    let cmdline_text = session.selected_process_copy_text(ProcCopyField::Cmdline);
     assert!(
         cmdline_text.is_some(),
         "demo row carries a command line to copy"
@@ -1004,7 +837,8 @@ fn service_details_render_failure_diagnosis_and_restart_count() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     for needle in [
         format!("{}: core-dump", t("svc.result")),
         format!("{}: 4", t("svc.restarts")),

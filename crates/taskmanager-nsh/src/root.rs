@@ -6,7 +6,7 @@
 //! buttons submit shell actions through the same session. Demo mode
 //! binds the shell fixture and performs no host I/O.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use nsh_base::theme;
 use nsh_core::FontSmoothing;
@@ -16,7 +16,7 @@ use nsh_core::geometry::{Length, px};
 use nsh_core::prelude::*;
 use taskforest_core::core::config::TEXT_RENDERING_GRAYSCALE;
 use taskmanager_application::i18n::t;
-use taskmanager_theme::Skin;
+use taskmanager_ui_contract::navigation::NavOrientation;
 
 mod bars;
 mod charts;
@@ -39,12 +39,15 @@ use bars::{
     smart_details_bar,
 };
 use frame::Frame;
-use run_bars::{affinity_bar, diagnostic_bar, dialog_bar, first_run_bar, run_task_bar};
+use run_bars::{affinity_bar, diagnostic_bar, first_run_bar, run_task_bar};
 use settings_bar::settings_bar;
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcRow, Session, SharedSession, ViewModel, borrow_session,
+    PageKind, ProcRow, ProcessActionMenu, Session, SharedSession, ViewModel, borrow_session,
 };
-use taskmanager_nsh_surface::theme_binding::{tokens_for, tokens_for_skin_fonts};
+use taskmanager_nsh_surface::theme_binding::FontBinding;
+use taskmanager_nsh_surface::ui::lifecycle::{
+    apply_session, bind_appearance, drive_session, mount_session,
+};
 
 static DEMO_MODE: OnceLock<bool> = OnceLock::new();
 
@@ -69,43 +72,6 @@ fn smoothing_for(token: &str) -> FontSmoothing {
     }
 }
 
-thread_local! {
-    /// Skin token currently applied to the NSH token set (engine thread).
-    static APPLIED_SKIN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
-}
-
-/// Rebind NSH tokens from the owner palette when the persisted
-/// `skin|ui_font|mono_font|mode|hc` theme key changes (launch default
-/// is the Gnome binding in `lib`).
-fn apply_skin(token: &str) {
-    APPLIED_SKIN.with(|applied| {
-        let mut applied = applied.borrow_mut();
-        if applied.as_str() != token {
-            *applied = token.to_owned();
-            let mut parts = token.split('|');
-            let skin = parts
-                .next()
-                .and_then(Skin::from_config_token)
-                .unwrap_or(Skin::Gnome);
-            let ui_font = parts.next().unwrap_or_default();
-            let mono_font = parts.next().unwrap_or_default();
-            let mode = parts.next().unwrap_or_default();
-            let high_contrast = parts.next() == Some("1");
-            if token.contains('|') {
-                set_tokens(tokens_for_skin_fonts(
-                    skin,
-                    ui_font,
-                    mono_font,
-                    mode,
-                    high_contrast,
-                ));
-            } else {
-                set_tokens(tokens_for(skin));
-            }
-        }
-    });
-}
-
 /// Republish the session projection into the model and row signals.
 pub(super) fn publish(
     session: &SharedSession,
@@ -113,8 +79,15 @@ pub(super) fn publish(
     rows: Signal<Vec<ProcRow>>,
     search: Signal<String>,
 ) {
-    let fresh = borrow_session(session).view_model();
-    apply_skin(&fresh.theme_key);
+    set_projection(apply_session(session, |_| {}), model, rows, search);
+}
+
+fn set_projection(
+    fresh: ViewModel,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) {
     batch(|| {
         rows.set(if fresh.page == PageKind::Applications {
             fresh.rows.clone()
@@ -129,14 +102,7 @@ pub(super) fn publish(
 /// Root surface of the NSH product.
 #[component]
 pub fn TaskForestRoot() -> impl IntoElement {
-    let demo = demo_mode();
-    let session: SharedSession = std::rc::Rc::new(std::cell::RefCell::new(if demo {
-        Session::demo()
-    } else {
-        Session::live_or_failed()
-    }));
-    let initial = borrow_session(&session).view_model();
-    apply_skin(&initial.theme_key);
+    let (session, initial) = mount_session(demo_mode());
     let smoothing = smoothing_for(&initial.text_rendering);
     let rows = signal(if initial.page == PageKind::Applications {
         initial.rows.clone()
@@ -145,22 +111,14 @@ pub fn TaskForestRoot() -> impl IntoElement {
     });
     let search = signal(initial.search_query.clone());
     let model = signal(initial);
-    if borrow_session(&session).live_enabled() {
-        let tick_session = session.clone();
-        let tick_model = model;
-        let tick_rows = rows;
-        let tick_search = search;
-        spawn(async move {
-            loop {
-                timer(std::time::Duration::from_secs(1)).await;
-                {
-                    let mut guard = borrow_session(&tick_session);
-                    guard.drain();
-                }
-                publish(&tick_session, tick_model, tick_rows, tick_search);
-            }
-        });
-    }
+    bind_appearance(
+        move || model.with(|vm| vm.appearance.clone()),
+        FontBinding::Configured,
+    );
+    drive_session(&session, move |fresh| {
+        set_projection(fresh, model, rows, search)
+    });
+    let nav_orientation = signal(NavOrientation::default());
     let ui = ShellUi {
         session,
         model,
@@ -170,12 +128,14 @@ pub fn TaskForestRoot() -> impl IntoElement {
         editing: signal(false),
         composing: signal(false),
         page: computed(move || model.with(|vm| vm.page)),
+        nav_orientation,
         frame: computed(move || {
             let viewport = window();
-            model.with(|vm| Frame::for_window(viewport, vm))
+            model.with(|vm| Frame::for_window(viewport, vm, nav_orientation.get()))
         }),
         tools: signal(false),
         expanded: signal(false),
+        process_menu_lease: signal(None),
     };
     provide_context(ui.frame);
     provide_context(CompositionState(ui.composing));
@@ -200,7 +160,7 @@ pub fn TaskForestRoot() -> impl IntoElement {
         .child(
             when(
                 move || model.with(|vm| vm.overlay.is_some()),
-                move || dialog_bar(confirm_ui.clone()),
+                move || confirm_ui.confirmation(),
             )
             .otherwise(move || {
                 let panel = panel_ui.clone();
@@ -227,9 +187,11 @@ struct ShellUi {
     editing: Signal<bool>,
     composing: Signal<bool>,
     page: Memo<PageKind>,
+    nav_orientation: Signal<NavOrientation>,
     frame: Memo<Frame>,
     tools: Signal<bool>,
     expanded: Signal<bool>,
+    process_menu_lease: Signal<Option<Arc<ProcessActionMenu>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -263,8 +225,12 @@ impl ShellUi {
 
     fn dispatch(&self, action: impl FnOnce(&mut Session)) {
         let old_page = self.page.get_untracked();
-        action(&mut borrow_session(&self.session));
-        publish(&self.session, self.model, self.rows, self.search);
+        set_projection(
+            apply_session(&self.session, action),
+            self.model,
+            self.rows,
+            self.search,
+        );
         if self.page.get_untracked() != old_page {
             self.reset_transients();
         }
@@ -278,6 +244,7 @@ impl ShellUi {
         }
         self.composing.set(false);
         self.expanded.set(false);
+        self.process_menu_lease.set(None);
         self.tools.set(false);
     }
 

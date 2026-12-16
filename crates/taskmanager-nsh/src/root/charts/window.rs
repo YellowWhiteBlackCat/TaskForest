@@ -9,8 +9,9 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 
-use super::plot::{Slot, plot_view};
+use super::plot::plot_view;
 use super::publish;
+use taskmanager_nsh_surface::bridge::chart_cards::ChartId;
 
 pub(crate) fn chart_window(
     session: SharedSession,
@@ -66,6 +67,6 @@ pub(crate) fn chart_window(
                             ),
                         ),
                 )
-                .child(plot_view(model, Slot::Detached, || true))
+                .child(plot_view(model, ChartId::Detached, || true))
         })
 }

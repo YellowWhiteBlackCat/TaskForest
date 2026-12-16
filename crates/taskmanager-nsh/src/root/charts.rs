@@ -10,6 +10,9 @@ use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
+use taskmanager_nsh_surface::bridge::chart_cards::{
+    ChartId, ChartTier, PerformanceCharts, selected_family,
+};
 use taskmanager_nsh_surface::bridge::{
     ChartKind, PerfDetailView, ProcRow, SharedSession, ViewModel, borrow_session,
 };
@@ -20,6 +23,7 @@ use taskmanager_shell::presentation::missing_value;
 use taskmanager_ui_contract::FrontendShape;
 use taskmanager_ui_contract::presentation::{
     budget::{PerformancePageBudget, PerformanceSlotRequest},
+    card_width::{CardRowWidthSpec, card_row_columns},
     thresholds::bands,
     vocabulary::{
         DeviceNavigationPresentation, LayoutProfile, PERFORMANCE_STATS_STACK_HEIGHT,
@@ -30,30 +34,12 @@ use taskmanager_ui_contract::presentation::{
 use super::publish;
 use super::sidebar::{device_sidebar, device_strip};
 pub(super) use mini_grid::dashboard_charts;
-use mini_grid::{
-    directory_usage_panel, gpu_engine_rows, partition_panel, per_core_grid, smart_button,
-};
-use plot::{Slot, plot_view};
+use mini_grid::{directory_usage_panel, partition_panel, smart_button};
+use plot::plot_view;
 pub(super) use window::chart_window;
 
-fn selected_kind(model: &ViewModel) -> &str {
-    // An absent detail can mean a removed device. Never relabel CPU as it.
-    model
-        .perf_detail
-        .as_ref()
-        .and_then(|detail| detail.key.split(':').next())
-        .unwrap_or_default()
-}
-
 fn detachable(model: &ViewModel) -> Option<ChartKind> {
-    match selected_kind(model) {
-        "cpu" => Some(ChartKind::Cpu),
-        "memory" => Some(ChartKind::Memory),
-        "disk" => Some(ChartKind::Disk),
-        "network" => Some(ChartKind::Network),
-        "gpu" => Some(ChartKind::Gpu),
-        _ => None,
-    }
+    PerformanceCharts::new(model).detach_kind()
 }
 
 fn page_budget(width: f32, height: f32, sidebar_width: f32) -> PerformancePageBudget {
@@ -213,7 +199,13 @@ fn main_view(
                             move || budget.get().details == PerformanceDetailsPresentation::Hidden,
                             move || detail_view(model),
                         ))
-                        .child(supplement(more_session.clone(), model, rows, search))
+                        .child(supplement(
+                            more_session.clone(),
+                            model,
+                            rows,
+                            search,
+                            budget,
+                        ))
                 },
             )
             .otherwise(move || {
@@ -225,7 +217,7 @@ fn main_view(
                     .gap_2()
                     .flex_col()
                     .child(gpu_selector(selector_session.clone(), model, rows, search))
-                    .child(plot_view(model, Slot::Headline, move || {
+                    .child(plot_view(model, ChartId::Headline, move || {
                         budget.get().vertical.carries_core_stack()
                     }))
                     .child(when(
@@ -236,6 +228,7 @@ fn main_view(
                                 model,
                                 rows,
                                 search,
+                                budget,
                             ))
                         },
                     ))
@@ -244,13 +237,7 @@ fn main_view(
 }
 
 fn has_supplement(vm: &ViewModel) -> bool {
-    Slot::Companion.plot(vm).is_some()
-        || match selected_kind(vm) {
-            "cpu" => !vm.per_core_series.is_empty(),
-            "gpu" => !vm.gpu_engine_series.is_empty(),
-            "disk" => true,
-            _ => false,
-        }
+    selected_family(vm) == "disk" || PerformanceCharts::new(vm).ids().len() > 1
 }
 
 fn supplement(
@@ -258,36 +245,86 @@ fn supplement(
     model: Signal<ViewModel>,
     rows: Signal<Vec<ProcRow>>,
     search: Signal<String>,
+    budget: Memo<PerformancePageBudget>,
 ) -> impl IntoElement {
     view()
         .flex_col()
         .min_w_0()
         .w_full()
         .gap_2()
-        .child(when(
-            move || model.with(|vm| Slot::Companion.plot(vm).is_some()),
-            move || {
-                view()
-                    .flex_col()
-                    .w_full()
-                    .h(px(144.0))
-                    .flex_shrink_0()
-                    .child(
-                        text(move || {
-                            model.with(|vm| {
-                                Slot::Companion.plot(vm).map_or("", |plot| t(plot.label))
-                            })
-                        })
-                        .text_color(move || theme().foreground),
-                    )
-                    .child(plot_view(model, Slot::Companion, || true))
-            },
-        ))
-        .child(per_core_grid(model))
-        .child(gpu_engine_rows(model))
+        .child(chart_group(model, budget, true))
+        .child(chart_group(model, budget, false))
         .child(partition_panel(model))
         .child(directory_usage_panel(session.clone(), model, rows, search))
         .child(smart_button(session, model, rows, search))
+}
+
+fn chart_group(
+    model: Signal<ViewModel>,
+    budget: Memo<PerformancePageBudget>,
+    mini: bool,
+) -> impl IntoElement {
+    let ids = computed(move || {
+        model.with(|vm| {
+            PerformanceCharts::new(vm)
+                .ids()
+                .into_iter()
+                .filter(|id| {
+                    id.tier() != ChartTier::Headline && (id.tier() == ChartTier::Mini) == mini
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    when(
+        move || ids.with(|ids| !ids.is_empty()),
+        move || {
+            let grid = if mini {
+                view().grid().grid_cols(move || {
+                    // NSH chrome measures its own card floor; the contract
+                    // decides how many complete cards the shared slot admits.
+                    let spec = CardRowWidthSpec::plain_grid(140.0, 320.0, 8.0, 4);
+                    let count = card_row_columns(budget.get().main_width, spec);
+                    ids.with(|ids| ids.len().min(count).max(1) as u16)
+                })
+            } else {
+                view().flex_col()
+            };
+            view()
+                .flex_col()
+                .min_w_0()
+                .w_full()
+                .gap_2()
+                .child(when(
+                    move || {
+                        ids.with(|ids| {
+                            ids.first()
+                                .is_some_and(|id| matches!(id, ChartId::GpuEngine(_)))
+                        })
+                    },
+                    || text(t("gpu.per_engine_title")).text_color(move || theme().foreground),
+                ))
+                .child(grid.gap_2().w_full().min_w_0().child(each(
+                    move || ids.get(),
+                    |id: &ChartId| *id,
+                    move |item: ReadSignal<ChartId>, _: ReadSignal<usize>| {
+                        let id = item.get_untracked();
+                        let height = match id.tier() {
+                            ChartTier::Mini => 64.0,
+                            ChartTier::Compact => 96.0,
+                            _ => 144.0,
+                        };
+                        view()
+                            .flex_col()
+                            .min_w_0()
+                            .h(px(height))
+                            .flex_shrink_0()
+                            .child(plot_view(model, id, move || {
+                                id.tier() == ChartTier::Secondary
+                            }))
+                    },
+                )))
+        },
+    )
 }
 
 fn detach_button(

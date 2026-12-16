@@ -3,10 +3,13 @@
 //! The input entry points feed the shared shell routers; consumed pure
 //! transitions are already applied by the shell before returning.
 
-use taskmanager_application::{AppPage, KeyCode, Modifiers, RefreshRequest};
+use std::time::Instant;
+
+use taskmanager_application::{AppAction, AppPage, KeyCode, Modifiers, RefreshRequest};
 use taskmanager_shell::app::search_input::SEARCH_QUERY_MAX;
 use taskmanager_shell::{SearchSlot, ShellKeyEvent, queue_effect};
 
+use super::app_history::HistoryAction;
 use super::{LocalBar, PageKind, Session, ViewModel};
 
 impl ViewModel {
@@ -31,6 +34,19 @@ impl ViewModel {
 }
 
 impl Session {
+    /// Queue a targeted refresh through the shared shell action (the
+    /// source-notice retry affordance, GPUI `request_refresh` parity).
+    pub fn request_refresh(&mut self, request: RefreshRequest) {
+        if self.shell.page() == AppPage::AppHistory {
+            self.history_action(HistoryAction::Refresh);
+            return;
+        }
+        if matches!(request, RefreshRequest::Dashboard) && self.warmup_phase().is_some() {
+            self.warmup_started = Instant::now();
+        }
+        self.act(AppAction::Refresh(request));
+    }
+
     /// The last focused search slot is not necessarily the active page.
     pub(super) fn page_query(&self) -> &str {
         match self.shell.page() {
@@ -106,6 +122,16 @@ impl Session {
             && !self.shell.help_open()
             && !self.shell.suggestions_open();
         let table = content && old_page == AppPage::Applications;
+        if table && shift && !ctrl && !alt && !platform {
+            let delta = match key {
+                "ArrowUp" => -1,
+                "ArrowDown" => 1,
+                _ => 0,
+            };
+            if delta != 0 {
+                return self.extend_process_selection_by(delta);
+            }
+        }
         if modifiers == Modifiers::NONE {
             match key {
                 "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown"

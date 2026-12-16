@@ -1,377 +1,175 @@
-//! Applications process-menu action rows (GPUI `build_proc_menu`
-//! parity, text form): batch verbs, tree end, and the Copy group
-//! under the selected-row action bar.
+//! Point-host placement of the shared ProcessActionMenu. Its ordered
+//! actions, selected identities, permission state, labels and submission
+//! still come from the same NSH surface as the cell-host menu.
+
+use std::sync::Arc;
 
 use nsh_base::theme;
+use nsh_core::geometry::px;
 use nsh_core::prelude::*;
+use taskforest_core::core::failure::FailureKind;
 use taskmanager_application::i18n::t;
-
-use super::{publish, spawn_confirm_dialog};
-#[cfg(target_os = "linux")]
-use taskforest_core::core::process::ProcessSignal;
-use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcCopyField, ProcRow, SharedSession, ViewModel, borrow_session,
+    ProcRow, ProcessAction, ProcessActionAvailability, ProcessActionMenu, ProcessActionOutcome,
+    ProcessCopyStatus, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::process_menu::process_action_button;
 
-/// Applications batch-action button (GPUI process-menu Kill/Suspend/
-/// Resume parity): arms or submits through the shell gate, then
-/// offers the shared confirmation dialog when one is pending.
-fn proc_batch_button(
-    action: ProcessBatchAction,
-    label_key: &'static str,
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    crate::root::action_button()
-        .on_press({
-            let press_session = bar_session.clone();
-            move || {
-                {
-                    let mut guard = borrow_session(&press_session);
-                    guard.request_process_batch(action);
-                }
-                publish(&press_session, bar_model, bar_rows, bar_search);
-                spawn_confirm_dialog(&press_session, bar_model, bar_rows, bar_search);
-            }
-        })
-        .child(text(t(label_key)).text_color(move || theme().foreground))
+use super::publish;
+use crate::root::{Frame, ShellUi};
+
+#[derive(Clone)]
+struct Actions {
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
 }
 
-/// Applications copy-field button (GPUI Win11-TM Copy group parity):
-/// writes the selected field to the platform clipboard and folds the
-/// typed feedback line, or the nothing-to-copy line.
-fn proc_copy_button(
-    field: ProcCopyField,
-    label_key: &'static str,
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    crate::root::action_button()
-        .on_press({
-            let press_session = bar_session.clone();
-            move || {
-                let (copy_text, what) = {
-                    let guard = borrow_session(&press_session);
-                    guard.selected_process_copy_text(field)
+impl Actions {
+    fn run(&self, menu: &ProcessActionMenu, action: ProcessAction) {
+        let result = borrow_session(&self.session).run_process_action(menu, action);
+        publish(&self.session, self.model, self.rows, self.search);
+        if let ProcessActionOutcome::Copy(copy) = result {
+            let host = self.clone();
+            spawn(async move {
+                let answer = set_clipboard_text(copy.text().to_owned()).await;
+                let status = match answer {
+                    ClipboardWrite::Written => ProcessCopyStatus::Written,
+                    ClipboardWrite::Requested => ProcessCopyStatus::Requested,
+                    ClipboardWrite::Failed => ProcessCopyStatus::Failed,
                 };
-                match copy_text {
-                    None => {
-                        borrow_session(&press_session).set_proc_action_feedback(Some(
-                            t("hint.no_process_to_copy").replace("{}", what),
-                        ));
-                        publish(&press_session, bar_model, bar_rows, bar_search);
-                    }
-                    Some(text) => {
-                        let done_session = press_session.clone();
-                        let feedback = format!("{} {what}: {text}", t("hint.copied"));
-                        spawn(async move {
-                            let _ = set_clipboard_text(text).await;
-                            {
-                                let mut guard = borrow_session(&done_session);
-                                guard.set_proc_action_feedback(Some(feedback));
-                            }
-                            publish(&done_session, bar_model, bar_rows, bar_search);
-                        });
-                    }
-                }
-            }
-        })
-        .child(text(t(label_key)).text_color(move || theme().foreground))
-}
+                borrow_session(&host.session).finish_process_copy(&copy, status);
+                publish(&host.session, host.model, host.rows, host.search);
+            });
+        }
+    }
 
-/// Applications batch-history copy button (GPUI process-menu
-/// batch-history export parity): serializes the bounded audit
-/// history as JSON for the platform clipboard, or folds the typed
-/// export-failure line.
-fn proc_batch_history_button(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    crate::root::action_button()
-        .on_press({
-            let press_session = bar_session.clone();
+    fn button(
+        &self,
+        action: ProcessAction,
+        menu: impl Fn() -> Arc<ProcessActionMenu> + Clone + 'static,
+        show_status: bool,
+    ) -> View {
+        let host = self.clone();
+        let model = self.model;
+        let source = menu.clone();
+        let frame = use_context::<Memo<Frame>>();
+        let height = move || px(frame.map_or(0.0, |frame| frame.get().control));
+        let kind = if show_status { "menu" } else { "action" };
+        process_action_button(
+            &format!("nsh-process-{kind}-{}", action.i18n_key()),
             move || {
-                let exported = {
-                    let guard = borrow_session(&press_session);
-                    guard.export_batch_history_text()
-                };
-                match exported {
-                    Ok(text) => {
-                        let done_session = press_session.clone();
-                        let feedback = format!("{}: {}", t("hint.copied"), t("proc.batch_history"));
-                        spawn(async move {
-                            let _ = set_clipboard_text(text).await;
-                            {
-                                let mut guard = borrow_session(&done_session);
-                                guard.set_proc_action_feedback(Some(feedback));
-                            }
-                            publish(&done_session, bar_model, bar_rows, bar_search);
-                        });
-                    }
-                    Err(error) => {
-                        borrow_session(&press_session).set_proc_action_feedback(Some(format!(
-                            "{}: {error}",
-                            t("proc.batch_history_export_failed")
-                        )));
-                        publish(&press_session, bar_model, bar_rows, bar_search);
-                    }
-                }
-            }
-        })
-        .child(text(t("proc.batch_history")).text_color(move || theme().foreground))
-}
-
-/// Linux signal button (GPUI `Send SIG…` group parity; platform-axis
-/// gate only, labels verbatim from GPUI).
-#[cfg(target_os = "linux")]
-fn proc_signal_button(
-    label: &'static str,
-    signal: ProcessSignal,
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    crate::root::action_button()
-        .on_press({
-            let press_session = bar_session.clone();
-            move || {
+                let menu = source();
+                let mut shown = menu.item(action)?.clone();
+                if shown.availability.allows_request()
+                    && !model.with(|value| {
+                        value
+                            .process_menu
+                            .as_ref()
+                            .is_some_and(|now| menu.can_invoke(now, action))
+                    })
                 {
-                    let mut guard = borrow_session(&press_session);
-                    guard.request_process_signal(signal);
+                    shown.availability =
+                        ProcessActionAvailability::Capability(FailureKind::IdentityChanged);
                 }
-                publish(&press_session, bar_model, bar_rows, bar_search);
-            }
-        })
-        .child(text(label).text_color(move || theme().foreground))
+                Some(shown)
+            },
+            move |item| {
+                if show_status && let Some(status) = item.availability.label() {
+                    format!("{} · {status}", item.label)
+                } else {
+                    item.label.clone()
+                }
+            },
+            move |action| host.run(&menu(), action),
+        )
+        .min_h(height)
+        .flex_shrink_0()
+        .justify_center()
+        .px_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .text_color(move || theme().foreground)
+        .disabled_style(|s| s.text_color(move || theme().muted_foreground))
+        .hover(|s| s.bg(move || theme().secondary))
+        .focus_visible(|s| s.border_1().border_color(move || theme().ring))
+    }
 }
 
-/// Batch/tree/copy rows shown when an Applications row is selected.
-pub(crate) fn proc_action_rows(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+/// The persistent, compact desktop landmarks. Its keyed node owns one
+/// exact selection. A click held down through a change cannot hit the
+/// next selection's button even when it has the same caption.
+pub(super) fn primary_process_actions(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
 ) -> impl IntoElement {
-    when(
-        move || {
-            let bound = bar_model.get();
-            bound.page == PageKind::Applications && bound.selected_pid.is_some()
-        },
-        {
-            let press_session = bar_session.clone();
-            let press_model = bar_model;
-            let press_rows = bar_rows;
-            let press_search = bar_search;
-            let feedback_model = bar_model;
-            move || {
-                let tail_row = view()
-                    .flex_row()
-                    .gap_2()
-                    .child(
-                        crate::root::action_button()
-                            .on_press({
-                                let press_session = press_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.request_reveal_selected();
-                                    }
-                                    publish(&press_session, press_model, press_rows, press_search);
-                                }
-                            })
-                            .child(
-                                text(t("proc.open_location"))
-                                    .text_color(move || theme().foreground),
-                            ),
-                    )
-                    .child(
-                        crate::root::action_button()
-                            .on_press({
-                                let press_session = press_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.request_search_online_selected();
-                                    }
-                                    publish(&press_session, press_model, press_rows, press_search);
-                                }
-                            })
-                            .child(
-                                text(t("proc.search_online"))
-                                    .text_color(move || theme().foreground),
-                            ),
-                    );
-                #[cfg(target_os = "linux")]
-                let tail_row = [
-                    ("Send SIGHUP", ProcessSignal::Hangup),
-                    ("Send SIGINT", ProcessSignal::Interrupt),
-                    ("Send SIGUSR1", ProcessSignal::User1),
-                    ("Send SIGUSR2", ProcessSignal::User2),
-                ]
-                .into_iter()
-                .fold(tail_row, |row, (label, signal)| {
-                    row.child(proc_signal_button(
-                        label,
-                        signal,
-                        press_session.clone(),
-                        press_model,
-                        press_rows,
-                        press_search,
-                    ))
-                });
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        view()
-                            .flex_row()
-                            .gap_2()
-                            .child(
-                                crate::root::action_button()
-                                    .on_press({
-                                        let press_session = press_session.clone();
-                                        move || {
-                                            {
-                                                let mut guard = borrow_session(&press_session);
-                                                guard.request_process_tree_end();
-                                            }
-                                            publish(
-                                                &press_session,
-                                                press_model,
-                                                press_rows,
-                                                press_search,
-                                            );
-                                            spawn_confirm_dialog(
-                                                &press_session,
-                                                press_model,
-                                                press_rows,
-                                                press_search,
-                                            );
-                                        }
-                                    })
-                                    .child(
-                                        text(t("proc.end_process_tree"))
-                                            .text_color(move || theme().foreground),
-                                    ),
-                            )
-                            .child(proc_batch_button(
-                                ProcessBatchAction::Kill,
-                                "proc.kill",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::Suspend,
-                                "proc.suspend",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::Resume,
-                                "proc.resume",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::SetPriority(PriorityTier::High),
-                                PriorityTier::High.i18n_key(),
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::SetPriority(PriorityTier::Normal),
-                                PriorityTier::Normal.i18n_key(),
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::SetPriority(PriorityTier::Low),
-                                PriorityTier::Low.i18n_key(),
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_button(
-                                ProcessBatchAction::SetEfficiencyMode(true),
-                                "proc.efficiency_mode",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_batch_history_button(
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            )),
-                    )
-                    .child(
-                        view()
-                            .flex_row()
-                            .gap_2()
-                            .child(proc_copy_button(
-                                ProcCopyField::Name,
-                                "menu.copy_name",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_copy_button(
-                                ProcCopyField::Pid,
-                                "menu.copy_pid",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(proc_copy_button(
-                                ProcCopyField::Cmdline,
-                                "menu.copy_command_line",
-                                press_session.clone(),
-                                press_model,
-                                press_rows,
-                                press_search,
-                            ))
-                            .child(when(
-                                move || feedback_model.get().proc_action_feedback.is_some(),
-                                {
-                                    let shown_model = feedback_model;
-                                    move || {
-                                        text(move || {
-                                            shown_model
-                                                .get()
-                                                .proc_action_feedback
-                                                .clone()
-                                                .unwrap_or_default()
-                                        })
-                                        .text_color(move || theme().foreground)
-                                    }
-                                },
-                            ))
-                            .child(tail_row),
-                    )
+    let host = Actions {
+        session,
+        model,
+        rows,
+        search,
+    };
+    each(
+        move || model.with(|vm| vm.process_menu.clone().into_iter().collect::<Vec<_>>()),
+        |menu: &Arc<ProcessActionMenu>| menu.selection_key(),
+        move |menu: ReadSignal<Arc<ProcessActionMenu>>, _| {
+            let mut buttons = view().flex_row().gap_2().flex_shrink_0();
+            for item in &menu.get_untracked().items {
+                if item.action.primary() {
+                    buttons = buttons.child(host.button(item.action, move || menu.get(), false));
+                }
             }
+            buttons
         },
     )
+}
+
+/// The opened action menu retains its painted lease. A live refresh may
+/// disable an action but never silently swap the list's intended owner.
+pub(in crate::root) fn proc_action_rows(ui: ShellUi) -> impl IntoElement {
+    let host = Actions {
+        session: ui.session,
+        model: ui.model,
+        rows: ui.rows,
+        search: ui.search,
+    };
+    let lease = ui.process_menu_lease;
+    each(
+        move || lease.with(|menu| menu.clone().into_iter().collect::<Vec<_>>()),
+        |menu: &Arc<ProcessActionMenu>| menu.selection_key(),
+        move |menu: ReadSignal<Arc<ProcessActionMenu>>, _| action_groups(&host, menu),
+    )
+}
+
+fn action_groups(host: &Actions, lease: ReadSignal<Arc<ProcessActionMenu>>) -> View {
+    let mut menu_view = view().flex_col().min_w_0().gap_2();
+    let menu = lease.get_untracked();
+    menu_view = menu_view.child(
+        text(format!("{} {} · {}", t("proc.pid"), menu.pid, menu.title))
+            .text_color(move || theme().foreground)
+            .selectable(true),
+    );
+    if menu.selected_count > 1 {
+        menu_view = menu_view.child(
+            text(t("proc.batch_selected").replace("{count}", &menu.selected_count.to_string()))
+                .text_color(move || theme().primary),
+        );
+    }
+    for (group, actions) in menu
+        .items
+        .chunk_by(|a, b| a.group == b.group)
+        .filter_map(|group| Some((group.first()?.group, group)))
+    {
+        let mut band = view().flex_row().flex_wrap().min_w_0().gap_2();
+        for item in actions {
+            band = band.child(host.button(item.action, move || lease.get(), true));
+        }
+        menu_view = menu_view
+            .child(text(t(group.i18n_key())).text_color(move || theme().muted_foreground))
+            .child(band);
+    }
+    menu_view
 }

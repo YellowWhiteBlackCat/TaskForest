@@ -14,6 +14,12 @@ shell fixture and does not start a platform client.
 - This library has no binary, host event loop, GPUI window or terminal
   transport. Each executable injects its own host kind and callbacks into
   `taskmanager-cli`. Backend selection does not depend on text support.
+- `ui` is the shared NSH component set, not a collection of screenshot
+  strings. Both products mount its navigation, search, status, confirmation,
+  process-command, performance-card and application-history components.
+  NSH drives one session tick and binds the same owner palette. The desktop
+  resolves configurable font families; character widths are owned by the
+  terminal. Both hosts use the same command identity and disclosure rules.
 - The shell owns state transitions, provider capability checks, pending
   confirmations and platform effects. The bridge only routes input,
   materializes bounded projections and owns transient presentation state.
@@ -30,6 +36,8 @@ shell fixture and does not start a platform client.
 
 ```text
 src/lib.rs             host-neutral modules
+src/ui.rs + ui/       shared NSH component tree, mount policy and adapters
+src/bridge/app_history.rs window, stored receipt and bounded table rows
 src/bridge.rs          session (shell + platform client) and view model
 src/bridge/actions.rs  bar actions, config intake, command submission
 src/bridge/alert_events.rs alert-event center + read-through state

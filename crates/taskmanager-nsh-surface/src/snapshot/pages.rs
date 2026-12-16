@@ -2,34 +2,20 @@
 
 use taskmanager_application::i18n::t;
 use taskmanager_shell::StartupStatusFilter;
-use taskmanager_shell::presentation::{MISSING_VALUE, observed_precise_percentage};
+use taskmanager_shell::presentation::MISSING_VALUE;
 use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::row_page::page_count;
 
-use super::cells::{one_line, padded};
+use super::cells::{one_line, padded, wrap};
 use super::{Frame, viewport};
+use crate::bridge::chart_cards::{ChartId, ChartRow, Lane, PerformanceCharts};
 use crate::bridge::{
-    ChartUnit, PageKind, SYSTEM_SECTIONS, ServiceFilter, SessionStatus, ViewModel,
-    section_label_key, section_token,
+    PageKind, SYSTEM_SECTIONS, SessionStatus, ViewModel, section_label_key, section_token,
 };
 
 impl Frame {
     pub(super) fn list(&mut self, model: &ViewModel) {
         let (rows, empty) = match model.page {
-            PageKind::Services => {
-                let filter = ServiceFilter::ALL.into_iter().find(|filter| {
-                    *filter != ServiceFilter::All && filter.id_str() == model.service_filter
-                });
-                if let Some(filter) = filter {
-                    self.line(t(filter.label_key()));
-                }
-                let empty = if filter.is_some() || !model.search_query.is_empty() {
-                    t("empty.no_services_match_query")
-                } else {
-                    t("empty.no_services_reported")
-                };
-                (&model.services, empty)
-            }
             PageKind::Startup => {
                 if let Some(notice) = &model.startup_source_notice {
                     self.line(notice);
@@ -49,15 +35,6 @@ impl Frame {
                     self.line(&model.session_status_line);
                 }
                 (&model.sessions, t("users.no_sessions"))
-            }
-            PageKind::AppHistory => {
-                if let Some(status) = &model.history_status {
-                    self.document(status, 0);
-                    if model.history_rows.is_empty() {
-                        return;
-                    }
-                }
-                (&model.history_rows, t("empty.unavailable_title"))
             }
             _ => return,
         };
@@ -127,20 +104,6 @@ impl Frame {
     }
 
     pub(super) fn performance(&mut self, model: &ViewModel, offset: usize) {
-        let cpu = observed_precise_percentage(model.cpu_percent);
-        let mem = observed_precise_percentage(model.mem_used_percent);
-        let cpu_label = t("common.cpu");
-        let mem_label = t("common.memory");
-        let full = format!(
-            "{cpu_label} {cpu} {}   {mem_label} {mem} {}",
-            model.cpu_spark, model.mem_spark
-        );
-        if full.width() <= self.width {
-            self.line(full);
-        } else {
-            self.line(format!("{cpu_label} {cpu} · {mem_label} {mem}"));
-        }
-
         let devices = &model.sidebar_devices;
         let selected = model
             .selected_device
@@ -170,40 +133,66 @@ impl Frame {
             self.push(&format!("{marker} {title}  {first}  {second}"), Some(index));
         }
 
+        let headline = ChartRow::main(ChartId::Headline);
         let Some(detail) = &model.perf_detail else {
-            if model.status != SessionStatus::Waiting {
-                self.line(t("empty.unavailable_title"));
-            }
+            self.chart_line(model, headline);
             return;
         };
         self.line(format!("{}  {}", detail.title, detail.subtitle));
-        if let Some(selector) = &model.gpu_metric {
-            let metric = selector.selected;
-            let value = model.gpu_series.last().map_or_else(
-                || MISSING_VALUE.to_owned(),
-                |&sample| ChartUnit::gpu(metric).format(sample, model.chart_units),
-            );
-            self.line(format!("{}: {value}", t(metric.label_key())));
-        }
+        self.chart_line(model, headline);
         if let Some(vital) = &detail.vital {
             self.line(vital);
         }
         if let Some(footer) = &detail.footer {
             self.line(footer);
         }
-        let mut lines = Vec::new();
+        let mut facts = String::new();
+        use std::fmt::Write;
         for stat in &detail.stats {
-            lines.push(format!(
+            let _ = writeln!(
+                facts,
                 "{}: {}",
                 stat.label(),
                 stat.value().unwrap_or(MISSING_VALUE)
-            ));
+            );
         }
-        for (index, label) in detail.core_labels.iter().enumerate() {
-            lines.push(format!("{} {}: {label}", t("common.cores"), index + 1));
+        for line in model
+            .disk_partition_lines
+            .iter()
+            .chain(&model.disk_usage_lines)
+        {
+            let _ = writeln!(facts, "{line}");
         }
-        lines.extend(model.disk_partition_lines.iter().cloned());
-        lines.extend(model.disk_usage_lines.iter().cloned());
-        self.document(&lines.join("\n"), offset);
+
+        let charts = PerformanceCharts::new(model);
+        let width = self.width;
+        let directions = [Lane::Primary, Lane::Secondary]
+            .into_iter()
+            .filter_map(|lane| {
+                charts
+                    .card(ChartId::Headline)
+                    .filter(|card| card.is_dual())?;
+                Some(ChartRow {
+                    card: ChartId::Headline,
+                    lane: Some(lane),
+                })
+            });
+        let supporting = charts
+            .ids()
+            .into_iter()
+            .filter(|id| *id != ChartId::Headline)
+            .map(ChartRow::main);
+        let chart_lines = directions
+            .chain(supporting)
+            .map(|row| (row.resolve(model, width).text(), Some(row)));
+        self.document_lines(
+            chart_lines.chain(
+                facts
+                    .lines()
+                    .flat_map(|line| wrap(line, width))
+                    .map(|line| (line, None)),
+            ),
+            offset,
+        );
     }
 }

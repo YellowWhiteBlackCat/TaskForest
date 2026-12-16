@@ -5,7 +5,6 @@
 
 use std::time::SystemTime;
 
-use taskforest_core::core::services::{ServiceLogLevelFilter, ServiceLogTimeFilter};
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
@@ -18,15 +17,17 @@ use taskmanager_shell::presentation::trend::{self, TrendSeries};
 use taskmanager_shell::presentation::{latest_samples, uninterruptible_process_summary};
 use taskmanager_shell::saved_views::feedback_text;
 
+use crate::theme_binding::AppearanceBinding;
+
 use super::overlay::overlay_info;
 use super::perf;
 use super::projections::sparkline;
 use super::projections::{
     about_app_text, affinity_text, alerts_data, diagnostic_text, disk_rows_data, help_text,
-    history_data, service_details_text, service_rows,
+    service_rows,
 };
 use super::properties::unit_prefs;
-use super::service_details::{log_level_label, log_time_label};
+use super::service_details::catalog;
 use super::{LocalBar, MAX_ROWS, PageKind, Session, SessionStatus, ViewModel};
 use super::{
     alert_events, alert_rules, cells, columns, devices, hardware_view, health, projections,
@@ -87,7 +88,6 @@ impl Session {
         } else {
             None
         };
-        let (history_status, history_rows) = history_data(&self.history);
         let units = unit_prefs(&self.config_snapshot);
         let properties = self.process_properties(units);
         let columns = self.columns();
@@ -100,20 +100,7 @@ impl Session {
             .then(|| diagnostic_text(self.diag_state.as_ref()));
         let about_app = (self.local_bar == LocalBar::AboutApp).then(about_app_text);
         let help = (self.local_bar == LocalBar::Help).then(help_text);
-        let service_details = (self.local_bar == LocalBar::ServiceDetails).then(|| {
-            let mut text = service_details_text(
-                &self.shell,
-                self.selected_service(),
-                unix_millis(SystemTime::now()) * 1000,
-            );
-            if let Some(feedback) = self.service_log_copy_feedback {
-                text.push_str(&format!("\n{}", t(feedback.label_key())));
-            }
-            if let Some(notice) = &self.service_log_export_notice {
-                text.push_str(&format!("\n{notice}"));
-            }
-            text
-        });
+        let service_details = self.service_details_view(unix_millis(SystemTime::now()) * 1000);
         let affinity = (self.local_bar == LocalBar::Affinity).then(|| {
             match self.shell.process_affinity_state() {
                 ProcessAffinityState::Closed => t("status.waiting_for_snapshot").to_owned(),
@@ -373,7 +360,22 @@ impl Session {
         } else {
             usize::MAX
         };
-        let log_feed = self.shell.service_log.as_ref().map(|open| &open.feed);
+        let services_empty = services.is_empty().then(|| {
+            if store.services.is_none() {
+                t("status.waiting_for_snapshot")
+            } else if self.service_filter != super::ServiceFilter::All
+                || !self.shell.services_query.is_empty()
+            {
+                t("empty.no_services_match_query")
+            } else {
+                t("empty.no_services_reported")
+            }
+        });
+        let service_controls = if self.shell.page() == AppPage::Services {
+            self.service_controls(services.get(list_cursor))
+        } else {
+            Default::default()
+        };
         ViewModel {
             local_bar: self.local_bar,
             status,
@@ -390,20 +392,12 @@ impl Session {
             },
             services,
             service_filter: self.service_filter.id_str().to_owned(),
-            service_log_level_label: log_level_label(
-                log_feed.map_or(ServiceLogLevelFilter::All, |feed| feed.level),
-            )
-            .to_owned(),
-            service_log_time_label: log_time_label(
-                log_feed.map_or(ServiceLogTimeFilter::All, |feed| feed.time),
-            )
-            .to_owned(),
-            service_log_paused: log_feed.is_some_and(|feed| feed.paused),
-            service_log_follow: log_feed.is_some_and(|feed| feed.follow),
-            service_log_copy_feedback: self
-                .service_log_copy_feedback
-                .map(|feedback| t(feedback.label_key()).to_owned()),
-            service_log_export_notice: self.service_log_export_notice.clone(),
+            services_source: catalog::source_notice(
+                store.services_source.as_deref().unwrap_or_default(),
+            ),
+            services_empty,
+            service_sort: self.shell.services_sort,
+            service_controls,
             snapshot_export_notice: self.snapshot_export_notice.clone(),
             startup,
             startup_filter: self.startup_filter.key().to_owned(),
@@ -457,10 +451,9 @@ impl Session {
             list_page,
             list_cursor,
             about,
-            history_rows,
-            history_status,
+            history: self.application_history(units),
             settings,
-            theme_key: projections::theme_key(&self.config_snapshot),
+            appearance: AppearanceBinding::from_config(&self.config_snapshot),
             ui_font_size: projections::ui_font_size(&self.config_snapshot),
             density_line_height: projections::density_line_height(&self.config_snapshot),
             motion_token: self.config_snapshot.motion.clone(),
@@ -489,9 +482,15 @@ impl Session {
             sidebar_edit: self.sidebar_edit,
             chart_capacity,
             chart_units: units,
+            headline_clock: if self.shell.page() == AppPage::Performance {
+                self.headline_clock()
+            } else {
+                Default::default()
+            },
             containers,
             health: health_text,
             properties,
+            process_menu: self.process_menu(),
             alerts,
             alert_rules: (self.local_bar == LocalBar::AlertRules).then(|| {
                 alert_rules::alert_rule_rows(store.alert_center.managed_rules())

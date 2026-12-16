@@ -5,21 +5,21 @@
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::percent::precise_percent_text;
-use taskforest_core::core::time::LocalTimeRulesObservation;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences, format_quantity_f64};
 use taskmanager_application::i18n::t;
 use taskmanager_shell::gpu_chart_metric_gate;
-use taskmanager_shell::presentation::gpu_chart_metric::{
-    GpuChartMetric, GpuChartMetricUnit, gpu_chart_metric_history,
-};
+use taskmanager_shell::presentation::gpu_chart_metric::{GpuChartMetric, GpuChartMetricUnit};
 use taskmanager_shell::presentation::{
-    fan_rpm, finite_max_floored, gpu_display_identity, local_timestamp, megahertz, missing_value,
-    power_w, temperature_c,
+    fan_rpm, finite_max_floored, gpu_display_identity, megahertz, missing_value, power_w,
+    temperature_c,
 };
-use taskmanager_telemetry_store::live_graph::{ChartSeriesQuery, MetricSeries};
 
 use super::Session;
+
+pub mod chart_cards;
+mod clock;
 use super::devices::{DECIMAL_BYTES_PER_MEGABYTE, device_generation};
+pub(crate) use clock::ChartClock;
 
 /// Units of the series as stored, independent of any host's drawing API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,8 +101,7 @@ pub struct ChartDialogInfo {
     /// False when the bound generation vanished or its metric became
     /// unavailable; an empty window then does not mean "still collecting".
     pub target_available: bool,
-    measured_at_ms: Vec<Option<u64>>,
-    local_time_rules: LocalTimeRulesObservation,
+    pub(crate) clock: ChartClock,
 }
 
 impl ChartDialogInfo {
@@ -110,9 +109,7 @@ impl ChartDialogInfo {
     /// a completion time, index or elapsed estimate as the measured instant.
     #[must_use]
     pub fn measured_time(&self, index: usize) -> Option<String> {
-        let stamp = (*self.measured_at_ms.get(index)?)?;
-        self.local_time_rules.rules()?;
-        Some(local_timestamp(stamp, &self.local_time_rules))
+        self.clock.measured_time(index)
     }
 }
 
@@ -135,6 +132,24 @@ pub(super) enum ChartTarget {
 impl BoundDevice {
     fn matches(&self, snapshot: Option<&SystemSnapshot>) -> bool {
         snapshot.and_then(|snap| device_generation(snap, &self.key)) == Some(self.generation)
+    }
+}
+
+impl ChartTarget {
+    fn available(&self, snapshot: Option<&SystemSnapshot>) -> bool {
+        match self {
+            Self::Cpu | Self::Memory => true,
+            Self::Disk(device) | Self::Network(device) => device.matches(snapshot),
+            Self::Gpu(device, metric) => {
+                let gpu = snapshot.and_then(|snap| {
+                    snap.gpu
+                        .iter()
+                        .find(|gpu| gpu.device_id == device.id.as_str())
+                });
+                let gate = gpu_chart_metric_gate(gpu);
+                gate.generation == device.generation && gate.availability.is_available(*metric)
+            }
+        }
     }
 }
 
@@ -193,97 +208,46 @@ impl Session {
 
     pub(super) fn chart_dialog(&self) -> Option<ChartDialogInfo> {
         let target = self.chart.as_ref()?;
-        let snapshot = self.shell.projection().snapshot.as_ref();
-        let history = &self.shell.history;
-        let target_available = match target {
-            ChartTarget::Cpu | ChartTarget::Memory => true,
-            ChartTarget::Disk(device) | ChartTarget::Network(device) => device.matches(snapshot),
-            ChartTarget::Gpu(device, metric) => {
-                let gpu = snapshot.and_then(|snap| {
-                    snap.gpu
-                        .iter()
-                        .find(|gpu| gpu.device_id == device.id.as_str())
-                });
-                let gate = gpu_chart_metric_gate(gpu);
-                gate.generation == device.generation && gate.availability.is_available(*metric)
-            }
-        };
-        let mut measured_at_ms = Vec::new();
-        let mut samples = |query| {
-            let points = history.resolve_series_samples(query).unwrap_or_default();
-            measured_at_ms = points.iter().map(|point| point.measured_at_ms()).collect();
-            points
-                .iter()
-                .map(|point| point.value().unwrap_or(f32::NAN))
-                .collect::<Vec<_>>()
-        };
-        let (kind, title, unit, series) = match target {
+        let (kind, title, unit) = match target {
             ChartTarget::Cpu => (
                 ChartKind::Cpu,
                 t("common.cpu").to_owned(),
                 ChartUnit::Percent,
-                samples(ChartSeriesQuery::host(MetricSeries::CpuUsagePercent)),
             ),
             ChartTarget::Memory => (
                 ChartKind::Memory,
                 t("common.memory").to_owned(),
                 ChartUnit::Percent,
-                samples(ChartSeriesQuery::host(MetricSeries::MemoryUsagePercent)),
             ),
             ChartTarget::Gpu(device, metric) => (
                 ChartKind::Gpu,
                 format!("{} · {}", device.title, t(metric.label_key())),
                 ChartUnit::gpu(*metric),
-                if target_available {
-                    gpu_chart_metric_history(
-                        history,
-                        device.id.as_str(),
-                        device.generation,
-                        *metric,
-                    )
-                } else {
-                    Vec::new()
-                },
             ),
-            ChartTarget::Network(device) | ChartTarget::Disk(device) => {
-                let (kind, metric, family) = match target {
-                    ChartTarget::Disk(_) => (
-                        ChartKind::Disk,
-                        MetricSeries::DiskBytesPerSec,
-                        QuantityFamily::Drive,
-                    ),
-                    _ => (
-                        ChartKind::Network,
-                        MetricSeries::NetworkBytesPerSec,
-                        QuantityFamily::Network,
-                    ),
-                };
-                let series = if target_available {
-                    samples(ChartSeriesQuery::device(
-                        metric,
-                        &device.id,
-                        device.generation,
-                    ))
-                } else {
-                    Vec::new()
-                };
-                (
-                    kind,
-                    device.title.clone(),
-                    ChartUnit::BytesPerSecond(family),
-                    series,
-                )
-            }
+            ChartTarget::Disk(device) => (
+                ChartKind::Disk,
+                device.title.clone(),
+                ChartUnit::BytesPerSecond(QuantityFamily::Drive),
+            ),
+            ChartTarget::Network(device) => (
+                ChartKind::Network,
+                device.title.clone(),
+                ChartUnit::BytesPerSecond(QuantityFamily::Network),
+            ),
         };
+        let points = self.target_points(target);
+        let series = points
+            .iter()
+            .map(|point| point.value().unwrap_or(f32::NAN))
+            .collect::<Vec<_>>();
         Some(ChartDialogInfo {
             kind,
             title,
             unit,
             peak: unit.peak(&series),
-            target_available,
             series,
-            measured_at_ms,
-            local_time_rules: self.local_time_rules.clone(),
+            target_available: target.available(self.shell.projection().snapshot.as_ref()),
+            clock: ChartClock::measured(&points, &self.local_time_rules),
         })
     }
 }

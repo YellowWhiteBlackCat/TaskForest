@@ -4,8 +4,9 @@
 //! still travels the shared shell/platform seams.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
+use taskforest_contract::CapabilityId;
 use taskforest_core::config::Config;
 use taskforest_core::core::alerts::{NotificationPolicy, QuietHours};
 use taskforest_core::core::config::{
@@ -26,7 +27,7 @@ use taskmanager_application::i18n::{
 };
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
-    AppAction, AppPage, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
+    AppAction, CommandLaunchRequest, ConfigDrain, ShellUiActionIntent, TelemetryInterval,
     request_submission_failure,
 };
 use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
@@ -35,16 +36,13 @@ use taskmanager_theme::{FontChoice, FontRole, Skin};
 use super::LocalBar;
 use super::Session;
 use super::service_details::{
-    ServiceLogCopyFeedback, service_logs_export_contents, service_logs_export_file_name,
-    visible_log_lines,
+    service_logs_export_contents, service_logs_export_file_name, visible_log_lines,
 };
 use super::settings_axes::resolve_startup_page;
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
 use taskmanager_application::PlatformEffect;
-use taskmanager_application::{
-    DirectoryUsageRequest, RefreshRequest, ResourceRevealRequest, UrlOpenRequest,
-};
+use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
 #[cfg(target_os = "linux")]
 use taskmanager_shell::ProcessControlAvailability;
 use taskmanager_shell::ProcessStatusFilter;
@@ -86,22 +84,37 @@ impl Session {
 
     /// Toggle whether the feed polls for new entries.
     pub fn toggle_service_log_follow(&mut self) {
-        self.shell.toggle_service_log_follow();
+        if self.log_controls_ready()
+            && self
+                .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .is_none()
+        {
+            self.shell.toggle_service_log_follow();
+        }
     }
 
     /// Toggle the open feed between running and paused.
     pub fn toggle_service_log_pause(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
         self.shell.toggle_service_log_paused();
     }
 
     /// Cycle the open feed's level filter.
     pub fn cycle_service_log_level(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
         self.shell.cycle_service_log_level();
         self.service_log_copy_feedback = None;
     }
 
     /// Cycle the open feed's time filter.
     pub fn cycle_service_log_time(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
         self.shell.cycle_service_log_time();
         self.service_log_copy_feedback = None;
     }
@@ -111,11 +124,6 @@ impl Session {
     pub fn service_log_copy_text(&self, now_micros: u64) -> Option<String> {
         self.selected_log_service()?;
         visible_log_lines(&self.shell, now_micros).map(|lines| lines.join("\n"))
-    }
-
-    /// Record the transient copy-outcome feedback line state.
-    pub fn set_service_log_copy_feedback(&mut self, feedback: Option<ServiceLogCopyFeedback>) {
-        self.service_log_copy_feedback = feedback;
     }
 
     /// Export the visible log entries as pretty JSON through the
@@ -186,7 +194,11 @@ impl Session {
     /// Queue at most one incremental stream follow per second while the
     /// details bar is open (called from the drain tick, never rendering).
     pub fn poll_service_log_follow(&mut self) {
-        if self.local_bar != LocalBar::ServiceDetails {
+        if !self.log_controls_ready()
+            || self
+                .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .is_some()
+        {
             return;
         }
         let effect = self.shell.poll_service_log(unix_millis(SystemTime::now()));
@@ -197,15 +209,16 @@ impl Session {
     /// and request its insight facets (refresh path de-duplicates while
     /// a collection for the same target is already running).
     pub fn open_properties(&mut self) {
-        if self.shell.pending_confirmation().is_some() || self.failed.is_some() {
+        if !self.process_table_active() || self.focused_process().is_none() || self.failed.is_some()
+        {
             return;
         }
         if self.local_bar != LocalBar::None {
             self.dismiss_panel();
         }
+        self.details_section = Default::default();
         self.act(AppAction::OpenProperties);
-        let effect = self.shell.request_properties_process_insights();
-        self.queue(effect);
+        self.refresh_process_properties();
     }
 
     /// Close the shared ProcessProperties surface.
@@ -241,15 +254,6 @@ impl Session {
     /// the section lives in the window's dashboard state there).
     pub fn set_system_section(&mut self, section: SystemPageSection) {
         self.system_section = section;
-    }
-
-    /// Queue a targeted refresh through the shared shell action (the
-    /// source-notice retry affordance, GPUI `request_refresh` parity).
-    pub fn request_refresh(&mut self, request: RefreshRequest) {
-        if matches!(request, RefreshRequest::Dashboard) && self.warmup_phase().is_some() {
-            self.warmup_started = Instant::now();
-        }
-        self.act(AppAction::Refresh(request));
     }
 
     /// Open the frontend-local System Health surface.
@@ -340,6 +344,7 @@ impl Session {
         if !self.show_bar(LocalBar::Affinity) {
             return;
         }
+        self.affinity_draft.clear();
         let effect = self.shell.request_process_affinity();
         self.queue(effect);
     }
@@ -353,35 +358,6 @@ impl Session {
     /// Store the affinity draft (`"0,2,4"`) from its text widget.
     pub fn set_affinity_draft(&mut self, text: &str) {
         self.affinity_draft = text.to_owned();
-    }
-
-    /// Queue the affinity write for the parsed draft; an empty parse is a
-    /// no-op (the shell keeps the last accepted editor state).
-    pub fn apply_affinity(&mut self) {
-        let cpus: Vec<u32> = self
-            .affinity_draft
-            .split(',')
-            .filter_map(|part| part.trim().parse().ok())
-            .collect();
-        if cpus.is_empty() {
-            return;
-        }
-        let effect = self.shell.request_process_affinity_control(cpus);
-        self.queue(effect);
-    }
-
-    /// Enable or disable continuous history recording (Settings-owned
-    /// preference; the shell sink follows the runtime capability).
-    pub fn set_history_persistence(&mut self, enabled: bool) {
-        self.history.request(enabled);
-        let sink = self.history.record_sink();
-        self.shell.set_history_persistence_sink(sink);
-    }
-
-    pub(super) fn open_history_if_needed(&mut self) {
-        if self.shell.page() == AppPage::AppHistory && self.history.is_active() {
-            self.history.open_replay();
-        }
     }
 
     /// Fold pending owner-configuration publications into runtime
@@ -612,18 +588,13 @@ impl Session {
         self.shell.request_process_tree_end(identity);
     }
 
-    /// The selected process field for a Copy action, with GPUI's
-    /// feedback noun; `None` when no exact row is selected.
-    pub fn selected_process_copy_text(
-        &self,
-        field: super::ProcCopyField,
-    ) -> (Option<String>, &'static str) {
-        let text = self.focused_process().map(|item| match field {
+    /// The selected process field, only for the typed clipboard action.
+    pub(super) fn selected_process_copy_text(&self, field: super::ProcCopyField) -> Option<String> {
+        self.focused_process().map(|item| match field {
             super::ProcCopyField::Name => item.name.clone(),
             super::ProcCopyField::Pid => item.pid.to_string(),
             super::ProcCopyField::Cmdline => item.cmdline.clone(),
-        });
-        (text, field.what())
+        })
     }
 
     /// Frozen exact identity of the selected row (menu-action target

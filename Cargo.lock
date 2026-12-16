@@ -11304,6 +11304,7 @@ name = "taskmanager-nsh-surface"
 version = "0.7.0"
 dependencies = [
  "fontdb 0.23.0",
+ "nsh-base",
  "nsh-core",
  "serde_json",
  "taskforest-contract",
@@ -11311,6 +11312,7 @@ dependencies = [
  "taskmanager-app-host",
  "taskmanager-application",
  "taskmanager-assets",
+ "taskmanager-icons",
  "taskmanager-shell",
  "taskmanager-telemetry-store",
  "taskmanager-theme",

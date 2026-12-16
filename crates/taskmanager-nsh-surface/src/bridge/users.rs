@@ -30,6 +30,7 @@ pub(super) fn session_rows(shell: &ShellApp, start: usize) -> Vec<ListRow> {
         .skip(start)
         .take(MAX_ROWS)
         .map(|session| ListRow {
+            service_status: None,
             anchor: InventoryRowId::from_session(session)
                 .and_then(|id| shell.anchor_inventory_row(&id)),
             key: format!(

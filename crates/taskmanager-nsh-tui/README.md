@@ -20,8 +20,8 @@ cargo run --locked -p taskmanager-nsh-tui -- --snapshot 80 24
 ## Boundary
 
 The [shared NSH surface](../taskmanager-nsh-surface/README.md) owns
-`Session`, the projected rows, action requests, and bounded text and hit
-planning. The NSH desktop and terminal products use the same demo, shell,
+`Session`, the projected rows, action requests, shared NSH chrome and chart
+components, and bounded text and hit planning. The NSH desktop and terminal products use the same demo, shell,
 live app-host and snapshot renderer. This crate owns the cell-scale NSH
 root, input bindings and terminal lifetime. Ratatui supplies the grid;
 Crossterm supplies input and terminal modes. The official NSH `AppView` and
@@ -43,22 +43,29 @@ interactive tab and command bars.
 | ↑ / ↓, wheel, Home / End | Select a row, device or System section. Click a listed item to select it. |
 | PgUp / PgDn | Page through a list or scroll the details document. Device and System headings stay fixed. |
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
-| s / Shift+S | Cycle the Apps sort column or reverse the direction. |
+| s / Shift+S | Cycle the Apps or Services sort column or reverse the direction. |
 | f | Cycle the status filter on Apps, Services or Startup. |
-| Ctrl/Cmd-click, Shift-click | Toggle or extend a process selection if the terminal reports modifiers. |
-| Enter | Open process properties or service details; on Performance or System advance to the next device or section. |
+| m, Shift+↑ / Shift+↓ | Toggle the focused mark or extend the process selection by keyboard. Ctrl/Cmd-click or Shift-click does the same with the mouse. |
+| Enter | Open process properties or service details; on Performance or System advance to the next device or section. In properties, Left/Right or Tab/Shift+Tab choose Overview, Performance, Command or Insights. |
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
-| F5 | Request a refresh. In service details, refresh logs; f/p/l/t change follow, pause, level and time. |
-| F9 | Review ending selected processes (also Delete), changing a startup entry, or a Services / Users action. |
+| w, F5, PgUp / PgDn in History | Choose a replay window, refresh the selected window, or page through accepted rows when history is enabled. |
+| F5 | Request a refresh. In service details, enabled f/p/l/t/e controls follow, pause, filter and export logs. |
+| F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
 | q, Ctrl+C | Quit outside text editing and pending confirmations; Ctrl+C always exits, including from an input. |
 
-On Services and Users, F9 opens an action selector in the footer only for
-an identified target. Use ← / → to choose and Enter to request a separate
-confirmation. Only **y** on a fully displayed confirmation goes through
-the shared confirmation gate. If the target or actions cannot fit, cancel
-with Esc or enlarge the terminal. No service, startup, session or process
-control is submitted by this product directly.
+The Apps, Services, Startup and Users action menus use a single
+footer selector for a visible, identified target. Use ← / → to choose
+and Enter to request the action. The shell opens a separate confirmation
+for destructive or batch requests that require one. **y** or the explicit
+confirmation button works only when the entire frozen prompt fits.
+Esc cancels without discarding the current filter or selection.
+A shortened label cannot be used to submit an action.
+
+Process actions and service lifecycle actions come from the shared NSH
+projection. Clipboard copy, the affinity editor and direct signal controls
+are not available in this terminal host. Confirmed effects are dispatched
+through the existing shell and app-host ports, not by the terminal.
 
 While the first complete telemetry frame is pending, the title explains
 a delay after five seconds. After fifteen seconds, F5 on Performance
@@ -67,9 +74,9 @@ as current values. Other inventory pages keep their own refresh targets.
 
 Small screens progressively omit labels, secondary hints and columns.
 This is not a graphical window capture: charts use compact text and
-history glyphs. Detached windows, desktop settings and OS tray integration
-are not terminal features. Local terminal shortcuts can take precedence
-over Alt or mouse modifiers.
+history glyphs from the shared chart slots. Detached windows, desktop
+settings and OS tray integration are not terminal features. Local terminal
+shortcuts can take precedence over Alt or mouse modifiers.
 
 ```bash
 cargo nextest run --locked -p taskmanager-nsh-tui -p taskmanager-nsh-surface -j 4

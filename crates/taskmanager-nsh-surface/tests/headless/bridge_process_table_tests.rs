@@ -58,7 +58,7 @@ fn keyboard_and_clicks_reach_pages_beyond_the_frame_budget() {
     assert!(session.select_process_row(seventh));
     assert_eq!(session.view_model().selected_pid, Some(seventh.pid));
     assert_eq!(
-        session.selected_process_copy_text(ProcCopyField::Pid).0,
+        session.selected_process_copy_text(ProcCopyField::Pid),
         Some(seventh.pid.to_string()),
     );
     key(&mut session, "End");
@@ -78,6 +78,37 @@ fn keyboard_and_clicks_reach_pages_beyond_the_frame_budget() {
     key(&mut session, "Home");
     assert_eq!(session.view_model().selected_pid, Some(1));
     assert!(!session.live_enabled());
+}
+
+#[test]
+fn keyboard_range_crosses_the_frame_boundary_while_marking_only_exact_rows() {
+    let mut session = table(64);
+    let first = session.view_model().rows[MAX_ROWS - 1].clone();
+    edit_processes(&mut session.shell, |rows| {
+        rows.as_mut().expect("fixture")[MAX_ROWS] = ProcessItem::new(61, "unverified");
+    });
+    assert!(
+        !session.select_process_row(&first),
+        "new provider generation"
+    );
+    let row = session.view_model().rows[MAX_ROWS - 1].clone();
+    assert!(session.select_process_row(&row));
+    session.handle_key("ArrowDown", false, false, true, false);
+    let after = session.view_model();
+    assert_eq!(after.process_page.start, MAX_ROWS);
+    assert_eq!(after.process_page.selected_count, 2);
+    assert_eq!(after.selected_pid, Some(62));
+    assert!(!after.rows[0].marked, "unverified row was skipped");
+    session.toggle_focused_process_mark();
+    assert_eq!(session.view_model().selected_pid, Some(60));
+    session.toggle_focused_process_mark();
+    let unmarked = session.view_model();
+    assert_eq!(
+        unmarked.selected_pid,
+        Some(60),
+        "last keyboard mark preserves focus"
+    );
+    assert_eq!(unmarked.process_page.selected_count, 0);
 }
 
 #[test]
@@ -109,7 +140,6 @@ fn rendered_anchor_rejects_reordered_or_refreshed_slots_and_reused_pids() {
     assert!(
         session
             .selected_process_copy_text(ProcCopyField::Name)
-            .0
             .is_none()
     );
     key(&mut session, "Delete");
@@ -277,7 +307,6 @@ fn names_cannot_forge_prompt_rows_or_override_frozen_ids() {
     assert_eq!(
         session
             .selected_process_copy_text(ProcCopyField::Name)
-            .0
             .as_deref(),
         Some(raw)
     );

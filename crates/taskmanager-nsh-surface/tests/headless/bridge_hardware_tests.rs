@@ -261,7 +261,8 @@ fn service_details_render_cgroup_memory_limit_row() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     let expected = format!(
         "{}: {} / {}",
         t("svc.memory_limit"),
@@ -304,7 +305,8 @@ fn service_details_render_timer_and_socket_activation_rows() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     for needle in [
         format!("{}: Thu 2026-12-11 12:00:00 UTC", t("svc.next_trigger")),
         format!("{}: sshd.socket", t("svc.triggered_by")),
@@ -338,7 +340,8 @@ fn service_details_render_the_supervisor_state_machine() {
     let text = session
         .view_model()
         .service_details
-        .expect("service details projects");
+        .expect("service details projects")
+        .text();
     for needle in [
         format!("{}: loaded", t("svc.load_state")),
         format!("{}: active", t("svc.active_state")),

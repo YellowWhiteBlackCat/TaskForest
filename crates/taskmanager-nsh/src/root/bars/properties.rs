@@ -1,6 +1,5 @@
-//! Project the same four owner sections as the original desktop host.
-//! Only the selected tab belongs to this window. The identity, facts and
-//! insight lifecycle belong to the shared session.
+//! The same four properties sections and refresh action on both hosts.
+//! The shell owns the frozen target; the shared NSH session owns the tab.
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -19,11 +18,18 @@ pub(crate) fn properties_bar(
     when(
         move || model.with(|vm| vm.properties.is_some()),
         move || {
-            let active = signal(ProcessDetailsSection::default());
             let close = session.clone();
+            let refresh = session.clone();
             let mut tabs = view().flex_row().flex_wrap().min_w_0().gap_2();
             for section in ProcessDetailsSection::ALL {
-                let selected = move || active.get() == section;
+                let input = session.clone();
+                let selected = move || {
+                    model.with(|vm| {
+                        vm.properties
+                            .as_ref()
+                            .is_some_and(|p| p.section_selected == section)
+                    })
+                };
                 tabs = tabs.child(
                     nsh_base::button()
                         .test_id(section.i18n_key())
@@ -39,7 +45,10 @@ pub(crate) fn properties_bar(
                             }
                         })
                         .hover(|s| s.bg(move || theme().muted))
-                        .on_press(move || active.set(section))
+                        .on_press(move || {
+                            borrow_session(&input).select_process_details_section(section);
+                            publish(&input, model, rows, search);
+                        })
                         .child(
                             text(process_details_section_label(section))
                                 .text_color(move || theme().foreground),
@@ -66,6 +75,17 @@ pub(crate) fn properties_bar(
                 .child(
                     tabs.child(
                         crate::root::action_button()
+                            .test_id("nsh-properties-refresh")
+                            .on_press(move || {
+                                borrow_session(&refresh).refresh_process_properties();
+                                publish(&refresh, model, rows, search);
+                            })
+                            .child(
+                                text(t("common.refresh")).text_color(move || theme().foreground),
+                            ),
+                    )
+                    .child(
+                        crate::root::action_button()
                             .test_id("nsh-properties-close")
                             .on_press(move || {
                                 borrow_session(&close).close_properties();
@@ -79,7 +99,7 @@ pub(crate) fn properties_bar(
                         model.with(|vm| {
                             vm.properties
                                 .as_ref()
-                                .map(|doc| doc.section(active.get()).to_owned())
+                                .map(|doc| doc.section(doc.section_selected).to_owned())
                                 .unwrap_or_default()
                         })
                     })

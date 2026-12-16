@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use taskforest_core::core::services::ServiceAction;
 use taskmanager_application::i18n::t;
 
 use super::publish;
@@ -37,7 +36,9 @@ pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use properties::properties_bar;
 pub(super) use saved_views::saved_views_bar;
-pub(super) use service_details::{service_control_button, service_details_bar};
+pub(super) use service_details::{
+    service_cells, service_details_bar, services_header, services_toolbar,
+};
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;
 pub(super) use users::users_controls;
@@ -242,6 +243,13 @@ pub(super) fn service_filter_rows(
                 move |item: ReadSignal<ServiceFilter>, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
                     crate::root::action_button()
+                        .test_id(&format!(
+                            "nsh-service-filter-{}",
+                            item.get_untracked().id_str()
+                        ))
+                        .selected(move || {
+                            list_model.with(|vm| vm.service_filter == item.get().id_str())
+                        })
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -280,187 +288,12 @@ pub(super) fn action_bar(
     view()
         .flex_row()
         .gap_2()
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    crate::root::action_button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.request_end_task();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                                spawn_confirm_dialog(
-                                    &press_session,
-                                    press_model,
-                                    press_rows,
-                                    press_search,
-                                );
-                            }
-                        })
-                        .child(text(t("proc.end_task")).text_color(move || theme().foreground))
-                }
-            },
+        .child(proc_menu::primary_process_actions(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
         ))
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    crate::root::action_button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_properties();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                            }
-                        })
-                        .child(
-                            text(t("command.open_properties.label"))
-                                .text_color(move || theme().foreground),
-                        )
-                }
-            },
-        ))
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    crate::root::action_button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_affinity();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                            }
-                        })
-                        .child(text(t("proc.affinity")).text_color(move || theme().foreground))
-                }
-            },
-        ))
-        .child(when(move || bar_model.get().page == PageKind::Services, {
-            let start_session = bar_session.clone();
-            let start_model = bar_model;
-            let start_rows = bar_rows;
-            let start_search = bar_search;
-            let stop_session = bar_session.clone();
-            let stop_model = bar_model;
-            let stop_rows = bar_rows;
-            let stop_search = bar_search;
-            let restart_session = bar_session.clone();
-            let restart_model = bar_model;
-            let restart_rows = bar_rows;
-            let restart_search = bar_search;
-            let enable_session = bar_session.clone();
-            let enable_model = bar_model;
-            let enable_rows = bar_rows;
-            let enable_search = bar_search;
-            let disable_session = bar_session.clone();
-            let disable_model = bar_model;
-            let disable_rows = bar_rows;
-            let disable_search = bar_search;
-            let details_session = bar_session.clone();
-            let details_model = bar_model;
-            let details_rows = bar_rows;
-            let details_search = bar_search;
-            move || {
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .child(service_control_button(
-                        ServiceAction::Start,
-                        "svc.start",
-                        start_session.clone(),
-                        start_model,
-                        start_rows,
-                        start_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Stop,
-                        "svc.stop",
-                        stop_session.clone(),
-                        stop_model,
-                        stop_rows,
-                        stop_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Restart,
-                        "svc.restart",
-                        restart_session.clone(),
-                        restart_model,
-                        restart_rows,
-                        restart_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Enable,
-                        "svc.enable",
-                        enable_session.clone(),
-                        enable_model,
-                        enable_rows,
-                        enable_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Disable,
-                        "svc.disable",
-                        disable_session.clone(),
-                        disable_model,
-                        disable_rows,
-                        disable_search,
-                    ))
-                    .child(
-                        crate::root::action_button()
-                            .test_id("dialog.service_details")
-                            .on_press({
-                                let press_session = details_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.open_service_details();
-                                    }
-                                    publish(
-                                        &press_session,
-                                        details_model,
-                                        details_rows,
-                                        details_search,
-                                    );
-                                }
-                            })
-                            .child(
-                                text(t("dialog.service_details"))
-                                    .text_color(move || theme().foreground),
-                            ),
-                    )
-            }
-        }))
         .child(when(
             move || bar_model.get().page == PageKind::Performance,
             {

@@ -24,7 +24,7 @@ fn prefix(value: &str, width: usize) -> (usize, usize) {
     (value.len(), word)
 }
 
-pub(super) fn clip(value: &str, width: usize) -> Cow<'_, str> {
+pub(crate) fn clip(value: &str, width: usize) -> Cow<'_, str> {
     let clean = one_line(value);
     if width == 0 {
         return Cow::Borrowed("");
@@ -48,7 +48,7 @@ pub(super) fn padded(value: &str, width: usize, numeric: bool) -> String {
 
 /// Wrap one logical line lazily. A single cluster wider than the entire
 /// viewport takes an ellipsis rather than causing a loop or half a glyph.
-pub(super) fn wrap(value: &str, width: usize) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn wrap(value: &str, width: usize) -> impl Iterator<Item = String> + '_ {
     let clean = one_line(value);
     let mut cursor = Some(0);
     std::iter::from_fn(move || {

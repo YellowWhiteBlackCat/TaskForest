@@ -14,9 +14,9 @@ Linux 上图形前端（GPUI、Iced、Bevy-UI、NSH）以 Wayland 为会话面�
 链接 X11（NSH 的 gpui-fast 双显示偏差见 ADR-065）。`taskforest-t` 和 `taskforest-nt`
 均面向终端，包括 SSH 和无图形会话的控制台。
 
-相同的 NSH 表现层 `taskmanager-nsh-surface` 服务两个独立宿主。
-GPUI Fast 负责 `taskforest-n` 的窗口，`nsh-platform-tui` 负责 `taskforest-nt` 的字符网格。
-宿主不互相依赖，运行时不切换后端。已发行的四个产品保持不变；
+`taskmanager-nsh-surface::ui` 是两端实际挂载的同一套 NSH 组件，宿主只适配窗口或
+字符格、输入和绘制。`taskforest-n` 用 GPUI Fast，`taskforest-nt` 用 NSH TUI，
+两者不互相依赖，也不运行时切换。文本快照不替代原生实机；已发行的四端保持不变。
 两个 NSH 宿主在各自通过验收前均不进入发行包矩阵（ADR-051、ADR-065）。
 
 ## 2. 单向依赖与数据流

@@ -49,8 +49,10 @@ macOS。四个已发行前端与两个开发中的 NSH 宿主共享同一套领�
 | Bevy | `taskforest-b` | 实验性 ECS 开发前端，Wayland-only |
 
 下一版的桌面和终端都使用 NSH。`taskforest-n` 由 GPUI Fast 绘制，
-`taskforest-nt` 由 NSH 的终端后端绘制，无需图形会话。两者共用页面、选择、确认和
-历史数据逻辑，目前仅从源码构建，不替换已发布的 `taskforest-g` 和 `taskforest-t`。
+`taskforest-nt` 由 NSH 的终端后端绘制，无需图形会话。两者共用 NSH 导航、搜索、状态、确认、进程动作、图表卡和应用历史组件，不为桌面和终端
+分别定义这套界面。GPUI 宿主绘制窗口和画布，终端宿主适配字符格和按键；仍有组件和实机
+场景待对齐。当前仅从源码构建，不替换已发布的 `taskforest-g` 和 `taskforest-t`。
+原生窗口与终端实机检查统一见 [RECV-0703](todo/manual.md)。
 
 ## 平台状态
 

@@ -5,21 +5,24 @@ mod chrome;
 mod controls;
 mod menu;
 
-use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::time::Duration;
 
 use nsh_core::element::cell_size;
 use nsh_core::prelude::*;
 use nsh_platform_tui::{App, CellSize, Root};
 use taskmanager_application::AppPage;
 use taskmanager_assets::product::NSH_APP_ID;
-use taskmanager_nsh_surface::bridge::{
-    ListRow, PageKind, Session, SharedSession, ViewModel, borrow_session,
+use taskmanager_nsh_surface::bridge::chart_cards::ChartRow;
+use taskmanager_nsh_surface::bridge::{ListRow, PageKind, Session, SharedSession, ViewModel};
+use taskmanager_nsh_surface::snapshot::{FrameRow, body_rows_at, confirmation_fits};
+use taskmanager_nsh_surface::theme_binding::{self, FontBinding};
+use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_nsh_surface::ui::lifecycle::{
+    apply_session, bind_appearance, drive_session, mount_session,
 };
-use taskmanager_nsh_surface::snapshot::{FrameRow, confirmation_fits, frame_rows_at};
-use taskmanager_nsh_surface::theme_binding;
+use taskmanager_nsh_surface::ui::navigation::active_page;
+use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
 use taskmanager_shell::{InventoryRowAnchor, ProcessRowAnchor};
 
 pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
@@ -39,19 +42,18 @@ struct TerminalProps {
 
 #[component]
 fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
-    let session = if props.demo.get() {
-        Session::demo()
-    } else {
-        Session::live_or_failed()
-    };
-    let live = session.live_enabled();
-    let model = signal(Rc::new(session.view_model()));
+    let (session, initial) = mount_session(props.demo.get());
+    let model = signal(Rc::new(initial));
+    bind_appearance(
+        move || model.with(|vm| vm.appearance.clone()),
+        FontBinding::HostCells,
+    );
     let editing = signal(false);
     let offset = signal(0);
     let grid = computed(move || Grid::measure(&model.get(), editing.get()));
     let frame = computed(move || Frame::plan(&model.get(), grid.get(), offset.get()));
     let controls = Controls {
-        session: Rc::new(RefCell::new(session)),
+        session: session.clone(),
         model,
         grid,
         frame,
@@ -59,18 +61,42 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         menu: signal(None),
         offset,
     };
-    if live {
-        let live = controls.clone();
-        set_interval(Duration::from_secs(1), move || live.apply(Session::drain));
-    }
+    let live = controls.clone();
+    drive_session(&session, move |fresh| live.publish(fresh));
     controls.bind();
     let row_height = cell_size().map_or_else(|| CellSize::default().height(), |size| size.height);
     view()
         .flex_1()
         .child(chrome::tabs(controls.clone(), row_height))
         .child(chrome::search(controls.clone(), row_height))
-        .child(body(controls.clone(), row_height))
+        .child(chrome::heading(controls.clone(), row_height))
+        .child(history_or_workspace(controls.clone(), row_height))
         .child(chrome::footer(controls, row_height))
+}
+
+fn history_or_workspace(controls: Controls, row_height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let grid = controls.grid;
+    let history = controls.clone();
+    when(
+        move || {
+            model.with(|vm| {
+                vm.page == PageKind::AppHistory && vm.overlay.is_none() && !vm.has_panel()
+            })
+        },
+        move || {
+            let actions = history.clone();
+            app_history(
+                computed(move || model.with(|vm| vm.history.clone())),
+                HistoryLayout {
+                    compact: computed(move || grid.get().width < 80),
+                    cell_height: Some(row_height),
+                },
+                move |action| actions.apply(|session| session.history_action(action)),
+            )
+        },
+    )
+    .otherwise(move || workspace(controls.clone(), row_height))
 }
 
 /// Resolve the backend's *actual* cell dimensions. Round only at the
@@ -81,6 +107,8 @@ struct Grid {
     body_height: u16,
     tabs: bool,
     search: bool,
+    search_input: bool,
+    heading: bool,
     footer: bool,
 }
 
@@ -96,14 +124,31 @@ impl Grid {
         let width = (viewport.width.0 / w.0).round() as u16;
         let height = (viewport.height.0 / h.0).round() as u16;
         let covered = model.overlay.is_some() || model.has_panel();
-        let footer = height >= 3;
-        let search = !covered && height >= 2 && (editing || !model.search_query.is_empty());
+        let footer = model.overlay.is_none() && height >= 3;
+        let search_input = !covered && width > 0 && height >= 2;
+        // If a terminal shrinks to one line during editing, leave that
+        // line with the focused input. Closing and remounting it here
+        // would leave the host's query slot and the shell out of sync.
+        let search = !covered
+            && width > 0
+            && (if editing {
+                height > 0
+            } else {
+                height >= 2 && !model.search_query.is_empty()
+            });
+        let heading = !covered && height >= 2 + u16::from(search) + u16::from(footer);
         let tabs = !covered && height >= 5 + u16::from(search) && width >= 20;
         Self {
             width,
-            body_height: height - u16::from(tabs) - u16::from(search) - u16::from(footer),
+            body_height: height
+                - u16::from(tabs)
+                - u16::from(search)
+                - u16::from(heading)
+                - u16::from(footer),
             tabs,
             search,
+            search_input,
+            heading,
             footer,
         }
     }
@@ -122,11 +167,10 @@ struct Controls {
 
 impl Controls {
     fn apply(&self, change: impl FnOnce(&mut Session)) {
-        let fresh = {
-            let mut session = borrow_session(&self.session);
-            change(&mut session);
-            session.view_model()
-        };
+        self.publish(apply_session(&self.session, change));
+    }
+
+    fn publish(&self, fresh: ViewModel) {
         if self
             .menu
             .with_untracked(|menu| menu.as_ref().is_some_and(|m| !m.current(&fresh)))
@@ -152,20 +196,26 @@ impl Frame {
     }
 
     fn plan(model: &ViewModel, grid: Grid, offset: usize) -> Self {
-        let (rows, offset) = frame_rows_at(model, grid.width, grid.body_height, offset);
+        let (rows, offset) = body_rows_at(model, grid.width, grid.body_height, offset);
         let document_rows = rows.iter().filter(|row| row.document).count();
         let list_rows = rows.iter().filter(|row| row.target.is_some()).count();
         let lines = rows
             .into_iter()
             .enumerate()
             .map(|(index, row)| {
-                let FrameRow { text, target, .. } = row;
+                let FrameRow {
+                    text,
+                    target,
+                    chart,
+                    ..
+                } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
                 let selected = hit.as_ref().is_some_and(|hit| hit.selected(model));
                 Line {
                     index,
                     text,
                     hit,
+                    chart,
                     selected,
                 }
             })
@@ -175,7 +225,7 @@ impl Frame {
             offset,
             document_rows,
             list_rows,
-            can_confirm: grid.footer && confirmation_fits(model, grid.width, grid.body_height),
+            can_confirm: confirmation_fits(model, grid.width, grid.body_height),
         }
     }
 }
@@ -197,7 +247,6 @@ fn inventory(model: &ViewModel) -> &[ListRow] {
         PageKind::Services => &model.services,
         PageKind::Startup => &model.startup,
         PageKind::Users => &model.sessions,
-        PageKind::AppHistory => &model.history_rows,
         _ => &[],
     }
 }
@@ -219,7 +268,7 @@ impl Hit {
             _ => {
                 let row = inventory(model).get(at)?;
                 Some(Self::List(
-                    controls::page_for(model.page)?,
+                    active_page(model.page)?,
                     at,
                     row.key.clone(),
                     row.anchor.clone().map(InventoryKey),
@@ -249,15 +298,39 @@ struct Line {
     index: usize,
     text: String,
     hit: Option<Hit>,
+    chart: Option<ChartRow>,
     selected: bool,
+}
+
+fn workspace(controls: Controls, row_height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let confirm = controls.clone();
+    view().flex_1().child(
+        when(
+            move || model.with(|model| model.overlay.is_some()),
+            move || chrome::confirmation(confirm.clone(), row_height),
+        )
+        .otherwise(move || body(controls.clone(), row_height)),
+    )
 }
 
 fn body(controls: Controls, row_height: Points) -> impl IntoElement {
     let frame = controls.frame;
+    let grid = controls.grid;
+    let model = controls.model;
     view().flex_1().role(AccessibilityRole::List).child(each(
         move || frame.with(|f| f.lines.clone()),
-        |line: &Line| (line.index, line.hit.clone()),
+        |line: &Line| (line.index, line.hit.clone(), line.chart),
         move |line: ReadSignal<Line>, _| {
+            if let Some(chart) = line.with_untracked(|row| row.chart) {
+                return terminal_chart_row(
+                    model,
+                    chart,
+                    move || grid.get().width.into(),
+                    row_height,
+                )
+                .into_element();
+            }
             let row = text(move || line.with(|line| line.text.clone()))
                 .h(row_height)
                 .number_of_lines(1);

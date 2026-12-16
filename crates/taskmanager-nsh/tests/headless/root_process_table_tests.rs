@@ -136,3 +136,54 @@ fn mounted_process_headers_stay_aligned_while_resizing_and_hiding_columns() {
     app.click("nsh-process-status-all");
     assert!(app.selected("nsh-process-status-all"));
 }
+
+#[test]
+fn mounted_menu_does_not_retarget_when_the_selection_changes() {
+    let mut app = Desktop::new(1150.0, 760.0);
+    let first = PressEvent {
+        clicks: 1,
+        ..PressEvent::default()
+    };
+    press_row(&mut app, 0, first);
+    app.click("proc.actions");
+    let end = "nsh-process-menu-proc.end_task";
+    let opening = app.id(end);
+    app.raw_key("ArrowDown");
+    assert!(
+        app.has("nsh-process-details"),
+        "keyboard navigation doesn't repurpose an open menu"
+    );
+    let _ = app.core.component_event(
+        opening,
+        EventKind::Press,
+        &EventPayload::Press(PressEvent::default()),
+    );
+    app.flush();
+    assert!(
+        !app.has("nsh-confirmation"),
+        "a stale menu cannot request an action on the new row"
+    );
+
+    let selected = mounted_rows(&app)[2].0;
+    assert!(app.core.component_event(
+        selected,
+        EventKind::ContextMenu,
+        &EventPayload::ContextMenu(ContextMenuEvent::default()),
+    ));
+    app.flush();
+    assert_ne!(
+        opening,
+        app.id(end),
+        "an explicit new context owns a new menu"
+    );
+    app.click(end);
+    assert!(app.has("nsh-confirmation"));
+    app.click("nsh-cancel");
+    app.click("nsh-process-action-dialog.properties");
+    app.click("prop.command");
+    assert!(app.selected("prop.command"));
+    app.click("nsh-properties-refresh");
+    assert!(app.selected("prop.command"));
+    app.click("nsh-panel-close");
+    assert!(app.has("nsh-process-list"));
+}

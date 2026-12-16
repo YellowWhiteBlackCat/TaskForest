@@ -2,9 +2,9 @@ use nsh_core::canvas::{CanvasOp, Num, PathOp};
 use taskmanager_nsh_surface::bridge::{ChartKind, ChartUnit, Session};
 use taskmanager_shell::presentation::{ChartSlots, missing_value};
 
-use super::paint::Traces;
-use super::plot::Slot;
+use super::paint::TracePaint;
 use super::{detachable, page_budget};
+use taskmanager_nsh_surface::bridge::chart_cards::{ChartId, PerformanceCharts, Traces};
 use taskmanager_ui_contract::presentation::vocabulary::{
     DeviceNavigationPresentation, PerformanceChartInventory, PerformanceDetailsPresentation,
 };
@@ -151,44 +151,38 @@ fn detached_and_embedded_readouts_never_share_identity_or_units() {
     session.select_device(&key);
     session.open_chart(ChartKind::Disk);
     let mut vm = session.view_model();
-    let dialog = Slot::Detached.plot(&vm).expect("dialog");
-    let embedded = Slot::Headline.plot(&vm).expect("disk");
-    let activity = Slot::Companion.plot(&vm).expect("activity");
+    let charts = PerformanceCharts::new(&vm);
+    let dialog = charts.card(ChartId::Detached).expect("dialog");
+    let embedded = charts.card(ChartId::Headline).expect("disk");
+    let activity = charts.card(ChartId::DiskActivity).expect("activity");
     let total = dialog
         .unit
         .format(dialog.traces.at(0)[0].expect("total"), vm.chart_units);
-    assert!(
-        embedded
-            .readout(&vm, Slot::Headline, Some(0))
-            .contains(&total)
-    );
-    assert!(
-        dialog
-            .readout(&vm, Slot::Detached, Some(0))
-            .contains(&total)
-    );
+    assert!(embedded.readout(Some(0)).contains(&total));
+    assert!(dialog.readout(Some(0)).contains(&total));
     assert_eq!(activity.unit, ChartUnit::Percent);
-    assert!(
-        activity
-            .readout(&vm, Slot::Companion, Some(0))
-            .contains('%')
-    );
+    assert!(activity.readout(Some(0)).contains('%'));
     vm.disk_read_series = vec![0.0, f32::NAN];
-    let embedded = Slot::Headline.plot(&vm).expect("gap");
-    assert!(
-        embedded
-            .readout(&vm, Slot::Headline, Some(0))
-            .contains(&missing_value())
-    );
+    let embedded = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("gap");
+    assert!(embedded.readout(Some(0)).contains(&missing_value()));
     session.select_device("disk:removed");
     let missing = session.view_model();
     assert_eq!(detachable(&missing), None);
-    assert!(Slot::Headline.plot(&missing).is_none());
+    let charts = PerformanceCharts::new(&missing);
+    assert_eq!(
+        charts
+            .card(ChartId::Headline)
+            .expect("missing slot")
+            .status_key(),
+        Some("dashboard.unavailable")
+    );
     assert!(
-        Slot::Detached
-            .plot(&missing)
+        charts
+            .card(ChartId::Detached)
             .expect("original")
-            .readout(&missing, Slot::Detached, Some(0))
+            .readout(Some(0))
             .contains(&total)
     );
 }

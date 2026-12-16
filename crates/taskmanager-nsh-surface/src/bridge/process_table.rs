@@ -126,7 +126,7 @@ impl Session {
     /// The shell drops dead identities; a still-live process can also
     /// *leave the filter*, e.g. when a Running row goes to sleep. Discard
     /// the selection rather than applying a batch to hidden targets.
-    fn marks_visible(&self) -> bool {
+    pub(super) fn marks_visible(&self) -> bool {
         let marked = self.shell.selected_identities();
         if marked.is_empty() {
             return true;
@@ -256,6 +256,57 @@ impl Session {
     pub fn clear_process_selection(&mut self) {
         if self.process_table_active() {
             self.shell.clear_process_selection();
+            self.proc_action_feedback = None;
+        }
+    }
+
+    /// Toggle a keyboard mark without dropping the current cursor when
+    /// the last mark is removed. If a different target set survives,
+    /// keep the primary cursor inside that set so controls never disagree.
+    pub fn toggle_focused_process_mark(&mut self) {
+        if !self.process_table_active()
+            || self.shell.search_active()
+            || self.local_bar != super::LocalBar::None
+        {
+            return;
+        }
+        let Some(key) = self
+            .focused_process()
+            .and_then(ProcessLiveKey::from_process)
+        else {
+            return;
+        };
+        if self.shell.selected_identities().len() <= 1 {
+            self.shell.toggle_selected_identity(key);
+        } else {
+            let _ = self.toggle_process_row(self.shell.selected);
+        }
+        self.proc_action_feedback = None;
+    }
+
+    /// Extend the marked range by one visual motion, even across a formatting
+    /// boundary. Rows without exact identity never join the set.
+    pub fn extend_process_selection_by(&mut self, delta: isize) {
+        if !self.process_table_active()
+            || self.shell.search_active()
+            || self.local_bar != super::LocalBar::None
+            || self.focused_process().is_none()
+            || delta == 0
+        {
+            return;
+        }
+        let Some(last) = self.shell.visible_process_count().checked_sub(1) else {
+            return;
+        };
+        let mut target = self.shell.selected.saturating_add_signed(delta).min(last);
+        while self.shell.row_identity_at(target).is_none() {
+            target = match delta.is_positive() {
+                true if target < last => target + 1,
+                false if target > 0 => target - 1,
+                _ => return,
+            };
+        }
+        if self.shell.extend_row_selection(target) {
             self.proc_action_feedback = None;
         }
     }

@@ -28,6 +28,9 @@ commands require a Wayland session.
   selection, including a batch. Double-click or press
   Enter for Overview, Performance, Command and Insights. The pinned process
   identity, not its row number or PID alone, owns the details.
+  Shift+Arrow extends the selection and Shift+F10 opens the same frozen
+  process action inventory as right-click. Desktop navigation defaults to
+  the reference product's horizontal bar; it can switch to a sidebar.
 - Performance binds the selected device, chart history, gaps and units to
   the shared session. Hover a chart for a sample; a detached chart stays
   attached to the original device generation. A delayed initial frame
@@ -35,7 +38,8 @@ commands require a Wayland session.
   on Performance retries the dashboard without inventing measurements.
 - Services, Startup and Users resolve actions from the displayed identity.
   System binds the Dashboard, Hardware and Health sections. App history
-  uses the shared history state, including its actual empty state.
+  mounts the same range, refresh and peak table as the terminal. A prior
+  accepted window remains labelled while a new window loads.
 - The keyboard router gives composition, the active editor and pending
   confirmations precedence over page shortcuts. A transient panel releases
   its session on replacement. Run Task, affinity, process and service

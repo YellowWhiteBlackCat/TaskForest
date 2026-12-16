@@ -7,135 +7,16 @@ use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, TimelineMetric, TimelineSelection, TimelineStatistic,
 };
-use taskmanager_shell::presentation::missing_value;
 use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 
-use super::paint::{Traces, draw_series};
+use super::paint::draw_series;
 use super::publish;
-use super::selected_kind;
+use super::selected_family;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, SharedSession, UsageEntryView, ViewModel, borrow_session,
 };
 
-const MINI_CHART_H: f32 = 48.0;
 const DASHBOARD_CHART_H: f32 = 64.0;
-
-#[derive(Clone, Copy, PartialEq)]
-enum RowKind {
-    Core,
-    Engine,
-}
-
-impl RowKind {
-    fn count(self, vm: &ViewModel) -> usize {
-        match (self, selected_kind(vm)) {
-            (Self::Core, "cpu") => vm.per_core_series.len(),
-            (Self::Engine, "gpu") => vm.gpu_engine_series.len(),
-            _ => 0,
-        }
-    }
-
-    fn label(self, vm: &ViewModel, index: usize) -> String {
-        match self {
-            Self::Core => {
-                let value = vm
-                    .perf_detail
-                    .as_ref()
-                    .and_then(|detail| detail.core_labels.get(index))
-                    .cloned()
-                    .unwrap_or_else(missing_value);
-                format!("{} {}: {value}", t("common.cores"), index + 1)
-            }
-            Self::Engine => vm
-                .gpu_engine_series
-                .get(index)
-                .map_or_else(missing_value, |lane| {
-                    format!("{}  {}", lane.name, lane.current)
-                }),
-        }
-    }
-
-    fn samples(self, vm: &ViewModel, index: usize) -> &[f32] {
-        match self {
-            Self::Core => vm.per_core_series.get(index).map_or(&[], Vec::as_slice),
-            Self::Engine => vm
-                .gpu_engine_series
-                .get(index)
-                .map_or(&[], |lane| &lane.series),
-        }
-    }
-}
-
-/// Each row borrows just its lane from the current frame, never cloning
-/// the full process and hardware model once per logical CPU.
-fn mini_rows(model: Signal<ViewModel>, kind: RowKind) -> impl IntoElement {
-    when(
-        move || model.with(|vm| kind.count(vm) > 0),
-        move || {
-            view()
-                .flex_col()
-                .w_full()
-                .min_w_0()
-                .gap_2()
-                .child(when(
-                    move || kind == RowKind::Engine,
-                    || text(t("gpu.per_engine_title")).text_color(move || theme().foreground),
-                ))
-                .child(each(
-                    move || model.with(|vm| (0..kind.count(vm)).collect::<Vec<_>>()),
-                    |index: &usize| index.to_string(),
-                    move |item: ReadSignal<usize>, _: ReadSignal<usize>| {
-                        let width = signal(0.0_f32);
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .w_full()
-                            .min_w_0()
-                            .gap_2()
-                            .child(
-                                text(move || model.with(|vm| kind.label(vm, item.get())))
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .text_color(move || theme().foreground),
-                            )
-                            .child(
-                                canvas(move || {
-                                    model.with(|vm| {
-                                        Traces::single(kind.samples(vm, item.get())).draw(
-                                            100.0,
-                                            width.get(),
-                                            MINI_CHART_H,
-                                            vm.chart_capacity,
-                                            None,
-                                        )
-                                    })
-                                })
-                                .flex_1()
-                                .min_w_0()
-                                .h(px(MINI_CHART_H))
-                                .on_layout(move |bounds: &Bounds<Points>| {
-                                    width.set(bounds.size.width.0)
-                                })
-                                .bg(move || theme().card)
-                                .text_color(move || match kind {
-                                    RowKind::Core => theme().chart_1,
-                                    RowKind::Engine => theme().chart_3,
-                                }),
-                            )
-                    },
-                ))
-        },
-    )
-}
-
-pub(super) fn per_core_grid(model: Signal<ViewModel>) -> impl IntoElement {
-    mini_rows(model, RowKind::Core)
-}
-
-pub(super) fn gpu_engine_rows(model: Signal<ViewModel>) -> impl IntoElement {
-    mini_rows(model, RowKind::Engine)
-}
 
 /// System Dashboard history block (GPUI `render_dashboard` text-form
 /// counterpart): window pills (1m/5m/15m/60m), the coverage readout,
@@ -419,7 +300,7 @@ pub(super) fn partition_panel(bar_model: Signal<ViewModel>) -> impl IntoElement 
     let panel_model = bar_model;
     when(
         move || {
-            selected_kind(&panel_model.get()) == "disk"
+            selected_family(&panel_model.get()) == "disk"
                 && !panel_model.get().disk_partition_lines.is_empty()
         },
         move || {
@@ -470,7 +351,7 @@ pub(super) fn directory_usage_panel(
     let panel_model = bar_model;
     when(
         move || {
-            selected_kind(&panel_model.get()) == "disk"
+            selected_family(&panel_model.get()) == "disk"
                 && !panel_model.get().disk_usage_lines.is_empty()
         },
         {
@@ -580,7 +461,7 @@ pub(super) fn smart_button(
 ) -> impl IntoElement {
     let button_model = bar_model;
     when(
-        move || selected_kind(&button_model.get()) == "disk" && button_model.get().smart_visible,
+        move || selected_family(&button_model.get()) == "disk" && button_model.get().smart_visible,
         move || {
             nsh_base::button()
                 .on_press({

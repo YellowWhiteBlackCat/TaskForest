@@ -1,0 +1,171 @@
+use super::{ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts};
+use crate::bridge::Session;
+use taskmanager_application::{AppAction, AppPage};
+use unicode_width::UnicodeWidthStr;
+
+fn viewed(prefix: &str) -> Session {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Performance));
+    let key = session
+        .view_model()
+        .sidebar_devices
+        .into_iter()
+        .find(|row| row.key.starts_with(prefix))
+        .expect("fixture device")
+        .key;
+    session.select_device(&key);
+    session
+}
+
+#[test]
+fn desktop_and_cell_cards_share_disk_lanes_units_and_page_order() {
+    let vm = viewed("disk:").view_model();
+    let charts = PerformanceCharts::new(&vm);
+    assert_eq!(charts.ids(), [ChartId::Headline, ChartId::DiskActivity]);
+    let main = charts.card(ChartId::Headline).expect("disk throughput");
+    let companion = charts.card(ChartId::DiskActivity).expect("disk activity");
+    assert!(main.peak >= main.traces.aggregate.last().copied().expect("total"));
+    assert_eq!(companion.unit, ChartUnit::Percent);
+    let desktop = main.readout(Some(0));
+    let rows = crate::snapshot::frame_rows(&vm, 104, 32);
+    let plotted = rows
+        .iter()
+        .filter_map(|r| r.chart.map(|chart| (chart, r)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        plotted.iter().map(|(chart, _)| *chart).collect::<Vec<_>>(),
+        [
+            ChartRow::main(ChartId::Headline),
+            ChartRow {
+                card: ChartId::Headline,
+                lane: Some(Lane::Primary)
+            },
+            ChartRow {
+                card: ChartId::Headline,
+                lane: Some(Lane::Secondary)
+            },
+            ChartRow::main(ChartId::DiskActivity),
+        ]
+    );
+    for (_, row) in &plotted {
+        assert!(row.target.is_none());
+        assert!(row.text.width() <= 104);
+    }
+    for (lane, raw) in [Lane::Primary, Lane::Secondary]
+        .into_iter()
+        .zip(main.traces.at(0))
+    {
+        let text = main.format_value(raw);
+        assert!(desktop.contains(main.lane_label(lane)) && desktop.contains(&text));
+        let cells = ChartRow {
+            card: ChartId::Headline,
+            lane: Some(lane),
+        }
+        .resolve(&vm, 40);
+        assert!(cells.heading.contains(main.lane_label(lane)) && cells.heading.contains(&text));
+        assert!(cells.trace.chars().any(|ch| ch != ' '));
+        assert!(cells.text().width() <= 40);
+    }
+}
+
+#[test]
+fn real_gpu_engine_inventory_precedes_memory_and_keeps_its_unit() {
+    use taskforest_core::core::metrics::{GpuEngine, GpuScalarObservations, ScalarObservation};
+    use taskmanager_shell::fixture::{
+        ProjectionSeedFact, record_demo_history_frame, seed_projection_fact,
+    };
+    use taskmanager_shell::presentation::gpu_chart_metric::GpuChartMetric;
+    let mut session = viewed("gpu:");
+    let mut snapshot = session
+        .shell
+        .projection()
+        .snapshot
+        .clone()
+        .expect("fixture");
+    snapshot.timestamp_ms += 1_000_000;
+    let at = snapshot.timestamp_ms;
+    snapshot.gpu[0].engines = vec![
+        GpuEngine {
+            name: "Render".to_owned(),
+            usage_pct: 43.0,
+            ..GpuEngine::default()
+        },
+        GpuEngine {
+            name: "Video".to_owned(),
+            usage_pct: 0.0,
+            ..GpuEngine::default()
+        },
+    ];
+    snapshot.gpu[0].apply_scalar_observations(GpuScalarObservations {
+        utilization_pct: ScalarObservation::available(56.0, at),
+        temperature_c: ScalarObservation::available(49.0, at),
+        dedicated_vram_used_bytes: ScalarObservation::available(25, at),
+        dedicated_vram_total_bytes: ScalarObservation::available(100, at),
+        ..GpuScalarObservations::default()
+    });
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(snapshot.clone()))),
+    );
+    record_demo_history_frame(&mut session.shell, &snapshot, None, None);
+    assert!(session.select_gpu_chart_metric(GpuChartMetric::Temperature));
+    let vm = session.view_model();
+    let charts = PerformanceCharts::new(&vm);
+    assert_eq!(
+        charts.ids(),
+        [
+            ChartId::Headline,
+            ChartId::GpuEngine(0),
+            ChartId::GpuEngine(1),
+            ChartId::GpuMemory,
+        ]
+    );
+    for (id, unit, sample) in [
+        (ChartId::Headline, ChartUnit::Celsius, 49.0),
+        (ChartId::GpuEngine(0), ChartUnit::Percent, 43.0),
+        (ChartId::GpuEngine(1), ChartUnit::Percent, 0.0),
+        (ChartId::GpuMemory, ChartUnit::Percent, 25.0),
+    ] {
+        let card = charts.card(id).expect("shared card");
+        assert_eq!(card.unit, unit);
+        assert_eq!(card.traces.at(0)[0], Some(sample), "{id:?}");
+    }
+}
+
+#[test]
+fn actual_window_never_uses_completion_time_or_labels_a_gap() {
+    use super::ChartClock;
+    use taskforest_core::core::{
+        metrics::MetricSample,
+        time::{LocalTimeRules, LocalTimeRulesObservation},
+    };
+    use taskmanager_shell::presentation::{local_timestamp, missing_value};
+    let rules = LocalTimeRulesObservation::current(LocalTimeRules::utc(), 0);
+    let first = 1_785_292_800_000;
+    let next = first + 17_000;
+    let completion = next + 480_000;
+    let mut vm = Session::demo().view_model();
+    vm.cpu_series = vec![12.0, 20.0, f32::NAN];
+    vm.headline_clock = ChartClock::measured(
+        &[
+            MetricSample::measured(12.0, first, first + 1_000),
+            MetricSample::measured(20.0, next, completion),
+            MetricSample::gap(completion + 1_000),
+        ],
+        &rules,
+    );
+    let card = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("host chart");
+    assert_eq!(card.measured_span().as_deref(), Some("17s"));
+    let hovered = card.readout(Some(1));
+    assert!(hovered.contains(&local_timestamp(next, &rules)));
+    assert!(!hovered.contains(&local_timestamp(completion, &rules)));
+    assert_eq!(card.readout(Some(0)), missing_value());
+    assert!(
+        ChartRow::main(ChartId::Headline)
+            .resolve(&vm, 100)
+            .heading
+            .contains("17s")
+    );
+}

@@ -11,8 +11,10 @@
 //! fabricated zero.
 
 mod actions;
+mod affinity;
 mod alert_events;
 mod alert_rules;
+pub mod app_history;
 mod batch_history;
 mod captions;
 mod cells;
@@ -27,9 +29,10 @@ mod input;
 mod inventory;
 use inventory::ListSelection;
 mod notifications;
-mod overlay;
+pub mod overlay;
 mod panels;
 mod perf;
+mod process_menu;
 mod process_table;
 mod projections;
 mod properties;
@@ -46,21 +49,32 @@ mod warmup;
 pub use alert_events::EventFilter;
 pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
+pub use chart::chart_cards;
 pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
 pub use columns::ColumnToggleView;
 pub use hardware_view::HardwareView;
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
+pub use process_menu::{
+    ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
+    ProcessActionMenu, ProcessActionOutcome, ProcessCopy, ProcessCopyStatus,
+};
 pub use process_table::{ProcessPage, ProcessPick};
 use projections::SettingsInfo;
 pub use properties::ProcessProperties;
 pub use saved_views::SavedViewRowView;
 pub use series::GpuEngineLaneView;
-pub use service_details::ServiceFilter;
-pub use service_details::ServiceLogCopyFeedback;
+pub use service_details::{
+    ServiceColumn, ServiceControlBlock, ServiceControls, ServiceDetailSection, ServiceDetailsView,
+    ServiceFilter, ServiceLogAction, ServiceLogControl, ServiceLogCopyFeedback, ServiceLogView,
+    ServicesSourceNotice,
+};
 pub use startup::BootSegmentView;
 pub use system::{SYSTEM_SECTIONS, section_label_key, section_token};
+
+use crate::theme_binding::AppearanceBinding;
+use app_history::HistoryView;
 
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -69,13 +83,14 @@ use taskforest_contract::RequestId;
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::process::{ProcessBatchAction, ProcessBatchHistory};
+use taskforest_core::core::services::ServiceStatus;
 use taskforest_core::core::startup::BootTimeline;
 use taskforest_core::core::units::UnitPreferences;
-use taskmanager_shell::InventoryRowAnchor;
 use taskmanager_shell::presentation::gpu_chart_metric::GpuChartMetricProjection;
 use taskmanager_shell::saved_views::{
     SavedViewPreset, SavedViewTransferFeedback, default_built_in_presets,
 };
+use taskmanager_shell::{InfoSortCol, InventoryRowAnchor, SortDir};
 
 /// Which selected-process field a Copy action writes (GPUI Win11-TM
 /// Copy group parity).
@@ -87,20 +102,18 @@ pub enum ProcCopyField {
 }
 
 impl ProcCopyField {
-    /// GPUI `finish_copy` noun used in the feedback line (verbatim
-    /// lowercase labels, matching the GPUI menu copy exactly).
-    #[must_use]
-    pub const fn what(self) -> &'static str {
+    pub(super) const fn label_key(self) -> &'static str {
         match self {
-            Self::Name => "name",
-            Self::Pid => "PID",
-            Self::Cmdline => "command line",
+            Self::Name => "common.name",
+            Self::Pid => "proc.pid",
+            Self::Cmdline => "prop.command_line",
         }
     }
 }
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
+use taskmanager_application::ProcessDetailsSection;
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
@@ -177,6 +190,8 @@ pub struct ListRow {
     pub key: String,
     pub title: String,
     pub detail: String,
+    /// Services only: the distinct native status column (detail is the description).
+    pub service_status: Option<ServiceStatus>,
     /// Startup entries only: the current enabled state (toggle target).
     pub enabled: bool,
 }
@@ -210,19 +225,10 @@ pub struct ViewModel {
     pub startup_boot_segments: Vec<BootSegmentView>,
     /// Active Services status-filter token (`all`/`active`/`inactive`/`failed`).
     pub service_filter: String,
-    /// Current service-log feed filter labels + pause state for the
-    /// details bar controls (GPUI pill labels).
-    pub service_log_level_label: String,
-    pub service_log_time_label: String,
-    pub service_log_paused: bool,
-    /// Whether the open feed follows (polls) new entries.
-    pub service_log_follow: bool,
-    /// Localized copy-outcome line for the service-log section while
-    /// a Copy press outcome is pending display; `None` otherwise.
-    pub service_log_copy_feedback: Option<String>,
-    /// Localized service-log export notice line while one is pending
-    /// display (nothing/exporting/exported/failed, GPUI parity).
-    pub service_log_export_notice: Option<String>,
+    pub services_source: Option<ServicesSourceNotice>,
+    pub services_empty: Option<&'static str>,
+    pub service_sort: Option<(InfoSortCol, SortDir)>,
+    pub service_controls: ServiceControls,
     /// Localized snapshot-export notice line (queued/busy/failed/done,
     /// GPUI System page parity); `None` when idle.
     pub snapshot_export_notice: Option<String>,
@@ -272,17 +278,15 @@ pub struct ViewModel {
     /// System-information text while the frontend-local About surface is
     /// open (mirrors GPUI `WindowSurface::SystemAbout`); `None` when closed.
     pub about: Option<String>,
-    /// Replay rows of the AppHistory page (empty until samples persist).
-    pub history_rows: Vec<ListRow>,
-    /// Localized status copy for the AppHistory empty state.
-    pub history_status: Option<String>,
+    /// Durable replay status and rows; unobserved peaks remain missing.
+    pub history: Arc<HistoryView>,
     /// Settings surface state while the frontend-local Settings bar is
     /// open; `None` when closed.
     pub settings: Option<SettingsInfo>,
     /// Persisted skin token from the owner configuration snapshot; the
     /// root applies the matching owner palette when it changes.
     /// Combined `skin|ui_font|mono_font` theme key from the snapshot.
-    pub theme_key: String,
+    pub appearance: AppearanceBinding,
     /// Owner UI-size body font size and row-density line height.
     pub ui_font_size: f32,
     pub density_line_height: f32,
@@ -319,6 +323,7 @@ pub struct ViewModel {
     /// belongs to each native canvas and never crosses a window boundary.
     pub chart_capacity: usize,
     pub chart_units: UnitPreferences,
+    pub(crate) headline_clock: chart::ChartClock,
     /// Disk chart currently shows a selected device's activity %
     /// (peak 100) instead of the aggregate MiB/s rate.
     pub disk_peak100: bool,
@@ -328,6 +333,8 @@ pub struct ViewModel {
     pub health: Option<String>,
     /// Present only while the frozen target is still live.
     pub properties: Option<Arc<ProcessProperties>>,
+    /// The Applications action menu bound to the exact rendered selection.
+    pub process_menu: Option<Arc<ProcessActionMenu>>,
     /// Active-alert rows while the frontend-local Alerts surface is
     /// open; `None` when closed.
     pub alerts: Option<Vec<ListRow>>,
@@ -363,7 +370,7 @@ pub struct ViewModel {
     /// Command-help text while the frontend-local Help bar is open.
     pub help: Option<String>,
     /// Selected-service details text while the ServiceDetails bar is open.
-    pub service_details: Option<String>,
+    pub service_details: Option<ServiceDetailsView>,
     /// Run-task draft, its typed submission error, and affinity state text.
     pub run_task_active: bool,
     pub run_draft: String,
@@ -469,12 +476,14 @@ pub struct Session {
     list_selection: ListSelection,
     appearance: DesktopAppearance,
     history: HistoryFrontendRuntime,
+    history_page: usize,
     config: Option<ConfigClient>,
     config_snapshot: Arc<Config>,
     local_bar: LocalBar,
     run_draft: String,
     run_error: Option<String>,
     affinity_draft: String,
+    details_section: ProcessDetailsSection,
     first_run: FirstRunController,
     diag_session: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     diag_state: Option<DiagnosticBundleUiState>,
@@ -530,12 +539,14 @@ impl Session {
             list_selection: ListSelection::Position(0),
             appearance: DesktopAppearance::default(),
             history: HistoryFrontendRuntime::default(),
+            history_page: 0,
             config: None,
             config_snapshot,
             local_bar: LocalBar::None,
             run_draft: String::new(),
             run_error: None,
             affinity_draft: String::new(),
+            details_section: ProcessDetailsSection::default(),
             first_run: FirstRunController::from_observation(None),
             diag_session: None,
             diag_state: None,
@@ -601,9 +612,7 @@ impl Session {
             });
         }
         self.drain_snapshot_export();
-        self.history.drain_connector();
-        self.history.drain_replay();
-        self.history.drain_changes();
+        self.drain_history_io();
         self.drain_config();
         let Some(platform) = self.platform.as_mut() else {
             self.reconcile_gpu_metric();
@@ -672,7 +681,9 @@ impl Session {
 
     /// Arm the shared end-task confirmation for the selected row.
     pub fn request_end_task(&mut self) {
-        if !self.process_actions_available() {
+        if !self.process_actions_available()
+            || !self.shell.process_control_availability().is_ready()
+        {
             return;
         }
         if self.shell.selected_identities().len() > 1 {

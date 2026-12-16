@@ -52,7 +52,11 @@ fn filtered_service_control_details_and_stream_match_the_painted_row() {
     session.dismiss_overlay();
 
     session.open_service_details();
-    let details = session.view_model().service_details.expect("service panel");
+    let details = session
+        .view_model()
+        .service_details
+        .expect("service panel")
+        .text();
     assert!(details.contains(&target.title));
     assert_eq!(
         session
@@ -309,11 +313,9 @@ fn sixtieth_and_sixty_first_services_are_distinct_targets_across_a_filtered_page
     assert_eq!(last.services[0].key, "job-61");
     let viewport = frame_rows(&last, 40, 10);
     assert!(viewport.iter().any(|line| line.text.contains("61–61/61")));
-    assert!(
-        viewport
-            .iter()
-            .any(|line| line.target == Some(0) && line.text.starts_with("▸ job-61"))
-    );
+    assert!(viewport.iter().any(|line| line.target == Some(0)
+        && line.text.starts_with('▸')
+        && line.text.contains("job-61")));
     assert!(
         !session.select_list_item(first.page, 0, &first.services[0]),
         "stale click from previous page"
@@ -325,6 +327,7 @@ fn sixtieth_and_sixty_first_services_are_distinct_targets_across_a_filtered_page
             .view_model()
             .service_details
             .expect("details")
+            .text()
             .contains("job-61")
     );
     rows.reverse();
@@ -337,6 +340,7 @@ fn sixtieth_and_sixty_first_services_are_distinct_targets_across_a_filtered_page
         reordered
             .service_details
             .expect("same panel")
+            .text()
             .contains("job-61")
     );
     session.close_service_details();

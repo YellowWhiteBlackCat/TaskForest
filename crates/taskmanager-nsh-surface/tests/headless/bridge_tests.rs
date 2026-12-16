@@ -304,12 +304,14 @@ fn app_history_page_projects_disabled_status_in_demo() {
     let mut session = Session::demo();
     session.act(AppAction::SelectPage(AppPage::AppHistory));
     assert_eq!(session.view_model().page, super::PageKind::AppHistory);
-    let status = session
-        .view_model()
-        .history_status
+    let model = session.view_model();
+    let status = model
+        .history
+        .notice
+        .as_deref()
         .expect("unrequested history projects its status copy");
     assert!(!status.is_empty());
-    assert!(session.view_model().history_rows.is_empty());
+    assert!(session.view_model().history.rows.is_empty());
     session.set_history_persistence(true);
     session.set_history_persistence(false);
 }
@@ -740,29 +742,16 @@ fn about_help_and_service_details_bars_project_and_close() {
         .view_model()
         .service_details
         .expect("service details bar projects the cursor service");
-    assert!(!details.is_empty());
+    assert!(!details.sections.is_empty());
     session.close_service_details();
     assert!(session.view_model().service_details.is_none());
 }
 
 #[test]
 fn cycle_skin_advances_through_the_owner_catalog_and_wraps() {
-    use taskmanager_theme::Skin;
-
     let mut session = Session::demo();
-    let skin_of = |session: &Session| {
-        session
-            .view_model()
-            .theme_key
-            .split('|')
-            .next()
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let start = Skin::from_config_token(&skin_of(&session))
-        .unwrap_or(Skin::Gnome)
-        .config_token()
-        .to_owned();
+    let skin_of = |session: &Session| session.view_model().appearance.skin;
+    let start = skin_of(&session);
     for _ in 0..4 {
         session.cycle_skin();
     }
@@ -813,11 +802,9 @@ fn mode_contrast_refresh_decorations_startup_cycles_persist() {
     let mode0 = info(&session).mode.clone();
     session.cycle_mode();
     assert_ne!(info(&session).mode, mode0);
-    assert!(
-        session
-            .view_model()
-            .theme_key
-            .contains(&info(&session).mode)
+    assert_eq!(
+        session.view_model().appearance.mode.config_token(),
+        info(&session).mode
     );
     for _ in 0..3 {
         session.cycle_mode();
@@ -832,7 +819,7 @@ fn mode_contrast_refresh_decorations_startup_cycles_persist() {
     assert!(!info(&session).high_contrast);
     session.toggle_high_contrast();
     assert!(info(&session).high_contrast);
-    assert!(session.view_model().theme_key.ends_with("|1"));
+    assert!(session.view_model().appearance.high_contrast);
     let refresh0 = info(&session).refresh_ms;
     session.cycle_refresh();
     assert_ne!(info(&session).refresh_ms, refresh0);

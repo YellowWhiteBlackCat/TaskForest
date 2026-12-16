@@ -115,6 +115,7 @@ pub(super) fn unit_prefs(config: &Config) -> UnitPreferences {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessProperties {
     pub title: String,
+    pub section_selected: ProcessDetailsSection,
     overview: String,
     performance: String,
     command: String,
@@ -147,6 +148,23 @@ impl ProcessProperties {
 }
 
 impl Session {
+    /// The properties selection belongs to the shared surface, not to
+    /// an independent desktop tab signal / terminal document cursor.
+    pub fn select_process_details_section(&mut self, section: ProcessDetailsSection) {
+        if self.properties_target().is_some() {
+            self.details_section = section;
+        }
+    }
+
+    /// Reuse the owner request and its in-flight deduplication. No
+    /// properties action may re-resolve a PID or start a second lane.
+    pub fn refresh_process_properties(&mut self) {
+        if self.properties_target().is_some() {
+            let effect = self.shell.request_properties_process_insights();
+            self.queue(effect);
+        }
+    }
+
     fn properties_target(&self) -> Option<(&FrozenProcessIdentity, &ProcessItem)> {
         let target = self.shell.process_properties_target()?;
         let key = target.live_key()?;
@@ -224,6 +242,7 @@ impl Session {
             .map_or_else(missing_value, |projection| insight_text(projection, prefs));
         Some(Arc::new(ProcessProperties {
             title: one_line(&target.name).into_owned(),
+            section_selected: self.details_section,
             overview: rows(&OVERVIEW_FIELDS),
             performance,
             command,

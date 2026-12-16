@@ -219,12 +219,6 @@ impl Session {
                     ListSelection::ReadOnly(at, self.shell.inventory_projection_generation(domain))
                 }
             }
-            (PageKind::AppHistory, AppPage::AppHistory) => {
-                if projections::history_data(&self.history).1.get(index) != Some(row) {
-                    return false;
-                }
-                ListSelection::Position(index)
-            }
             (PageKind::Performance, AppPage::Performance) => {
                 let Some(snapshot) = self.shell.projection().snapshot.as_ref() else {
                     return false;
@@ -347,7 +341,10 @@ impl Session {
 
     /// Arm the gated action for the selected service, never its old neighbor.
     pub fn request_service_control(&mut self, action: ServiceAction) {
-        if self.shell.pending_confirmation().is_some() {
+        if self.shell.pending_confirmation().is_some()
+            || !Self::supports_service_action(action)
+            || self.service_control_failure().is_some()
+        {
             return;
         }
         let Some(service) = self.selected_service().cloned() else {
@@ -393,9 +390,11 @@ impl Session {
     /// locator, executable and enabled-state changes under an unchanged ID.
     pub(super) fn inventory_confirmation_current(&self) -> bool {
         match self.shell.pending_confirmation() {
-            Some(PendingConfirmation::ServiceControl(target)) => self
-                .selected_service()
-                .is_some_and(|service| service.id == target.service_id),
+            Some(PendingConfirmation::ServiceControl(target)) => {
+                self.selected_service()
+                    .is_some_and(|service| service.id == target.service_id)
+                    && self.service_control_failure().is_none()
+            }
             Some(PendingConfirmation::StartupControl(request)) => self
                 .selected_source_index(InventoryRowDomain::Startup)
                 .and_then(|index| self.shell.sorted_startup_entry_at(index))

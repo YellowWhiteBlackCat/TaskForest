@@ -7,64 +7,22 @@ use nsh_core::prelude::*;
 use taskmanager_shell::presentation::{ChartSlots, finite_max_floored};
 use zhuge_ui_core::value::interval_fraction;
 
-#[derive(Clone, Copy)]
-pub(super) struct Traces<'a> {
-    pub(super) primary: &'a [f32],
-    pub(super) secondary: &'a [f32],
-    pub(super) aggregate: &'a [f32],
+use taskmanager_nsh_surface::bridge::chart_cards::Traces;
+
+/// The canvas is the desktop adapter for a shared plot, not a data owner.
+pub(super) trait TracePaint {
+    fn draw(
+        self,
+        peak: f32,
+        width: f32,
+        height: f32,
+        capacity: usize,
+        hover: Option<usize>,
+    ) -> Painter;
 }
 
-impl<'a> Traces<'a> {
-    pub(super) const fn single(samples: &'a [f32]) -> Self {
-        Self {
-            primary: samples,
-            secondary: &[],
-            aggregate: &[],
-        }
-    }
-
-    fn len(self) -> usize {
-        self.primary
-            .len()
-            .max(self.secondary.len())
-            .max(self.aggregate.len())
-    }
-
-    /// An empty ring has not reported yet. A nonempty ring containing
-    /// only gaps has already reported that no measurement is available.
-    pub(super) fn status_key(self) -> Option<&'static str> {
-        let finite = self
-            .primary
-            .iter()
-            .chain(self.secondary)
-            .chain(self.aggregate)
-            .filter(|sample| sample.is_finite())
-            .take(2)
-            .count();
-        match finite {
-            0 if self.len() > 0 => Some("dashboard.unavailable"),
-            0 | 1 => Some("common.collecting_telemetry"),
-            _ => None,
-        }
-    }
-
-    pub(super) fn at(self, offset: usize) -> [Option<f32>; 3] {
-        [self.primary, self.secondary, self.aggregate].map(|samples| {
-            let index = samples.len().checked_sub(offset.saturating_add(1))?;
-            samples
-                .get(index)
-                .copied()
-                .filter(|sample| sample.is_finite())
-        })
-    }
-
-    pub(super) fn offset_at(self, x: f32, width: f32, capacity: usize) -> Option<usize> {
-        let count = self.len();
-        let index = ChartSlots::new(count, capacity, width).index_at(x)?;
-        Some(count - 1 - index)
-    }
-
-    pub(super) fn draw(
+impl TracePaint for Traces<'_> {
+    fn draw(
         self,
         peak: f32,
         width: f32,
@@ -72,7 +30,7 @@ impl<'a> Traces<'a> {
         capacity: usize,
         hover: Option<usize>,
     ) -> Painter {
-        let count = self.len();
+        let count = self.span();
         if count == 0 || !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0
         {
             return Painter::new();

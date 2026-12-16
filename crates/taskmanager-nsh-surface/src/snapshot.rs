@@ -2,21 +2,25 @@
 //! headless demo snapshots. Rows and pointer targets are planned together
 //! from one projection. Neither path starts a collector or a window.
 
-mod cells;
+pub(crate) mod cells;
 mod pages;
 mod processes;
+mod services;
 
-use taskmanager_application::i18n::t;
+use taskmanager_application::i18n::{process_details_section_label, t};
 use taskmanager_assets::product::NAME;
 use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::row_page::RowPage;
 
+use crate::bridge::chart_cards::ChartRow;
 use crate::bridge::{PageKind, Session, SessionStatus, ViewModel};
+use crate::ui::app_history::record_text;
 
-use cells::{clip, one_line, wrap};
+use crate::ui::{navigation::caption, review::cell_review, search::search_label, status::notice};
+use cells::{clip, wrap};
 
 /// One painted line. A target is a *local* index into the same frame's
-/// rows, services, startup, sessions, history_rows or sidebar_devices.
+/// rows, services, startup, sessions or sidebar_devices.
 /// It is not a process identity or a durable control target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameRow {
@@ -24,6 +28,9 @@ pub struct FrameRow {
     pub target: Option<usize>,
     /// Scrollable visual line, not a pinned heading, control or row.
     pub document: bool,
+    /// A chart from the shared UI at this exact document position. Plain
+    /// snapshots still consume its text; NSH mounts the card node instead.
+    pub chart: Option<ChartRow>,
 }
 
 /// Headless CLI renderer. A fresh fixture prevents navigation or live
@@ -37,7 +44,7 @@ pub fn snapshot_text(width: u16, height: u16) -> String {
 /// own input field. No right/bottom padding, escape codes or trailing LF.
 #[must_use]
 pub fn frame_text(model: &ViewModel, width: u16, height: u16) -> String {
-    render(model, width, height, 0, true)
+    render(model, width, height, 0, FrameMode::Snapshot)
         .0
         .into_iter()
         .map(|row| row.text)
@@ -45,7 +52,7 @@ pub fn frame_text(model: &ViewModel, width: u16, height: u16) -> String {
         .join("\n")
 }
 
-/// First viewport of the interactive body, excluding host chrome.
+/// First viewport of a complete cell document.
 #[must_use]
 pub fn frame_rows(model: &ViewModel, width: u16, height: u16) -> Vec<FrameRow> {
     frame_rows_at(model, width, height, 0).0
@@ -61,45 +68,55 @@ pub fn frame_rows_at(
     height: u16,
     line_offset: usize,
 ) -> (Vec<FrameRow>, usize) {
-    render(model, width, height, line_offset, false)
+    render(model, width, height, line_offset, FrameMode::Document)
+}
+
+/// Rows inside the active page slot. The interactive host mounts the real
+/// NSH heading, status, search and confirmation around that slot itself.
+#[must_use]
+pub fn body_rows_at(
+    model: &ViewModel,
+    width: u16,
+    height: u16,
+    line_offset: usize,
+) -> (Vec<FrameRow>, usize) {
+    render(model, width, height, line_offset, FrameMode::Content)
 }
 
 /// The terminal may accept an explicit confirmation only when the
 /// complete frozen prompt and both action labels fit the body it paints.
 #[must_use]
 pub fn confirmation_fits(model: &ViewModel, width: u16, height: u16) -> bool {
-    confirmation(model, width.into(), height.into()).is_some()
+    model
+        .overlay
+        .as_ref()
+        .and_then(|prompt| cell_review(prompt, width.into(), height.into()))
+        .is_some()
 }
 
 fn confirmation(model: &ViewModel, width: usize, height: usize) -> Option<Vec<FrameRow>> {
-    let prompt = model.overlay.as_ref()?;
-    let actions = format!(
-        "[{}]  [{}]",
-        one_line(&prompt.confirm_label),
-        t("common.cancel")
-    );
-    if actions.width() > width || height < 3 {
-        return None;
-    }
-    let mut rows = Vec::new();
-    for value in [&prompt.title, &prompt.body] {
-        for line in value.split('\n').flat_map(|line| wrap(line, width)) {
-            if rows.len() >= height - 1 {
-                return None;
-            }
-            rows.push(FrameRow {
-                text: line,
+    let review = cell_review(model.overlay.as_ref()?, width, height)?;
+    Some(
+        review
+            .title
+            .into_iter()
+            .chain(review.body)
+            .chain([format!("{} {}", review.cancel, review.confirm)])
+            .map(|text| FrameRow {
+                text,
                 target: None,
                 document: false,
-            });
-        }
-    }
-    rows.push(FrameRow {
-        text: actions,
-        target: None,
-        document: false,
-    });
-    Some(rows)
+                chart: None,
+            })
+            .collect(),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameMode {
+    Snapshot,
+    Document,
+    Content,
 }
 
 fn render(
@@ -107,7 +124,7 @@ fn render(
     width: u16,
     height: u16,
     offset: usize,
-    standalone: bool,
+    mode: FrameMode,
 ) -> (Vec<FrameRow>, usize) {
     if width == 0 || height == 0 {
         return (Vec::new(), 0);
@@ -119,6 +136,9 @@ fn render(
         offset: 0,
     };
     if model.overlay.is_some() {
+        if mode == FrameMode::Content {
+            return (Vec::new(), 0);
+        }
         // A pending action owns the whole hit map, including on resize.
         if let Some(rows) = confirmation(model, frame.width, frame.height) {
             return (rows, 0);
@@ -134,29 +154,49 @@ fn render(
             0,
         );
     } else {
-        frame.title(model);
+        if mode != FrameMode::Content {
+            frame.title(model);
+        }
         if let Some(properties) = &model.properties {
-            frame.document(&properties.text(), offset);
-        } else if let Some(text) = model.service_details.as_deref() {
-            frame.document(text, offset);
-        } else {
-            if standalone && (model.search_active || !model.search_query.is_empty()) {
-                let label = match model.page {
-                    PageKind::Applications => Some(t("search.processes")),
-                    PageKind::Services => Some(t("search.services")),
-                    PageKind::Startup => Some(t("search.startup")),
-                    _ => None,
-                };
-                if let Some(label) = label {
-                    frame.line(format!("{label} {}", model.search_query));
+            if mode == FrameMode::Content {
+                // Keep one body row on even the shortest terminal. The
+                // actionable target/section labels are pinned when they fit.
+                if frame.remaining() >= 2 {
+                    let section = properties.section_selected;
+                    frame.line(format!(
+                        "{} · {}",
+                        properties.title,
+                        process_details_section_label(section)
+                    ));
                 }
+                frame.document(properties.section(properties.section_selected), offset);
+            } else {
+                frame.document(&properties.text(), offset);
+            }
+        } else if let Some(details) = &model.service_details {
+            frame.document(&details.text(), offset);
+        } else {
+            if mode == FrameMode::Snapshot
+                && (model.search_active || !model.search_query.is_empty())
+                && let Some(label) = search_label(model.page)
+            {
+                frame.line(format!("{} {}", t(label), model.search_query));
             }
             match model.page {
                 PageKind::Applications => frame.processes(model),
                 PageKind::Performance => frame.performance(model, offset),
                 PageKind::System => frame.system(model, offset),
-                PageKind::Services | PageKind::Startup | PageKind::Users | PageKind::AppHistory => {
-                    frame.list(model);
+                PageKind::Services => frame.services(model),
+                PageKind::Startup | PageKind::Users => frame.list(model),
+                PageKind::AppHistory => {
+                    let history = &model.history;
+                    if let Some(note) = &history.notice {
+                        frame.document(note, 0);
+                    }
+                    if !history.rows.is_empty() {
+                        let rows = history.rows.iter().map(record_text).collect::<Vec<_>>();
+                        frame.document(&rows.join("\n"), offset);
+                    }
                 }
                 PageKind::Other => frame.line(t("empty.unavailable_title")),
             }
@@ -187,27 +227,15 @@ impl Frame {
                 text: clip(line, self.width).trim_end().to_owned(),
                 target,
                 document: false,
+                chart: None,
             });
         }
     }
 
     fn title(&mut self, model: &ViewModel) {
-        let page = match model.page {
-            PageKind::Applications => t("tab.apps"),
-            PageKind::Performance => t("tab.performance"),
-            PageKind::System => t("tab.system"),
-            PageKind::Services => t("tab.services"),
-            PageKind::Startup => t("tab.startup"),
-            PageKind::Users => t("tab.users"),
-            PageKind::AppHistory => t("tab.apphistory"),
-            PageKind::Other => "",
-        };
+        let page = caption(model.page);
         let heading = format!("{NAME} · {page}");
-        let note = match model.status {
-            SessionStatus::Demo => t("demo.no_host_actions"),
-            SessionStatus::Waiting => model.warmup_hint(),
-            _ => "",
-        };
+        let note = notice(model).map_or_else(String::new, |n| n.text);
         if note.is_empty() {
             self.line(heading);
         } else if heading.width() + note.width() + 3 <= self.width {
@@ -220,17 +248,42 @@ impl Frame {
     /// Keep only one viewport, even when an offset lands far beyond a
     /// short document after a refresh or width change.
     fn document(&mut self, text: &str, offset: usize) {
+        let width = self.width;
+        self.document_lines(
+            text.lines()
+                .flat_map(|line| wrap(line, width))
+                .map(|line| (line, None)),
+            offset,
+        );
+    }
+
+    fn chart_line(&mut self, model: &ViewModel, chart: ChartRow) {
+        if self.remaining() != 0 {
+            self.rows.push(FrameRow {
+                text: chart
+                    .resolve(model, self.width)
+                    .text()
+                    .trim_end()
+                    .to_owned(),
+                target: None,
+                document: false,
+                chart: Some(chart),
+            });
+        }
+    }
+
+    fn document_lines(
+        &mut self,
+        lines: impl Iterator<Item = (String, Option<ChartRow>)>,
+        offset: usize,
+    ) {
         let slots = self.remaining();
         if slots == 0 {
             return;
         }
         let mut tail = std::collections::VecDeque::new();
         let mut seen = 0usize;
-        for line in text
-            .lines()
-            .flat_map(|line| wrap(line, self.width))
-            .take(offset.saturating_add(slots))
-        {
+        for line in lines.take(offset.saturating_add(slots)) {
             if tail.len() == slots {
                 tail.pop_front();
             }
@@ -238,11 +291,13 @@ impl Frame {
             seen += 1;
         }
         self.offset = seen.saturating_sub(slots);
-        self.rows.extend(tail.into_iter().map(|line| FrameRow {
-            text: line.trim_end().to_owned(),
-            target: None,
-            document: true,
-        }));
+        self.rows
+            .extend(tail.into_iter().map(|(line, chart)| FrameRow {
+                text: line.trim_end().to_owned(),
+                target: None,
+                document: true,
+                chart,
+            }));
     }
 }
 

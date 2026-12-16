@@ -12,8 +12,11 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use taskmanager_application::i18n::t;
+use taskforest_core::core::history::HistoryWindow;
+use taskmanager_application::i18n::{history_window_label, process_details_section_label, t};
+use taskmanager_application::{AppAction, AppPage, ProcessDetailsSection};
 use taskmanager_nsh_surface::bridge::Session;
+use taskmanager_nsh_surface::bridge::chart_cards::{ChartId, ChartRow};
 use taskmanager_shell::page_help;
 
 use crate::root::app;
@@ -51,8 +54,12 @@ impl Screen {
         self.view.handle(input);
     }
 
+    fn chord(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        self.send(Event::Key(KeyEvent::new(code, modifiers)));
+    }
+
     fn key(&mut self, code: KeyCode) {
-        self.send(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+        self.chord(code, KeyModifiers::NONE);
     }
 
     fn click(&mut self, column: u16, row: u16) {
@@ -196,28 +203,46 @@ fn click_the_painted_process_then_inspect_and_dismiss_its_details() {
 }
 
 #[test]
-fn only_complete_confirmation_can_own_y_after_a_resize() {
-    let mut screen = Screen::demo(80, 15);
+fn batch_review_freezes_keyboard_selection_and_narrow_confirmation_cannot_take_y() {
+    let mut screen = Screen::demo(96, 17);
     screen.showing("4201");
     screen.key(KeyCode::Home);
-    screen.until("focused process", |text, _| {
-        text.lines().any(|line| line.starts_with('▸'))
-    });
+    screen.chord(KeyCode::Down, KeyModifiers::SHIFT);
+    let marked = screen.showing(&format!("2 {}", t("proc.selected_mark")));
+    assert!(
+        marked
+            .lines()
+            .any(|line| line.starts_with("▸+") && line.contains("1810"))
+    );
     screen.key(KeyCode::F(9));
+    let menu = screen.until("owner menu end action", |text, _| {
+        text.lines()
+            .any(|line| line.contains("[1/") && line.contains(t("proc.end_task")))
+    });
+    assert!(menu.contains(&format!("2 {}", t("proc.selected_mark"))));
+    screen.key(KeyCode::Enter);
     let confirm = format!("y {}", t("common.confirm"));
     let prompt = screen.showing(&confirm);
-    assert!(prompt.contains(t("common.cancel")));
+    let title = t("proc.batch_confirm_title").replace("{count}", "2");
+    assert!(prompt.contains(&title));
+    assert!(prompt.contains("4201") && prompt.contains("1810"));
     assert!(!prompt.contains("Alt+"));
     screen.terminal.backend_mut().resize(48, 3);
     let blocked = screen.showing(t("empty.terminal_too_small"));
     assert!(!blocked.contains(&confirm));
     screen.key(KeyCode::Char('y'));
-    screen.terminal.backend_mut().resize(80, 15);
+    screen.terminal.backend_mut().resize(96, 17);
     let restored = screen.showing(&confirm);
-    assert!(restored.contains(t("common.cancel")));
+    assert!(restored.contains(&title));
     screen.key(KeyCode::Esc);
     let cancelled = screen.showing("Alt+");
-    assert!(!cancelled.contains(&confirm));
+    assert!(!cancelled.contains(&title));
+    assert!(
+        cancelled
+            .lines()
+            .any(|line| line.starts_with("▸+") && line.contains("1810"))
+    );
+    assert!(cancelled.contains(&format!("2 {}", t("proc.selected_mark"))));
 }
 
 #[test]
@@ -300,7 +325,7 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
     let cancelled = screen.showing("/ demo-failed");
     assert!(!cancelled.contains(t("svc.confirm_stop_title")));
     screen.key(KeyCode::Enter);
-    let panel = screen.showing(t("svc.logs_controls"));
+    let panel = screen.showing(t("dialog.service_details"));
     assert!(panel.contains("demo-failed.service"));
 }
 
@@ -334,26 +359,226 @@ fn process_page_motion_advances_one_body_viewport_instead_of_ten_rows() {
 }
 
 #[test]
-fn detail_scroll_advances_the_document_and_escape_restores_navigation() {
-    let mut screen = Screen::demo(40, 10);
+fn detail_sections_have_independent_scroll_and_escape_restores_navigation() {
+    let mut screen = Screen::demo(56, 7);
     screen.showing("4201");
     screen.key(KeyCode::Enter);
     let close = format!("Esc {}", t("common.close"));
-    let top = screen.showing(&close);
-    assert!(top.contains("zed"));
+    let heading = |section| format!("zed · {}", process_details_section_label(section));
+    let overview = heading(ProcessDetailsSection::Overview);
+    let top = screen.showing(&overview);
+    assert!(top.contains(&close));
     screen.key(KeyCode::PageDown);
-    let scrolled = screen.until("a later details page", |text, _| {
-        text != top && text.contains(&close)
+    let scrolled = screen.until("a later overview page", |text, _| {
+        text != top && text.contains(&overview)
     });
     assert!(!scrolled.contains("Alt+"));
-    screen.key(KeyCode::Home);
-    let home = screen.showing("zed");
-    assert_eq!(home, top);
+    let [_, performance, command, insights] = ProcessDetailsSection::ALL;
+    for section in [performance, command, insights] {
+        screen.key(KeyCode::Tab);
+        assert!(screen.showing(&heading(section)).contains(&close));
+    }
+    screen.key(KeyCode::Right);
+    assert_eq!(screen.showing(&overview), top);
     screen.key(KeyCode::Esc);
-    screen.showing("Alt+");
+    screen.showing("4201");
     screen.key(KeyCode::Tab);
     let services = screen.showing(t("tab.services"));
     assert!(!services.contains("4201"));
     screen.key(KeyCode::BackTab);
     assert!(screen.showing("4201").contains(t("tab.apps")));
+}
+
+#[test]
+fn proposed_option_cannot_accept_enter_after_its_label_is_cut_off() {
+    let mut screen = Screen::demo(80, 14);
+    screen.showing("4201");
+    screen.key(KeyCode::F(9));
+    screen.until("full review option", |text, _| {
+        text.lines()
+            .any(|line| line.contains("[1/") && line.contains(t("proc.end_task")))
+    });
+    screen.terminal.backend_mut().resize(24, 10);
+    let abbreviated = screen.until("only compact menu navigation", |text, _| {
+        text.lines()
+            .any(|line| line.starts_with("← 1/") && line.ends_with("Esc"))
+    });
+    assert!(!abbreviated.contains(&format!("y {}", t("common.confirm"))));
+    screen.key(KeyCode::Enter);
+    screen.terminal.backend_mut().resize(80, 14);
+    let shown = screen.until("review still open", |text, _| {
+        text.lines()
+            .any(|line| line.contains("[1/") && line.contains(t("proc.end_task")))
+    });
+    assert!(shown.contains("4201"));
+    assert!(!shown.contains(&format!("y {}", t("common.confirm"))));
+    screen.key(KeyCode::Esc);
+    let closed = screen.showing(&format!("F9 {}", t("common.actions")));
+    assert!(!closed.contains("[1/"));
+}
+
+#[test]
+fn startup_uses_the_same_action_review_and_cancel_keeps_the_selected_entry() {
+    let mut screen = Screen::demo(80, 16);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('5'), KeyModifiers::ALT);
+    let tab = format!("[5 {}]", t("tab.startup"));
+    let startup = screen.until("selected startup", |text, _| {
+        text.contains(&tab) && text.lines().any(|line| line.starts_with('▸'))
+    });
+    let selected = startup
+        .lines()
+        .find(|line| line.starts_with('▸'))
+        .expect("selected startup row")
+        .to_owned();
+    screen.key(KeyCode::F(9));
+    let preview = screen.showing("[1/1 ");
+    assert!(preview.contains(&selected), "{preview}");
+    assert!(!preview.contains(t("startup.confirm_toggle_title")));
+    screen.key(KeyCode::Enter);
+    screen.showing(t("startup.confirm_toggle_title"));
+    screen.key(KeyCode::Esc);
+    let restored = screen.showing(&format!("F9 {}", t("common.actions")));
+    assert!(restored.contains(&selected));
+}
+
+#[test]
+fn a_one_line_resize_does_not_lose_the_query_focus_or_submit_any_action() {
+    let mut screen = Screen::demo(80, 14);
+    screen.showing("4201");
+    screen.key(KeyCode::Char('/'));
+    screen.showing(t("search.processes"));
+    screen.terminal.backend_mut().resize(42, 1);
+    screen.showing(t("search.processes"));
+    screen.send(Event::Paste("zed".into()));
+    screen.showing("zed");
+    screen.key(KeyCode::Esc);
+    screen.terminal.backend_mut().resize(80, 14);
+    let restored = screen.showing("gnome-shell");
+    assert!(!restored.contains("/ zed"));
+    screen.key(KeyCode::Char('q'));
+    screen.until("normal quit works after closing editor", |_, view| {
+        view.exit_requested()
+    });
+    assert!(screen.view.exit_requested());
+}
+
+#[test]
+fn shared_chrome_routes_are_clickable_and_action_labels_survive_resize() {
+    use taskmanager_application::AppPage;
+    use unicode_width::UnicodeWidthStr;
+    let mut screen = Screen::demo(120, 21);
+    let services = page_help()
+        .into_iter()
+        .find(|entry| entry.page == AppPage::Services)
+        .expect("Services route");
+    let number = services.shortcut.strip_prefix("Alt+").expect("route key");
+    let services_tab = format!("{number} {}", services.label);
+    let first = screen.showing("Alt+");
+    let strip = first.lines().next().expect("tab strip");
+    let at = strip.find(&services_tab).expect("visible Services tab");
+    screen.click(u16::try_from(strip[..at].width()).expect("column"), 0);
+    screen.showing(&format!("[{services_tab}]"));
+    screen.terminal.backend_mut().resize(32, 9);
+    let compact = screen.until("compact shared tabs", |frame, _| {
+        frame.lines().next().is_some_and(|line| {
+            line.starts_with("Alt+") && line.width() <= 32 && !line.contains(t("tab.apps"))
+        })
+    });
+    let strip = compact.lines().next().expect("compact tab strip");
+    let at = strip.find(" 2").expect("compact Apps target");
+    screen.click(u16::try_from(strip[..at].width() + 1).expect("column"), 0);
+    screen.showing("4201");
+
+    screen.terminal.backend_mut().resize(100, 18);
+    screen.key(KeyCode::Home);
+    screen.key(KeyCode::Delete);
+    let cancel = format!("[Esc {}]", t("common.cancel"));
+    let ready = screen.showing(&format!("y {}", t("common.confirm")));
+    assert!(!ready.contains("Alt+"));
+    assert!(ready.contains(&cancel));
+    screen.terminal.backend_mut().resize(48, 3);
+    let blocked = screen.showing(t("empty.terminal_too_small"));
+    assert!(!blocked.contains(t("common.confirm")));
+    screen.key(KeyCode::Char('y'));
+    screen.terminal.backend_mut().resize(100, 18);
+    let restored = screen.showing(&cancel);
+    let (y, line) = restored
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(&cancel))
+        .expect("visible cancel button");
+    let x = line.find(&cancel).expect("cancel button offset");
+    screen.click(
+        u16::try_from(line[..x].width() + 1).expect("column"),
+        u16::try_from(y).expect("row"),
+    );
+    let apps = screen.showing("Alt+");
+    assert!(apps.contains(t("demo.no_host_actions")));
+    assert!(!apps.contains(&cancel));
+}
+
+#[test]
+fn app_history_shows_shared_windows_and_cannot_refresh_disabled_replay() {
+    let mut screen = Screen::demo(120, 24);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('7'), KeyModifiers::ALT);
+    let disabled = t("history.application.disabled");
+    let frame = screen.showing(disabled);
+    assert!(frame.contains(t("history.application.title")));
+    assert!(frame.contains(t("perf.replay.refresh")));
+    for window in HistoryWindow::ALL {
+        assert!(frame.contains(history_window_label(window)), "{frame}");
+    }
+    for key in [KeyCode::Char('w'), KeyCode::F(5), KeyCode::PageDown] {
+        screen.key(key);
+    }
+    // A real route transition serializes all preceding key events. Return
+    // to the same disabled history component; no fabricated rows or pending
+    // refresh may survive it.
+    screen.chord(KeyCode::Char('2'), KeyModifiers::ALT);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('7'), KeyModifiers::ALT);
+    let still_disabled = screen.showing(disabled);
+    assert_eq!(still_disabled, frame);
+    assert!(!still_disabled.contains(t("history.application.refreshing")));
+}
+
+#[test]
+fn narrow_performance_keeps_device_selection_and_switches_the_shared_gpu_chart() {
+    let mut demo = Session::demo();
+    demo.act(AppAction::SelectPage(AppPage::Performance));
+    let initial = demo.view_model();
+    let (gpu_index, gpu) = initial
+        .sidebar_devices
+        .iter()
+        .enumerate()
+        .find(|(_, device)| device.key.starts_with("gpu:"))
+        .expect("demo GPU");
+    let chart = ChartRow::main(ChartId::Headline);
+    let initial_caption = chart.resolve(&initial, 40).heading;
+    let mut screen = Screen::demo(40, 12);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('1'), KeyModifiers::ALT);
+    let performance = screen.showing(&initial_caption);
+    assert!(performance.contains(t("tab.performance")));
+    screen.key(KeyCode::Home);
+    for _ in 0..gpu_index {
+        screen.key(KeyCode::Down);
+    }
+    demo.select_device(&gpu.key);
+    let utilization = chart.resolve(&demo.view_model(), 40).heading;
+    let selected = screen.showing(&utilization);
+    let marker = selected
+        .lines()
+        .find(|line| line.starts_with('▸'))
+        .expect("selected GPU");
+    assert!(!marker.contains(t("common.cpu")));
+    assert!(demo.cycle_gpu_chart_metric());
+    let next = chart.resolve(&demo.view_model(), 40).heading;
+    assert_ne!(next, utilization);
+    screen.key(KeyCode::Char('g'));
+    let updated = screen.showing(&next);
+    assert!(updated.contains(marker), "{updated}");
+    assert!(!updated.contains(&utilization));
 }

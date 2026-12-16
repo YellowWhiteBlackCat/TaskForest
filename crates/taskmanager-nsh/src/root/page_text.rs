@@ -79,12 +79,17 @@ pub(super) fn page_body(model: &ViewModel) -> String {
         PageKind::Other => stats_line(model),
         // Rows belong to the keyed, selectable viewport. Never prepend a
         // second (unbounded, non-interactive) copy above the scroll owner.
-        PageKind::Services => list_summary(
-            model,
-            &model.services,
-            "svc.total",
-            "empty.no_services_reported",
-        ),
+        PageKind::Services => {
+            if let Some(empty) = model.services_empty {
+                if model.services_source.is_some() {
+                    String::new()
+                } else {
+                    empty.to_owned()
+                }
+            } else {
+                format!("{}: {}", t("svc.total"), model.list_page.total)
+            }
+        }
         PageKind::Startup => list_summary(
             model,
             &model.startup,
@@ -97,7 +102,7 @@ pub(super) fn page_body(model: &ViewModel) -> String {
             "users.sessions_title",
             "empty.unavailable_title",
         ),
-        PageKind::AppHistory => model.history_status.clone().unwrap_or_default(),
+        PageKind::AppHistory => model.history.notice.clone().unwrap_or_default(),
     }
 }
 
@@ -126,21 +131,11 @@ fn list_summary(
     t(empty).to_owned()
 }
 
-pub(super) fn note_text(model: &ViewModel) -> String {
-    match model.status {
-        SessionStatus::Demo => t("demo.no_host_actions").to_owned(),
-        SessionStatus::Waiting => model.warmup_hint().to_owned(),
-        SessionStatus::Failed => model.error.clone().unwrap_or_default(),
-        SessionStatus::Ready => String::new(),
-    }
-}
-
 pub(super) fn page_list(model: &ViewModel) -> Vec<(usize, ListRow)> {
     let rows: &[ListRow] = match model.page {
         PageKind::Services => &model.services,
         PageKind::Startup => &model.startup,
         PageKind::Users => &model.sessions,
-        PageKind::AppHistory => &model.history_rows,
         PageKind::Performance => &model.disk_rows,
         _ => &[],
     };

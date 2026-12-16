@@ -4,14 +4,13 @@
 //! through the shared shell/platform seams only.
 
 use nsh_base::theme;
-use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskmanager_application::i18n::t;
 
 use super::{CompositionState, publish};
 
-use taskmanager_nsh_surface::bridge::{ProcRow, Session, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 
 fn draft_input() -> Input {
     let ime = use_context::<CompositionState>();
@@ -201,90 +200,6 @@ pub(super) fn affinity_bar(
                 )
         }
     })
-}
-
-/// Scroll only the explanation. The safe action is first in focus order
-/// and both controls remain available even for a long batch confirmation.
-pub(super) fn dialog_bar(ui: super::ShellUi) -> impl IntoElement {
-    let model = ui.model;
-    let frame = ui.frame;
-    let cancel = ui.clone();
-    view()
-        .test_id("nsh-confirmation")
-        .flex_1()
-        .min_h_0()
-        .p(move || px(frame.get().layout.page_padding))
-        .child(
-            view()
-                .flex_1()
-                .min_h_0()
-                .gap_3()
-                .p(move || px(frame.get().layout.page_padding))
-                .bg(move || theme().card)
-                .rounded(move || theme().radius)
-                .child(
-                    text(move || {
-                        model.with(|vm| {
-                            vm.overlay
-                                .as_ref()
-                                .map_or_else(String::new, |info| info.title.clone())
-                        })
-                    })
-                    .test_id("nsh-confirm-title")
-                    .number_of_lines(2u32)
-                    .text_size(move || px(frame.get().size.section_title_font_size().0))
-                    .text_color(move || theme().foreground),
-                )
-                .child(
-                    scroll()
-                        .test_id("nsh-confirm-body")
-                        .flex_1()
-                        .min_h_0()
-                        .child(
-                            text(move || {
-                                model.with(|vm| {
-                                    vm.overlay
-                                        .as_ref()
-                                        .map_or_else(String::new, |info| info.body.clone())
-                                })
-                            })
-                            .selectable(true)
-                            .text_color(move || theme().foreground),
-                        ),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap_2()
-                        .child(
-                            super::action_button()
-                                .test_id("nsh-cancel")
-                                .on_press(move || cancel.dispatch(Session::dismiss_overlay))
-                                .child(
-                                    text(t("common.cancel")).text_color(move || theme().foreground),
-                                ),
-                        )
-                        .child(
-                            super::action_button()
-                                .test_id("nsh-confirm")
-                                .border_1()
-                                .border_color(move || theme().destructive)
-                                .on_press(move || ui.dispatch(Session::confirm_overlay))
-                                .child(
-                                    text(move || {
-                                        model.with(|vm| {
-                                            vm.overlay.as_ref().map_or_else(String::new, |info| {
-                                                info.confirm_label.clone()
-                                            })
-                                        })
-                                    })
-                                    .text_color(move || theme().destructive),
-                                ),
-                        ),
-                ),
-        )
 }
 
 pub(super) fn diagnostic_bar(

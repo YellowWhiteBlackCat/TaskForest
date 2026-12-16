@@ -3,11 +3,13 @@
 //! Each builder folds one owner projection (history replay, active
 //! alerts, disk inventory) into root-bound rows; no shell state writes.
 
+use crate::theme_binding::AppearanceBinding;
+
 use taskforest_core::core::alerts::Alert;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
 use taskforest_core::core::smart::SmartSelfTestKind;
+use taskforest_core::core::units::UnitPreferences;
 use taskmanager_app_host::HistoryFrontendRuntime;
-use taskmanager_application::ApplicationHistoryStatus;
 use taskmanager_application::ProcessAffinityReady;
 use taskmanager_application::diagnostics::DiagnosticBundleUiState;
 use taskmanager_application::first_run::{FirstRunPhase, FirstRunUiState};
@@ -25,13 +27,14 @@ use taskmanager_shell::presentation::privilege_center::PrivilegeCenterInputs;
 use taskmanager_shell::presentation::smart::self_test_supported;
 use zhuge_ui_core::value::interval_fraction;
 
+use super::app_history::HistoryView;
 use super::columns::{table_width, visible_columns};
-pub(super) use super::service_details::{service_details_text, service_rows};
+pub(super) use super::service_details::service_rows;
 use super::{ListRow, MAX_ROWS};
 
 mod theme;
 
-pub(super) use theme::{density_line_height, theme_key, ui_font_size};
+pub(super) use theme::{density_line_height, ui_font_size};
 
 /// Unicode block sparkline of the last samples, scaled to their own max.
 /// Empty history yields an empty string; all-zero yields a flat line.
@@ -72,42 +75,13 @@ pub(super) fn trunc(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
-/// Fold the application-history projection into status copy and peak rows.
-pub(super) fn history_data(history: &HistoryFrontendRuntime) -> (Option<String>, Vec<ListRow>) {
-    let history_projection = history.application_history_projection();
-    let (heading, detail) = history_projection.status.copy_text();
-    let history_status = (history_projection.status != ApplicationHistoryStatus::Ready)
-        .then(|| format!("{heading}\n{detail}"));
-    let history_rows: Vec<ListRow> = history_projection
-        .rows
-        .iter()
-        .take(MAX_ROWS)
-        .map(|row| ListRow {
-            anchor: None,
-            key: row.display_name().to_owned(),
-            title: row.display_name().to_owned(),
-            detail: format!(
-                "{} {} · {} {}",
-                t("history.application.peak_cpu"),
-                observed_precise_percentage(row.peak_cpu_usage_pct().map(|value| value as f32)),
-                t("history.application.peak_memory"),
-                row.peak_memory_bytes().map_or_else(
-                    || "—".to_owned(),
-                    |bytes| format!("{} MB", (bytes / 1_000_000.0) as u64),
-                ),
-            ),
-            enabled: false,
-        })
-        .collect();
-    (history_status, history_rows)
-}
-
 /// Bound one active-alert row per alert-center entry.
 pub(super) fn alerts_data(alerts: &[Alert]) -> Vec<ListRow> {
     alerts
         .iter()
         .take(MAX_ROWS)
         .map(|alert| ListRow {
+            service_status: None,
             anchor: None,
             key: format!("{}-{}", alert.target, alert.active_since_ms),
             title: alert.target.clone(),
@@ -129,6 +103,7 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
         .iter()
         .take(MAX_ROWS)
         .map(|disk| ListRow {
+            service_status: None,
             anchor: None,
             key: disk.name.clone(),
             title: if disk.model.is_empty() {
@@ -374,6 +349,7 @@ pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
         .iter()
         .take(MAX_ROWS)
         .map(|gpu| ListRow {
+            service_status: None,
             anchor: None,
             key: gpu.device_id.clone(),
             title: gpu
@@ -391,6 +367,7 @@ pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
         })
         .collect();
     rows.extend(snapshot.networks.iter().take(MAX_ROWS).map(|net| ListRow {
+        service_status: None,
         anchor: None,
         key: net.device_id.to_string(),
         title: net.interface_name.to_string(),
@@ -427,12 +404,10 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         process_page: Default::default(),
         services: Vec::new(),
         service_filter: "all".to_owned(),
-        service_log_level_label: String::new(),
-        service_log_time_label: String::new(),
-        service_log_paused: false,
-        service_log_follow: false,
-        service_log_copy_feedback: None,
-        service_log_export_notice: None,
+        services_source: None,
+        services_empty: None,
+        service_sort: None,
+        service_controls: Default::default(),
         snapshot_export_notice: None,
         startup: Vec::new(),
         startup_filter: "all".to_owned(),
@@ -463,10 +438,14 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         list_page: Default::default(),
         list_cursor: 0,
         about: None,
-        history_rows: Vec::new(),
-        history_status: None,
+        history: HistoryView::project(
+            HistoryFrontendRuntime::default().application_history_projection(),
+            UnitPreferences::default(),
+            false,
+            0,
+        ),
         settings: None,
-        theme_key: String::new(),
+        appearance: AppearanceBinding::from_config(&defaults),
         ui_font_size: 16.0,
         density_line_height: 1.4,
         motion_token: String::new(),
@@ -486,10 +465,12 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         sidebar_edit: false,
         chart_capacity: defaults.graph_data_points as usize,
         chart_units: (&defaults).into(),
+        headline_clock: Default::default(),
         disk_peak100: false,
         containers: None,
         health: None,
         properties: None,
+        process_menu: None,
         alerts: None,
         alert_rules: None,
         alert_transfer_feedback: None,
