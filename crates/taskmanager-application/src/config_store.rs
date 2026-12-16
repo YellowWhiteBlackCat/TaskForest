@@ -7,6 +7,8 @@
 use std::fmt;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -510,11 +512,20 @@ fn write_atomic(path: &Path, backup: &Path, bytes: &[u8]) -> Result<(), ConfigSt
 }
 
 fn replace_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    // Atomic replacement installs a new inode. Start the temporary file
+    // private, including when creating or replacing the recovery copy.
+    #[cfg(unix)]
+    options.mode(0o600);
     AtomicFile::new(path, AllowOverwrite)
-        .write(|file| {
-            file.write_all(bytes)?;
-            file.sync_all()
-        })
+        .write_with_options(
+            |file| {
+                file.write_all(bytes)?;
+                file.sync_all()
+            },
+            options,
+        )
         .map(|_| ())
         .map_err(io::Error::from)
 }

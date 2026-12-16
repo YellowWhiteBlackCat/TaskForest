@@ -43,7 +43,7 @@ use taskmanager_application::PlatformEffect;
 use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
 use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
-use taskmanager_shell::{ProcessViewing, ShellApp, SortCol, queue_effect};
+use taskmanager_shell::{ShellApp, queue_effect};
 
 impl Session {
     /// Open the frontend-local System Information surface (the shell has
@@ -381,6 +381,7 @@ impl Session {
             }
         }
         self.restore_saved_views_from(&snapshot);
+        self.restore_process_sort(&snapshot);
         self.config_snapshot = snapshot;
     }
 
@@ -608,25 +609,6 @@ impl Session {
             url: search_url_for(&item.name),
         };
         self.queue(Some(PlatformEffect::OpenUrl(request)));
-    }
-
-    /// Apply the GPUI header policy without carrying a second sort state.
-    /// Use the shell setters so cursor, notice and projection all follow.
-    pub fn sort_by_column(&mut self, column: SortCol) {
-        if !self.process_table_active() {
-            return;
-        }
-        let (previous, direction) = self.shell.process_sort;
-        let mut policy = ProcessViewing::default();
-        policy.set_sort(previous, direction);
-        policy.click_sort_column(column);
-        if previous != column {
-            self.shell.set_sort_column(column);
-        }
-        if policy.sort().1 != direction {
-            self.shell.toggle_sort_direction();
-        }
-        self.reset_table_cursor();
     }
 
     pub(super) fn queue(&mut self, effect: Option<PlatformEffect>) {

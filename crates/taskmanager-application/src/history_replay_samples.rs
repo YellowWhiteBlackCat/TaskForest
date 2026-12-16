@@ -1,8 +1,78 @@
 //! One bounded gap projection for persisted system and application series.
 
-use crate::MAX_HISTORY_REPLAY_POINTS;
-use crate::history_decimation::gap_preserving_envelope;
 use std::sync::Arc;
+
+use taskforest_core::core::history::HistoricalSample;
+
+use crate::MAX_HISTORY_REPLAY_POINTS;
+use crate::history_decimation::{gap_preserving_envelope, gap_preserving_envelope_positions};
+
+/// Cadence from every neighboring pair in an accepted window. Selecting the
+/// lower median avoids treating the one long pause in a short trace as its
+/// normal interval. The absolute bound still breaks a two-point outage.
+fn break_after_ms(times: impl Iterator<Item = u64>) -> u64 {
+    let mut previous = None;
+    let mut intervals: Vec<_> = times
+        .filter_map(|current| {
+            let prior = previous.replace(current)?;
+            current.checked_sub(prior).filter(|interval| *interval > 0)
+        })
+        .collect();
+    let nominal = if intervals.is_empty() {
+        u64::MAX
+    } else {
+        let middle = (intervals.len() - 1) / 2;
+        *intervals.select_nth_unstable(middle).1
+    };
+    let absolute = u64::try_from(crate::MAX_TELEMETRY_INTERVAL.as_millis()).unwrap_or(u64::MAX);
+    nominal.min(absolute).saturating_mul(3)
+}
+
+fn needs_break(prior: u64, current: u64, break_after: u64) -> bool {
+    current <= prior || current.saturating_sub(prior) > break_after
+}
+
+/// Publish the bounded curve and its paired completion stamps. Find
+/// discontinuities before dropping any samples; the preview cannot recover
+/// collection cadence from the positions selected by its peak envelope.
+pub(crate) fn published_samples(raw: &[HistoricalSample]) -> (Arc<[f32]>, Arc<[u64]>) {
+    let value = |sample: &HistoricalSample| sample.value.map_or(f32::NAN, |n| n as f32);
+    if raw.len() <= MAX_HISTORY_REPLAY_POINTS {
+        return (
+            raw.iter().map(value).collect(),
+            raw.iter().map(|sample| sample.completed_at_ms).collect(),
+        );
+    }
+
+    let break_after = break_after_ms(raw.iter().map(|sample| sample.completed_at_ms));
+    let mut values = Vec::with_capacity(raw.len());
+    let mut times = Vec::with_capacity(raw.len());
+    let mut previous: Option<(u64, f32)> = None;
+    for point in raw {
+        let at = point.completed_at_ms;
+        let measured = value(point);
+        if let Some((prior, prior_value)) = previous
+            && prior_value.is_finite()
+            && measured.is_finite()
+            && needs_break(prior, at, break_after)
+        {
+            // An ink break only. Pair it with a real boundary completion;
+            // there was no observation at an invented intermediate instant.
+            values.push(f32::NAN);
+            times.push(prior);
+        }
+        values.push(measured);
+        times.push(at);
+        previous = Some((at, measured));
+    }
+
+    let (values, times): (Vec<_>, Vec<_>) =
+        gap_preserving_envelope_positions(&values, MAX_HISTORY_REPLAY_POINTS)
+            .into_iter()
+            .filter_map(|index| Some((*values.get(index)?, *times.get(index)?)))
+            .unzip();
+    (values.into(), times.into())
+}
 
 pub(crate) fn gap_aware_samples(
     samples: &Arc<[f32]>,
@@ -10,38 +80,23 @@ pub(crate) fn gap_aware_samples(
     observed: usize,
     gaps: usize,
 ) -> Arc<[f32]> {
-    if samples.len() < 2 || samples.len() != sample_times_ms.len() {
+    if samples.len() < 2
+        || samples.len() != sample_times_ms.len()
+        // A published coarse envelope already encodes raw-world gaps.
+        // Re-estimating cadence from its arbitrarily spaced maxima both
+        // misses real cuts and invents others.
+        || observed.saturating_add(gaps) > samples.len()
+    {
         return Arc::clone(samples);
     }
-    let mut intervals = sample_times_ms
-        .windows(2)
-        .filter_map(|times| times[1].checked_sub(times[0]))
-        .filter(|interval| *interval > 0)
-        .collect::<Vec<_>>();
-    intervals.sort_unstable();
-    // Lower median: with one normal interval and one downtime interval,
-    // the larger outage must not become the inferred cadence.
-    let discontinuity = intervals
-        .get((intervals.len().saturating_sub(1)) / 2)
-        .copied()
-        .map_or(u64::MAX, |cadence| cadence.saturating_mul(3));
-    let absolute_discontinuity = u64::try_from(crate::MAX_TELEMETRY_INTERVAL.as_millis())
-        .unwrap_or(u64::MAX)
-        .saturating_mul(3);
-    let downsampled = observed.saturating_add(gaps) > samples.len();
+    let break_after = break_after_ms(sample_times_ms.iter().copied());
     let mut projected = Vec::with_capacity(samples.len().saturating_mul(2));
     projected.push(samples[0]);
-    for index in 1..samples.len() {
-        let previous = sample_times_ms[index - 1];
-        let current = sample_times_ms[index];
-        let interval = current.saturating_sub(previous);
-        if current <= previous
-            || interval > discontinuity
-            || (!downsampled && interval > absolute_discontinuity)
-        {
+    for (pair, &value) in sample_times_ms.windows(2).zip(&samples[1..]) {
+        if needs_break(pair[0], pair[1], break_after) {
             projected.push(f32::NAN);
         }
-        projected.push(samples[index]);
+        projected.push(value);
     }
     gap_preserving_envelope(&projected, MAX_HISTORY_REPLAY_POINTS).into()
 }

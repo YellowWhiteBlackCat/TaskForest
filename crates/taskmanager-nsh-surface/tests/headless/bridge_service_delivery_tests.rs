@@ -17,6 +17,7 @@ use taskforest_core::core::services::{
     ServiceLogLevelFilter, ServiceLogSnapshot, ServiceLogState, ServiceLogStreamSnapshot,
     ServiceLogStreamState, ServiceLogTimeFilter,
 };
+use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{
     AppAction, AppPage, PlatformClient, PlatformEvent, PlatformFacets, PlatformHandle,
@@ -100,6 +101,16 @@ fn service_success_reaches_the_inventory_port_once_after_changing_pages() {
         .expect("current service identity");
     session.request_service_control_for(&anchor, ServiceAction::Start);
     assert!(session.view_model().overlay.is_some());
+    assert!(control.0.lock().expect("control record").is_empty());
+    session.act(AppAction::ConfirmEndTask);
+    assert!(session.shell.pending_service_control().is_some());
+    session.act(AppAction::Refresh(RefreshRequest::Services));
+    session.request_refresh(RefreshRequest::Services);
+    assert_eq!(
+        baseline,
+        inventory.0.lock().expect("refresh record").len(),
+        "both manual refresh paths stay behind the armed review"
+    );
     assert!(control.0.lock().expect("control record").is_empty());
     session.confirm_overlay();
     let request = control.0.lock().expect("control record")[0].clone();
@@ -324,21 +335,29 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
     );
     assert!(denied.logs.caution);
 
-    for (sequence, state, expected) in [
-        (3, ServiceLogState::Loading, t("svc.logs_loading")),
-        (4, ServiceLogState::Empty, t("svc.logs_empty")),
+    for (sequence, state, expected, message) in [
+        (3, ServiceLogState::Loading, t("svc.logs_loading"), None),
+        (4, ServiceLogState::Empty, t("svc.logs_empty"), None),
         (
             5,
             ServiceLogState::from_lines(vec!["previously loaded".to_owned()]),
             "",
+            Some("[Unknown] previously loaded"),
         ),
         (
             6,
+            ServiceLogState::from_lines(vec!["replacement at the same position".to_owned()]),
+            "",
+            Some("[Unknown] replacement at the same position"),
+        ),
+        (
+            7,
             ServiceLogState::Unavailable(ServiceLogFailure {
                 kind: ServiceLogErrorKind::TimedOut,
                 detail: None,
             }),
             t("svc.logs_timeout"),
+            Some("[Unknown] replacement at the same position"),
         ),
     ] {
         action(&mut session, &first.lease, ServiceLogAction::Refresh);
@@ -347,12 +366,9 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
         session.drain();
         let logs = copied(&session).logs;
         assert_eq!(logs.notice.as_deref().unwrap_or_default(), expected);
-        if sequence >= 5 {
-            assert_eq!(logs.rows[0].text, "[Unknown] previously loaded");
-        } else {
-            assert!(logs.rows.is_empty());
-        }
-        if sequence == 6 {
+        assert_eq!(logs.rows.first().map(|row| row.text.as_str()), message);
+        assert_eq!(logs.rows.len(), usize::from(message.is_some()));
+        if sequence == 7 {
             assert!(logs.retained && logs.caution);
         }
     }
@@ -384,6 +400,10 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
     assert_eq!(filtered.service_id, service);
     assert_eq!(filtered.level, ServiceLogLevelFilter::Errors);
     assert_eq!(filtered.time, ServiceLogTimeFilter::LastDay);
+    assert_eq!(
+        filtered.after_cursor, None,
+        "snapshot text is never a port resume token"
+    );
 
     action(&mut session, &first.lease, ServiceLogAction::Refresh);
     let late = snapshots().pop().expect("third one-shot");
@@ -400,19 +420,19 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
     service_snapshot_reply(
         &events,
         &late,
-        7,
+        8,
         ServiceLogState::from_lines(vec!["late old panel".to_owned()]),
     );
     service_stream_reply(
         &events,
         filtered_reads.last().expect("old follow"),
-        8,
+        9,
         "late old stream",
     );
     session.drain();
     assert!(copied(&session).logs.rows.is_empty());
     let new_stream = streams().pop().expect("new follow");
-    service_stream_reply(&events, &new_stream, 9, "fresh stream");
+    service_stream_reply(&events, &new_stream, 10, "fresh stream");
     session.drain();
     assert_eq!(copied(&session).logs.rows[0].text, "[Warning] fresh stream");
     assert_eq!(
@@ -421,6 +441,27 @@ fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
             .as_deref(),
         Some("[Warning] fresh stream"),
         "only the true visible fixture data can be passed to an existing clipboard host",
+    );
+
+    action(&mut session, &reopened.lease, ServiceLogAction::Refresh);
+    let fallback = snapshots().pop().expect("current snapshot refresh");
+    service_snapshot_reply(
+        &events,
+        &fallback,
+        11,
+        ServiceLogState::from_lines(vec!["current text-only output".to_owned()]),
+    );
+    session.drain();
+    let current = copied(&session);
+    assert_eq!(current.logs.rows.len(), 1);
+    assert_eq!(current.logs.rows[0].text, "[Warning] fresh stream");
+    action(&mut session, &reopened.lease, ServiceLogAction::Time);
+    session.poll_service_log_follow();
+    let resumed = streams().pop().expect("resumed request");
+    assert_eq!(resumed.payload.query.service_id, service);
+    assert_eq!(
+        resumed.payload.query.after_cursor.as_deref(),
+        Some("fixture:10")
     );
 
     session.select_list_row(1);

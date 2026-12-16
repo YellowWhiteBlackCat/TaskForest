@@ -33,8 +33,35 @@ a binary-name switch:
 An absent optional handler remains unsupported. Supplying a snapshot
 renderer does not bypass checks on the interactive desktop path.
 
+## NSH headless command protocol
+
+Both NSH products use the same argument parser and text-frame renderer.
+Help and demo snapshots do not need a compositor or TaskForest preferences.
+Bad arguments, including OS arguments that are not valid Unicode, report
+usage on stderr and exit 2. The two optional dimensions keep their existing
+`u16` range and 120×36 default; a zero dimension emits an empty frame.
+
+`--demo` is interactive. The terminal needs a TTY, and the desktop still
+needs a window environment to show the demo. Use `--snapshot` for an
+unattended run.
+
 ## Verification
 
+Test the argument contract without running the existing native collector test:
+
 ```bash
-cargo nextest run -p taskmanager-cli -j 4
+cargo nextest run --locked -p taskmanager-cli -j 4 \
+  -E 'test(process_arguments) | test(parse_args) | test(snapshot_uses_a_bounded_demo_viewport)'
 ```
+
+For both compiled NSH products, verify the command protocol with an isolated
+profile and redirected output:
+
+```bash
+cargo build --locked -j 4 -p taskmanager-nsh -p taskmanager-nsh-tui
+python3 scripts/quality/verify_nsh_cli_protocol.py
+```
+
+Add `--pty` on POSIX to run the terminal demo in a private pseudo-terminal
+and check that `q` and Ctrl+C restore terminal attributes and mode switches.
+This does not launch a desktop window or test externally forced shutdown.

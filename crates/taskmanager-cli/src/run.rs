@@ -9,12 +9,13 @@
 
 #![forbid(unsafe_code)]
 
+use std::ffi::OsString;
 use std::io::{self, IsTerminal};
 use std::path::Path;
 
 use taskmanager_app_host::NativeAppHost;
 
-use crate::cli::{self, CliCapabilities, CliMode};
+use crate::cli::{self, CliArgError, CliCapabilities, CliMode};
 use taskmanager_application::ConfigStore;
 
 /// Window-capture handler: write the product's own capture evidence into
@@ -77,7 +78,7 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
     // Parse argv before any tracing initialization: the JSON snapshot mode
     // owns stdout exclusively (a tracing subscriber defaulting to stdout would
     // corrupt the document), and help/errors are written directly.
-    let mode = match cli::parse_args(std::env::args().skip(1)) {
+    let mode = match parse_process_args(std::env::args_os().skip(1)) {
         Ok(mode) => mode,
         Err(error) => {
             let stderr = io::stderr();
@@ -240,6 +241,17 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
             (handlers.run_gui)(app_id, demo);
         }
     }
+}
+
+// An OS can supply a byte string (Unix) or an unpaired UTF-16
+// surrogate (Windows) as argv. Reject it like any other invalid
+// argument without panicking, echoing it or replacing path bytes.
+fn parse_process_args(args: impl IntoIterator<Item = OsString>) -> Result<CliMode, CliArgError> {
+    let args = args
+        .into_iter()
+        .map(|arg| arg.into_string().map_err(|_| CliArgError::UnknownArgument))
+        .collect::<Result<Vec<_>, _>>()?;
+    cli::parse_args(args)
 }
 
 fn write_usage(

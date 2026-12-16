@@ -38,6 +38,11 @@ impl Session {
     /// Queue a targeted refresh through the shared shell action (the
     /// source-notice retry affordance, GPUI `request_refresh` parity).
     pub fn request_refresh(&mut self, request: RefreshRequest) {
+        // This is manual input. Owner completions and scheduled telemetry
+        // still arrive through the ordinary drain without any modal gate.
+        if self.confirmation_active() {
+            return;
+        }
         if self.shell.page() == AppPage::AppHistory {
             self.history_action(HistoryAction::Refresh);
             return;
@@ -111,6 +116,24 @@ impl Session {
     /// `key` is the platform's logical key name or single character.
     pub fn handle_key(&mut self, key: &str, ctrl: bool, alt: bool, shift: bool, platform: bool) {
         let modifiers = Modifiers::new(ctrl, alt, shift, platform);
+        if self.confirmation_active() {
+            let plain_choice = !ctrl && !alt && !platform;
+            match key {
+                "Escape" if modifiers == Modifiers::NONE => self.dismiss_overlay(),
+                "n" | "N" if plain_choice && self.shell.confirmation_kind().is_some() => {
+                    self.dismiss_overlay();
+                }
+                "y" | "Y"
+                    if plain_choice
+                        && !self.events.reviewing()
+                        && (self.signal_review.is_none() || modifiers == Modifiers::NONE) =>
+                {
+                    self.confirm_overlay();
+                }
+                _ => {}
+            }
+            return;
+        }
         if !ctrl
             && !alt
             && !platform
@@ -119,30 +142,7 @@ impl Session {
             self.global_action(GlobalAction::Help);
             return;
         }
-        if self.events.reviewing() {
-            if key == "Escape" && modifiers == Modifiers::NONE {
-                self.dismiss_overlay();
-            }
-            return;
-        }
-        if self.signal_review.is_some() {
-            if modifiers == Modifiers::NONE {
-                match key {
-                    "Escape" => self.dismiss_overlay(),
-                    "y" | "Y" => self.confirm_overlay(),
-                    _ => {}
-                }
-            }
-            return;
-        }
-        if self.shell.pending_confirmation().is_some() {
-            // The host's confirmation seam also checks whether a selected
-            // inventory item changed. Never bypass it via the 'y' shortcut.
-            if !ctrl && !alt && !platform && matches!(key, "y" | "Y") {
-                self.confirm_overlay();
-                return;
-            }
-        } else if self.local_bar != LocalBar::None
+        if self.local_bar != LocalBar::None
             || (self.shell.interaction_surface().is_some() && key != "Escape")
         {
             return;
@@ -285,15 +285,19 @@ impl Session {
                 }
             }
         };
+        let sort_changed = self.shell.process_sort != old_sort;
         if service_query.is_some_and(|old| old != self.shell.services_query) {
             self.reset_list_cursor();
         } else if tree_query.is_some_and(|old| old != self.shell.query) {
             self.reset_tree_cursor();
-        } else if self.shell.page() != old_page || self.shell.process_sort != old_sort {
+        } else if self.shell.page() != old_page || sort_changed {
             self.reset_table_cursor();
         } else if self.shell.selected != old_cursor {
             self.proc_action_feedback = None;
             self.reconcile_process_selection();
+        }
+        if sort_changed {
+            self.persist_process_sort();
         }
         if let Some(effect) = dispatch.into_effect()
             && let Some(client) = self.platform.as_mut()
@@ -321,3 +325,7 @@ fn key_code_for(character: char) -> Option<KeyCode> {
         _ => return None,
     })
 }
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_modal_routes_tests.rs"]
+mod modal_routes_tests;

@@ -17,6 +17,8 @@ use taskmanager_shell::{ProcessStatusFilter, SortDir};
 
 use super::LocalBar;
 use super::Session;
+use super::process_sort::write_process_sort;
+use super::settings_axes::page_token;
 
 /// One saved-view review row (GPUI card text folded to lines).
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +88,9 @@ impl Session {
     /// filter, absolute sort, hidden columns, dismiss the panel, and
     /// navigate to Applications. The search query stays unchanged.
     pub fn apply_saved_view(&mut self, id: u64) {
+        if self.local_bar != LocalBar::SavedViews || self.confirmation_active() {
+            return;
+        }
         let Some(preset) = self
             .saved_views
             .iter()
@@ -95,19 +100,28 @@ impl Session {
             return;
         };
         self.shell.set_process_status_filter(preset.filter);
-        self.shell.set_sort_column(preset.sort_col);
-        self.shell.process_sort.1 = if preset.sort_asc {
+        let direction = if preset.sort_asc {
             SortDir::Asc
         } else {
             SortDir::Desc
         };
+        let sort = (preset.sort_col, direction);
+        self.apply_process_sort(sort);
         let tokens = hidden_tokens(&preset.hidden_cols);
+        self.close_saved_views();
+        let page = AppPage::Applications;
+        let effect = self.shell.apply_action(AppAction::SelectPage(page));
+        self.reset_list_cursor();
+        self.clear_process_preferences_target();
+        self.queue(effect);
+        // One owner publication for the preset, not separate config
+        // revisions for columns, sort or remember-last-page.
         self.mutate_config(|config| {
+            write_process_sort(config, sort);
             config.process_hidden_columns = tokens;
             config.process_hidden_columns_configured = true;
+            config.last_page = page_token(page).to_owned();
         });
-        self.close_saved_views();
-        self.act(AppAction::SelectPage(AppPage::Applications));
     }
 
     /// Remove one user view (built-ins are never removable, GPUI

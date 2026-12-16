@@ -3,8 +3,9 @@
 use std::fmt;
 use std::sync::Arc;
 
+use crate::history_replay_samples::published_samples;
 use crate::{ApplicationHistoryCapability, ApplicationHistoryStatus, PerformanceHistoryProjection};
-use taskforest_core::core::history::{HistorySeriesKey, HistoryWindow};
+use taskforest_core::core::history::{HistoricalSeries, HistorySeriesKey, HistoryWindow};
 
 /// Cross-toolkit replay curve ceiling. The storage query may observe a much
 /// longer window; the background owner publishes only this bounded envelope.
@@ -45,8 +46,9 @@ impl HistoryReplayRequest {
 pub struct HistoryReplayRow {
     pub key: HistorySeriesKey,
     pub samples: Arc<[f32]>,
-    /// Completion stamps selected by the exact same decimation positions as
-    /// `samples`. Frontends use them to preserve recording downtime gaps.
+    /// Completion stamps paired with `samples`. A curve break may carry
+    /// its preceding accepted completion for ordering; it adds neither a
+    /// measurement instant nor a persisted record.
     pub sample_times_ms: Arc<[u64]>,
     pub peak_value: Option<f64>,
     pub peak_measured_at_ms: Option<u64>,
@@ -56,6 +58,26 @@ pub struct HistoryReplayRow {
 }
 
 impl HistoryReplayRow {
+    /// Project one accepted history window. The curve is bounded separately
+    /// from its exact summary, which always describes the recorded rows.
+    #[must_use]
+    pub fn from_persisted_series(series: HistoricalSeries) -> Self {
+        let peak = series.peak();
+        let gaps = series.gap_count();
+        let observed = series.samples.len().saturating_sub(gaps);
+        let (samples, sample_times_ms) = published_samples(&series.samples);
+        Self {
+            key: series.key,
+            samples,
+            sample_times_ms,
+            peak_value: peak.and_then(|peak| peak.value),
+            peak_measured_at_ms: peak.and_then(|peak| peak.measured_at_ms),
+            observed,
+            gaps,
+            clock_jumps: series.clock_jumps,
+        }
+    }
+
     #[must_use]
     pub fn gap_aware_samples(&self) -> Arc<[f32]> {
         crate::history_replay_samples::gap_aware_samples(

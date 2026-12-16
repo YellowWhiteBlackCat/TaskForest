@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{FailureKind, ServiceId};
 
-/// Maximum number of structured entries retained by one open follow feed.
+/// Maximum number of entries retained by one open service-log feed.
 /// Provider batches remain small, while this cap keeps a noisy long-lived
 /// service-log panel from turning the shell and every frontend into an
 /// unbounded append-only buffer.
@@ -424,6 +424,9 @@ pub struct ServiceLogStreamSnapshot {
 #[derive(Debug, Clone)]
 pub struct ServiceLogFeed {
     entries: Vec<ServiceLogEntry>,
+    // A one-shot reply carries text, not a resume token or stream identity.
+    // This bounded fallback is held only until structured rows arrive.
+    snapshot_rows: Vec<ServiceLogEntry>,
     seen_cursors: HashSet<String>,
     last_cursor: Option<String>,
     pub provider: ServiceLogProviderState,
@@ -437,6 +440,7 @@ impl Default for ServiceLogFeed {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            snapshot_rows: Vec::new(),
             seen_cursors: HashSet::new(),
             last_cursor: None,
             provider: ServiceLogProviderState::default(),
@@ -458,18 +462,19 @@ impl ServiceLogFeed {
             service_id: service_id.clone(),
             level: self.level,
             time: self.time,
-            after_cursor: self
-                .last_cursor
-                .clone()
-                .or_else(|| self.entries.last().map(|entry| entry.cursor.clone())),
+            after_cursor: self.last_cursor().map(str::to_owned),
         })
     }
 
-    /// Retained entries in chronological provider order. The slice is bounded
-    /// to the feed's fixed display capacity.
+    /// Bounded structured entries in provider order, or the latest
+    /// text-only fallback before any structured entries have arrived.
     #[must_use]
     pub fn entries(&self) -> &[ServiceLogEntry] {
-        &self.entries
+        if self.entries.is_empty() {
+            &self.snapshot_rows
+        } else {
+            &self.entries
+        }
     }
 
     /// The newest provider cursor, retained independently from the bounded
@@ -482,12 +487,56 @@ impl ServiceLogFeed {
             .or_else(|| self.entries.last().map(|entry| entry.cursor.as_str()))
     }
 
+    /// Replace a bounded, text-only fallback from an accepted one-shot read.
+    /// This lane does not enter the structured cursor set. It only supplies
+    /// the display while no observed structured entries are available.
+    pub fn apply_snapshot_at(&mut self, state: ServiceLogState, now_ms: u64) {
+        if self.paused {
+            return;
+        }
+        match state {
+            ServiceLogState::Loading => self.observe_loading(),
+            ServiceLogState::Empty => {
+                self.snapshot_rows = Vec::new();
+                let empty = self.entries.is_empty();
+                self.provider.observe_success(empty, now_ms);
+            }
+            ServiceLogState::Ready(lines) => {
+                if self.entries.is_empty() {
+                    let skip = lines.len().saturating_sub(SERVICE_LOG_FEED_CAPACITY);
+                    self.snapshot_rows = lines
+                        .0
+                        .into_iter()
+                        .skip(skip)
+                        .enumerate()
+                        .map(|(index, message)| ServiceLogEntry {
+                            cursor: format!("snapshot:{index}"),
+                            realtime_timestamp_micros: None,
+                            priority: None,
+                            level: ServiceLogLevel::Unknown,
+                            message,
+                        })
+                        .collect();
+                }
+                self.provider.observe_success(false, now_ms);
+            }
+            ServiceLogState::Unavailable(failure) => self.provider.observe_failure(failure),
+        }
+    }
+
+    fn observe_loading(&mut self) {
+        if self.provider.last_success_ms.is_none() {
+            self.provider = ServiceLogProviderState::default();
+        }
+    }
+
     pub fn apply_at(&mut self, snapshot: ServiceLogStreamSnapshot, now_ms: u64) {
         if self.paused {
             return;
         }
         match snapshot.state {
             ServiceLogStreamState::Ready(incoming) => {
+                self.snapshot_rows = Vec::new();
                 // `entries` used to be the dedup index, which rebuilt and
                 // cloned every retained cursor for every follow batch. Keep a
                 // bounded live index instead; evicted cursors leave the index
@@ -515,25 +564,23 @@ impl ServiceLogFeed {
                 self.provider
                     .observe_success(self.entries.is_empty(), now_ms);
             }
-            ServiceLogStreamState::Empty => self
-                .provider
-                .observe_success(self.entries.is_empty(), now_ms),
+            ServiceLogStreamState::Empty => {
+                let empty = self.entries().is_empty();
+                self.provider.observe_success(empty, now_ms);
+            }
             ServiceLogStreamState::Ended(end) => {
                 self.provider.observe_stream_end(end, now_ms);
             }
             ServiceLogStreamState::Unavailable(failure) => {
                 self.provider.observe_failure(failure);
             }
-            ServiceLogStreamState::Loading if self.provider.last_success_ms.is_none() => {
-                self.provider = ServiceLogProviderState::default();
-            }
-            ServiceLogStreamState::Loading => {}
+            ServiceLogStreamState::Loading => self.observe_loading(),
         }
     }
 
     #[must_use]
     pub fn visible_entries(&self, now_micros: u64) -> Vec<&ServiceLogEntry> {
-        self.entries
+        self.entries()
             .iter()
             .filter(|entry| self.level.matches(entry.priority))
             .filter(|entry| {

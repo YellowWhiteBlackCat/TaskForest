@@ -118,9 +118,9 @@ impl From<&HistoryReplayRow> for ApplicationHistoryMetricSeries {
 }
 
 impl ApplicationHistoryMetricSeries {
-    /// Samples with explicit discontinuities inserted for recording downtime,
-    /// clock reversal, or another interval far beyond the replay series'
-    /// normal downsampled cadence. The original persisted gaps remain `NaN`.
+    /// The replay curve with recording downtime and clock reversal left
+    /// discontinuous. Coarse windows carry breaks classified before
+    /// decimation; small windows still have their full completion cadence.
     #[must_use]
     pub fn gap_aware_samples(&self) -> Arc<[f32]> {
         crate::history_replay_samples::gap_aware_samples(

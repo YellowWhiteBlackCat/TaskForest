@@ -245,3 +245,74 @@ fn shared_failures_map_to_actionable_service_log_reasons() {
         assert_eq!(ServiceLogErrorKind::from_failure(failure), expected);
     }
 }
+
+#[test]
+fn service_log_fallback_is_bounded_untimed_and_frozen_while_paused() {
+    let mut feed = ServiceLogFeed::default();
+    let max = SERVICE_LOG_FEED_CAPACITY;
+    feed.apply_snapshot_at(
+        ServiceLogState::from_lines((0..max + 2).map(|i| format!("line {i}")).collect()),
+        10,
+    );
+    assert_eq!(feed.entries().len(), max);
+    assert_eq!(feed.entries()[0].message, "line 2");
+    assert_eq!(feed.last_cursor(), None);
+    assert!(
+        feed.entries()
+            .iter()
+            .all(|entry| entry.priority.is_none() && entry.realtime_timestamp_micros.is_none())
+    );
+
+    feed.paused = true;
+    feed.apply_snapshot_at(ServiceLogState::Empty, 20);
+    assert_eq!(feed.entries().len(), max);
+    assert_eq!(feed.provider.last_success_ms, Some(10));
+    assert!(
+        feed.next_follow_query(&ServiceId::new("fixture:read-only"))
+            .is_none()
+    );
+    feed.paused = false;
+    feed.time = ServiceLogTimeFilter::LastHour;
+    assert!(
+        feed.visible_entries(30_000).is_empty(),
+        "the text fallback has no invented timestamp"
+    );
+    feed.time = ServiceLogTimeFilter::All;
+    feed.level = ServiceLogLevelFilter::Errors;
+    assert!(
+        feed.visible_entries(30_000).is_empty(),
+        "the text fallback has no invented severity"
+    );
+
+    feed.level = ServiceLogLevelFilter::All;
+    let query = feed
+        .next_follow_query(&ServiceId::new("fixture:read-only"))
+        .expect("follow");
+    let state = ServiceLogStreamState::from_query_entries(
+        &query,
+        vec![ServiceLogEntry {
+            // Opaque provider tokens must not be classified by their spelling.
+            cursor: "snapshot:0".to_owned(),
+            realtime_timestamp_micros: Some(30_000),
+            priority: Some(6),
+            level: ServiceLogLevel::Info,
+            message: "first structured result".to_owned(),
+        }],
+    );
+    feed.apply_at(ServiceLogStreamSnapshot { query, state }, 30);
+    assert_eq!(
+        feed.entries().len(),
+        1,
+        "first structured data replaces the fallback"
+    );
+    assert_eq!(feed.entries()[0].message, "first structured result");
+    assert_eq!(feed.last_cursor(), Some("snapshot:0"));
+    assert_eq!(
+        feed.next_follow_query(&ServiceId::new("fixture:read-only"))
+            .expect("follow")
+            .after_cursor
+            .as_deref(),
+        Some("snapshot:0"),
+        "only the correlated provider observation makes these bytes a genuine token"
+    );
+}

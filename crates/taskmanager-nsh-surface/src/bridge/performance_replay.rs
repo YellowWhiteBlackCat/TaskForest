@@ -271,10 +271,11 @@ impl PerformanceReplayView {
 
     #[must_use]
     pub fn retained_window(&self) -> Option<HistoryWindow> {
+        // A successful empty window still owns its load time. Do not let
+        // an in-flight or failed range claim that previous observation.
         self.rows_window.filter(|&window| {
-            !self.cards.is_empty()
-                && (window != self.window
-                    || matches!(self.load, ReplayLoad::Reading | ReplayLoad::Failed(_)))
+            window != self.window
+                || matches!(self.load, ReplayLoad::Reading | ReplayLoad::Failed(_))
         })
     }
 

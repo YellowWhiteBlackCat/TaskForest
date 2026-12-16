@@ -253,6 +253,28 @@ fn a_loaded_empty_window_is_not_a_live_trace() {
             .iter()
             .all(|row| row.chart.is_none())
     );
+    session.performance_replay_action(PerformanceReplayAction::SelectWindow(
+        HistoryWindow::TwentyFourHours,
+    ));
+    let reading = session.view_model();
+    assert_eq!(
+        reading.performance_replay.retained_window(),
+        Some(HistoryWindow::OneHour),
+        "the last successful empty window is still the source of the recorded load time",
+    );
+    assert_eq!(
+        reading.performance_replay.loaded_at(),
+        loaded.performance_replay.loaded_at(),
+    );
+    assert!(reading.performance_replay.cards.is_empty());
+    let day = await_model(&mut session, |vm| {
+        vm.performance_replay.rows_window == Some(HistoryWindow::TwentyFourHours)
+    });
+    assert_eq!(
+        day.performance_replay.status().as_deref(),
+        Some(t("perf.replay.empty"))
+    );
+    assert!(day.performance_replay.retained_window().is_none());
     session.set_history_persistence(false);
     assert!(!session.view_model().performance_replay.is_replay());
 }

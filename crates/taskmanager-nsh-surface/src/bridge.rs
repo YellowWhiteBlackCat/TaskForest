@@ -40,6 +40,7 @@ mod panels;
 mod perf;
 pub mod performance_replay;
 mod process_menu;
+mod process_sort;
 mod process_table;
 mod projections;
 mod properties;
@@ -705,6 +706,22 @@ impl Session {
                 self.signal_review = None;
                 let _ = self.events.cancel_review();
             }
+            return;
+        }
+        // A programmatic command cannot bypass the same frozen review
+        // that owns the NSH keymap. Match the kind before revalidating:
+        // a delayed Service confirmation must not dismiss a Startup review.
+        if let Some(kind) = self.shell.confirmation_kind()
+            && !matches!(
+                (kind, action),
+                (_, AppAction::DismissOverlay)
+                    | (ConfirmationKind::EndTask, AppAction::ConfirmEndTask)
+                    | (
+                        ConfirmationKind::ServiceControl,
+                        AppAction::ConfirmServiceControl
+                    )
+            )
+        {
             return;
         }
         if action == AppAction::ConfirmServiceControl && !self.inventory_confirmation_current() {

@@ -4,8 +4,9 @@ use super::super::*;
 use taskforest_contract::{CapabilityId, EventSequence, RequestId};
 use taskforest_core::core::services::ServiceLogLevel;
 use taskforest_core::core::services::{
-    ServiceLogEntry, ServiceLogLevelFilter, ServiceLogQuery, ServiceLogState,
-    ServiceLogStreamSnapshot, ServiceLogStreamState, ServiceLogTimeFilter,
+    ServiceLogAvailability, ServiceLogEntry, ServiceLogErrorKind, ServiceLogFailure,
+    ServiceLogLevelFilter, ServiceLogQuery, ServiceLogState, ServiceLogStreamSnapshot,
+    ServiceLogStreamState, ServiceLogTimeFilter,
 };
 use taskmanager_application::{
     CorrelatedEvent, PlatformEventBatch, PlatformEventContext, ServiceEvent, ServiceUpdate,
@@ -182,4 +183,131 @@ fn late_snapshot_is_dropped_after_a_new_snapshot_submission() {
         .expect("open feed exposes entries");
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].message, "first");
+}
+
+fn accept_log_snapshot(app: &mut ShellApp, id: u64, state: ServiceLogState) {
+    let request = RequestId::new(id).expect("fixture request");
+    let open = app.service_log.as_mut().expect("open test log");
+    let target = open.service_id().expect("service target").clone();
+    open.begin_snapshot();
+    open.accept_snapshot(request);
+    app.apply_service_log_snapshot(request, target, state);
+}
+
+fn visible_messages(app: &ShellApp) -> Vec<&str> {
+    app.visible_service_log_entries(0)
+        .expect("open feed")
+        .into_iter()
+        .map(|entry| entry.message.as_str())
+        .collect()
+}
+
+#[test]
+fn accepted_service_log_snapshots_replace_same_positions_and_keep_failure_honest() {
+    let mut app = crate::demo_app();
+    app.application.active_page = AppPage::Services;
+    let _ = app.open_service_log();
+    let first = ServiceLogState::from_lines(vec!["old A".into(), "old B".into()]);
+    accept_log_snapshot(&mut app, 10, first);
+    assert_eq!(visible_messages(&app), ["old A", "old B"]);
+
+    let second = ServiceLogState::from_lines(vec!["new at the same position".into()]);
+    accept_log_snapshot(&mut app, 11, second);
+    assert_eq!(visible_messages(&app), ["new at the same position"]);
+
+    accept_log_snapshot(
+        &mut app,
+        12,
+        ServiceLogState::Unavailable(ServiceLogFailure {
+            kind: ServiceLogErrorKind::TimedOut,
+            detail: None,
+        }),
+    );
+    assert_eq!(visible_messages(&app), ["new at the same position"]);
+    assert_eq!(
+        app.service_log_provider_state().unwrap().availability,
+        ServiceLogAvailability::Stale,
+    );
+    accept_log_snapshot(&mut app, 13, ServiceLogState::Loading);
+    assert_eq!(visible_messages(&app), ["new at the same position"]);
+
+    // An accepted genuine empty snapshot removes the fallback; a superseded
+    // non-empty response for the exact same service must not repopulate it.
+    accept_log_snapshot(&mut app, 14, ServiceLogState::Empty);
+    let open = app.service_log.as_mut().expect("open test log");
+    let target = open.service_id().expect("service target").clone();
+    open.begin_snapshot();
+    open.accept_snapshot(RequestId::new(15).expect("latest request"));
+    app.apply_service_log_snapshot(
+        RequestId::new(10).expect("old request"),
+        target,
+        ServiceLogState::from_lines(vec!["late stale".into()]),
+    );
+    assert!(visible_messages(&app).is_empty());
+    assert_eq!(
+        app.service_log_provider_state().unwrap().availability,
+        ServiceLogAvailability::Empty,
+    );
+}
+
+#[test]
+fn service_log_snapshot_text_is_never_a_provider_resume_cursor() {
+    let mut app = crate::demo_app();
+    app.application.active_page = AppPage::Services;
+    let _ = app.open_service_log();
+
+    accept_log_snapshot(
+        &mut app,
+        10,
+        ServiceLogState::from_lines(vec!["local unpositioned text".into()]),
+    );
+    let Some(PlatformEffect::ServiceLogStream(request)) = app.poll_service_log(1_000) else {
+        panic!("follow due")
+    };
+    assert_eq!(request.query.after_cursor, None);
+
+    // Let a new open receive real provider data before any text fallback.
+    app.close_service_log();
+    let _ = app.open_service_log();
+    let Some(PlatformEffect::ServiceLogStream(request)) = app.poll_service_log(2_000) else {
+        panic!("follow due")
+    };
+    let query = request.query;
+    let id = RequestId::new(20).expect("follow request");
+    app.service_log
+        .as_mut()
+        .unwrap()
+        .lifecycle
+        .begin(id, query.clone());
+    let state = ServiceLogStreamState::from_query_entries(
+        &query,
+        vec![ServiceLogEntry {
+            cursor: "opaque-provider:1".into(),
+            realtime_timestamp_micros: Some(20_000),
+            priority: Some(4),
+            level: ServiceLogLevel::Warning,
+            message: "structured row".into(),
+        }],
+    );
+    app.apply_service_log_update(id, ServiceLogStreamSnapshot { query, state }, 20);
+    accept_log_snapshot(
+        &mut app,
+        21,
+        ServiceLogState::from_lines(vec!["late text-only output".into()]),
+    );
+    let Some(PlatformEffect::ServiceLogStream(request)) = app.poll_service_log(3_000) else {
+        panic!("follow due")
+    };
+    assert_eq!(
+        request.query.after_cursor.as_deref(),
+        Some("opaque-provider:1")
+    );
+    assert_eq!(visible_messages(&app), ["structured row"]);
+
+    accept_log_snapshot(&mut app, 22, ServiceLogState::Empty);
+    assert_eq!(
+        visible_messages(&app),
+        ["structured row"],
+        "snapshot empty does not erase native entries"
+    );
 }

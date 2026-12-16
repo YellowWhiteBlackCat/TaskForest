@@ -388,3 +388,50 @@ fn legacy_json_load_modify_save_and_clean_reload_preserves_the_default_matrix() 
 
     std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn atomic_config_and_recovery_copy_are_private_on_creation_and_replacement() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = test_path("private-atomic-mode");
+    let store = ConfigStore::new(&path);
+    let backup = store.backup_path();
+    let first = Config {
+        language: Some("en".to_owned()),
+        ..Config::default()
+    };
+    let second = Config {
+        language: Some("zh".to_owned()),
+        ..first.clone()
+    };
+    let third = Config {
+        language: None,
+        ..second.clone()
+    };
+    let assert_private = |entry: &Path| {
+        let mode = fs::metadata(entry)
+            .expect("saved file")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "the configuration and its recovery copy must not be accessible to other users"
+        );
+    };
+
+    store.save(&first).expect("initial save");
+    assert_private(&path);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("existing private file");
+    store.save(&second).expect("replace and back up");
+    assert_private(&path);
+    assert_private(&backup);
+    fs::set_permissions(&backup, fs::Permissions::from_mode(0o600)).expect("private recovery copy");
+    store.save(&third).expect("replace both files");
+    assert_private(&path);
+    assert_private(&backup);
+    assert_eq!(store.load().expect("latest file"), third);
+    assert_eq!(load_config_from(&backup).expect("last good copy"), second);
+    fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).expect("clean test fixture");
+}

@@ -30,6 +30,47 @@ fn no_args_launches_the_gui() {
 }
 
 #[test]
+fn process_arguments_keep_the_shared_demo_and_snapshot_modes() {
+    assert_eq!(
+        parse_process_args([OsString::from("--demo")]),
+        Ok(CliMode::Gui {
+            app_id: None,
+            demo: true,
+        })
+    );
+    assert_eq!(
+        parse_process_args(["--snapshot", "65535", "0"].map(OsString::from)),
+        Ok(CliMode::Snapshot {
+            width: u16::MAX,
+            height: 0,
+        })
+    );
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn process_arguments_reject_non_unicode_before_dispatch() {
+    #[cfg(unix)]
+    let invalid = {
+        use std::os::unix::ffi::OsStringExt;
+        OsString::from_vec(vec![0xff])
+    };
+    #[cfg(windows)]
+    let invalid = {
+        use std::os::windows::ffi::OsStringExt;
+        OsString::from_wide(&[0xd800])
+    };
+    assert_eq!(
+        parse_process_args([invalid.clone()]),
+        Err(CliArgError::UnknownArgument)
+    );
+    assert_eq!(
+        parse_process_args([OsString::from("--help"), invalid]),
+        Err(CliArgError::UnknownArgument)
+    );
+}
+
+#[test]
 fn live_json_snapshot_collects_valid_typed_json() {
     // End-to-end: spawn the real native runtime (this module is the only
     // place allowed to), drive one collection cycle, and assert the JSON
