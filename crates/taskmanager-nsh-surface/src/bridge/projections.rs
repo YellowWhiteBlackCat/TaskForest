@@ -15,8 +15,6 @@ use taskmanager_application::diagnostics::DiagnosticBundleUiState;
 use taskmanager_application::first_run::{FirstRunPhase, FirstRunUiState};
 use taskmanager_application::i18n::t;
 
-use taskmanager_assets::product::{LICENSE_SPDX, NAME, NSH_NAME, REPOSITORY_URL};
-use taskmanager_shell::command_help;
 use taskmanager_shell::presentation::diagnostics::{
     diagnostic_failure_message, diagnostic_redaction_summary,
 };
@@ -123,35 +121,6 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
             enabled: false,
         })
         .collect()
-}
-
-/// Product-about text for the frontend-local About bar.
-pub(super) fn about_app_text() -> String {
-    format!(
-        "{}\n{} ({}) · {} {}\n{}\n{}: {}\n{}: {}",
-        t("about.title"),
-        NAME,
-        NSH_NAME,
-        t("about.version"),
-        env!("CARGO_PKG_VERSION"),
-        t("about.description"),
-        t("about.license"),
-        LICENSE_SPDX,
-        t("about.repository"),
-        REPOSITORY_URL,
-    )
-}
-
-/// Command-help text for the frontend-local Help bar.
-pub(super) fn help_text() -> String {
-    let mut out = t("settings.keyboard").to_owned();
-    for row in command_help() {
-        out.push_str(&format!(
-            "\n{}  {} — {}",
-            row.shortcut, row.label, row.description
-        ));
-    }
-    out
 }
 
 /// Fold the diagnostic-bundle UI state into root bar text.
@@ -323,6 +292,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
             false,
             0,
         ),
+        performance_replay: Default::default(),
         settings: None,
         appearance: AppearanceBinding::from_config(&defaults, DesktopAppearance::default()),
         ui_font_size: 16.0,
@@ -364,8 +334,8 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         sort_text: String::new(),
         diagnostic: None,
         first_run: None,
-        about_app: None,
-        help: None,
+        run_task_availability: Default::default(),
+        repository_available: false,
         service_details: None,
         run_task_active: false,
         run_draft: String::new(),

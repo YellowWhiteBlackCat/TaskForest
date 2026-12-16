@@ -1,5 +1,5 @@
 use super::projections::sparkline;
-use super::{PageKind, Session, SessionStatus};
+use super::{GlobalPanel, PageKind, Session, SessionStatus};
 use crate::theme_binding::{font_availability, next_font_choice};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::edit_processes;
@@ -727,15 +727,16 @@ fn affinity_bar_opens_with_waiting_state_and_closes() {
 fn about_help_and_service_details_bars_project_and_close() {
     let mut session = Session::demo();
     session.open_about_app();
-    let about = session.view_model().about_app.expect("about bar projects");
-    assert!(about.contains("TaskForest"));
+    assert_eq!(
+        session.view_model().global_panel(),
+        Some(GlobalPanel::About)
+    );
     session.close_about_app();
-    assert!(session.view_model().about_app.is_none());
+    assert!(session.view_model().global_panel().is_none());
     session.open_help();
-    let help = session.view_model().help.expect("help bar projects");
-    assert!(help.lines().count() > 3);
+    assert_eq!(session.view_model().global_panel(), Some(GlobalPanel::Help));
     session.close_help();
-    assert!(session.view_model().help.is_none());
+    assert!(session.view_model().global_panel().is_none());
     session.act(AppAction::SelectPage(AppPage::Services));
     assert!(!session.view_model().services.is_empty());
     session.open_service_details();

@@ -5,10 +5,8 @@ use nsh_core::prelude::*;
 use taskforest_core::core::config::{
     STARTUP_PAGE_REMEMBER, WINDOW_DECORATIONS_CUSTOM, WINDOW_DECORATIONS_NATIVE,
 };
-use taskmanager_application::CommandId;
 use taskmanager_application::i18n::{Language, t};
 use taskmanager_shell::presentation::missing_value;
-use taskmanager_shell::{command_help, page_help};
 use taskmanager_theme::tokens::{RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, LightDark, ModePreference, Skin};
 use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
@@ -19,6 +17,7 @@ use crate::bridge::settings_axes::{
     PrivilegeRowView, SettingsAction, SettingsChoice, SettingsInfo, StartupPreference,
 };
 use crate::theme_binding::font_availability;
+use crate::ui::global::{GlobalHost, settings_hint};
 
 pub(super) fn selected(choice: SettingsChoice, info: &SettingsInfo) -> bool {
     match choice {
@@ -116,30 +115,20 @@ impl Settings {
                     .child(self.label(
                         move || {
                             model.with(|_| {
-                                let pages = page_help();
-                                let range = pages
-                                    .first()
-                                    .zip(pages.last())
-                                    .map_or_else(String::new, |(start, end)| {
-                                        format!("{}…{}", start.shortcut, end.shortcut)
-                                    });
-                                let search = if layout.desktop() { "Ctrl+F" } else { "/" };
-                                let mut keys = vec![
-                                    format!("{range} {}", t("settings.keys_pages")),
-                                    format!("{search} {}", t("settings.keys_search")),
-                                    format!("Tab {}", t("settings.keys_focus")),
-                                    format!("Esc {}", t("settings.keys_close")),
-                                ];
-                                if let Some(refresh) = command_help()
-                                    .into_iter()
-                                    .find(|k| k.command == CommandId::Refresh)
-                                {
-                                    keys.push(format!("{} {}", refresh.shortcut, refresh.label));
-                                }
-                                keys.join(" · ")
+                                settings_hint(if layout.desktop() {
+                                    GlobalHost::Desktop
+                                } else {
+                                    GlobalHost::Terminal
+                                })
                             })
                         },
                         true,
+                    ))
+                    .child(self.tap(
+                        "nsh-settings-shortcuts",
+                        move || model.with(|_| t("help.open_shortcuts").to_owned()),
+                        || false,
+                        SettingsAction::OpenShortcuts,
                     )),
             )
     }

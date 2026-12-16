@@ -22,9 +22,7 @@ use crate::theme_binding::AppearanceBinding;
 use super::overlay::overlay_info;
 use super::perf;
 use super::projections::sparkline;
-use super::projections::{
-    about_app_text, alerts_data, diagnostic_text, disk_rows_data, help_text, service_rows,
-};
+use super::projections::{alerts_data, diagnostic_text, disk_rows_data, service_rows};
 use super::properties::unit_prefs;
 use super::service_details::catalog;
 use super::{LocalBar, MAX_ROWS, PageKind, Session, SessionStatus, ViewModel};
@@ -102,8 +100,6 @@ impl Session {
         let device_rows = snapshot.map_or_else(Vec::new, projections::device_rows);
         let diagnostic = (self.local_bar == LocalBar::Diagnostic)
             .then(|| diagnostic_text(self.diag_state.as_ref()));
-        let about_app = (self.local_bar == LocalBar::AboutApp).then(about_app_text);
-        let help = (self.local_bar == LocalBar::Help).then(help_text);
         let service_details = self.service_details_view(unix_millis(SystemTime::now()) * 1000);
         let affinity = self.affinity_view();
         let containers = (self.local_bar == LocalBar::Containers)
@@ -421,6 +417,7 @@ impl Session {
             list_cursor,
             about,
             history: self.application_history(units),
+            performance_replay: self.performance_replay(),
             settings,
             appearance: AppearanceBinding::from_config(&self.config_snapshot, self.appearance),
             ui_font_size: projections::ui_font_size(&self.config_snapshot),
@@ -488,8 +485,8 @@ impl Session {
             disk_rows,
             device_rows,
             sort_text: columns::sort_text(self.shell.process_sort),
-            about_app,
-            help,
+            run_task_availability: self.run_task_availability(),
+            repository_available: self.repository_available(),
             service_details,
             diagnostic,
             first_run: (self.local_bar == LocalBar::FirstRun)

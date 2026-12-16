@@ -342,10 +342,10 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
     screen.key(KeyCode::Enter);
     screen.showing("/ demo-failed");
     screen.key(KeyCode::F(9));
-    let menu = screen.showing("[1/5 ");
+    let menu = screen.showing("[1/6 ");
     assert!(menu.contains(t("svc.start")));
     screen.key(KeyCode::Right);
-    screen.showing("[2/5 ");
+    screen.showing("[2/6 ");
     screen.key(KeyCode::Enter);
     let review = screen.showing(t("svc.confirm_stop_title"));
     assert!(review.contains("demo-failed.service"));
@@ -353,6 +353,13 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
     screen.key(KeyCode::Esc);
     let cancelled = screen.showing("/ demo-failed");
     assert!(!cancelled.contains(t("svc.confirm_stop_title")));
+    // The same read-only Details button that the desktop mounts also
+    // appears in the cell-sized catalog for this exact active selection.
+    screen.key(KeyCode::F(9));
+    screen.showing("[1/6 ");
+    screen.key(KeyCode::End);
+    let details = screen.showing("[6/6 ");
+    assert!(details.contains(t("common.details")));
     screen.key(KeyCode::Enter);
     let panel = screen.showing(t("dialog.service_details"));
     assert!(panel.contains("demo-failed.service"));
@@ -614,3 +621,6 @@ fn narrow_performance_keeps_device_selection_and_switches_the_shared_gpu_chart()
 
 #[path = "terminal_r3_tests.rs"]
 mod shared_routes;
+
+#[path = "inspector_routes_tests.rs"]
+mod inspector_routes;

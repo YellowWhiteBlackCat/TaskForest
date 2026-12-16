@@ -20,6 +20,8 @@ impl Frame {
             document,
             chart: None,
             system: Some(row),
+            replay: None,
+            boot: None,
         };
         // Preserve one report row at minimum height. Ordinary section
         // controls remain key-accessible when their cell row is omitted.
@@ -55,6 +57,9 @@ impl Frame {
     }
 
     pub(super) fn performance(&mut self, model: &ViewModel, offset: usize) {
+        if self.performance_replay(model, offset) {
+            return;
+        }
         let devices = &model.sidebar_devices;
         let selected = model
             .selected_device

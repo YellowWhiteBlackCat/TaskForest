@@ -6,9 +6,10 @@ use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::AppAction;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{Session, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{GlobalAction, Session, ViewModel, borrow_session};
 use taskmanager_nsh_surface::ui::{
     ChromeMetrics,
+    global::{CopyOutcome, Documents, GlobalLayout, documents},
     navigation::{NavigationLayout, active_page, icon_control, navigation},
     review::{ReviewLayout, confirmation},
     search::{SearchField, SearchLayout, search},
@@ -33,6 +34,30 @@ impl ShellUi {
     fn chrome_metrics(&self) -> Memo<ChromeMetrics> {
         let frame = self.frame;
         computed(move || frame.get().chrome())
+    }
+
+    pub(super) fn global_documents(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let ui = self.clone();
+        documents(
+            Documents {
+                panel: computed(move || model.with(ViewModel::global_panel)),
+                run: computed(move || model.with(|vm| vm.run_task_availability)),
+                repository: computed(move || model.with(|vm| vm.repository_available)),
+            },
+            GlobalLayout::Points(self.chrome_metrics()),
+            move |action| ui.run_global(action),
+            |value, answer| {
+                spawn(async move {
+                    let outcome = match set_clipboard_text(value).await {
+                        ClipboardWrite::Written => CopyOutcome::Written,
+                        ClipboardWrite::Requested => CopyOutcome::Requested,
+                        ClipboardWrite::Failed => CopyOutcome::Failed,
+                    };
+                    let _ = answer.try_set(Some(outcome));
+                });
+            },
+        )
     }
 
     pub(super) fn confirmation(&self) -> impl IntoElement + use<> {
@@ -161,7 +186,7 @@ impl ShellUi {
                     t("tab.settings"),
                     IconId::Settings,
                     || false,
-                    move || settings.open_panel(Session::open_settings),
+                    move || settings.run_global(GlobalAction::Settings),
                 ),
             ],
         )
@@ -209,10 +234,10 @@ impl ShellUi {
                 icon_control(
                     metrics,
                     "common.run",
-                    t("common.run"),
+                    t("help.run_task"),
                     IconId::Terminal,
                     || false,
-                    move || run.open_panel(Session::open_run_task),
+                    move || run.run_global(GlobalAction::RunTask),
                 )
                 .flex_shrink_0(),
             )
@@ -262,14 +287,24 @@ impl ShellUi {
             ("tab.containers", Session::open_containers),
             ("health.title", Session::open_health),
             ("diagnostics.action", Session::open_diagnostic),
-            ("settings.keyboard", Session::open_help),
-            ("about.title", Session::open_about_app),
         ] {
             let ui = self.clone();
             items = items.child(
                 super::action_button()
                     .test_id(label)
                     .on_press(move || ui.open_panel(command))
+                    .child(text(t(label)).text_color(move || theme().foreground)),
+            );
+        }
+        for (label, action) in [
+            ("settings.keyboard", GlobalAction::Help),
+            ("about.title", GlobalAction::About),
+        ] {
+            let ui = self.clone();
+            items = items.child(
+                super::action_button()
+                    .test_id(label)
+                    .on_press(move || ui.run_global(action))
                     .child(text(t(label)).text_color(move || theme().foreground)),
             );
         }

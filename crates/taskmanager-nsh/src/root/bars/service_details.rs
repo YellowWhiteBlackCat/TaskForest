@@ -4,23 +4,22 @@
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use taskforest_core::core::services::{ServiceAction, ServiceStatus};
+use taskforest_core::core::services::ServiceStatus;
 use taskforest_core::core::target::ServiceId;
 use taskmanager_application::RefreshRequest;
-use taskmanager_application::i18n::{service_action_label, t};
+use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
     ListRow, ProcRow, ServiceColumn, ServiceDetailSection, ServiceLogControl,
     ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session,
 };
-use taskmanager_shell::InventoryRowAnchor;
+use taskmanager_nsh_surface::ui::inventory::{inventory_choices, inventory_strip};
 
-use super::super::{ShellUi, action_button};
+use super::super::{ShellUi, action_button, style_action_button};
 use super::publish;
 
 pub(in crate::root) fn services_toolbar(ui: ShellUi) -> impl IntoElement {
     let model = ui.model;
     let lifecycle = ui.clone();
-    let details = ui.clone();
     view()
         .test_id("nsh-service-actions")
         .gap_2()
@@ -77,82 +76,13 @@ pub(in crate::root) fn services_toolbar(ui: ShellUi) -> impl IntoElement {
             },
         ))
         .child(
-            scroll().horizontal().child(
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .child(each(
-                        move || {
-                            model.with(|vm| {
-                                let controls = &vm.service_controls;
-                                controls
-                                    .target
-                                    .iter()
-                                    .flat_map(|target| {
-                                        controls
-                                            .actions
-                                            .iter()
-                                            .copied()
-                                            .map(move |action| (target.clone(), action))
-                                    })
-                                    .collect::<Vec<_>>()
-                            })
-                        },
-                        |(target, action): &(InventoryRowAnchor, ServiceAction)| {
-                            (
-                                target.id().clone(),
-                                target.generation().revision(),
-                                action.stable_token(),
-                            )
-                        },
-                        move |bound: ReadSignal<(InventoryRowAnchor, ServiceAction)>,
-                              _: ReadSignal<usize>| {
-                            let press = lifecycle.clone();
-                            let (_, action) = bound.get_untracked();
-                            action_button()
-                                .test_id(action.i18n_key())
-                                .on_press(move || {
-                                    let (target, action) = bound.get_untracked();
-                                    press.dispatch(|session| {
-                                        session.request_service_control_for(&target, action)
-                                    });
-                                })
-                                .child(
-                                    text(service_action_label(action))
-                                        .text_color(move || theme().foreground),
-                                )
-                        },
-                    ))
-                    .child(each(
-                        move || {
-                            model.with(|vm| {
-                                vm.service_controls
-                                    .target
-                                    .clone()
-                                    .into_iter()
-                                    .collect::<Vec<_>>()
-                            })
-                        },
-                        |target: &InventoryRowAnchor| {
-                            (target.id().clone(), target.generation().revision())
-                        },
-                        move |target: ReadSignal<InventoryRowAnchor>, _: ReadSignal<usize>| {
-                            let press = details.clone();
-                            action_button()
-                                .test_id("dialog.service_details")
-                                .on_press(move || {
-                                    let target = target.get_untracked();
-                                    press.dispatch(|session| {
-                                        session.open_service_details_for(&target)
-                                    });
-                                })
-                                .child(
-                                    text(t("common.details"))
-                                        .text_color(move || theme().foreground),
-                                )
-                        },
-                    )),
-            ),
+            scroll()
+                .horizontal()
+                .child(view().flex_row().gap_2().child(inventory_strip(
+                    move || model.with(inventory_choices),
+                    style_action_button,
+                    move |choice| lifecycle.dispatch(|session| choice.invoke(session)),
+                ))),
         )
         .child(
             text(move || {

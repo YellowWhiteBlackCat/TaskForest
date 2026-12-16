@@ -6,6 +6,7 @@ pub(crate) mod cells;
 mod inventory;
 mod pages;
 mod processes;
+mod replay;
 mod services;
 
 use taskmanager_application::i18n::{process_details_section_label, t};
@@ -16,6 +17,8 @@ use zhuge_ui_core::row_page::RowPage;
 use crate::bridge::chart_cards::ChartRow;
 use crate::bridge::{PageKind, Session, SessionStatus, SystemRow, ViewModel};
 use crate::ui::app_history::record_text;
+use crate::ui::performance::replay::ReplayCell;
+use crate::ui::startup_boot::{BootRow, cell_boot_rows};
 
 use crate::ui::{navigation::caption, review::cell_review, search::search_label, status::notice};
 use cells::{clip, wrap};
@@ -34,6 +37,10 @@ pub struct FrameRow {
     pub chart: Option<ChartRow>,
     /// Shared System fact/control/plot occupying this visual line.
     pub system: Option<SystemRow>,
+    /// A control, fact or chart from the read-only Performance scene.
+    pub replay: Option<ReplayCell>,
+    /// Measured startup evidence at this document position.
+    pub boot: Option<BootRow>,
 }
 
 /// Headless CLI renderer. A fresh fixture prevents navigation or live
@@ -111,6 +118,8 @@ fn confirmation(model: &ViewModel, width: usize, height: usize) -> Option<Vec<Fr
                 document: false,
                 chart: None,
                 system: None,
+                replay: None,
+                boot: None,
             })
             .collect(),
     )
@@ -162,21 +171,18 @@ fn render(
             frame.title(model);
         }
         if let Some(properties) = &model.properties {
-            if mode == FrameMode::Content {
-                // Keep one body row on even the shortest terminal. The
-                // actionable target/section labels are pinned when they fit.
-                if frame.remaining() >= 2 {
-                    let section = properties.section_selected;
-                    frame.line(format!(
-                        "{} · {}",
-                        properties.title,
-                        process_details_section_label(section)
-                    ));
-                }
-                frame.document(properties.section(properties.section_selected), offset);
-            } else {
-                frame.document(&properties.text(), offset);
+            // A viewport paints the active section on both hosts. The
+            // separate diagnostic text can enumerate every bounded facet,
+            // but must never manufacture off-screen rows in a short panel.
+            let section = properties.section_selected;
+            if frame.remaining() >= 2 {
+                frame.line(format!(
+                    "{} · {}",
+                    properties.title,
+                    process_details_section_label(section)
+                ));
             }
+            frame.document(properties.section(section), offset);
         } else if let Some(events) = &model.alert_events {
             frame.line(t("events.title"));
             if events.is_empty() {
@@ -187,13 +193,7 @@ fn render(
         } else if let Some(details) = &model.service_details {
             frame.document(&details.text(), offset);
         } else if model.startup_boot_open() {
-            frame.document(
-                model
-                    .startup_boot_text()
-                    .as_deref()
-                    .unwrap_or(t("startup.evidence_unavailable")),
-                offset,
-            );
+            frame.startup_boot(model, offset);
         } else {
             if mode == FrameMode::Snapshot
                 && (model.search_active || !model.search_query.is_empty())
@@ -248,6 +248,8 @@ impl Frame {
                 document: false,
                 chart: None,
                 system: None,
+                replay: None,
+                boot: None,
             });
         }
     }
@@ -289,6 +291,8 @@ impl Frame {
                 document: false,
                 chart: Some(chart),
                 system: None,
+                replay: None,
+                boot: None,
             });
         }
     }
@@ -305,7 +309,27 @@ impl Frame {
                 document: true,
                 chart,
                 system: None,
+                replay: None,
+                boot: None,
             }),
+            offset,
+        );
+    }
+
+    fn startup_boot(&mut self, model: &ViewModel, offset: usize) {
+        let columns = self.width;
+        self.document_rows(
+            cell_boot_rows(model, columns)
+                .into_iter()
+                .map(|row| FrameRow {
+                    text: row.cell_text(columns).trim_end().to_owned(),
+                    target: None,
+                    document: true,
+                    chart: None,
+                    system: None,
+                    replay: None,
+                    boot: Some(row),
+                }),
             offset,
         );
     }

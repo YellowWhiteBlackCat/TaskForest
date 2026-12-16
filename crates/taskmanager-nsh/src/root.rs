@@ -33,9 +33,8 @@ mod sort_header;
 mod table;
 
 use bars::{
-    about_app_bar, about_bar, alert_events_bar, alert_rules_bar, alerts_bar, columns_bar,
-    containers_bar, health_bar, help_bar, properties_bar, saved_views_bar, service_details_bar,
-    smart_details_bar,
+    about_bar, alert_events_bar, alert_rules_bar, alerts_bar, columns_bar, containers_bar,
+    health_bar, properties_bar, saved_views_bar, service_details_bar, smart_details_bar,
 };
 use frame::Frame;
 use run_bars::{affinity_bar, diagnostic_bar, first_run_bar, run_task_bar};
@@ -184,7 +183,11 @@ struct CompositionState(Signal<bool>);
 /// NSH Base supplies keyboard and accessibility semantics, but leaves all
 /// sizing and focus feedback to the host. Use the same target in every bar.
 fn action_button() -> nsh_base::ButtonElement {
-    let button = nsh_base::button()
+    style_action_button(nsh_base::button())
+}
+
+fn style_action_button(button: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    let button = button
         .min_w_0()
         .px_2()
         .justify_center()
@@ -235,57 +238,79 @@ impl ShellUi {
     /// One bounded inspection surface, never another flex sibling below
     /// the live table. The close control stays fixed even for long logs.
     fn panel(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let docs = self.clone();
+        let local = self.clone();
+        when(
+            move || model.with(|vm| vm.global_panel().is_some()),
+            move || docs.global_documents(),
+        )
+        .otherwise(move || local.inspection_panel())
+    }
+
+    fn inspection_panel(&self) -> impl IntoElement + use<> {
         let frame = self.frame;
         let close = self.clone();
+        let model = self.model;
+        let properties = self.clone();
+        let other = self.clone();
         view()
             .test_id("nsh-panel")
             .flex_1()
             .min_h_0()
             .p(move || px(frame.get().layout.page_padding))
+            .child(when(
+                move || model.with(|vm| vm.properties.is_none()),
+                move || {
+                    let close = close.clone();
+                    view().flex_row().justify_end().child(
+                        nsh_base::button()
+                            .test_id("nsh-panel-close")
+                            .min_h(move || px(frame.get().control))
+                            .px_3()
+                            .justify_center()
+                            .rounded(move || theme().radius)
+                            .bg(move || theme().secondary)
+                            .focus_visible(|s| s.border_1().border_color(move || theme().ring))
+                            .on_press(move || close.dispatch(Session::dismiss_panel))
+                            .child(text(t("common.close")).text_color(move || theme().foreground)),
+                    )
+                },
+            ))
             .child(
-                view().flex_row().justify_end().child(
-                    nsh_base::button()
-                        .test_id("nsh-panel-close")
-                        .min_h(move || px(frame.get().control))
-                        .px_3()
-                        .justify_center()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().secondary)
-                        .focus_visible(|s| s.border_1().border_color(move || theme().ring))
-                        .on_press(move || close.dispatch(Session::dismiss_panel))
-                        .child(text(t("common.close")).text_color(move || theme().foreground)),
-                ),
-            )
-            .child(
-                scroll()
-                    .test_id("nsh-inspector")
-                    .min_h_0()
-                    .flex_1()
-                    .bg(move || theme().card)
-                    .child(
-                        view()
-                            .gap_2()
-                            .p(move || px(frame.get().layout.page_padding))
-                            .child(self.bind(about_bar))
-                            .child(self.bind(about_app_bar))
-                            .child(self.bind(help_bar))
-                            .child(self.bind(diagnostic_bar))
-                            .child(self.bind(first_run_bar))
-                            .child(self.bind(run_task_bar))
-                            .child(self.bind(affinity_bar))
-                            .child(self.bind(bars::startup_boot_report))
-                            .child(self.bind(service_details_bar))
-                            .child(self.bind(settings_bar))
-                            .child(self.bind(alerts_bar))
-                            .child(self.bind(alert_rules_bar))
-                            .child(self.bind(alert_events_bar))
-                            .child(self.bind(saved_views_bar))
-                            .child(self.bind(properties_bar))
-                            .child(self.bind(containers_bar))
-                            .child(self.bind(health_bar))
-                            .child(self.bind(smart_details_bar))
-                            .child(self.bind(columns_bar)),
-                    ),
+                when(
+                    move || model.with(|vm| vm.properties.is_some()),
+                    move || properties.bind(properties_bar).into_element(),
+                )
+                .otherwise(move || {
+                    scroll()
+                        .test_id("nsh-inspector")
+                        .min_h_0()
+                        .flex_1()
+                        .bg(move || theme().card)
+                        .child(
+                            view()
+                                .gap_2()
+                                .p(move || px(frame.get().layout.page_padding))
+                                .child(other.bind(about_bar))
+                                .child(other.bind(diagnostic_bar))
+                                .child(other.bind(first_run_bar))
+                                .child(other.bind(run_task_bar))
+                                .child(other.bind(affinity_bar))
+                                .child(other.bind(bars::startup_boot_report))
+                                .child(other.bind(service_details_bar))
+                                .child(other.bind(settings_bar))
+                                .child(other.bind(alerts_bar))
+                                .child(other.bind(alert_rules_bar))
+                                .child(other.bind(alert_events_bar))
+                                .child(other.bind(saved_views_bar))
+                                .child(other.bind(containers_bar))
+                                .child(other.bind(health_bar))
+                                .child(other.bind(smart_details_bar))
+                                .child(other.bind(columns_bar)),
+                        )
+                        .into_element()
+                }),
             )
     }
 }

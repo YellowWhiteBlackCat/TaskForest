@@ -4,10 +4,10 @@
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use taskmanager_nsh_surface::bridge::{InventoryActionItem, InventoryColumn, ListRow, PageKind};
-use taskmanager_shell::InventoryRowAnchor;
+use taskmanager_nsh_surface::bridge::{InventoryColumn, ListRow, PageKind};
+use taskmanager_nsh_surface::ui::inventory::{inventory_choices, inventory_strip};
 
-use super::super::{ShellUi, action_button};
+use super::super::{ShellUi, action_button, style_action_button};
 
 pub(in crate::root) fn inventory_toolbar(ui: ShellUi, page: PageKind) -> impl IntoElement {
     let model = ui.model;
@@ -17,53 +17,10 @@ pub(in crate::root) fn inventory_toolbar(ui: ShellUi, page: PageKind) -> impl In
         .flex_wrap()
         .items_center()
         .gap_2()
-        .child(each(
-            move || {
-                model.with(|vm| {
-                    if vm.inventory_empty.is_some() {
-                        return Vec::new();
-                    }
-                    let controls = &vm.inventory_controls;
-                    controls
-                        .actions
-                        .iter()
-                        .map(|item| (*item, controls.target.clone()))
-                        .collect::<Vec<_>>()
-                })
-            },
-            |(item, anchor): &(InventoryActionItem, Option<InventoryRowAnchor>)| {
-                (
-                    item.action.id(),
-                    anchor
-                        .as_ref()
-                        .map(|anchor| (anchor.id().clone(), anchor.generation().revision())),
-                )
-            },
-            move |bound: ReadSignal<(InventoryActionItem, Option<InventoryRowAnchor>)>,
-                  _: ReadSignal<usize>| {
-                let press = ui.clone();
-                let item = bound.get_untracked().0;
-                action_button()
-                    .test_id(item.action.id())
-                    .disabled(move || !bound.with(|(item, _)| item.enabled))
-                    .on_press(move || {
-                        let (item, target) = bound.get_untracked();
-                        if item.enabled
-                            && let Some(target) = target
-                        {
-                            press.dispatch(|session| {
-                                session.request_inventory_action_for(&target, item.action)
-                            });
-                        }
-                    })
-                    .child(text(item.action.label()).text_color(move || {
-                        if bound.with(|(item, _)| item.enabled) {
-                            theme().foreground
-                        } else {
-                            theme().muted_foreground
-                        }
-                    }))
-            },
+        .child(inventory_strip(
+            move || model.with(inventory_choices),
+            style_action_button,
+            move |choice| ui.dispatch(|session| choice.invoke(session)),
         ))
         .child(
             text(move || {

@@ -45,14 +45,17 @@ interactive tab and command bars.
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
 | s / Shift+S | Cycle or reverse sort on Apps, Services, Startup and Users. |
 | t on Apps | Switch the flat table to the shared process tree. ← / → or Enter browse a branch; Tab still switches page. |
-| b on Startup | Open the observed boot timeline for keyboard scrolling. |
+| b on Startup | Open the shared boot report when evidence exists. Scroll to inspect elapsed timing, missing measurements and any comparable baseline. |
+| F1 or ? | Open the shared Help and About. Use Tab/Enter or click to open an item; use ↑/↓ or PgUp/PgDn to scroll the document. F1 preserves a search; ? types into an active search. |
 | F2 | Open the shared Settings panel. Tab moves focus, Enter selects, and Esc returns to the page. |
 | f | Cycle the status filter on Apps, Services or Startup. |
 | m, Shift+↑ / Shift+↓ | Toggle the focused mark or extend the process selection by keyboard. Ctrl/Cmd-click or Shift-click does the same with the mouse. |
 | Enter | Open process properties or service details; on Performance or System advance to the next device or section. In properties, Left/Right or Tab/Shift+Tab choose Overview, Performance, Command or Insights. |
+| 1…8, [ / ], r in Properties Insights | Choose a process-insight facet, page through its accepted rows, or refresh the frozen target. PgUp/PgDn scroll within the current page. |
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
 | w on System Dashboard | Cycle the shared chart time window. |
+| r on Performance | Enter read-only replay when continuous history is connected. Use w to switch windows, F5 to reread persisted data, or Esc/r to return to the same live device. |
 | w, F5, PgUp / PgDn in History | Choose a replay window, refresh the selected window, or page through accepted rows when history is enabled. |
 | F5 | Request a refresh. In service details, enabled f/p/l/t/e controls follow, pause, filter and export logs. |
 | F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
@@ -85,8 +88,9 @@ as current values. Other inventory pages keep their own refresh targets.
 Small screens progressively omit labels, secondary hints and columns.
 This is not a graphical window capture: charts use compact text and
 history glyphs from the shared chart slots. Detached windows, desktop
-settings and OS tray integration are not terminal features. Local terminal
-shortcuts can take precedence over Alt or mouse modifiers.
+settings and OS tray integration are not terminal features. Help identifies
+Run Task as unavailable in this host. Local terminal shortcuts can take
+precedence over Alt or mouse modifiers.
 
 ```bash
 cargo nextest run --locked -p taskmanager-nsh-tui -p taskmanager-nsh-surface -j 4

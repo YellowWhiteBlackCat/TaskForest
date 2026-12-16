@@ -54,6 +54,11 @@ pub(super) fn run_task_bar(
                 .flex_col()
                 .gap_2()
                 .child(
+                    text(t("help.run_task"))
+                        .test_id("nsh-run-title")
+                        .text_color(move || theme().foreground),
+                )
+                .child(
                     draft_input()
                         .value(draft)
                         .test_id("nsh-run-draft")
@@ -66,8 +71,17 @@ pub(super) fn run_task_bar(
                         }),
                 )
                 .child(
-                    text(move || shown_model.get().run_error.unwrap_or_default())
-                        .text_color(move || theme().destructive),
+                    text(move || {
+                        shown_model.with(|vm| {
+                            vm.run_task_availability
+                                .reason_key()
+                                .map(|key| t(key).to_owned())
+                                .or_else(|| vm.run_error.clone())
+                                .unwrap_or_default()
+                        })
+                    })
+                    .test_id("nsh-run-notice")
+                    .text_color(move || theme().destructive),
                 )
                 .child(
                     view()
@@ -75,6 +89,11 @@ pub(super) fn run_task_bar(
                         .gap_2()
                         .child(
                             crate::root::action_button()
+                                .test_id("nsh-run-submit")
+                                .disabled(move || {
+                                    shown_model
+                                        .with(|vm| vm.run_task_availability.reason_key().is_some())
+                                })
                                 .on_press({
                                     let press_session = run_session.clone();
                                     move || {

@@ -12,7 +12,7 @@ use std::rc::Rc;
 use nsh_core::element::cell_size;
 use nsh_core::prelude::*;
 use nsh_platform_tui::{App, CellSize, Root};
-use taskmanager_application::AppPage;
+use taskmanager_application::{AppPage, ProcessDetailsSection};
 use taskmanager_assets::product::NSH_APP_ID;
 use taskmanager_nsh_surface::bridge::chart_cards::ChartRow;
 use taskmanager_nsh_surface::bridge::{
@@ -23,14 +23,18 @@ use taskmanager_nsh_surface::snapshot::{FrameRow, body_rows_at, confirmation_fit
 use taskmanager_nsh_surface::theme_binding::{self, FontBinding};
 use taskmanager_nsh_surface::ui::affinity;
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_nsh_surface::ui::global::{CopyOutcome, Documents, GlobalLayout, documents};
 use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
+use taskmanager_nsh_surface::ui::performance::replay::{ReplayCell, terminal_replay_row};
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
+use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
 use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
+use taskmanager_nsh_surface::ui::startup_boot::{BootRow, terminal_boot_row};
 use taskmanager_nsh_surface::ui::system::terminal_system_row;
 use taskmanager_shell::InventoryRowAnchor;
 
@@ -79,6 +83,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
         .flex_1()
         .child(controls.navigation_bindings())
+        .child(controls.search_character_bindings())
         .child(chrome::tabs(controls.clone(), row_height))
         .child(chrome::search(controls.clone(), row_height))
         .child(chrome::heading(controls.clone(), row_height))
@@ -122,6 +127,7 @@ struct Grid {
     search_input: bool,
     heading: bool,
     footer: bool,
+    insight_controls: bool,
 }
 
 impl Grid {
@@ -150,18 +156,24 @@ impl Grid {
             });
         let heading = !covered && height >= 2 + u16::from(search) + u16::from(footer);
         let tabs = !covered && height >= 5 + u16::from(search) && width >= 20;
+        let body_height =
+            height - u16::from(tabs) - u16::from(search) - u16::from(heading) - u16::from(footer);
+        let insight_controls = model.overlay.is_none()
+            && width >= 16
+            && body_height >= 3
+            && model
+                .properties
+                .as_ref()
+                .is_some_and(|doc| doc.section_selected == ProcessDetailsSection::Insights);
         Self {
             width,
-            body_height: height
-                - u16::from(tabs)
-                - u16::from(search)
-                - u16::from(heading)
-                - u16::from(footer),
+            body_height: body_height - u16::from(insight_controls),
             tabs,
             search,
             search_input,
             heading,
             footer,
+            insight_controls,
         }
     }
 }
@@ -229,6 +241,8 @@ impl Frame {
                     target,
                     chart,
                     system,
+                    replay,
+                    boot,
                     ..
                 } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
@@ -239,6 +253,8 @@ impl Frame {
                     hit,
                     chart,
                     system,
+                    replay,
+                    boot,
                     selected,
                 }
             })
@@ -323,6 +339,8 @@ struct Line {
     hit: Option<Hit>,
     chart: Option<ChartRow>,
     system: Option<SystemRow>,
+    replay: Option<ReplayCell>,
+    boot: Option<BootRow>,
     selected: bool,
 }
 
@@ -341,6 +359,44 @@ fn workspace(controls: Controls, row_height: Points) -> impl IntoElement {
 /// Editors retain the backend's real focus, caret and scroll owner. Neither
 /// host carries a translated table of preferences or CPU-mask controls.
 fn panel_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
+    let global = controls.clone();
+    let model = controls.model;
+    when(
+        move || model.with(|vm| vm.global_panel().is_some()),
+        move || global_document(global.clone(), row_height),
+    )
+    .otherwise(move || editor_or_body(controls.clone(), row_height))
+}
+
+fn global_document(controls: Controls, row_height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let grid = controls.grid;
+    let actions = controls.clone();
+    documents(
+        Documents {
+            panel: computed(move || model.with(|vm| vm.global_panel())),
+            run: computed(move || model.with(|vm| vm.run_task_availability)),
+            repository: computed(|| false),
+        },
+        GlobalLayout::Cells {
+            columns: computed(move || grid.get().width),
+            height: row_height,
+        },
+        move |action| actions.global_choice(action),
+        move |text, answer| {
+            controls.task(async move {
+                let outcome = if crate::clipboard::request(text).await {
+                    CopyOutcome::Requested
+                } else {
+                    CopyOutcome::Failed
+                };
+                let _ = answer.try_set(Some(outcome));
+            });
+        },
+    )
+}
+
+fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
     let model = controls.model;
     let grid = controls.grid;
     let preferences = controls.clone();
@@ -374,15 +430,36 @@ fn panel_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
                 ))
             },
         )
-        .otherwise(move || body(controls.clone(), row_height))
+        .otherwise(move || inspector_body(controls.clone(), row_height))
     })
+}
+
+fn inspector_body(controls: Controls, row_height: Points) -> impl IntoElement {
+    let grid = controls.grid;
+    let model = controls.model;
+    let input = controls.clone();
+    view()
+        .min_h_0()
+        .flex_1()
+        .child(when(
+            move || grid.get().insight_controls,
+            move || {
+                let actions = input.clone();
+                view().h(row_height).flex_shrink_0().child(insight_controls(
+                    computed(move || model.with(|vm| vm.properties.clone())),
+                    Some(row_height),
+                    move |lease, action| actions.properties_choice(lease, action),
+                ))
+            },
+        ))
+        .child(body(controls, row_height))
 }
 
 fn body(controls: Controls, row_height: Points) -> impl IntoElement {
     let frame = controls.frame;
-    let grid = controls.grid;
     let model = controls.model;
     view()
+        .min_h_0()
         .flex_1()
         .role(move || {
             model.with(|vm| {
@@ -401,28 +478,13 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     line.hit.clone(),
                     line.chart,
                     line.system.as_ref().map(SystemRow::key),
+                    line.replay.as_ref().map(ReplayCell::key),
+                    line.boot.as_ref().map(BootRow::key),
                 )
             },
             move |line: ReadSignal<Line>, _| {
-                if line.with_untracked(|row| row.system.is_some()) {
-                    let actions = controls.clone();
-                    return terminal_system_row(
-                        model,
-                        computed(move || line.with(|row| row.system.clone().unwrap_or_default())),
-                        move || grid.get().width.into(),
-                        row_height,
-                        move |intent| actions.system_choice(intent),
-                    )
-                    .into_element();
-                }
-                if let Some(chart) = line.with_untracked(|row| row.chart) {
-                    return terminal_chart_row(
-                        model,
-                        chart,
-                        move || grid.get().width.into(),
-                        row_height,
-                    )
-                    .into_element();
+                if let Some(row) = special_line(&controls, line, row_height) {
+                    return row;
                 }
                 let row = text(move || line.with(|line| line.text.clone()))
                     .h(row_height)
@@ -454,6 +516,54 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     .into_element()
             },
         ))
+}
+
+// These positions are still planned by the shared bounded document.
+fn special_line(
+    controls: &Controls,
+    line: ReadSignal<Line>,
+    row_height: Points,
+) -> Option<AnyElement> {
+    let model = controls.model;
+    let grid = controls.grid;
+    let columns = move || grid.get().width.into();
+    let actions = controls.clone();
+    if line.with_untracked(|row| row.replay.is_some()) {
+        return Some(
+            terminal_replay_row(
+                model,
+                computed(move || line.with(|row| row.replay.clone().unwrap_or_default())),
+                columns,
+                row_height,
+                move |action| actions.replay_choice(action),
+            )
+            .into_element(),
+        );
+    }
+    if line.with_untracked(|row| row.boot.is_some()) {
+        return Some(
+            terminal_boot_row(
+                computed(move || line.with(|row| row.boot.clone().unwrap_or_default())),
+                columns,
+                row_height,
+            )
+            .into_element(),
+        );
+    }
+    if line.with_untracked(|row| row.system.is_some()) {
+        return Some(
+            terminal_system_row(
+                model,
+                computed(move || line.with(|row| row.system.clone().unwrap_or_default())),
+                columns,
+                row_height,
+                move |intent| actions.system_choice(intent),
+            )
+            .into_element(),
+        );
+    }
+    line.with_untracked(|row| row.chart)
+        .map(|chart| terminal_chart_row(model, chart, columns, row_height).into_element())
 }
 
 // Callers may inspect the projected row, but only Session validates it at

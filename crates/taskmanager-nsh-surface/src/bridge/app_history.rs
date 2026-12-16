@@ -151,6 +151,9 @@ impl Session {
     /// Enable or disable continuous history recording (Settings-owned
     /// preference; the shell sink follows the runtime capability).
     pub fn set_history_persistence(&mut self, enabled: bool) {
+        if !enabled {
+            self.performance_presentation = Default::default();
+        }
         self.history.request(enabled);
         let sink = self.history.record_sink();
         self.shell.set_history_persistence_sink(sink);

@@ -4,41 +4,31 @@
 //! (network connections/rates/counters, GPU devices and engines,
 //! resources, isolation, threads, open files, environment) over the
 //! shared owner formatters. Pending renders the shared dash and
-//! Unavailable the typed reason — the unary GPUI readiness contract.
+//! unavailable displays the typed reason. Large lists accept the shared row window.
 
 use taskforest_contract::SubmissionErrorKind;
 use taskforest_core::core::device_state::DeviceStatus;
-use taskforest_core::core::percent::{percent_text, precise_percent_text};
-use taskforest_core::core::process_telemetry::{
-    ConnectionAddressFamily, ConnectionTransport, LimitValue, ProcessConnection,
-    ProcessGpuEngineUsage, ProcessThreadInfo, ThreadWaitKind,
-};
+use taskforest_core::core::percent::percent_text;
+use taskforest_core::core::process_telemetry::{LimitValue, ProcessGpuEngineUsage};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
-use taskmanager_application::i18n;
 use taskmanager_application::i18n::t;
-use taskmanager_application::process_details_vm::render_environment_value;
-use taskmanager_application::{
-    ProcessInsightFacet, ProcessInsightFacetState, ProcessInsightUnavailable,
-    project_process_resources,
-};
+use taskmanager_application::{ProcessInsightUnavailable, project_process_resources};
 use taskmanager_shell::presentation::{
-    capabilities_summary, format_engine_cycles, format_engine_time, format_open_file_row,
-    format_open_files_saturation, missing_value, namespaces_summary,
-    network_connection_counters_summary, off_cpu_blocking_summary, process_insight_facet_label,
-    sandbox_details_summary, zombie_thread_summary,
+    capabilities_summary, format_engine_cycles, format_engine_time, namespaces_summary,
+    sandbox_details_summary,
 };
 
-mod environment;
+mod tables;
 
-pub(super) use environment::{environment_facet_text, facet_text};
-
-/// One insight facet's row budget (GPUI cards' materialization cap).
-const MAX_FACET_ROWS: usize = 200;
+pub(super) use tables::{
+    environment_facet_text, memory_maps_facet_text, network_facet_text, open_files_facet_text,
+    threads_facet_text,
+};
 
 /// Whether a facet collection state is the GPUI cards' healthy state.
 /// Mirrors the cards' `status != Healthy` early-return: a stale or
 /// denied collection renders its typed status label, never its rows.
-fn is_healthy(status: DeviceStatus) -> bool {
+pub(super) fn is_healthy(status: DeviceStatus) -> bool {
     status == DeviceStatus::Healthy
 }
 
@@ -57,7 +47,7 @@ fn status_label(status: DeviceStatus) -> &'static str {
 /// The GPUI `error_label` mapping for a typed unavailable reason:
 /// submission kinds and provider failures fold to the same card copy
 /// the reference facet panel paints.
-fn unavailable_label(reason: &ProcessInsightUnavailable) -> &'static str {
+pub(super) fn unavailable_label(reason: &ProcessInsightUnavailable) -> &'static str {
     match reason {
         ProcessInsightUnavailable::Submission(kind) => match kind {
             SubmissionErrorKind::UnsupportedCapability => t("proc_insights.unsupported"),
@@ -78,53 +68,6 @@ fn unavailable_label(reason: &ProcessInsightUnavailable) -> &'static str {
             _ => t("proc_insights.stale"),
         },
     }
-}
-
-/// `format_connection` parity: transport/family spelling, loopback
-/// scope, and the finite non-negative RTT suffix.
-fn format_connection(connection: &ProcessConnection) -> String {
-    let transport = match (&connection.transport, &connection.family) {
-        (ConnectionTransport::Tcp, ConnectionAddressFamily::Ipv6) => "TCP6".to_string(),
-        (ConnectionTransport::Udp, ConnectionAddressFamily::Ipv6) => "UDP6".to_string(),
-        _ => connection.transport.to_string(),
-    };
-    let scope = if connection.is_loopback() {
-        "LOOPBACK"
-    } else {
-        "EXTERNAL"
-    };
-    let rtt = connection
-        .rtt_ms
-        .filter(|value| value.is_finite() && *value >= 0.0)
-        .map_or_else(String::new, |value| {
-            format!(" · {} {value:.1} ms", i18n::t("net.rtt"))
-        });
-    let queue = if connection.send_queue_bytes.is_some() || connection.recv_queue_bytes.is_some() {
-        let send = connection
-            .send_queue_bytes
-            .map_or_else(missing_value, |value| value.to_string());
-        let recv = connection
-            .recv_queue_bytes
-            .map_or_else(missing_value, |value| value.to_string());
-        format!(
-            " · {} {send}/{recv}",
-            i18n::t("proc_insights.queue_backlog")
-        )
-    } else {
-        String::new()
-    };
-    format!(
-        "{transport} [{} · {scope}]  {} → {}{rtt}{queue}",
-        connection.state, connection.local, connection.remote
-    )
-}
-
-/// The GPUI `format_rate` fold: the owner quantity spelling, or the
-/// typed availability label when the counter was not observed.
-fn format_rate(units: UnitPreferences, value: Option<u64>, unavailable: &str) -> String {
-    value
-        .map(|value| units.format_quantity(value, QuantityFamily::Network, true))
-        .unwrap_or_else(|| unavailable.to_string())
 }
 
 /// The GPUI `format_limit` fold over an injected value formatter.
@@ -153,84 +96,6 @@ fn format_pair(current: Option<String>, maximum: Option<String>, unknown: &str) 
 /// Join a metric row the way the GPUI cards spell it.
 fn metric(label: &str, value: impl Into<String>) -> String {
     format!("{label}: {}", value.into())
-}
-
-fn more_rows_suffix(hidden: usize) -> String {
-    if hidden == 0 {
-        String::new()
-    } else {
-        format!(" … {hidden} more")
-    }
-}
-
-pub(super) fn network_facet_text(
-    snapshot: &taskforest_core::core::process_telemetry::ProcessNetworkSnapshot,
-    prefs: UnitPreferences,
-) -> String {
-    let title = t("proc_insights.network_throughput");
-    let availability = status_label(snapshot.traffic_state.status);
-    let mut out = format!(
-        "{title}: {} {}",
-        metric(
-            t("proc_insights.received"),
-            format_rate(prefs, snapshot.rx_bytes_per_sec, availability)
-        ),
-        metric(
-            t("proc_insights.sent"),
-            format_rate(prefs, snapshot.tx_bytes_per_sec, availability)
-        ),
-    );
-    if let Some(summary) = snapshot
-        .connection_counters
-        .as_ref()
-        .and_then(network_connection_counters_summary)
-    {
-        out.push_str(&format!("\n{}", metric(title, summary)));
-    }
-    if snapshot.connections.is_empty() {
-        out.push_str(&format!("\n{}", t("proc_insights.no_connections")));
-    } else {
-        out.push_str(&format!(
-            "\n{} · {}",
-            t("proc_insights.connections"),
-            snapshot.connections.len()
-        ));
-        for connection in snapshot.connections.iter().take(MAX_FACET_ROWS) {
-            out.push_str(&format!("\n{}", format_connection(connection)));
-        }
-        out.push_str(&more_rows_suffix(
-            snapshot.connections.len().saturating_sub(MAX_FACET_ROWS),
-        ));
-    }
-    let unix_sockets: Vec<&ProcessConnection> = snapshot
-        .connections
-        .iter()
-        .filter(|connection| connection.transport == ConnectionTransport::Local)
-        .collect();
-    if !unix_sockets.is_empty() {
-        out.push_str(&format!(
-            "\n{} · {}",
-            t("proc_insights.unix_sockets"),
-            unix_sockets.len()
-        ));
-        for connection in unix_sockets.iter().take(MAX_FACET_ROWS) {
-            let inode = connection
-                .provider_key
-                .as_ref()
-                .and_then(|key| key.as_numeric())
-                .map_or_else(missing_value, |value| value.to_string());
-            out.push_str(&format!(
-                "\n{} · {} · ino {inode}",
-                connection.local, connection.state
-            ));
-        }
-        if unix_sockets.len() > MAX_FACET_ROWS {
-            out.push_str(&more_rows_suffix(
-                unix_sockets.len().saturating_sub(MAX_FACET_ROWS),
-            ));
-        }
-    }
-    out
 }
 
 pub(super) fn gpu_facet_text(
@@ -474,183 +339,5 @@ pub(super) fn isolation_facet_text(
             metric(t("proc_insights.sandbox_details"), details)
         ));
     }
-    out
-}
-
-fn format_thread(thread: &ProcessThreadInfo) -> String {
-    let cpu = thread
-        .cpu_time_secs
-        .map(|value| format!("{value:.1}s"))
-        .unwrap_or_else(missing_value);
-    let cpu_percent = thread
-        .cpu_percent
-        .map(precise_percent_text)
-        .unwrap_or_else(missing_value);
-    let comm = if thread.comm.is_empty() {
-        missing_value()
-    } else {
-        thread.comm.clone()
-    };
-    let wait = thread.run_queue_wait_ns.map(|nanos| {
-        let kind = thread
-            .wait_kind
-            .map(ThreadWaitKind::as_str)
-            .unwrap_or("wait");
-        format!("{kind} {:.1}ms", nanos as f64 / 1_000_000.0)
-    });
-    let mut line = format!(
-        "{}  {}  {}  {}  {}",
-        thread.tid,
-        comm,
-        thread.state.as_short_label(),
-        cpu,
-        cpu_percent,
-    );
-    if let Some(wchan) = &thread.wchan {
-        line = format!(
-            "{}  {}  {}  {}  {}  [{}]",
-            thread.tid,
-            comm,
-            thread.state.as_short_label(),
-            cpu,
-            cpu_percent,
-            wchan,
-        );
-    }
-    if let Some(wait) = wait {
-        line.push_str("  ");
-        line.push_str(&wait);
-    }
-    if thread.voluntary_context_switches.is_some() || thread.involuntary_context_switches.is_some()
-    {
-        let voluntary = thread
-            .voluntary_context_switches
-            .map_or_else(missing_value, |value| value.to_string());
-        let involuntary = thread
-            .involuntary_context_switches
-            .map_or_else(missing_value, |value| value.to_string());
-        line.push_str(&format!(
-            "  {} {voluntary}/{involuntary}",
-            t("proc_insights.ctx_switches")
-        ));
-    }
-    line
-}
-
-pub(super) fn threads_facet_text(
-    threads: &taskforest_core::core::process_telemetry::ProcessThreads,
-) -> String {
-    let title = t("proc_insights.threads");
-    if !is_healthy(threads.state.status) {
-        return format!("{title}: {}", status_label(threads.state.status));
-    }
-    if threads.threads.is_empty() {
-        return format!("{title}: {}", t("proc_insights.no_threads"));
-    }
-    let mut out = format!("{title} · {}", threads.threads.len());
-    if let Some(summary) = zombie_thread_summary(&threads.threads) {
-        out.push_str(&format!("\n{summary}"));
-    }
-    if let Some(summary) = off_cpu_blocking_summary(&threads.threads) {
-        out.push_str(&format!("\n{summary}"));
-    }
-    out.push_str(&format!(
-        "\n{}  {}  {}  {}  {}  {}",
-        t("proc_insights.thread_id_fallback"),
-        t("common.name"),
-        t("proc_insights.thread_state_fallback"),
-        t("proc_insights.thread_cpu_time"),
-        t("proc_insights.thread_wait"),
-        t("proc_insights.thread_cpu_percent"),
-    ));
-    for thread in threads.threads.iter().take(MAX_FACET_ROWS) {
-        out.push_str(&format!("\n{}", format_thread(thread)));
-    }
-    out.push_str(&more_rows_suffix(
-        threads.threads.len().saturating_sub(MAX_FACET_ROWS),
-    ));
-    out
-}
-
-pub(super) fn open_files_facet_text(
-    snapshot: &taskforest_core::core::process_telemetry::ProcessOpenFiles,
-    resources: Option<&taskforest_core::core::process_telemetry::ProcessResourceSnapshot>,
-) -> String {
-    let title = t("proc_insights.open_files");
-    if !is_healthy(snapshot.state.status) {
-        return format!("{title}: {}", status_label(snapshot.state.status));
-    }
-    if snapshot.entries.is_empty() {
-        return format!("{title}: {}", t("proc_insights.no_open_files"));
-    }
-    let projected = resources.map(project_process_resources);
-    let count = snapshot.entries.len() as u64;
-    let saturation = projected.as_ref().and_then(|resources| {
-        format_open_files_saturation(
-            count,
-            resources.open_files_soft_limit,
-            resources.open_files_hard_limit,
-            t("proc_insights.unlimited"),
-        )
-    });
-    let count_label = saturation.unwrap_or_else(|| snapshot.entries.len().to_string());
-    let mut out = if snapshot.unreadable_count > 0 {
-        format!(
-            "{title} · {count_label} · {} {}",
-            snapshot.unreadable_count,
-            t("proc_insights.unreadable")
-        )
-    } else {
-        format!("{title} · {count_label}")
-    };
-    for entry in snapshot.entries.iter().take(MAX_FACET_ROWS) {
-        out.push_str(&format!(
-            "\n{}",
-            format_open_file_row(entry, t("proc_insights.unreadable"))
-        ));
-    }
-    out.push_str(&more_rows_suffix(
-        snapshot.entries.len().saturating_sub(MAX_FACET_ROWS),
-    ));
-    out
-}
-
-pub(super) fn memory_maps_facet_text(
-    maps: &taskforest_core::core::process_telemetry::ProcessMemoryMaps,
-) -> String {
-    let title = t("proc_insights.memory_maps");
-    if !is_healthy(maps.state.status) {
-        return format!("{title}: {}", status_label(maps.state.status));
-    }
-    if maps.regions.is_empty() {
-        return format!("{title}: {}", t("proc_insights.no_memory_regions"));
-    }
-    let header = if maps.truncated_count > 0 {
-        format!(
-            "{title} · {} · +{}",
-            maps.regions.len(),
-            maps.truncated_count,
-        )
-    } else {
-        format!("{title} · {}", maps.regions.len())
-    };
-    let mut out = header;
-    for region in maps.regions.iter().take(MAX_FACET_ROWS) {
-        let perms = format!(
-            "{}{}{}{}",
-            if region.readable { "r" } else { "-" },
-            if region.writable { "w" } else { "-" },
-            if region.executable { "x" } else { "-" },
-            if region.shared { "s" } else { "p" },
-        );
-        let path = region
-            .pathname
-            .as_deref()
-            .map_or_else(missing_value, |path| path.to_owned());
-        out.push_str(&format!("\n{path} {perms} {}", region.size_bytes()));
-    }
-    out.push_str(&more_rows_suffix(
-        maps.regions.len().saturating_sub(MAX_FACET_ROWS),
-    ));
     out
 }

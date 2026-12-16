@@ -4,11 +4,12 @@
 //! feed both hosts. Boot evidence uses the existing application/core fold.
 
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::startup::{
-    BootTimeline, StartupBootEvidenceSnapshot, StartupEntry, segment_deltas,
+    BootTimeline, BootTimelineSegment, StartupBootEvidenceSnapshot, StartupEntry, segment_deltas,
 };
 use taskmanager_application::i18n::{control_error_detail, t};
 use taskmanager_application::{
@@ -140,51 +141,110 @@ pub(super) fn startup_source_retryable(sources: &[SourceStatus]) -> bool {
     merge_source_lines(sources).is_some_and(|merged| merged.notice.is_retryable())
 }
 
-/// One measured critical-chain segment for the graphical waterfall
-/// rows (GPUI paints each segment as a duration bar of
-/// `fraction_of_total` width, minimum 2px).
-#[derive(Clone, Debug, PartialEq)]
+/// One projection on the owner time axis. Activated-but-unmeasured rows
+/// have a point, not an invented zero-duration interval.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BootSegmentView {
     pub unit: String,
-    pub duration_ms: u64,
-    pub fraction: f32,
-    /// Signed delta against the previous boot's same-unit segment
-    /// (`current - previous`); `None` without a baseline or without
-    /// a measured counterpart in both boots (GPUI chip rule).
-    pub delta_ms: Option<i64>,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub duration_ms: Option<u64>,
+    pub comparison: Option<BootComparison>,
 }
 
-/// Boot critical-chain timeline as (untimed/collapsed text lines,
-/// total span, graphical segments). GPUI's pure gate: a typed chain
-/// failure or an empty chain renders nothing; untimed units are
-/// listed, never placed on the axis. `baseline` adds per-unit deltas
-/// through the core owner; without one every delta stays `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BootComparison {
+    pub previous_ms: u64,
+    pub delta_ms: i64,
+}
+
+/// Preserve Option duration from the typed observation: the core's 0 for
+/// missing duration establishes chart geometry only, not a measurement.
+fn observed_duration(
+    evidence: &StartupBootEvidenceSnapshot,
+    segment: &BootTimelineSegment,
+) -> Option<u64> {
+    let mut nodes = evidence.critical_chain.iter().filter(|node| {
+        node.unit == segment.unit
+            && node.activated_at_ms == Some(segment.start_ms)
+            && (node.duration_ms == Some(segment.duration_ms)
+                || node.duration_ms.is_none() && segment.duration_ms == 0)
+    });
+    let observed = nodes.next()?;
+    nodes
+        .all(|node| node.duration_ms == observed.duration_ms)
+        .then_some(observed.duration_ms)
+        .flatten()
+}
+
+fn comparable_durations(
+    timeline: &BootTimeline,
+    evidence: &StartupBootEvidenceSnapshot,
+    baseline: Option<&BootTimeline>,
+) -> HashMap<String, BootComparison> {
+    let Some(baseline) = baseline else {
+        return HashMap::new();
+    };
+    let mut current = timeline.clone();
+    current.segments.retain(|row| {
+        observed_duration(evidence, row).is_some_and(|duration| i64::try_from(duration).is_ok())
+            && evidence
+                .critical_chain
+                .iter()
+                .filter(|node| node.unit == row.unit)
+                .count()
+                == 1
+    });
+    let mut previous = baseline.clone();
+    previous.segments.retain(|row| {
+        // The legacy line does not distinguish an unmeasured previous
+        // span from a real zero. Neither is asserted by the current UI.
+        row.duration_ms > 0
+            && i64::try_from(row.duration_ms).is_ok()
+            && baseline
+                .segments
+                .iter()
+                .filter(|other| other.unit == row.unit)
+                .count()
+                == 1
+    });
+    segment_deltas(&current, &previous)
+        .into_iter()
+        .map(|delta| {
+            (
+                delta.unit,
+                BootComparison {
+                    previous_ms: delta.previous_ms,
+                    delta_ms: delta.delta_ms,
+                },
+            )
+        })
+        .collect()
+}
+
 pub(super) fn startup_boot_timeline(
     evidence: Option<&StartupBootEvidenceSnapshot>,
     baseline: Option<&BootTimeline>,
 ) -> (Vec<String>, Option<u64>, Vec<BootSegmentView>) {
-    let Some(timeline) = evidence.and_then(boot_timeline_rows) else {
+    let Some(evidence) = evidence else {
         return (Vec::new(), None, Vec::new());
     };
-    let deltas: HashMap<String, i64> = baseline
-        .map(|baseline| {
-            segment_deltas(&timeline, baseline)
-                .into_iter()
-                .map(|delta| (delta.unit, delta.delta_ms))
-                .collect()
-        })
-        .unwrap_or_default();
+    let Some(timeline) = boot_timeline_rows(evidence) else {
+        return (Vec::new(), None, Vec::new());
+    };
+    let deltas = comparable_durations(&timeline, evidence, baseline);
     let segments: Vec<BootSegmentView> = timeline
         .segments
         .iter()
         .map(|segment| BootSegmentView {
             unit: one_line(&segment.unit).into_owned(),
-            duration_ms: segment.duration_ms,
-            fraction: timeline.fraction_of_total(segment),
-            delta_ms: deltas.get(&segment.unit).copied(),
+            start_ms: segment.start_ms,
+            end_ms: segment.end_ms,
+            duration_ms: observed_duration(evidence, segment),
+            comparison: deltas.get(&segment.unit).copied(),
         })
         .collect();
-    let mut lines: Vec<String> = Vec::new();
+    let mut lines = Vec::new();
     if timeline.untimed_count > 0 {
         lines.push(format!(
             "{} · {} · {}",
@@ -194,7 +254,7 @@ pub(super) fn startup_boot_timeline(
         ));
     }
     if timeline.collapsed_count > 0 {
-        lines.push(format!("+{}", timeline.collapsed_count));
+        lines.push(t("common.more_rows").replace("{count}", &timeline.collapsed_count.to_string()));
     }
     (
         lines,
@@ -315,10 +375,35 @@ pub(super) fn startup_evidence(evidence: &StartupBootEvidenceSnapshot) -> Startu
 impl BootSegmentView {
     #[must_use]
     pub fn duration_label(&self) -> String {
-        let delta = self
-            .delta_ms
-            .map_or_else(String::new, |delta| format!(" ({delta:+} ms)"));
-        format!("{} ms{delta}", self.duration_ms)
+        self.duration_ms.map_or_else(
+            || t("startup.impact_unmeasured").to_owned(),
+            |duration| format!("{duration} ms"),
+        )
+    }
+
+    #[must_use]
+    pub fn timing_label(&self) -> String {
+        let duration = self.duration_label();
+        let mut label = if self.duration_ms.is_some() && self.start_ms != self.end_ms {
+            format!("{duration} · {}–{} ms", self.start_ms, self.end_ms)
+        } else {
+            format!("{duration} · @{} ms", self.start_ms)
+        };
+        if let (Some(current), Some(comparison)) = (self.duration_ms, self.comparison) {
+            let _ = write!(
+                label,
+                " · {}: {} ms → {current} ms ({:+} ms)",
+                t("startup.timeline_vs_previous"),
+                comparison.previous_ms,
+                comparison.delta_ms
+            );
+        }
+        label
+    }
+
+    #[must_use]
+    pub fn text(&self) -> String {
+        format!("{} · {}", self.unit, self.timing_label())
     }
 }
 
@@ -329,25 +414,17 @@ impl ViewModel {
             return None;
         }
         let title = t("startup.timeline");
-        Some(self.startup_boot_total_ms.map_or_else(
-            || title.to_owned(),
-            |duration| format!("{title} · {duration} ms"),
-        ))
-    }
-
-    /// Full owner report for a terminal disclosure, independent of the
-    /// compact first viewport and its list-row hit map.
-    #[must_use]
-    pub fn startup_boot_text(&self) -> Option<String> {
-        let evidence = self.startup_evidence.as_ref()?;
-        let mut lines = vec![evidence.caption()];
-        lines.extend(self.startup_boot_title());
-        lines.extend(
-            self.startup_boot_segments
-                .iter()
-                .map(|segment| format!("{} · {}", segment.unit, segment.duration_label())),
-        );
-        lines.extend(self.startup_boot_lines.iter().cloned());
-        Some(lines.join("\n"))
+        Some(
+            self.startup_boot_total_ms
+                .filter(|total| *total > 0)
+                .map_or_else(
+                    || title.to_owned(),
+                    |total| format!("{title} · 0–{total} ms"),
+                ),
+        )
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_startup_boot_tests.rs"]
+mod tests;

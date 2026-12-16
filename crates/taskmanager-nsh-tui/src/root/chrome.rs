@@ -2,6 +2,7 @@
 //! never creates a parallel tab, editor or confirmation tree.
 
 use nsh_core::prelude::*;
+use taskmanager_application::ProcessDetailsSection;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcessAction, ServiceLogAction, Session, ViewModel,
@@ -162,16 +163,36 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 add(key, &item.label);
             }
         }
-        if model.properties.is_some() {
+        if let Some(properties) = &model.properties {
             add("←→/Tab", "");
+            if properties.section_selected == ProcessDetailsSection::Insights {
+                add("1–8", t("prop.insights"));
+                if properties.insight.page.paginated() {
+                    add("[ ]", "");
+                }
+            }
         }
-        if model.settings.is_some() || model.affinity.is_some() {
+        if model.settings.is_some() || model.affinity.is_some() || model.global_panel().is_some() {
             add("Tab/Enter", "");
         }
         add("PgUp/PgDn", "");
         add("q", t("tray.quit"));
+    } else if model.page == PageKind::Performance && model.performance_replay.is_replay() {
+        add("Esc/r", t("perf.replay.back_to_live"));
+        add("w", t("history.application.loaded_window"));
+        add("F5", t("common.refresh"));
+        add("Tab/Enter", "");
+        add("PgUp/PgDn", "");
     } else {
         add("q", t("tray.quit"));
+        add(
+            "F1/?",
+            if width >= 60 {
+                t("settings.keyboard")
+            } else {
+                ""
+            },
+        );
         add("F2", t("tab.settings"));
         if Menu::available(model, frame, grid) {
             add("F9", t("common.actions"));
@@ -217,6 +238,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         if matches!(model.page, PageKind::Performance | PageKind::System) {
             add("↑↓", "");
             add("PgUp/PgDn", "");
+            if model.page == PageKind::Performance && model.performance_replay.can_open() {
+                add("r", t("perf.replay.toggle"));
+            }
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {
                 add("g", t("help.binding.gpu_chart_metric"));
             }

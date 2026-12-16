@@ -5,6 +5,7 @@ mod dashboard;
 mod mini_grid;
 mod paint;
 mod plot;
+mod replay;
 mod window;
 
 use nsh_base::theme;
@@ -37,6 +38,7 @@ use super::sidebar::{device_sidebar, device_strip};
 pub(super) use dashboard::dashboard_plot;
 use mini_grid::{directory_usage_panel, partition_panel, smart_button};
 use plot::plot_view;
+pub(super) use replay::replay_plot;
 pub(super) use window::chart_window;
 
 fn detachable(model: &ViewModel) -> Option<ChartKind> {

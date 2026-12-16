@@ -69,7 +69,7 @@ impl Frame {
             if self.remaining() > reserve
                 && let Some(segment) = model.startup_boot_segments.first()
             {
-                self.line(format!("{} · {}", segment.unit, segment.duration_label()));
+                self.line(segment.text());
                 1
             } else {
                 0
@@ -118,7 +118,7 @@ impl Frame {
             .skip(preview)
             .take(self.remaining())
         {
-            self.line(format!("{} · {}", segment.unit, segment.duration_label()));
+            self.line(segment.text());
         }
         for line in model.startup_boot_lines.iter().take(self.remaining()) {
             self.line(line);

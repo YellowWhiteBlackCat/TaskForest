@@ -3,8 +3,9 @@
 //! accessibility state after each commit, rather than calling Session directly.
 
 use super::{Desktop, EventKind, EventPayload, NodeId, PressEvent};
-use nsh_core::geometry::px;
+use nsh_core::geometry::{px, size};
 use nsh_core::{ContextMenuEvent, MouseButton, MouseEvent};
+use taskmanager_application::i18n::t;
 
 fn mounted_rows(app: &Desktop) -> Vec<(NodeId, bool)> {
     let mut rows: Vec<_> = app
@@ -84,7 +85,7 @@ fn mounted_process_table_tracks_pointer_selection_and_confirmation() {
     press_row(&mut app, 1, click);
     press_row(&mut app, 1, PressEvent { clicks: 2, ..click });
     assert!(app.has("nsh-inspector"));
-    app.click("nsh-panel-close");
+    app.click("nsh-properties-close");
     assert!(app.has("nsh-process-list"));
 }
 
@@ -184,7 +185,7 @@ fn mounted_menu_does_not_retarget_when_the_selection_changes() {
     assert!(app.selected("prop.command"));
     app.click("nsh-properties-refresh");
     assert!(app.selected("prop.command"));
-    app.click("nsh-panel-close");
+    app.click("nsh-properties-close");
     assert!(app.has("nsh-process-list"));
 }
 
@@ -218,9 +219,64 @@ fn mounted_process_tree_uses_disclosure_and_keyboard_on_the_same_rows() {
     app.raw_key("ArrowDown");
     app.shortcut("enter", false);
     assert!(app.has("nsh-inspector"), "a real process opens Properties");
-    app.click("nsh-panel-close");
+    app.click("nsh-properties-close");
     app.click("nsh-process-tree-switch");
     assert!(!app.selected("nsh-process-tree-switch"));
     assert!(!app.has(branch));
     assert!(mounted_rows(&app).len() > 1);
+}
+
+#[test]
+fn mounted_process_insights_pages_are_visible_and_own_the_keyboard_after_resize() {
+    let mut app = Desktop::new(930.0, 680.0);
+    app.click("nsh-process-tree-switch");
+    app.raw_key("Home");
+    app.raw_key("ArrowDown");
+    app.shortcut("Enter", false);
+    let title = app.mount.texts[&app.id("nsh-properties-title")].clone();
+    app.click("prop.insights");
+    for name in [
+        "network",
+        "gpu",
+        "resources",
+        "isolation",
+        "threads",
+        "environment",
+        "memory-maps",
+        "files",
+    ] {
+        let id = format!("nsh-properties-facet-{name}");
+        app.click(&id);
+        assert!(app.selected(&id));
+    }
+
+    let body = |app: &Desktop| app.mount.texts[&app.id("nsh-properties-body")].clone();
+    let range = |app: &Desktop| app.mount.texts[&app.id("nsh-properties-list-range")].clone();
+    assert_eq!(range(&app), "1–200 / 205");
+    assert!(body(&app).contains("file-0200.log"));
+    assert!(!body(&app).contains("file-0201.log"));
+    app.core.set_viewport(size(px(440.0), px(350.0)));
+    app.flush();
+    app.visible("nsh-properties-list-next", 440.0, 350.0);
+    app.visible("nsh-inspector", 440.0, 350.0);
+    app.shortcut("PageDown", false);
+    assert_eq!(range(&app), "201–205 / 205");
+    assert!(body(&app).contains("file-0201.log"));
+    assert!(!body(&app).contains("file-0200.log"));
+    app.click("nsh-properties-list-previous");
+    assert_eq!(range(&app), "1–200 / 205");
+    app.click("nsh-properties-list-next");
+    assert_eq!(range(&app), "201–205 / 205");
+    app.click("nsh-properties-facet-next");
+    app.click("nsh-properties-facet-next");
+    assert!(body(&app).contains(t("proc_insights.memory_maps")));
+    assert!(!app.has("nsh-properties-pager"));
+    app.click("nsh-properties-facet-previous");
+    app.click("nsh-properties-facet-previous");
+    assert_eq!(range(&app), "1–200 / 205");
+    app.click("nsh-properties-close");
+    assert!(app.has("nsh-process-list"));
+    app.shortcut("Enter", false);
+    assert_eq!(app.mount.texts[&app.id("nsh-properties-title")], title);
+    assert!(app.selected("prop.overview"));
 }

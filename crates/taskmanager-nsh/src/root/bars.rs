@@ -327,40 +327,6 @@ pub(super) fn action_bar(
         ))
 }
 
-pub(super) fn about_app_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.about_app.is_some(),
-        |model| model.about_app.clone().unwrap_or_default(),
-        Session::close_about_app,
-    )
-}
-
-pub(super) fn help_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.help.is_some(),
-        |model| model.help.clone().unwrap_or_default(),
-        Session::close_help,
-    )
-}
-
 pub(super) fn spawn_confirm_dialog(
     session: &SharedSession,
     model: Signal<ViewModel>,

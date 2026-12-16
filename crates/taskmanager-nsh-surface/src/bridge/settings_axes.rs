@@ -16,7 +16,7 @@ use taskmanager_application::TelemetryInterval;
 use taskmanager_theme::ModePreference;
 use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
 
-use super::{LocalBar, Session};
+use super::{GlobalAction, LocalBar, Session};
 use crate::theme_binding::font_availability;
 use taskforest_core::config::Config;
 use taskmanager_application::AppPage;
@@ -185,6 +185,7 @@ pub enum SettingsAction {
     Choose(SettingsChoice),
     Adjust(fn(&mut Session)),
     Authorize(&'static str),
+    OpenShortcuts,
 }
 
 impl SettingsAction {
@@ -192,7 +193,7 @@ impl SettingsAction {
     /// session. A late press from a replaced panel cannot write a policy.
     pub fn apply(self, session: &mut Session) {
         if session.local_bar != LocalBar::Settings
-            || session.shell.pending_confirmation().is_some()
+            || session.confirmation_active()
             || session.failed.is_some()
         {
             return;
@@ -201,6 +202,7 @@ impl SettingsAction {
             Self::Choose(choice) => session.choose_setting(choice),
             Self::Adjust(action) => action(session),
             Self::Authorize(label) => session.authorize_named_privilege(label),
+            Self::OpenShortcuts => session.global_action(GlobalAction::Help),
         }
     }
 }

@@ -524,3 +524,6 @@ mod system_mounted;
 
 #[path = "root_inventory_tests.rs"]
 mod inventory_tables;
+
+#[path = "global_mounted_tests.rs"]
+mod global_mounted;

@@ -41,6 +41,10 @@ commands require a Wayland session.
   on Performance retries the dashboard without inventing measurements.
 - Services, Startup and Users resolve actions from the displayed identity.
   An accepted, correlated service-control success requests one refresh.
+  Startup's Boot details opens the same elapsed-time waterfall as the
+  terminal's `b` inspector. A measured zero, an activation without a
+  measured duration, and a unit without a reported activation are distinct.
+  The app does not claim a previous boot comparison without comparable data.
   System binds the same Dashboard, Hardware and Health components as the
   terminal. Settings and the affinity editor also use one NSH renderer;
   only the host-admitted controls apply. App history
@@ -77,7 +81,7 @@ The census checks below live in the shared NSH crate's `tests/headless/`.
 | Applications + properties | `processes_view` rows, properties facets | `bridge_census_tests.rs`, `bridge_tests.rs` |
 | Performance (per device) | `perf_views`, CPU/GPU/memory details | `bridge_sidebar_tests.rs`, `bridge_census_tests.rs` |
 | Services + log feed | services rows, log stream gates | `bridge_census_tests.rs`, `bridge_pages_tests.rs` |
-| Startup + boot timeline | `startup_view`, `boot_evidence` deltas | `bridge_pages_tests.rs` (filter, waterfall, baseline deltas) |
+| Startup + boot timeline | `startup_view`, `boot_evidence` deltas | `bridge_pages_tests.rs` (filter), `bridge_startup_boot_tests.rs` (comparisons), `startup_boot_mounted_tests.rs` (native NSH layout) |
 | Users | users six-column census | `bridge_pages_tests.rs` |
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |

@@ -9,79 +9,32 @@ use std::sync::Arc;
 use nsh_core::element::on_key_with;
 use nsh_core::prelude::*;
 use taskforest_core::core::failure::FailureKind;
-use taskforest_core::core::services::ServiceAction;
-use taskmanager_application::i18n::{service_action_label, t};
+use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    InventoryAction, PageKind, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
+    PageKind, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
     ProcessActionOutcome, ProcessCopy, ProcessCopyStatus, Session, ViewModel,
 };
+use taskmanager_nsh_surface::ui::inventory::{
+    InventoryChoice, inventory_action_button, inventory_choices,
+};
 use taskmanager_nsh_surface::ui::process_menu::process_action_button;
-use taskmanager_shell::InventoryRowAnchor;
 use unicode_width::UnicodeWidthStr;
 
 use super::controls::shortcut;
-use super::{Controls, Frame, Grid, inventory};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InventoryChoice {
-    Service(ServiceAction),
-    Item(InventoryAction),
-}
-
-impl InventoryChoice {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Service(action) => service_action_label(action),
-            Self::Item(action) => action.label(),
-        }
-    }
-
-    fn request(self, session: &mut Session, anchor: &InventoryRowAnchor) {
-        match self {
-            Self::Service(action) => session.request_service_control_for(anchor, action),
-            Self::Item(action) => session.request_inventory_action_for(anchor, action),
-        }
-    }
-}
+use super::{Controls, Frame, Grid};
 
 #[derive(Clone)]
 enum Target {
     Process(Arc<ProcessActionMenu>),
-    Inventory {
-        anchor: InventoryRowAnchor,
-        page: PageKind,
-        actions: Vec<InventoryChoice>,
-    },
+    Inventory(Vec<InventoryChoice>),
 }
 
-fn inventory_owner(model: &ViewModel) -> Option<&InventoryRowAnchor> {
-    let row = inventory(model).get(model.list_cursor)?.anchor.as_ref()?;
-    let catalog = match model.page {
-        PageKind::Services => model.service_controls.target.as_ref(),
-        PageKind::Startup | PageKind::Users => model.inventory_controls.target.as_ref(),
-        _ => None,
-    };
-    (catalog == Some(row)).then_some(row)
-}
-
-fn enabled_inventory_actions(model: &ViewModel) -> impl Iterator<Item = InventoryChoice> + '_ {
-    model
-        .service_controls
-        .actions
-        .iter()
-        .copied()
-        .filter(|_| model.page == PageKind::Services)
-        .map(InventoryChoice::Service)
-        .chain(
-            model
-                .inventory_controls
-                .actions
-                .iter()
-                .filter(|item| {
-                    item.enabled && matches!(model.page, PageKind::Startup | PageKind::Users)
-                })
-                .map(|item| InventoryChoice::Item(item.action)),
-        )
+fn visible_choices(model: &ViewModel) -> impl Iterator<Item = InventoryChoice> {
+    // Cell hosts expose every invocable choice. They may hide redundant
+    // disabled buttons, but use the same identity and eligibility.
+    inventory_choices(model)
+        .into_iter()
+        .filter(InventoryChoice::can_invoke)
 }
 
 impl Target {
@@ -92,13 +45,8 @@ impl Target {
                 .as_ref()
                 .map(|menu| Self::Process(menu.clone()));
         }
-        let anchor = inventory_owner(model)?.clone();
-        let actions: Vec<_> = enabled_inventory_actions(model).collect();
-        (!actions.is_empty()).then_some(Self::Inventory {
-            anchor,
-            page: model.page,
-            actions,
-        })
+        let choices: Vec<_> = visible_choices(model).collect();
+        (!choices.is_empty()).then_some(Self::Inventory(choices))
     }
 
     fn current(&self, model: &ViewModel) -> bool {
@@ -107,22 +55,14 @@ impl Target {
                 .process_menu
                 .as_ref()
                 .is_some_and(|current| menu.same_selection(current)),
-            Self::Inventory {
-                anchor,
-                page,
-                actions,
-            } => {
-                model.page == *page
-                    && inventory_owner(model) == Some(anchor)
-                    && enabled_inventory_actions(model).eq(actions.iter().copied())
-            }
+            Self::Inventory(choices) => visible_choices(model).eq(choices.iter().cloned()),
         }
     }
 
     fn len(&self) -> usize {
         match self {
             Self::Process(menu) => menu.items.len(),
-            Self::Inventory { actions, .. } => actions.len(),
+            Self::Inventory(choices) => choices.len(),
         }
     }
 
@@ -138,12 +78,7 @@ impl Target {
                 }
                 Some(Entry::Process(item))
             }
-            Self::Inventory { actions, .. } => {
-                actions.get(at).copied().map(|action| Entry::Inventory {
-                    action,
-                    label: action.label(),
-                })
-            }
+            Self::Inventory(choices) => choices.get(at).cloned().map(Entry::Inventory),
         }
     }
 }
@@ -151,17 +86,14 @@ impl Target {
 #[derive(Clone)]
 enum Entry {
     Process(ProcessActionItem),
-    Inventory {
-        action: InventoryChoice,
-        label: &'static str,
-    },
+    Inventory(InventoryChoice),
 }
 
 impl Entry {
     fn label(&self) -> &str {
         match self {
             Self::Process(item) => &item.label,
-            Self::Inventory { label, .. } => label,
+            Self::Inventory(item) => item.label(),
         }
     }
 
@@ -181,11 +113,7 @@ impl Entry {
                     return Some(copy);
                 }
             }
-            (Self::Inventory { action, .. }, Target::Inventory { anchor, .. }) => {
-                // Only the owner anchor captured when the menu opened may
-                // be used. Never rearm a menu against a replacement row.
-                action.request(session, anchor);
-            }
+            (Self::Inventory(item), Target::Inventory(_)) => item.invoke(session),
             _ => {}
         }
         None
@@ -335,13 +263,7 @@ impl Menu {
             });
         let allowed = match (expected, live.as_ref()) {
             (Entry::Process(old), Some(Entry::Process(new))) => old == new,
-            (
-                Entry::Inventory { action: old, label },
-                Some(Entry::Inventory {
-                    action: new,
-                    label: fresh,
-                }),
-            ) => old == new && label == fresh,
+            (Entry::Inventory(old), Some(Entry::Inventory(new))) => old == new,
             _ => false,
         };
         if allowed && let Some(action) = live {
@@ -412,13 +334,14 @@ pub(super) fn element(controls: Controls, height: Points) -> impl IntoElement {
             .h(height)
             .focusable(false)
             .into_element(),
-            Entry::Inventory { .. } => view()
-                .h(height)
-                .role(AccessibilityRole::Button)
-                .focusable(false)
-                .on_press(press)
-                .child(text(caption).number_of_lines(1))
-                .into_element(),
+            Entry::Inventory(item) => inventory_action_button(
+                "nsh-terminal-inventory-action",
+                move || item.clone(),
+                move |_| caption.clone(),
+                move |_| press(),
+            )
+            .h(height)
+            .into_element(),
         }
     })
 }

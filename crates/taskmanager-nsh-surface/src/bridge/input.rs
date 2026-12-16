@@ -10,7 +10,8 @@ use taskmanager_shell::app::search_input::SEARCH_QUERY_MAX;
 use taskmanager_shell::{SearchSlot, ShellKeyEvent, queue_effect};
 
 use super::app_history::HistoryAction;
-use super::{LocalBar, PageKind, ProcessView, Session, ViewModel};
+use super::performance_replay::PerformanceReplayAction;
+use super::{GlobalAction, LocalBar, PageKind, ProcessView, Session, ViewModel};
 
 impl ViewModel {
     /// Shared target for Refresh on either NSH host. Loading detailed
@@ -39,6 +40,10 @@ impl Session {
     pub fn request_refresh(&mut self, request: RefreshRequest) {
         if self.shell.page() == AppPage::AppHistory {
             self.history_action(HistoryAction::Refresh);
+            return;
+        }
+        if self.shell.page() == AppPage::Performance && self.replay_is_presented() {
+            self.performance_replay_action(PerformanceReplayAction::Refresh);
             return;
         }
         if matches!(request, RefreshRequest::Dashboard) && self.warmup_phase().is_some() {
@@ -106,6 +111,14 @@ impl Session {
     /// `key` is the platform's logical key name or single character.
     pub fn handle_key(&mut self, key: &str, ctrl: bool, alt: bool, shift: bool, platform: bool) {
         let modifiers = Modifiers::new(ctrl, alt, shift, platform);
+        if !ctrl
+            && !alt
+            && !platform
+            && ((key == "F1" && !shift) || (key == "?" && !self.shell.search_active()))
+        {
+            self.global_action(GlobalAction::Help);
+            return;
+        }
         if self.signal_review.is_some() {
             if modifiers == Modifiers::NONE {
                 match key {
@@ -158,6 +171,22 @@ impl Session {
                         return self.navigate_process_tree(key, 0);
                     }
                     _ => {}
+                }
+            }
+            if content && old_page == AppPage::Performance {
+                let replay = self.replay_is_presented();
+                let action = match key {
+                    "r" if self.history.is_active() => Some(PerformanceReplayAction::Toggle),
+                    "Escape" if replay => Some(PerformanceReplayAction::Toggle),
+                    "w" if replay => Some(PerformanceReplayAction::CycleWindow),
+                    "F5" if replay => Some(PerformanceReplayAction::Refresh),
+                    _ => None,
+                };
+                if let Some(action) = action {
+                    return self.performance_replay_action(action);
+                }
+                if replay && key == "g" {
+                    return;
                 }
             }
             match key {
@@ -229,7 +258,6 @@ impl Session {
             "Escape" => self.shell.handle_local_key(shell_key(KeyCode::Escape)),
             "Tab" => self.shell.handle_local_key(shell_key(KeyCode::Tab)),
             "Delete" => self.shell.handle_local_key(shell_key(KeyCode::Delete)),
-            "F1" => self.shell.handle_local_key(shell_key(KeyCode::F1)),
             "F5" => self.shell.handle_local_key(shell_key(KeyCode::F5)),
             "F9" => self.shell.handle_local_key(shell_key(KeyCode::F9)),
             " " if !editing => self.shell.handle_local_key(shell_key(KeyCode::Space)),

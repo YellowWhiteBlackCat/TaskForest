@@ -2,6 +2,8 @@
 //! selection details, list contents and the system report have explicit
 //! scroll owners. The table and performance host own their own viewports.
 
+use std::sync::Arc;
+
 use nsh_base::{ButtonElement, theme};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
@@ -14,12 +16,14 @@ use super::bars::{
     services_toolbar, startup_boot_timeline_bar, startup_filter_rows, startup_source_notice_bar,
     users_source_notice,
 };
-use super::charts::{dashboard_plot, performance_charts};
+use super::charts::{dashboard_plot, performance_charts, replay_plot};
 use super::page_text::{page_body, page_list, stats_line};
 use super::table::{Pager, applications_table, page_controls};
 use taskmanager_nsh_surface::bridge::SystemPlan;
+use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayView;
 use taskmanager_nsh_surface::bridge::{ListRow, PageKind};
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_nsh_surface::ui::performance::replay::{replay_entry, replay_panel};
 use taskmanager_nsh_surface::ui::system::system_page;
 use taskmanager_ui_contract::presentation::card_width::{CardRowWidthSpec, card_row_columns};
 use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
@@ -211,12 +215,43 @@ impl ShellUi {
     }
 
     fn performance(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let replay = computed(move || model.with(|vm| vm.performance_replay.clone()));
+        let choose = self.clone();
+        let live = self.clone();
+        view()
+            .test_id("nsh-performance")
+            .min_w_0()
+            .min_h_0()
+            .flex_1()
+            .child(
+                when(
+                    move || replay.with(|view| view.is_replay()),
+                    move || {
+                        let choose = choose.clone();
+                        replay_panel(
+                            replay,
+                            move |series| replay_plot(series).into_element(),
+                            move |action| {
+                                choose.dispatch(|session| session.performance_replay_action(action))
+                            },
+                        )
+                    },
+                )
+                .otherwise(move || live.performance_live(replay)),
+            )
+    }
+
+    fn performance_live(
+        &self,
+        replay: Memo<Arc<PerformanceReplayView>>,
+    ) -> impl IntoElement + use<> {
         let expanded = self.expanded;
         let model = self.model;
         let charts = self.clone();
         let devices = self.clone();
+        let choose = self.clone();
         view()
-            .test_id("nsh-performance")
             .min_w_0()
             .min_h_0()
             .flex_1()
@@ -233,6 +268,9 @@ impl ShellUi {
                             .truncate()
                             .text_color(move || theme().muted_foreground),
                     )
+                    .child(replay_entry(replay, move |action| {
+                        choose.dispatch(|session| session.performance_replay_action(action))
+                    }))
                     .child(self.disclosure("sidebar.devices", move || {
                         expanded.set(!expanded.get_untracked())
                     })),

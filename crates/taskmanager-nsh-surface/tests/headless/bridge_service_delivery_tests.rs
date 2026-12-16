@@ -147,3 +147,29 @@ fn service_success_reaches_the_inventory_port_once_after_changing_pages() {
         "refresh is an inventory read"
     );
 }
+
+#[test]
+fn denied_service_control_still_offers_only_the_shared_read_only_details_choice() {
+    use crate::ui::inventory::inventory_choices;
+
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Services));
+    session
+        .shell
+        .apply_capability_snapshot(CapabilitySnapshot::from_descriptors([
+            CapabilityDescriptor {
+                status: CapabilityStatus::PermissionRequired,
+                ..CapabilityDescriptor::typed_absence(CapabilityId::SERVICE_CONTROL)
+            },
+        ]));
+    let model = session.view_model();
+    assert!(model.service_controls.notice().is_some());
+    let choices = inventory_choices(&model);
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].id(), "dialog.service_details");
+    assert!(choices[0].can_invoke());
+    choices[0].invoke(&mut session);
+    let inspected = session.view_model();
+    assert!(inspected.service_details.is_some());
+    assert!(inspected.overlay.is_none());
+}

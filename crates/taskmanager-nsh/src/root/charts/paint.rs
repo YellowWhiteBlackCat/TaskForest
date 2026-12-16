@@ -10,10 +10,21 @@ use zhuge_ui_core::value::interval_fraction;
 use taskmanager_nsh_surface::bridge::chart_cards::Traces;
 
 /// The canvas is the desktop adapter for a shared plot, not a data owner.
-pub(super) trait TracePaint {
+pub(super) trait TracePaint: Sized {
     fn draw(
         self,
         peak: f32,
+        width: f32,
+        height: f32,
+        capacity: usize,
+        hover: Option<usize>,
+    ) -> Painter {
+        self.draw_range([0.0, peak], width, height, capacity, hover)
+    }
+
+    fn draw_range(
+        self,
+        axis: [f32; 2],
         width: f32,
         height: f32,
         capacity: usize,
@@ -22,9 +33,9 @@ pub(super) trait TracePaint {
 }
 
 impl TracePaint for Traces<'_> {
-    fn draw(
+    fn draw_range(
         self,
-        peak: f32,
+        [low, peak]: [f32; 2],
         width: f32,
         height: f32,
         capacity: usize,
@@ -40,7 +51,12 @@ impl TracePaint for Traces<'_> {
         } else {
             finite_max_floored(1.0, self.primary)
         };
-        let y = |value| height * (1.0 - interval_fraction(value, 0.0, top, 0.0));
+        let low = if low.is_finite() && low < top {
+            low
+        } else {
+            0.0
+        };
+        let y = |value| height * (1.0 - interval_fraction(value, low, top, 0.0));
         let point = |drawing: Painter, x: f32, value, diameter: f32| {
             let side = diameter.min(width).min(height);
             drawing.fill_rect(

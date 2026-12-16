@@ -106,7 +106,6 @@ pub(crate) fn render_trace(
     peak: f32,
     cols: usize,
 ) -> String {
-    const RAMP: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
     let width = cols.saturating_sub(1) as f32;
     let slots = ChartSlots::new(samples.len(), capacity.max(span), width);
     let oldest = slots.x(0);
@@ -124,8 +123,32 @@ pub(crate) fn render_trace(
             let Some(value) = index.and_then(|i| samples.get(i)).filter(|v| v.is_finite()) else {
                 return ' ';
             };
-            let level = interval_fraction(*value, 0.0, peak, 0.0);
-            RAMP[(level * 7.0).round() as usize]
+            cell_glyph(*value, [0.0, peak])
+        })
+        .collect()
+}
+
+fn cell_glyph(value: f32, [low, high]: [f32; 2]) -> char {
+    const RAMP: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let level = interval_fraction(value, low, high, 0.0);
+    RAMP[(level * 7.0).round() as usize]
+}
+
+/// When the terminal condenses a persisted envelope, leave a cell blank
+/// if any constituent slot is missing. Nearest-neighbor alone can skip an
+/// entire outage and paint it as contiguous measured data.
+pub(crate) fn render_replay_trace(samples: &[f32], axis: [f32; 2], columns: usize) -> String {
+    let width = columns.min(samples.len());
+    (0..width)
+        .map(|col| {
+            let floor = col * samples.len() / width;
+            let ceiling = (col + 1) * samples.len() / width;
+            let bucket = &samples[floor..ceiling];
+            if bucket.iter().any(|value| !value.is_finite()) {
+                ' '
+            } else {
+                cell_glyph(bucket[bucket.len() / 2], axis)
+            }
         })
         .collect()
 }

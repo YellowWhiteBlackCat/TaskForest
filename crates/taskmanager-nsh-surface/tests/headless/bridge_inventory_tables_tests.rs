@@ -320,3 +320,84 @@ fn boot_evidence_is_independent_of_writable_startup_inventory_and_keeps_measured
     session.dismiss_panel();
     assert!(!session.view_model().startup_boot_open());
 }
+
+#[test]
+fn startup_boot_preserves_missing_duration_true_zero_and_scrolled_identity() {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Startup));
+    let node = |unit: &str, start, duration| StartupCriticalChainNode {
+        unit: unit.to_owned(),
+        activated_at_ms: start,
+        duration_ms: duration,
+    };
+    let observed = StartupBootEvidenceSnapshot {
+        critical_chain: vec![
+            node("zero.service", Some(0), Some(0)),
+            node("unknown-duration.service", Some(125), None),
+            node("late.service", Some(700), Some(100)),
+            node("untimed.service", None, None),
+        ],
+        ..StartupBootEvidenceSnapshot::default()
+    };
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::StartupBootEvidence(Some(observed)),
+    );
+    session.open_startup_boot();
+    let report = session.view_model();
+    assert!(report.startup_boot_open());
+    let segments = &report.startup_boot_segments;
+    assert_eq!(
+        segments.len(),
+        3,
+        "nodes with no activation have no placement"
+    );
+    assert_eq!(segments[0].duration_ms, Some(0));
+    assert_eq!(
+        (
+            segments[1].start_ms,
+            segments[1].end_ms,
+            segments[1].duration_ms
+        ),
+        (125, 125, None)
+    );
+    assert_eq!(
+        (
+            segments[2].start_ms,
+            segments[2].end_ms,
+            segments[2].duration_ms
+        ),
+        (700, 800, Some(100))
+    );
+    assert_eq!(report.startup_boot_total_ms, Some(800));
+    let full = report.startup_boot_text().expect("boot document");
+    assert!(full.contains("zero.service · 0 ms · @0 ms"));
+    assert!(full.contains(&format!(
+        "unknown-duration.service · {} · @125 ms",
+        t("startup.impact_unmeasured")
+    )));
+    assert!(full.contains(t("startup.timeline_no_baseline")));
+    for width in [12, 36, 80] {
+        let (initial, initial_offset) = body_rows_at(&report, width, 3, 0);
+        assert_eq!(initial_offset, 0);
+        let (tail, offset) = body_rows_at(&report, width, 3, usize::MAX);
+        assert!(offset > 0);
+        assert_ne!(initial, tail);
+        assert!(
+            tail.iter()
+                .any(|row| row.text.contains("untimed") || row.text.contains(".service"))
+        );
+        let (prior, prior_offset) = body_rows_at(&report, width, 3, offset - 1);
+        assert_eq!(prior_offset + 1, offset);
+        assert_ne!(tail, prior);
+        assert!(
+            initial
+                .iter()
+                .chain(&tail)
+                .chain(&prior)
+                .all(|row| { row.target.is_none() && row.document && row.boot.is_some() })
+        );
+    }
+    session.dismiss_panel();
+    assert!(!session.view_model().startup_boot_open());
+}

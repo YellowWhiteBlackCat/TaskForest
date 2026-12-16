@@ -1,5 +1,6 @@
 // test-intent: behavior
 use super::Session;
+use crate::bridge::GlobalPanel;
 use taskmanager_application::{AppAction, AppPage};
 
 #[test]
@@ -18,7 +19,7 @@ fn replacing_a_panel_closes_its_request_session_and_releases_its_slot() {
     assert!(diagnostic.diagnostic.is_some());
     session.open_help();
     assert!(session.diag_state.is_none());
-    assert!(session.view_model().help.is_some());
+    assert_eq!(session.view_model().global_panel(), Some(GlobalPanel::Help));
     session.dismiss_panel();
     assert!(!session.view_model().has_panel());
 }

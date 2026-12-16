@@ -9,7 +9,7 @@ use super::{Desktop, px, size, t};
 
 /// Report a real scroll position to the Core and measure that the control
 /// can be reached inside the inspector without moving the modal chrome.
-fn reveal(app: &mut Desktop, control: &str) {
+pub(super) fn reveal(app: &mut Desktop, control: &str) {
     let viewport = app.measure("nsh-inspector");
     let scroll = app.id("nsh-inspector");
     let mut offset = 0.0;

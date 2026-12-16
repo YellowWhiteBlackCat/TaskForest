@@ -212,7 +212,6 @@ impl Session {
         if self.local_bar != LocalBar::None {
             self.dismiss_panel();
         }
-        self.details_section = Default::default();
         self.act(AppAction::OpenProperties);
         self.refresh_process_properties();
     }
@@ -304,16 +303,25 @@ impl Session {
 
     /// Store the Run Task draft from its text widget.
     pub fn set_run_draft(&mut self, text: &str) {
-        self.run_draft = text.to_owned();
+        if self.local_bar == LocalBar::RunTask && !self.confirmation_active() {
+            self.run_draft = text.to_owned();
+        }
     }
 
     /// Submit the draft through the shell-ui action lane and the platform
     /// command-launch port — the sole launch path, mirroring GPUI.
     pub fn submit_run_command(&mut self) {
+        if self.local_bar != LocalBar::RunTask || self.confirmation_active() {
+            return;
+        }
         let Some(request) = CommandLaunchRequest::from_draft(&self.run_draft) else {
             self.run_error = Some(t("search.run_command").to_owned());
             return;
         };
+        if let Some(reason) = self.run_task_availability().reason_key() {
+            self.run_error = Some(t(reason).to_owned());
+            return;
+        }
         self.run_error = None;
         let attempt = self
             .shell
@@ -329,6 +337,7 @@ impl Session {
                 self.local_bar = LocalBar::None;
             }
             Err(error) => {
+                self.run_error = Some(t("feedback.request_rejected").to_owned());
                 self.shell
                     .reject_shell_ui_action(attempt, request_submission_failure(error.kind));
             }
@@ -374,9 +383,7 @@ impl Session {
         if let Some(language) = snapshot.language.as_deref() {
             set_language(language_from_locale(language));
         }
-        self.history.request(snapshot.history_persistence);
-        let sink = self.history.record_sink();
-        self.shell.set_history_persistence_sink(sink);
+        self.set_history_persistence(snapshot.history_persistence);
         // Runtime folds mirroring GPUI's config sync: the collector
         // interval and the alert notification policy follow the
         // persisted snapshot, and the startup-page policy applies once.

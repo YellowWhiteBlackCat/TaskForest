@@ -7,13 +7,9 @@
 //! `process_details_rows_with_local_time` verbatim; missing values render
 //! the shared owner dash, never a fabricated zero.
 //!
-//! The Insights section replicates the GPUI facet cards' formatters one
-//! for one (network connections/throughput, GPU devices + engines,
-//! resources, isolation, threads, open files, environment), so a field
-//! the GPUI card paints is painted here with the same spelling. GPUI's
-//! readiness contract is unary per facet (Pending renders the loading
-//! panel, Unavailable renders the typed reason); NSH additionally
-//! suffixes the ready count, which is presentation, not semantics.
+//! Insights uses the selected original facet and its bounded row window.
+//! Opening the same PID again still creates a new UI lease, so delayed
+//! events from an old panel cannot act on the new panel.
 
 use std::sync::Arc;
 
@@ -25,7 +21,7 @@ use taskmanager_application::process_details_vm::{
     DetailValue, ProcessDetailsField, detail_value, process_details_rows_with_local_time,
 };
 use taskmanager_application::{
-    ProcessDetailsSection, ProcessInsightFacet, ProcessInsightFacetState, ProjectedProcessInsights,
+    ProcessDetailsSection, ProcessInsightFacet, ProjectedProcessInsights,
 };
 use taskmanager_shell::presentation::{
     command_identity_summary, handle_leak_trend_summary, memory_leak_trend_summary, missing_value,
@@ -35,13 +31,10 @@ use super::Session;
 use super::projections::sparkline;
 use crate::text::one_line;
 
+mod demo;
 mod facets;
-
-use facets::{
-    environment_facet_text, facet_text, gpu_facet_text, isolation_facet_text,
-    memory_maps_facet_text, network_facet_text, open_files_facet_text, resources_facet_text,
-    threads_facet_text,
-};
+mod insights;
+pub use insights::{InsightDirection, InsightPage, InsightState, ProcessInsightView};
 
 /// The GPUI Overview section's field order (label keys + VM fields),
 /// mirroring `OVERVIEW_FIELDS` in the GPUI chrome renderer one for one.
@@ -97,6 +90,43 @@ const COMMAND_FIELDS: [(ProcessDetailsField, &str); 2] = [
     (ProcessDetailsField::Cmdline, "prop.command_line"),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PropertiesLease {
+    target: ProcessLiveKey,
+    opening: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropertiesAction {
+    Section(ProcessDetailsSection),
+    Facet(ProcessInsightFacet),
+    Page {
+        facet: ProcessInsightFacet,
+        number: usize,
+        direction: InsightDirection,
+    },
+    Refresh,
+    Close,
+}
+
+pub(super) struct PropertiesState {
+    opening: u64,
+    section: ProcessDetailsSection,
+    facet: ProcessInsightFacet,
+    page: usize,
+}
+
+impl Default for PropertiesState {
+    fn default() -> Self {
+        Self {
+            opening: 0,
+            section: ProcessDetailsSection::Overview,
+            facet: ProcessInsightFacet::Network,
+            page: 0,
+        }
+    }
+}
+
 /// Unit preferences projected from the owner configuration snapshot.
 pub(super) fn unit_prefs(config: &Config) -> UnitPreferences {
     UnitPreferences {
@@ -114,12 +144,14 @@ pub(super) fn unit_prefs(config: &Config) -> UnitPreferences {
 /// and a localized section label, so parsing the terminal text is unsafe.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessProperties {
+    pub lease: PropertiesLease,
     pub title: String,
     pub section_selected: ProcessDetailsSection,
+    pub insight: ProcessInsightView,
     overview: String,
     performance: String,
     command: String,
-    insights: String,
+    snapshot_insights: String,
 }
 
 impl ProcessProperties {
@@ -129,11 +161,12 @@ impl ProcessProperties {
             ProcessDetailsSection::Overview => &self.overview,
             ProcessDetailsSection::Performance => &self.performance,
             ProcessDetailsSection::Command => &self.command,
-            ProcessDetailsSection::Insights => &self.insights,
+            ProcessDetailsSection::Insights => &self.insight.body,
         }
     }
 
-    /// Continuous, scrollable rendition for a cell host.
+    /// Continuous, bounded text snapshot. The mounted hosts use the
+    /// selected section; text exports retain all eight insight summaries.
     #[must_use]
     pub fn text(&self) -> String {
         let mut text = self.title.clone();
@@ -141,24 +174,85 @@ impl ProcessProperties {
             text.push('\n');
             text.push_str(process_details_section_label(section));
             text.push('\n');
-            text.push_str(self.section(section));
+            text.push_str(if section == ProcessDetailsSection::Insights {
+                &self.snapshot_insights
+            } else {
+                self.section(section)
+            });
         }
         text
     }
 }
 
 impl Session {
-    /// The properties selection belongs to the shared surface, not to
-    /// an independent desktop tab signal / terminal document cursor.
-    pub fn select_process_details_section(&mut self, section: ProcessDetailsSection) {
-        if self.properties_target().is_some() {
-            self.details_section = section;
+    pub(super) fn process_properties_opened(&mut self) {
+        let Some((target, _)) = self.properties_target() else {
+            return;
+        };
+        let fixture = (self.demo && self.platform.is_none()).then(|| target.clone());
+        self.details = PropertiesState {
+            opening: self.details.opening.saturating_add(1),
+            ..PropertiesState::default()
+        };
+        if let Some(target) = fixture {
+            demo::seed(&mut self.shell, target);
         }
+    }
+
+    /// Exact frozen process and exact opening; a button from a closed
+    /// Properties panel cannot select, refresh or close a later one.
+    #[must_use]
+    pub fn apply_process_properties(
+        &mut self,
+        lease: PropertiesLease,
+        action: PropertiesAction,
+    ) -> bool {
+        let Some((target, _)) = self.properties_target() else {
+            return false;
+        };
+        if self.confirmation_active()
+            || target.live_key() != Some(lease.target)
+            || self.details.opening != lease.opening
+        {
+            return false;
+        }
+        match action {
+            PropertiesAction::Section(section) => self.details.section = section,
+            PropertiesAction::Facet(facet)
+                if self.details.section == ProcessDetailsSection::Insights =>
+            {
+                self.details.facet = facet;
+                self.details.page = 0;
+            }
+            PropertiesAction::Page {
+                facet,
+                number,
+                direction,
+            } if self.details.section == ProcessDetailsSection::Insights
+                && self.details.facet == facet =>
+            {
+                let Some(page) = self
+                    .insights_for(target)
+                    .and_then(|projection| insights::page(projection, facet, self.details.page))
+                else {
+                    return false;
+                };
+                let Some(next) = page.neighbor(direction).filter(|_| number == page.number())
+                else {
+                    return false;
+                };
+                self.details.page = next;
+            }
+            PropertiesAction::Refresh => self.refresh_process_properties(),
+            PropertiesAction::Close => self.close_properties(),
+            PropertiesAction::Facet(_) | PropertiesAction::Page { .. } => return false,
+        }
+        true
     }
 
     /// Reuse the owner request and its in-flight deduplication. No
     /// properties action may re-resolve a PID or start a second lane.
-    pub fn refresh_process_properties(&mut self) {
+    pub(super) fn refresh_process_properties(&mut self) {
         if self.properties_target().is_some() {
             let effect = self.shell.request_properties_process_insights();
             self.queue(effect);
@@ -168,21 +262,40 @@ impl Session {
     fn properties_target(&self) -> Option<(&FrozenProcessIdentity, &ProcessItem)> {
         let target = self.shell.process_properties_target()?;
         let key = target.live_key()?;
-        let item = self
+        let mut candidates = self
             .shell
             .projection()
             .processes_slice()
             .iter()
-            .find(|item| ProcessLiveKey::from_process(item) == Some(key))?;
-        Some((target, item))
+            .filter(|item| item.pid == target.pid);
+        let item = candidates.next()?;
+        (ProcessLiveKey::from_process(item) == Some(key) && candidates.next().is_none())
+            .then_some((target, item))
+    }
+
+    fn insights_for(&self, target: &FrozenProcessIdentity) -> Option<&ProjectedProcessInsights> {
+        self.shell
+            .projection()
+            .process_insights
+            .as_ref()
+            .filter(|projection| projection.target == *target)
     }
 
     /// A vanished target must release the shell's modal input lease.
     /// Never substitute the process now occupying the same PID or row.
     pub(super) fn reconcile_properties(&mut self) {
-        if self.shell.process_properties_target().is_some() && self.properties_target().is_none() {
+        if self.shell.process_properties_target().is_none() {
+            return;
+        }
+        let Some((target, _)) = self.properties_target() else {
             self.close_properties();
             self.proc_action_feedback = Some(t("feedback.target_changed").to_owned());
+            return;
+        };
+        if let Some(page) = self.insights_for(target).and_then(|projection| {
+            insights::page(projection, self.details.facet, self.details.page)
+        }) {
+            self.details.page = page.number();
         }
     }
 
@@ -233,86 +346,25 @@ impl Session {
                 one_line(&identity)
             ));
         }
-        let insights = self
-            .shell
-            .projection()
-            .process_insights
-            .as_ref()
-            .filter(|projection| projection.target == *target)
-            .map_or_else(missing_value, |projection| insight_text(projection, prefs));
+        let projection = self.insights_for(target);
+        let insight = insights::project(projection, self.details.facet, self.details.page, prefs);
+        let snapshot_insights = insights::summary(projection, &insight, prefs);
         Some(Arc::new(ProcessProperties {
+            lease: PropertiesLease {
+                target: target.live_key()?,
+                opening: self.details.opening,
+            },
             title: one_line(&target.name).into_owned(),
-            section_selected: self.details_section,
+            section_selected: self.details.section,
+            insight,
             overview: rows(&OVERVIEW_FIELDS),
             performance,
             command,
-            insights,
+            snapshot_insights,
         }))
     }
 }
 
-fn insight_text(insights: &ProjectedProcessInsights, prefs: UnitPreferences) -> String {
-    let mut out = String::new();
-    let mut ready = 0_usize;
-    let mut facet = |text: String, is_ready: bool| {
-        if is_ready {
-            ready += 1;
-        }
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(&text);
-    };
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::Network,
-        &insights.network,
-        |snapshot| network_facet_text(snapshot, prefs),
-    );
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(ProcessInsightFacet::Gpu, &insights.gpu, |snapshot| {
-        gpu_facet_text(snapshot, prefs)
-    });
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::Resources,
-        &insights.resources,
-        |snapshot| resources_facet_text(snapshot, prefs),
-    );
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::Isolation,
-        &insights.isolation,
-        isolation_facet_text,
-    );
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::Threads,
-        &insights.threads,
-        threads_facet_text,
-    );
-    facet(text, is_ready);
-    let open_files_resources = match &insights.resources {
-        ProcessInsightFacetState::Current(resources) => Some(resources),
-        ProcessInsightFacetState::Pending | ProcessInsightFacetState::Unavailable(_) => None,
-    };
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::OpenFiles,
-        &insights.open_files,
-        |snapshot| open_files_facet_text(snapshot, open_files_resources),
-    );
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::Environment,
-        &insights.environment,
-        environment_facet_text,
-    );
-    facet(text, is_ready);
-    let (text, is_ready) = facet_text(
-        ProcessInsightFacet::MemoryMaps,
-        &insights.memory_maps,
-        memory_maps_facet_text,
-    );
-    facet(text, is_ready);
-    out.push_str(&format!("\n{}: {ready}/8", t("prop.insights")));
-    out
-}
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_process_insights_tests.rs"]
+mod tests;

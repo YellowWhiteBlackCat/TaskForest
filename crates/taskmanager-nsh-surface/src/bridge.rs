@@ -21,6 +21,7 @@ mod cells;
 mod chart;
 pub mod columns;
 mod devices;
+mod global;
 mod health;
 use panels::LocalBar;
 mod hardware_tiles;
@@ -36,6 +37,7 @@ mod notifications;
 pub mod overlay;
 mod panels;
 mod perf;
+pub mod performance_replay;
 mod process_menu;
 mod process_table;
 mod projections;
@@ -68,7 +70,11 @@ pub use process_menu::{
 use process_table::ProcessTreeState;
 pub use process_table::{ProcessPage, ProcessPick};
 pub use process_table::{ProcessRowTarget, ProcessTreeCell, ProcessView};
-pub use properties::ProcessProperties;
+use properties::PropertiesState;
+pub use properties::{
+    InsightDirection, InsightPage, InsightState, ProcessInsightView, ProcessProperties,
+    PropertiesAction, PropertiesLease,
+};
 pub use saved_views::SavedViewRowView;
 pub use series::GpuEngineLaneView;
 pub use service_details::{
@@ -77,7 +83,7 @@ pub use service_details::{
     ServicesSourceNotice,
 };
 use settings_axes::SettingsInfo;
-pub use startup::{BootSegmentView, StartupEvidenceView};
+pub use startup::{BootComparison, BootSegmentView, StartupEvidenceView};
 pub use system::{
     DashboardCard, DashboardView, SYSTEM_SECTIONS, SystemChoice, SystemGroup, SystemIntent,
     SystemPlan, SystemRow, SystemTone, section_label_key, section_token,
@@ -86,6 +92,7 @@ pub use system::{
 use crate::theme_binding::AppearanceBinding;
 use affinity::{AffinityStamp, AffinityView};
 use app_history::HistoryView;
+use performance_replay::{PerformancePresentation, PerformanceReplayView};
 
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -124,7 +131,6 @@ impl ProcCopyField {
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
-use taskmanager_application::ProcessDetailsSection;
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
@@ -142,6 +148,7 @@ use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter, queue_e
 pub const MAX_ROWS: usize = 60;
 
 pub use devices::SessionStatus;
+pub use global::{GlobalAction, GlobalPanel, RunTaskAvailability};
 
 /// Shared shell pages presented by the NSH hosts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,6 +303,7 @@ pub struct ViewModel {
     pub about: Option<String>,
     /// Durable replay status and rows; unobserved peaks remain missing.
     pub history: Arc<HistoryView>,
+    pub performance_replay: Arc<PerformanceReplayView>,
     /// Settings surface state while the frontend-local Settings bar is
     /// open; `None` when closed.
     pub settings: Option<SettingsInfo>,
@@ -381,10 +389,9 @@ pub struct ViewModel {
     pub first_run: Option<String>,
     /// Diagnostic-bundle review/export text while its bar is open.
     pub diagnostic: Option<String>,
-    /// Product-about text while the frontend-local About bar is open.
-    pub about_app: Option<String>,
-    /// Command-help text while the frontend-local Help bar is open.
-    pub help: Option<String>,
+    /// Capabilities of the installed UI integration, not demo outcomes.
+    pub run_task_availability: RunTaskAvailability,
+    pub repository_available: bool,
     /// Selected-service details text while the ServiceDetails bar is open.
     pub service_details: Option<ServiceDetailsView>,
     /// Run-task draft, its typed submission error, and affinity state text.
@@ -492,6 +499,7 @@ pub struct Session {
     appearance: DesktopAppearance,
     history: HistoryFrontendRuntime,
     history_page: usize,
+    performance_presentation: PerformancePresentation,
     config: Option<ConfigClient>,
     config_snapshot: Arc<Config>,
     local_bar: LocalBar,
@@ -499,7 +507,7 @@ pub struct Session {
     run_draft: String,
     run_error: Option<String>,
     affinity_draft: Option<(AffinityStamp, String)>,
-    details_section: ProcessDetailsSection,
+    details: PropertiesState,
     process_tree: ProcessTreeState,
     first_run: FirstRunController,
     diag_session: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
@@ -557,6 +565,7 @@ impl Session {
             appearance: DesktopAppearance::default(),
             history: HistoryFrontendRuntime::default(),
             history_page: 0,
+            performance_presentation: PerformancePresentation::default(),
             config: None,
             config_snapshot,
             local_bar: LocalBar::None,
@@ -564,7 +573,7 @@ impl Session {
             run_draft: String::new(),
             run_error: None,
             affinity_draft: None,
-            details_section: ProcessDetailsSection::default(),
+            details: PropertiesState::default(),
             process_tree: ProcessTreeState::default(),
             first_run: FirstRunController::from_observation(None),
             diag_session: None,
@@ -692,8 +701,13 @@ impl Session {
             let token = settings_axes::page_token(page);
             self.mutate_config(|config| config.last_page = token.to_owned());
         }
+        let opening_properties =
+            action == AppAction::OpenProperties && self.shell.process_properties_target().is_none();
         let before = self.shell.page();
         let effect = self.shell.apply_action(action);
+        if opening_properties {
+            self.process_properties_opened();
+        }
         if before != self.shell.page() || matches!(action, AppAction::SelectPage(_)) {
             self.reset_table_cursor();
         }

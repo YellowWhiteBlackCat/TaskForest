@@ -195,8 +195,12 @@ fn properties_selection_is_the_same_shared_state_for_each_opening() {
         ProcessDetailsSection::Overview
     );
     for section in ProcessDetailsSection::ALL {
-        session.select_process_details_section(section);
-        session.refresh_process_properties();
+        let lease = show(&session).lease;
+        assert!(
+            session
+                .apply_process_properties(lease, crate::bridge::PropertiesAction::Section(section))
+        );
+        assert!(session.apply_process_properties(lease, crate::bridge::PropertiesAction::Refresh));
         let doc = show(&session);
         assert_eq!(doc.section_selected, section);
         assert!(!doc.section(section).is_empty());

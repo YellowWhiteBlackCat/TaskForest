@@ -36,7 +36,7 @@ pub(crate) fn clip(value: &str, width: usize) -> Cow<'_, str> {
     Cow::Owned(format!("{}…", &clean[..end]))
 }
 
-pub(super) fn padded(value: &str, width: usize, numeric: bool) -> String {
+pub(crate) fn padded(value: &str, width: usize, numeric: bool) -> String {
     let text = clip(value, width);
     let pad = " ".repeat(width.saturating_sub(text.width()));
     if numeric {

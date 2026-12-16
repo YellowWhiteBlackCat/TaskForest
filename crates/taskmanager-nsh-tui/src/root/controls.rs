@@ -6,14 +6,17 @@ use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
 use nsh_core::keymap::{OverFocused, When};
 use nsh_core::prelude::{IntoElement, when};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
-use taskmanager_application::{AppAction, AppPage};
+use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
+use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcRow, ProcessPick, ProcessView, SYSTEM_SECTIONS, ServiceFilter,
-    ServiceLogCopyFeedback, Session, SystemIntent, ViewModel, section_token,
+    GlobalAction, InsightDirection, PageKind, ProcRow, ProcessPick, ProcessProperties, ProcessView,
+    PropertiesAction, PropertiesLease, SYSTEM_SECTIONS, ServiceFilter, ServiceLogCopyFeedback,
+    Session, SystemIntent, ViewModel, section_token,
 };
+use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::search::search_label;
-use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter, page_help};
+use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
 
 use taskmanager_nsh_surface::bridge::app_history::HistoryAction;
 
@@ -22,16 +25,13 @@ use super::{Controls, Hit, active_device, inventory};
 
 impl Controls {
     pub(super) fn bind(&self) {
-        for page in page_help() {
-            let controls = self.clone();
-            on_key_with(page.shortcut, shortcut(), move |_| controls.goto(page.page));
+        for binding in shortcuts(GlobalHost::Terminal) {
+            if !types_help_character(binding) {
+                self.bind_global(binding);
+            }
         }
         for key in [
             "escape",
-            "/",
-            "ctrl+f",
-            "f2",
-            "f5",
             "f9",
             "delete",
             "f",
@@ -43,18 +43,26 @@ impl Controls {
             "e",
             "c",
             "b",
+            "r",
             "s",
             "shift+s",
             "shift+up",
             "shift+down",
             "m",
             "q",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "[",
+            "]",
         ] {
             let mut options = shortcut();
-            options.repeat = matches!(
-                key,
-                "up" | "down" | "pageup" | "pagedown" | "shift+up" | "shift+down"
-            );
+            options.repeat = matches!(key, "shift+up" | "shift+down");
             if key == "escape" {
                 options.when = When::Always;
             }
@@ -63,32 +71,100 @@ impl Controls {
         }
     }
 
+    // A character that also opens Help belongs to the field while the
+    // terminal is handing off focus. The non-character F1 remains global.
+    pub(super) fn search_character_bindings(&self) -> impl IntoElement + use<> {
+        let editing = self.editing;
+        let controls = self.clone();
+        when(
+            move || !editing.get(),
+            move || {
+                for binding in shortcuts(GlobalHost::Terminal) {
+                    if types_help_character(binding) {
+                        controls.bind_global(binding);
+                    }
+                }
+            },
+        )
+    }
+
+    fn bind_global(&self, binding: Shortcut) {
+        let controls = self.clone();
+        let mut options = shortcut();
+        if binding.while_editing {
+            options.when = When::Always;
+        }
+        on_key_with(binding.stroke, options, move |_| {
+            controls.global_key(binding.action, binding.while_editing);
+        });
+    }
+
     pub(super) fn navigation_bindings(&self) -> impl IntoElement + use<> {
         let model = self.model;
         let controls = self.clone();
         when(
-            move || model.with(|vm| vm.settings.is_none() && vm.affinity.is_none()),
             move || {
-                for key in [
-                    "up",
-                    "down",
-                    "home",
-                    "end",
-                    "pageup",
-                    "pagedown",
-                    "left",
-                    "right",
-                    "tab",
-                    "shift+tab",
-                    "enter",
-                ] {
-                    let mut options = shortcut();
-                    options.repeat = matches!(key, "up" | "down" | "pageup" | "pagedown");
-                    let controls = controls.clone();
-                    on_key_with(key, options, move |key| controls.handle(key));
-                }
+                model.with(|vm| {
+                    vm.settings.is_none() && vm.affinity.is_none() && vm.global_panel().is_none()
+                })
+            },
+            move || {
+                controls.bind_navigation(&["up", "down", "home", "end", "pageup", "pagedown"]);
+                let actions = controls.clone();
+                when(
+                    move || {
+                        model.with(|vm| {
+                            vm.page != PageKind::Performance || !vm.performance_replay.is_replay()
+                        })
+                    },
+                    move || {
+                        actions.bind_navigation(&["left", "right", "tab", "shift+tab", "enter"])
+                    },
+                )
             },
         )
+    }
+
+    fn bind_navigation(&self, keys: &[&'static str]) {
+        for &key in keys {
+            let mut options = shortcut();
+            options.repeat = matches!(key, "up" | "down" | "pageup" | "pagedown");
+            let controls = self.clone();
+            on_key_with(key, options, move |key| controls.handle(key));
+        }
+    }
+
+    fn global_key(&self, action: GlobalAction, while_editing: bool) {
+        if self.menu.get_untracked().is_some()
+            || self.model.with_untracked(|vm| vm.overlay.is_some())
+            || self.editing.get_untracked() && !while_editing
+        {
+            return;
+        }
+        match action {
+            GlobalAction::Page(page) => self.goto(page),
+            GlobalAction::Search => self.begin_search(),
+            GlobalAction::Refresh => self.handle("f5"),
+            GlobalAction::Help => {
+                if self.editing.get_untracked() {
+                    self.finish_search(false);
+                }
+                self.global_choice(action);
+            }
+            _ if !self.editing.get_untracked() => self.global_choice(action),
+            _ => {}
+        }
+    }
+
+    pub(super) fn global_choice(&self, action: GlobalAction) {
+        if self.menu.get_untracked().is_some()
+            || self.model.with_untracked(|vm| !vm.shortcut_allowed(action))
+            || matches!(action, GlobalAction::RunTask | GlobalAction::Repository)
+        {
+            return;
+        }
+        self.offset.set(0);
+        self.apply(|session| session.global_action(action));
     }
 
     fn pick_blocked(&self, model: &ViewModel) -> bool {
@@ -137,16 +213,9 @@ impl Controls {
     }
 
     pub(super) fn goto(&self, page: AppPage) {
-        let model = self.model.get_untracked();
-        if self.menu.get_untracked().is_some()
-            || self.editing.get_untracked()
-            || model.overlay.is_some()
-            || model.has_panel()
-        {
-            return;
+        if !self.editing.get_untracked() {
+            self.global_choice(GlobalAction::Page(page));
         }
-        self.offset.set(0);
-        self.apply(|session| session.act(AppAction::SelectPage(page)));
     }
 
     pub(super) fn begin_search(&self) {
@@ -234,6 +303,12 @@ impl Controls {
             self.panel(&model, key);
             return;
         }
+        if model.page == PageKind::Performance
+            && (key == "r" || model.performance_replay.is_replay())
+        {
+            self.replay_key(key);
+            return;
+        }
         if model.page == PageKind::AppHistory {
             let action = match key {
                 "w" => Some(HistoryAction::CycleWindow),
@@ -248,7 +323,6 @@ impl Controls {
             }
         }
         match key {
-            "f2" => self.apply(Session::open_settings),
             "b" if model.page == PageKind::Startup && model.startup_evidence.is_some() => {
                 self.offset.set(0);
                 self.apply(Session::open_startup_boot);
@@ -274,7 +348,6 @@ impl Controls {
             "t" if model.page == PageKind::Applications => self.apply(Session::toggle_process_view),
             "tab" | "right" => self.goto(adjacent_page(model.page, true)),
             "shift+tab" | "left" => self.goto(adjacent_page(model.page, false)),
-            "/" | "ctrl+f" => self.begin_search(),
             "escape" if !model.search_query.is_empty() => self.finish_search(true),
             "up" | "down" | "home" | "end" | "pagedown" | "pageup" => self.navigate(&model, key),
             "enter" => self.open(&model),
@@ -315,22 +388,15 @@ impl Controls {
 
     fn panel(&self, model: &ViewModel, key: &str) {
         match key {
+            "escape" if let Some(properties) = &model.properties => {
+                self.properties_choice(properties.lease, PropertiesAction::Close);
+            }
             "escape" => {
                 self.offset.set(0);
                 self.apply(Session::dismiss_panel);
             }
             "up" | "down" | "home" | "end" | "pagedown" | "pageup" => self.scroll(key),
-            _ if let Some(properties) = &model.properties => {
-                let section = properties.section_selected;
-                let selected = match key {
-                    "left" | "shift+tab" => section.prev(),
-                    "right" | "tab" => section.next(),
-                    "f5" => return self.apply(Session::refresh_process_properties),
-                    _ => return,
-                };
-                self.offset.set(0);
-                self.apply(|session| session.select_process_details_section(selected));
-            }
+            _ if let Some(properties) = &model.properties => self.property_key(properties, key),
             _ if let Some(details) = &model.service_details => {
                 let action = details
                     .logs
@@ -359,6 +425,59 @@ impl Controls {
             }
             _ => {}
         }
+    }
+
+    fn property_key(&self, properties: &ProcessProperties, key: &str) {
+        let section = properties.section_selected;
+        let action = match key {
+            "left" | "shift+tab" => Some(PropertiesAction::Section(section.prev())),
+            "right" | "tab" => Some(PropertiesAction::Section(section.next())),
+            "f5" | "r" => Some(PropertiesAction::Refresh),
+            _ if section != ProcessDetailsSection::Insights => None,
+            "[" => properties.insight.page_action(InsightDirection::Previous),
+            "]" => properties.insight.page_action(InsightDirection::Next),
+            _ => key
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| index.checked_sub(1))
+                .and_then(|index| ProcessInsightFacet::ALL.get(index))
+                .map(|&facet| PropertiesAction::Facet(facet)),
+        };
+        if let Some(action) = action {
+            self.properties_choice(properties.lease, action);
+        }
+    }
+
+    pub(super) fn properties_choice(&self, lease: PropertiesLease, action: PropertiesAction) {
+        let mut accepted = false;
+        self.apply(|session| accepted = session.apply_process_properties(lease, action));
+        if accepted && action != PropertiesAction::Refresh {
+            self.offset.set(0);
+        }
+    }
+
+    fn replay_key(&self, key: &str) {
+        let action = match key {
+            "r" | "escape" => PerformanceReplayAction::Toggle,
+            "w" => PerformanceReplayAction::CycleWindow,
+            "f5" => PerformanceReplayAction::Refresh,
+            "up" | "down" | "home" | "end" | "pageup" | "pagedown" => return self.scroll(key),
+            _ => return,
+        };
+        self.replay_choice(action);
+    }
+
+    pub(super) fn replay_choice(&self, action: PerformanceReplayAction) {
+        if self
+            .model
+            .with_untracked(|vm| vm.page != PageKind::Performance || self.pick_blocked(vm))
+        {
+            return;
+        }
+        if !matches!(action, PerformanceReplayAction::Refresh) {
+            self.offset.set(0);
+        }
+        self.apply(|session| session.performance_replay_action(action));
     }
 
     fn open(&self, model: &ViewModel) {
@@ -431,6 +550,10 @@ impl Controls {
             .with_untracked(|f| (f.offset, f.document_rows.max(1)));
         self.offset.set(step(at, key, slots, usize::MAX));
     }
+}
+
+fn types_help_character(binding: Shortcut) -> bool {
+    binding.action == GlobalAction::Help && !binding.while_editing
 }
 
 pub(super) fn shortcut() -> KeyOptions {

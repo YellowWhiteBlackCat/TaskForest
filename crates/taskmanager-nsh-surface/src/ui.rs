@@ -4,15 +4,19 @@
 
 pub mod affinity;
 pub mod app_history;
+pub mod global;
+pub mod inventory;
 pub mod lifecycle;
 pub mod navigation;
 pub mod performance;
 pub mod process_menu;
+pub mod process_properties;
 pub mod process_tree;
 pub mod review;
 pub mod scene;
 pub mod search;
 pub mod settings;
+pub mod startup_boot;
 pub mod status;
 pub mod system;
 
