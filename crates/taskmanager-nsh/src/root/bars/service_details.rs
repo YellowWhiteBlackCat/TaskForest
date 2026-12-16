@@ -11,7 +11,9 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 
 use super::{publish, spawn_confirm_dialog};
-use crate::bridge::{ProcRow, ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    ProcRow, ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session,
+};
 
 /// Services-bar lifecycle button (GPUI services action-bar parity):
 /// arms the shared shell confirmation gate for `action`, then
@@ -24,7 +26,7 @@ pub fn service_control_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -74,9 +76,10 @@ pub(crate) fn service_details_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = refresh_session.clone();
                                     move || {
@@ -93,7 +96,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = copy_session.clone();
                                     move || {
@@ -145,7 +148,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = export_session.clone();
                                     move || {
@@ -163,7 +166,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = follow_session.clone();
                                     move || {
@@ -188,7 +191,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = pause_session.clone();
                                     move || {
@@ -212,7 +215,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = level_session.clone();
                                     move || {
@@ -229,7 +232,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = time_session.clone();
                                     move || {
@@ -246,7 +249,7 @@ pub(crate) fn service_details_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {

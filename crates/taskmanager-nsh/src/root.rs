@@ -16,13 +16,15 @@ use nsh_core::geometry::{Length, px};
 use nsh_core::prelude::*;
 use taskforest_core::core::config::TEXT_RENDERING_GRAYSCALE;
 use taskmanager_application::i18n::t;
-use taskmanager_application::{AppAction, AppPage, RefreshRequest};
-use taskmanager_assets::product::NAME;
 use taskmanager_theme::Skin;
 
 mod bars;
 mod charts;
+mod chrome;
+mod content;
+mod frame;
 mod hardware_cards;
+mod keyboard;
 mod page_text;
 mod rows;
 mod run_bars;
@@ -31,22 +33,18 @@ mod sidebar;
 mod sort_header;
 mod table;
 
-use crate::bridge::{
-    ListRow, PageKind, ProcRow, Session, SharedSession, ViewModel, borrow_session,
-};
-use crate::theme_binding::{tokens_for, tokens_for_skin_fonts};
 use bars::{
-    about_app_bar, about_bar, action_bar, alert_events_bar, alert_rules_bar, alerts_bar,
-    columns_bar, containers_bar, hardware_actions_bar, health_bar, help_bar, proc_action_rows,
-    proc_status_filter_rows, properties_bar, saved_views_bar, service_details_bar,
-    service_filter_rows, smart_details_bar, startup_page_controls, system_section_rows,
-    users_controls,
+    about_app_bar, about_bar, alert_events_bar, alert_rules_bar, alerts_bar, columns_bar,
+    containers_bar, health_bar, help_bar, properties_bar, saved_views_bar, service_details_bar,
+    smart_details_bar,
 };
-use charts::{chart_window, dashboard_charts, performance_charts};
-use page_text::{note_text, page_body, page_list};
+use frame::Frame;
 use run_bars::{affinity_bar, diagnostic_bar, dialog_bar, first_run_bar, run_task_bar};
 use settings_bar::settings_bar;
-use table::applications_table;
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcRow, Session, SharedSession, ViewModel, borrow_session,
+};
+use taskmanager_nsh_surface::theme_binding::{tokens_for, tokens_for_skin_fonts};
 
 static DEMO_MODE: OnceLock<bool> = OnceLock::new();
 
@@ -117,13 +115,15 @@ pub(super) fn publish(
 ) {
     let fresh = borrow_session(session).view_model();
     apply_skin(&fresh.theme_key);
-    rows.set(if fresh.page == PageKind::Applications {
-        fresh.rows.clone()
-    } else {
-        Vec::new()
+    batch(|| {
+        rows.set(if fresh.page == PageKind::Applications {
+            fresh.rows.clone()
+        } else {
+            Vec::new()
+        });
+        search.set(fresh.search_query.clone());
+        model.set(fresh);
     });
-    search.set(fresh.search_query.clone());
-    model.set(fresh);
 }
 
 /// Root surface of the NSH product.
@@ -136,6 +136,7 @@ pub fn TaskForestRoot() -> impl IntoElement {
         Session::live_or_failed()
     }));
     let initial = borrow_session(&session).view_model();
+    apply_skin(&initial.theme_key);
     let smoothing = smoothing_for(&initial.text_rendering);
     let rows = signal(if initial.page == PageKind::Applications {
         initial.rows.clone()
@@ -160,482 +161,183 @@ pub fn TaskForestRoot() -> impl IntoElement {
             }
         });
     }
-    let refresh_session = session.clone();
-    let refresh_model = model;
-    let refresh_rows = rows;
-    let refresh_search = search;
-    let key_session = session.clone();
-    let key_model = model;
-    let key_rows = rows;
-    let key_search = search;
-    let bar_session = session.clone();
-    let bar_model = model;
-    let bar_rows = rows;
-    let bar_search = search;
-    let page_button = |label: &'static str, page: AppPage| {
-        let button_session = session.clone();
-        let button_model = model;
-        let button_rows = rows;
-        let button_search = search;
-        nsh_base::button()
-            .on_press(move || {
-                {
-                    let mut guard = borrow_session(&button_session);
-                    guard.act(AppAction::SelectPage(page));
-                }
-                publish(&button_session, button_model, button_rows, button_search);
-            })
-            .child(text(label).text_color(move || theme().foreground))
+    let ui = ShellUi {
+        session,
+        model,
+        rows,
+        search,
+        search_field: element_ref(),
+        editing: signal(false),
+        composing: signal(false),
+        page: computed(move || model.with(|vm| vm.page)),
+        frame: computed(move || {
+            let viewport = window();
+            model.with(|vm| Frame::for_window(viewport, vm))
+        }),
+        tools: signal(false),
+        expanded: signal(false),
     };
+    provide_context(ui.frame);
+    provide_context(CompositionState(ui.composing));
+    ui.bind_shortcuts();
+    let key_ui = ui.clone();
+    let panel_ui = ui.clone();
+    let workspace_ui = ui.clone();
+    let confirm_ui = ui.clone();
+    // Windows are independent of the active page. Do not destroy a detached
+    // chart just because a dialog temporarily occupies the content slot.
     view()
+        .test_id("nsh-root")
         .flex_1()
-        .items_center()
-        .justify_center()
-        .gap_4()
+        .min_w_0()
+        .min_h_0()
         .bg(move || theme().background)
         .font_smoothing(smoothing)
-        .text_size(move || Length::from(px(model.get().ui_font_size)))
-        .line_height(move || LineHeight::Multiple(model.get().density_line_height))
+        .text_size(move || Length::from(px(model.with(|vm| vm.ui_font_size))))
+        .line_height(move || LineHeight::Multiple(model.with(|vm| vm.density_line_height)))
         .focusable(true)
-        .on_key_down(move |event: &KeyEvent| {
-            let modifiers = &event.modifiers;
-            let (ctrl, alt, shift, platform) = (
-                modifiers.ctrl,
-                modifiers.alt,
-                modifiers.shift,
-                modifiers.cmd,
-            );
-            {
-                let mut guard = borrow_session(&key_session);
-                guard.handle_key(&event.key, ctrl, alt, shift, platform);
-            }
-            publish(&key_session, key_model, key_rows, key_search);
-        })
-        .child(text(NAME).text_color(move || theme().foreground))
+        .on_key_down(move |event: &KeyEvent| key_ui.key_down(event))
         .child(
-            view()
-                .flex_row()
-                .gap_2()
-                .child(page_button(t("tab.apps"), AppPage::Applications))
-                .child(page_button(t("tab.performance"), AppPage::Performance))
-                .child(page_button(t("tab.services"), AppPage::Services))
-                .child(page_button(t("tab.startup"), AppPage::Startup))
-                .child(page_button(t("tab.users"), AppPage::Users))
-                .child(page_button(t("tab.system"), AppPage::System))
-                .child(page_button(t("tab.apphistory"), AppPage::AppHistory)),
+            when(
+                move || model.with(|vm| vm.overlay.is_some()),
+                move || dialog_bar(confirm_ui.clone()),
+            )
+            .otherwise(move || {
+                let panel = panel_ui.clone();
+                let workspace = workspace_ui.clone();
+                when(
+                    move || model.with(ViewModel::has_panel),
+                    move || panel.panel(),
+                )
+                .otherwise(move || workspace.workspace())
+            }),
         )
-        .child({
-            let input_session = session.clone();
-            let input_model = model;
-            let input_rows = rows;
-            let input_search = search;
-            nsh_base::input()
-                .value(search)
-                .placeholder(t("search.processes"))
-                .on_change(move |text: &str| {
-                    {
-                        let mut guard = borrow_session(&input_session);
-                        guard.set_search(text);
-                    }
-                    publish(&input_session, input_model, input_rows, input_search);
-                })
-        })
-        .child(text(move || page_body(&model.get())).text_color(move || theme().foreground))
-        .child(when(
-            move || {
-                let bound = model.get();
-                bound.page == PageKind::System && bound.hardware_view.is_some()
-            },
-            {
-                let cards_model = model;
-                move || {
-                    hardware_cards::hardware_cards(
-                        cards_model.get().hardware_view.unwrap_or_default(),
-                    )
-                }
-            },
-        ))
-        .child(when(move || model.get().page == PageKind::Applications, {
-            let table_session = session.clone();
-            let table_model = model;
-            let table_rows = rows;
-            let table_search = search;
-            move || applications_table(table_session.clone(), table_model, table_rows, table_search)
-        }))
-        .child(service_filter_rows(session.clone(), model, rows, search))
-        .child(proc_status_filter_rows(
-            session.clone(),
-            model,
-            rows,
-            search,
-        ))
-        .child(columns_bar(session.clone(), model, rows, search))
-        .child(startup_page_controls(session.clone(), model, rows, search))
-        .child(users_controls(session.clone(), model, rows, search))
-        .child(system_section_rows(session.clone(), model, rows, search))
-        .child(hardware_actions_bar(session.clone(), model, rows, search))
-        .child(dashboard_charts(session.clone(), model, rows, search))
-        .child(when(move || model.get().page != PageKind::Applications, {
-            let list_model = model;
-            let list_session = session.clone();
-            let list_pub_model = model;
-            let list_pub_rows = rows;
-            let list_pub_search = search;
-            move || {
-                scroll().flex_1().child(each(
-                    move || page_list(&list_model.get()),
-                    |row: &ListRow| row.key.clone(),
-                    {
-                        let press_session = list_session.clone();
-                        move |item: ReadSignal<ListRow>, index: ReadSignal<usize>| {
-                            text(move || {
-                                let row = item.get();
-                                let marker = if list_model.get().list_cursor == index.get() {
-                                    "▸"
-                                } else {
-                                    " "
-                                };
-                                format!("{marker} {:<28} {}", row.title, row.detail)
-                            })
-                            .text_color(move || theme().foreground)
-                            .on_press({
-                                let press_session = press_session.clone();
-                                move || {
-                                    let at = index.get();
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.select_list_row(at);
-                                    }
-                                    publish(
-                                        &press_session,
-                                        list_pub_model,
-                                        list_pub_rows,
-                                        list_pub_search,
-                                    );
-                                }
-                            })
-                        }
-                    },
-                ))
-            }
-        }))
-        .child(dialog_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(about_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(action_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(proc_action_rows(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(about_app_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(help_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(diagnostic_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(first_run_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(run_task_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(affinity_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(service_details_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(performance_charts(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(chart_window(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(settings_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(alerts_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(alert_rules_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(alert_events_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(saved_views_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(properties_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(containers_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(health_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(smart_details_bar(
-            bar_session.clone(),
-            bar_model,
-            bar_rows,
-            bar_search,
-        ))
-        .child(
-            text(move || {
-                let bound = model.get();
-                match &bound.selected_detail {
-                    Some(detail) => format!("{}:\n{detail}", t("hint.selected")),
-                    None => match &bound.selected_summary {
-                        Some(summary) => format!("{}: {summary}", t("hint.selected")),
-                        None => String::new(),
-                    },
-                }
-            })
-            .text_color(move || theme().foreground),
-        )
-        .child(
-            text(move || note_text(&refresh_model.get()))
-                .text_color(move || theme().muted_foreground),
-        )
-        .child(
-            view()
-                .flex_row()
-                .gap_2()
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.act(AppAction::Refresh(RefreshRequest::Dashboard));
-                                    guard.drain();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("common.refresh")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_about();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(
-                            text(t("system_about.title")).text_color(move || theme().foreground),
-                        ),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_settings();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("tab.settings")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_alerts();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("tab.alerts")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_about_app();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("about.title")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_help();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("settings.keyboard")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_run_task();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("common.run")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_diagnostic();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(
-                            text(t("diagnostics.action")).text_color(move || theme().foreground),
-                        ),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_containers();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("tab.containers")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = refresh_session.clone();
-                            move || {
-                                let shared = press_session.clone();
-                                let target = refresh_model;
-                                {
-                                    let mut guard = borrow_session(&shared);
-                                    guard.open_health();
-                                }
-                                publish(&shared, target, refresh_rows, refresh_search);
-                            }
-                        })
-                        .child(text(t("health.title")).text_color(move || theme().foreground)),
-                ),
-        )
+        .child(ui.bind(charts::chart_window))
 }
+
+/// Only renderer state lives here. The model is the authoritative selection,
+/// owner of the query and sole source of visibility for gated surfaces.
+#[derive(Clone)]
+struct ShellUi {
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    search_field: ElementRef,
+    editing: Signal<bool>,
+    composing: Signal<bool>,
+    page: Memo<PageKind>,
+    frame: Memo<Frame>,
+    tools: Signal<bool>,
+    expanded: Signal<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct CompositionState(Signal<bool>);
+
+/// NSH Base supplies keyboard and accessibility semantics, but leaves all
+/// sizing and focus feedback to the host. Use the same target in every bar.
+fn action_button() -> nsh_base::ButtonElement {
+    let button = nsh_base::button()
+        .min_w_0()
+        .px_2()
+        .justify_center()
+        .rounded(move || theme().radius)
+        .bg(move || theme().background)
+        .hover(|s| s.bg(move || theme().muted))
+        .focus_visible(|s| s.border_1().border_color(move || theme().ring));
+    if let Some(frame) = use_context::<Memo<Frame>>() {
+        button.min_h(move || px(frame.get().control))
+    } else {
+        button
+    }
+}
+
+impl ShellUi {
+    fn bind<E: IntoElement>(
+        &self,
+        build: impl FnOnce(SharedSession, Signal<ViewModel>, Signal<Vec<ProcRow>>, Signal<String>) -> E,
+    ) -> E {
+        build(self.session.clone(), self.model, self.rows, self.search)
+    }
+
+    fn dispatch(&self, action: impl FnOnce(&mut Session)) {
+        let old_page = self.page.get_untracked();
+        action(&mut borrow_session(&self.session));
+        publish(&self.session, self.model, self.rows, self.search);
+        if self.page.get_untracked() != old_page {
+            self.reset_transients();
+        }
+    }
+
+    fn reset_transients(&self) {
+        if self.editing.get_untracked() {
+            self.search_field.blur();
+            borrow_session(&self.session).finish_search();
+            self.editing.set(false);
+        }
+        self.composing.set(false);
+        self.expanded.set(false);
+        self.tools.set(false);
+    }
+
+    /// One bounded inspection surface, never another flex sibling below
+    /// the live table. The close control stays fixed even for long logs.
+    fn panel(&self) -> impl IntoElement + use<> {
+        let frame = self.frame;
+        let close = self.clone();
+        view()
+            .test_id("nsh-panel")
+            .flex_1()
+            .min_h_0()
+            .p(move || px(frame.get().layout.page_padding))
+            .child(
+                view().flex_row().justify_end().child(
+                    nsh_base::button()
+                        .test_id("nsh-panel-close")
+                        .min_h(move || px(frame.get().control))
+                        .px_3()
+                        .justify_center()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().secondary)
+                        .focus_visible(|s| s.border_1().border_color(move || theme().ring))
+                        .on_press(move || close.dispatch(Session::dismiss_panel))
+                        .child(text(t("common.close")).text_color(move || theme().foreground)),
+                ),
+            )
+            .child(
+                scroll()
+                    .test_id("nsh-inspector")
+                    .min_h_0()
+                    .flex_1()
+                    .bg(move || theme().card)
+                    .child(
+                        view()
+                            .gap_2()
+                            .p(move || px(frame.get().layout.page_padding))
+                            .child(self.bind(about_bar))
+                            .child(self.bind(about_app_bar))
+                            .child(self.bind(help_bar))
+                            .child(self.bind(diagnostic_bar))
+                            .child(self.bind(first_run_bar))
+                            .child(self.bind(run_task_bar))
+                            .child(self.bind(affinity_bar))
+                            .child(self.bind(service_details_bar))
+                            .child(self.bind(settings_bar))
+                            .child(self.bind(alerts_bar))
+                            .child(self.bind(alert_rules_bar))
+                            .child(self.bind(alert_events_bar))
+                            .child(self.bind(saved_views_bar))
+                            .child(self.bind(properties_bar))
+                            .child(self.bind(containers_bar))
+                            .child(self.bind(health_bar))
+                            .child(self.bind(smart_details_bar))
+                            .child(self.bind(columns_bar)),
+                    ),
+            )
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/headless/root_layout_tests.rs"]
+mod layout_tests;

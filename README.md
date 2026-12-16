@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/YellowWhiteBlackCat/TaskForest)](LICENSE)
 
 TaskForest 是一个用 **Rust 2024** 构建的跨平台系统监视器，目标平台是 Linux、Windows 和
-macOS。它共享同一套领域事实、命令和状态投影，同时提供四个独立前端。
+macOS。四个已发行前端与两个开发中的 NSH 宿主共享同一套领域事实、命令和状态投影。
 
 > **当前状态**：实验阶段，尚无稳定版本。最新正式发布版本是 [`v0.6.1`](https://github.com/YellowWhiteBlackCat/TaskForest/releases/tag/v0.6.1)。
 > 不要把它作为生产环境的唯一监控或管理工具。
@@ -39,7 +39,7 @@ macOS。它共享同一套领域事实、命令和状态投影，同时提供四
 
 ## 前端
 
-四个前端是独立的 product crate，共享下层语义，但拥有各自的入口和安装包：
+已发行的四个前端有各自的入口和安装包：
 
 | 前端 | 二进制 | 定位 |
 |---|---|---|
@@ -47,6 +47,10 @@ macOS。它共享同一套领域事实、命令和状态投影，同时提供四
 | Iced | `taskforest-i` | 响应式桌面，Wayland-only |
 | Ratatui | `taskforest-t` | 终端前端，不依赖显示服务器 |
 | Bevy | `taskforest-b` | 实验性 ECS 开发前端，Wayland-only |
+
+下一版的桌面和终端都使用 NSH。`taskforest-n` 由 GPUI Fast 绘制，
+`taskforest-nt` 由 NSH 的终端后端绘制，无需图形会话。两者共用页面、选择、确认和
+历史数据逻辑，目前仅从源码构建，不替换已发布的 `taskforest-g` 和 `taskforest-t`。
 
 ## 平台状态
 
@@ -72,6 +76,16 @@ cargo build --locked --release -p taskmanager-tui     # target/release/taskfores
 cargo build --locked --release -p taskmanager-bevy-ui # target/release/taskforest-b
 ```
 
+试用 NSH 的演示数据，不采集本机进程：
+
+```bash
+cargo run --locked -p taskmanager-nsh -- --demo      # GPUI 桌面
+cargo run --locked -p taskmanager-nsh-tui -- --demo  # 交互式终端
+```
+
+去掉 `--demo` 可查看本机数据。无图形会话或交互式终端时，两种宿主都支持
+`--snapshot 100 30`，输出同一份演示投影的文本帧，并非桌面截图。
+
 ## 已发布产物
 
 [GitHub Releases](https://github.com/YellowWhiteBlackCat/TaskForest/releases) 提供已发布的
@@ -86,7 +100,7 @@ TaskForest 把“看起来正常”让位给“知道发生了什么”：
 
 - 未知、真实的零、暂时失败、权限不足和平台不支持不会被混成一个空值；
 - 主程序以普通用户身份运行，需要更高权限的能力单独申请、单独撤销；
-- 四个前端共享同一语义，无法提供的能力会明确显示为不可用；
+- 各前端共享同一语义，无法提供的能力会明确显示为不可用；
 - 真实设备收据、主机截图和内部验证材料不会被伪装成公开演示。
 
 更完整的分层、权限和验证说明见 [架构文档](docs/ARCH.md)、

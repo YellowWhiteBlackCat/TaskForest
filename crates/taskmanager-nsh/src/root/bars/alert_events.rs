@@ -7,7 +7,9 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{EventFilter, ProcRow, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    EventFilter, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 /// Event-center bar: filters + mark/clear actions over the typed
 /// transition rows, or the empty line when nothing matches.
@@ -32,6 +34,7 @@ pub(crate) fn alert_events_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(each(
                             move || {
@@ -43,7 +46,7 @@ pub(crate) fn alert_events_bar(
                                 let filter_session = press_session.clone();
                                 move |item: ReadSignal<EventFilter>, _index: ReadSignal<usize>| {
                                     let filter_session = filter_session.clone();
-                                    nsh_base::button()
+                                    crate::root::action_button()
                                         .on_press({
                                             let filter_session = filter_session.clone();
                                             move || {
@@ -78,7 +81,7 @@ pub(crate) fn alert_events_bar(
                             },
                         ))
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {
@@ -95,7 +98,7 @@ pub(crate) fn alert_events_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {
@@ -111,7 +114,7 @@ pub(crate) fn alert_events_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {

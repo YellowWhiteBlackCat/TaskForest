@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use taskmanager_cli::{FrontendHandlers, run};
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 #[cfg(target_os = "windows")]
 use taskmanager_gpui::capture;
 
@@ -40,6 +40,7 @@ fn main() {
         use taskmanager_gpui::run;
 
         FrontendHandlers {
+            host: FrontendHost::Desktop,
             run_gui: run,
             snapshot_text: None,
             capture_window: Some(capture_window),

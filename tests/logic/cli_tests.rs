@@ -91,6 +91,33 @@ fn parse_args_dispatches_flag_modes() {
 }
 
 #[test]
+fn snapshot_uses_a_bounded_demo_viewport_not_a_live_json_request() {
+    let snapshot = |args: &[&str]| parse_args(args.iter().map(|arg| (*arg).to_owned()));
+    assert_eq!(
+        snapshot(&["--snapshot"]),
+        Ok(CliMode::Snapshot {
+            width: 120,
+            height: 36
+        })
+    );
+    assert_eq!(
+        snapshot(&["--snapshot", "40", "12"]),
+        Ok(CliMode::Snapshot {
+            width: 40,
+            height: 12
+        })
+    );
+    assert_eq!(
+        snapshot(&["--snapshot", "40", "65536"]),
+        Err(CliArgError::InvalidDimension("height".to_owned()))
+    );
+    assert_eq!(
+        snapshot(&["--snapshot", "40", "12", "--json"]),
+        Err(CliArgError::UnknownArgument)
+    );
+}
+
+#[test]
 fn parse_args_rejects_unknown_and_trailing_tokens() {
     assert_eq!(
         parse_args(["--bogus".into()]),

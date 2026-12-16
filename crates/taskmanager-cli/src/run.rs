@@ -21,19 +21,37 @@ use taskmanager_application::ConfigStore;
 /// `out` (Windows GPUI product only).
 pub type CaptureHandler = fn(&Path) -> Result<(), String>;
 
+/// The interactive transport, independent of product name or headless modes.
+/// A desktop app can offer a text snapshot without becoming a terminal app.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrontendHost {
+    Desktop,
+    Terminal,
+}
+
+impl FrontendHost {
+    /// Live desktop sessions on Linux require a compositor. Demo and
+    /// explicit headless launches preserve their existing bypass.
+    #[cfg(target_os = "linux")]
+    const fn requires_wayland(self, demo: bool, headless: bool) -> bool {
+        matches!(self, Self::Desktop) && !demo && !headless
+    }
+}
+
 /// The shape-owned handlers a frontend product contributes to the shared CLI.
 ///
 /// `run_gui` is required (every product has a UI); the optional capabilities
-/// follow the products: `snapshot_text` is the TUI product's headless
+/// follow the products: `snapshot_text` is a headless demo
 /// text-frame renderer, `capture_window` the Windows GPUI product's
 /// self-capture evidence mode. Absent capabilities print an honest
 /// unsupported message instead of silently doing nothing.
 pub struct FrontendHandlers {
+    pub host: FrontendHost,
     /// Launch the product's UI. `app_id` is the already-validated desktop
     /// application ID (used by graphical products); `demo` requests fixture
     /// data with no host I/O.
     pub run_gui: fn(Option<String>, demo: bool),
-    /// Render one fixed-size headless text frame (TUI product only).
+    /// Render one headless demo text frame within the requested dimensions.
     pub snapshot_text: Option<fn(u16, u16) -> String>,
     /// Capture the product's own window once into `out` (Windows GPUI only).
     pub capture_window: Option<CaptureHandler>,
@@ -150,10 +168,7 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
         CliMode::Snapshot { width, height } => match handlers.snapshot_text {
             Some(render) => print!("{}", render(width, height)),
             None => {
-                eprintln!(
-                    "{binary_name}: --snapshot is only supported by the TUI product \
-                     (taskmanager-tui)"
-                );
+                eprintln!("{binary_name}: this product does not support --snapshot");
                 std::process::exit(2);
             }
         },
@@ -192,11 +207,10 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
         }
         CliMode::Gui { app_id, demo } => {
             #[cfg(target_os = "linux")]
-            if binary_name != "taskforest-t"
-                && binary_name != "taskmanager-tui"
+            if handlers
+                .host
+                .requires_wayland(demo, std::env::var_os("TASKFOREST_HEADLESS").is_some())
                 && std::env::var_os("WAYLAND_DISPLAY").is_none()
-                && std::env::var_os("TASKFOREST_HEADLESS").is_none()
-                && !demo
             {
                 eprintln!(
                     "error: {binary_name} requires a Wayland compositor session (WAYLAND_DISPLAY is not set).\n\
@@ -210,14 +224,19 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
             // and the writer's terminal-ness, so redirected capture logs are
             // plain text and receipt validators can grep field provenance
             // (e.g. backend="spectacle-active-window") verbatim.
-            let ansi = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
-                && std::io::stdout().is_terminal();
-            let _ = tracing::subscriber::set_global_default(
-                tracing_subscriber::FmtSubscriber::builder()
-                    .with_max_level(tracing::Level::INFO)
-                    .with_ansi(ansi)
-                    .finish(),
-            );
+            // A terminal host owns its entire screen. Neither stdout nor
+            // a console-attached stderr may draw over its interactive frame.
+            let builder =
+                tracing_subscriber::FmtSubscriber::builder().with_max_level(tracing::Level::INFO);
+            if handlers.host == FrontendHost::Desktop {
+                let ansi = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+                    && std::io::stdout().is_terminal();
+                let _ = tracing::subscriber::set_global_default(builder.with_ansi(ansi).finish());
+            } else if !io::stderr().is_terminal() {
+                let _ = tracing::subscriber::set_global_default(
+                    builder.with_writer(io::stderr).with_ansi(false).finish(),
+                );
+            }
             (handlers.run_gui)(app_id, demo);
         }
     }

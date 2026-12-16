@@ -6,7 +6,7 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
-use crate::bridge::HardwareView;
+use taskmanager_nsh_surface::bridge::HardwareView;
 
 /// Hero block + tile row + section cards for the Hardware section.
 pub(crate) fn hardware_cards(hw: HardwareView) -> impl IntoElement {

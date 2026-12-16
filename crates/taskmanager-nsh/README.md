@@ -2,73 +2,65 @@
 
 ## Role
 
-NSH frontend product for TaskForest's shared application layer
-(`taskforest-n`, ADR-065). The GPUI host serves NSH: `nsh-platform-gpui`
-provides the GPUI Fast window and draws the NSH root component this crate
-owns. The root holds one shared-shell session (`ShellApp` + app-host
-platform client): a one-second tick drains platform batches on NSH
-blocking threads and binds the folded projection to signals. It never
-reads OS sources directly; live data arrives only through the
-`taskmanager-app-host` composition seam.
+`taskforest-n` is the TaskForest NSH desktop host (ADR-065).
+`nsh-platform-gpui` owns the GPUI Fast window, and NSH owns layout, input,
+and reactivity. The separate [terminal host](../taskmanager-nsh-tui/README.md)
+uses the same [session and projections](../taskmanager-nsh-surface/README.md)
+without linking a window system.
 
 ```bash
-cargo run --locked -p taskmanager-nsh                # live snapshot summary
-cargo run --locked -p taskmanager-nsh -- --demo      # no host I/O
-cargo nextest run --locked -p taskmanager-nsh -j 4
+cargo run --locked -j 4 -p taskmanager-nsh                 # live window
+cargo run --locked -j 4 -p taskmanager-nsh -- --demo        # fixture window
+cargo run --locked -j 4 -p taskmanager-nsh -- --snapshot 100 30
+cargo nsh-test
 ```
+
+The last rendering mode prints a deterministic **text frame**. It is not
+a screenshot and does not require a display. On Linux, the first two
+commands require a Wayland session.
 
 ## Boundary
 
-The root surfaces six shared-shell pages: Applications (scrollable live
-process rows with CPU sparklines, click selection, and a selected-row
-detail panel), Performance (CPU/memory stats with timeline sparklines),
-Services, Startup, Users, and System. A search input writes the active
-page-owned query through the shell's `set_*_query` seams, and keyboard
-input routes through the same `handle_local_key`/`handle_local_char`
-entry points every frontend feeds (arrows, Alt+digit pages, Ctrl+F
-search, `s` sort cycle). Destructive actions run through the shared
-gated confirmation flow: the root dialog bar projects the shell's
-`pending_confirmation` (end task, service control, startup toggle,
-session control, process batch, SMART self-test) with the GPUI
-renderers' copy keys, and Confirm is the sole path to a platform
-effect; services/startup rows are clickable with Stop/Restart and
-Enable/Disable actions, and Applications carries an End task action
-for the selected row. Frontend-local bars (System Information, App
-history status, Settings with language/skin/history toggles, Alerts,
-and the shared-shell ProcessProperties surface with folded owner
-details rows and insight-facet status) project the same owner facts
-the GPUI surfaces consume; an empty history/alert state stays an
-honest status line, never fabricated rows.
-Run Task submits through the shell-ui action lane and the platform
-command-launch port (the GPUI sole execution path), and CPU affinity
-reads/writes use the shell's typed affinity request sessions. Batches fold through
-`ShellApp::apply_platform_batch` exactly like the TUI seam; unavailable
-facts stay absent from the view model, never fabricated as zero. Demo
-mode seeds the shell fixture and performs no host I/O. Design tokens
-are never forked: the theme binding projects `taskmanager-theme`
-palettes onto NSH tokens, copy resolves through
-`taskmanager_application::i18n`, and identity constants come from
-`taskmanager-assets::product`.
+- Applications renders one bounded page of the sorted, filtered projection.
+  A frame contains up to 60 rows, not just the first 60 processes.
+  Ctrl/Cmd-click toggles a selection, Shift-click selects a range and a
+  right-click opens actions. Delete requires confirmation for the current
+  selection, including a batch. Double-click or press
+  Enter for Overview, Performance, Command and Insights. The pinned process
+  identity, not its row number or PID alone, owns the details.
+- Performance binds the selected device, chart history, gaps and units to
+  the shared session. Hover a chart for a sample; a detached chart stays
+  attached to the original device generation. A delayed initial frame
+  gets a notice after five seconds. After fifteen seconds Refresh (F5)
+  on Performance retries the dashboard without inventing measurements.
+- Services, Startup and Users resolve actions from the displayed identity.
+  System binds the Dashboard, Hardware and Health sections. App history
+  uses the shared history state, including its actual empty state.
+- The keyboard router gives composition, the active editor and pending
+  confirmations precedence over page shortcuts. A transient panel releases
+  its session on replacement. Run Task, affinity, process and service
+  actions go through the existing shell and app-host ports. The root does
+  not collect platform data.
+- The application owns copy, the theme owns tokens, and the assets crate
+  owns product identity and fonts. The desktop root projects those values
+  onto NSH controls.
 
 ## Contract and verification
 
-Shared boundaries are defined in `../../docs/ARCH.md`; the host-serves-NSH
-decision, backend selection, and feature policy live in
-`../../adr/065-nsh-frontend-gpui-host.md`. The crate is safe Rust
-(`#![forbid(unsafe_code)]`), ships no `ui-*` feature, and enters the shared
-CLI harness as values only (ADR-051).
+`cargo nsh-test` exercises the shared session, both hosts and the cell
+projection. The desktop tests mount `TaskForestRoot` in NSH Core, lay it
+out at multiple sizes and dispatch events. This checks geometry and
+interaction with an approximate text engine, not native pixels, IME
+integration or window-manager behavior. Keep real-device checks separate
+(`RECV-0703`).
 
-### GPUI 0.3 offline regression matrix (NSH-0702)
-
-GPUI frontend on official `gpui` 0.3.0; NSH backend chain (`gpui-fast`
-0.1.22) still on the `gpui-pre` 0.3.16 line. Headless evidence only; real-device
-capture parity is the separate manual ledger `RECV-0703` and never blocks
-this matrix. Re-run:
+For comparison with the original product, run:
 
 ```bash
 cargo nextest run --locked -p taskmanager-gpui -p taskmanager-ui-contract -p taskmanager-ui -j 4
-cargo nextest run --locked -p taskmanager-nsh -j 4
 ```
+
+The census checks below live in the shared NSH crate's `tests/headless/`.
 
 | Surface | GPUI pure builders / tests | NSH census counterparts |
 | --- | --- | --- |
@@ -79,16 +71,6 @@ cargo nextest run --locked -p taskmanager-nsh -j 4
 | Users | users six-column census | `bridge_pages_tests.rs` |
 | System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
-
-Snapshot of record (Stage 89, headless only): `taskmanager-nsh` 169/169
-green and `taskmanager-ui-contract` 207/207 green; the earlier recorded
-GPUI scoped batch (1205/1205 across `taskmanager-gpui` +
-`taskmanager-ui-contract` + `taskmanager-ui`) was last re-verified at
-Stage 44 and has not been re-run end to end since the official `gpui`
-0.3.0 migration landed. Real-device capture parity stays the separate
-manual ledger `RECV-0703`; nothing in this matrix claims it. The three
-migrated window-open sites stay spawned tasks (Stage 0); a synchronous
-`open_window` call there is a regression this matrix exists to catch.
 
 ## Module map
 
@@ -109,31 +91,12 @@ src/root/charts.rs     Performance canvases and detached chart window
 src/root/rows.rs       Applications flex rows (owner column widths)
 src/root/sort_header.rs column headers, sort clicks, drag handles
 src/root/table.rs      horizontally scrolling 16-column table band
-src/bridge.rs          session (shell + platform client) and view model
-src/bridge/actions.rs  bar actions, config intake, command submission
-src/bridge/alert_events.rs alert-event center + read-through state
-src/bridge/alert_rules.rs  alert-rules manager folds + shell edit seam
-src/bridge/batch_history.rs completed batch folds + history export
-src/bridge/cells.rs    process-row cell formatting and series tails
-src/bridge/columns.rs  column band, width resolution, drag state
-src/bridge/devices.rs  sidebar devices, selection, width/hover state
-src/bridge/hardware_tiles.rs parameter tile rows; hardware_view.rs card view
-src/bridge/health.rs   containers + filesystem/sensor health text
-src/bridge/input.rs    keyboard + search input routing into the shell
-src/bridge/notifications.rs desktop alert-notification drain + submit
-src/bridge/overlay.rs  pending-confirmation copy projection
-src/bridge/perf.rs     performance detail projections (perf/ per device)
-src/bridge/projections.rs history/alerts/disk/list row builders, sparkline
-src/bridge/properties.rs process-properties details folding
-src/bridge/saved_views.rs saved process-view presets + transfer feedback
-src/bridge/series.rs   chart series folds (GPU engines, histories)
-src/bridge/service_details.rs service filter/details/log copy+export folds
-src/bridge/settings_axes.rs settings axes (mode/contrast/units/graphs/privileges)
-src/bridge/startup.rs  startup rows, boot waterfall + baseline deltas
-src/bridge/system.rs   System sections (Dashboard/Hardware/Health) rows
-src/bridge/users.rs    Users rows
-src/bridge/viewmodel.rs per-tick ViewModel assembly from the store
-src/theme_binding.rs   taskmanager-theme palette → NSH token binding
+src/root/frame.rs      bounded navigation, content and panel viewports
+src/root/chrome.rs     navigation and global actions
+src/root/content.rs    active page and panel composition
+src/root/keyboard.rs   edit and shortcut routing
+src/root/charts/       plots, pointer readings, device miniatures
+src/feature_coverage.rs desktop-only support declarations
 ```
 
 ## Known gaps vs the GPUI product
@@ -147,7 +110,7 @@ src/theme_binding.rs   taskmanager-theme palette → NSH token binding
   of claiming an effect. Density binds row leading, motion binds
   dialog animation, and interface size binds the root text size.
 - Feature coverage is declared in `src/feature_coverage.rs` (225 features:
-  120 `Ported`, 93 `Divergent`, 12 `Unsupported` as of Stage 89). A feature
+  120 `Ported`, 93 `Divergent`, 12 `Unsupported` desktop declaration only). A feature
   is `Ported` only when this crate renders the shared projection facet that
   backs it with matching semantics; a fact that reaches NSH only through a
   summary text projection stays `Divergent`; the twelve `Unsupported`
@@ -160,10 +123,6 @@ src/theme_binding.rs   taskmanager-theme palette → NSH token binding
   features times the three platform axes are the 36 cells the platform
   gate's NSH ceiling records. A `Divergent` -> `Ported` promotion moves a
   cell from `Partial` to `Ready`; it never changes that ceiling.
-  Three systematic sweeps (owner-data token greps, spec-field presence,
-  provider-semantics checks) found no remaining `Divergent`/`Unsupported`
-  feature with a bindable owner data lane — each promotion above was
-  locked by a dedicated-surface test before its declaration moved.
   Sidebar device icons bind the owner SVG assets; their tint follows the
   backend's `currentColor` handling, which headless rendering cannot
   visually verify.

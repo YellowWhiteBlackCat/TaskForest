@@ -13,7 +13,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use taskmanager_cli::run::CaptureHandler;
-use taskmanager_cli::{FrontendHandlers, run};
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 
 #[cfg(target_os = "windows")]
 #[path = "capture_windows.rs"]
@@ -53,6 +53,7 @@ fn main() {
     run(
         "taskforest-i",
         FrontendHandlers {
+            host: FrontendHost::Desktop,
             run_gui,
             snapshot_text: None,
             capture_window: capture_window_handler(),

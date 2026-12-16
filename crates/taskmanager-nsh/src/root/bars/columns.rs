@@ -8,7 +8,9 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{ColumnToggleView, ProcRow, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    ColumnToggleView, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 /// Column toggles + close, visible while the columns bar is open.
 pub(crate) fn columns_bar(
@@ -18,7 +20,7 @@ pub(crate) fn columns_bar(
     bar_search: Signal<String>,
 ) -> impl IntoElement {
     let list_model = bar_model;
-    when(move || bar_model.get().column_toggles.is_some(), {
+    when(move || bar_model.with(|vm| vm.column_toggles.is_some()), {
         let toggle_session_outer = bar_session.clone();
         let close_session_outer = bar_session.clone();
         move || {
@@ -26,14 +28,20 @@ pub(crate) fn columns_bar(
                 .flex_col()
                 .gap_2()
                 .child(text(t("proc.choose_columns")).text_color(move || theme().foreground))
-                .child(view().flex_row().gap_2().child(each(
-                    move || list_model.get().column_toggles.clone().unwrap_or_default(),
+                .child(view().flex_row().flex_wrap().gap_2().child(each(
+                    move || list_model.with(|vm| vm.column_toggles.clone().unwrap_or_default()),
                     |toggle: &ColumnToggleView| toggle.token.to_owned(),
                     {
                         let toggle_session = toggle_session_outer.clone();
                         move |item: ReadSignal<ColumnToggleView>, _index: ReadSignal<usize>| {
                             let press_session = toggle_session.clone();
                             nsh_base::button()
+                                .test_id(&format!(
+                                    "nsh-column-{}",
+                                    item.with_untracked(|col| col.token)
+                                ))
+                                .selected(move || item.with(|column| !column.hidden))
+                                .disabled(move || item.with(|column| column.disabled))
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {
@@ -51,7 +59,13 @@ pub(crate) fn columns_bar(
                                         let marker = if toggle.hidden { "" } else { "▸ " };
                                         format!("{marker}{}", toggle.label)
                                     })
-                                    .text_color(move || theme().foreground),
+                                    .text_color(move || {
+                                        if item.with(|column| column.disabled) {
+                                            theme().muted_foreground
+                                        } else {
+                                            theme().foreground
+                                        }
+                                    }),
                                 )
                         }
                     },

@@ -12,7 +12,7 @@ use taskforest_core::core::services::ServiceAction;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{
+use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
 
@@ -22,6 +22,7 @@ mod columns;
 mod hardware;
 mod proc_menu;
 mod proc_status;
+mod properties;
 mod saved_views;
 mod service_details;
 mod startup;
@@ -34,28 +35,12 @@ pub(super) use columns::columns_bar;
 pub(super) use hardware::hardware_actions_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
+pub(super) use properties::properties_bar;
 pub(super) use saved_views::saved_views_bar;
 pub(super) use service_details::{service_control_button, service_details_bar};
 pub(super) use startup::startup_page_controls;
 pub(super) use system::system_section_rows;
 pub(super) use users::users_controls;
-
-pub(super) fn properties_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.properties.is_some(),
-        |model| model.properties.clone().unwrap_or_default(),
-        Session::close_properties,
-    )
-}
 
 pub(super) fn alerts_bar(
     bar_session: SharedSession,
@@ -101,7 +86,7 @@ pub(super) fn alerts_bar(
                     .text_color(move || theme().foreground),
                 )
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = manage_session.clone();
                             move || {
@@ -115,7 +100,7 @@ pub(super) fn alerts_bar(
                         .child(text(t("alerts.manage")).text_color(move || theme().foreground)),
                 )
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = events_session.clone();
                             move || {
@@ -140,7 +125,7 @@ pub(super) fn alerts_bar(
                         ),
                 )
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = views_session.clone();
                             move || {
@@ -154,7 +139,7 @@ pub(super) fn alerts_bar(
                         .child(text(t("saved_views.title")).text_color(move || theme().foreground)),
                 )
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = close_session.clone();
                             move || {
@@ -251,12 +236,12 @@ pub(super) fn service_filter_rows(
         let press_session_outer = bar_session.clone();
         move || {
             let press_session = press_session_outer.clone();
-            view().flex_row().gap_2().child(each(
+            view().flex_row().flex_wrap().gap_2().child(each(
                 move || ServiceFilter::ALL.to_vec(),
                 |filter| filter.id_str().to_owned(),
                 move |item: ReadSignal<ServiceFilter>, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -306,7 +291,7 @@ pub(super) fn action_bar(
                 let press_rows = bar_rows;
                 let press_search = bar_search;
                 move || {
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -338,7 +323,7 @@ pub(super) fn action_bar(
                 let press_rows = bar_rows;
                 let press_search = bar_search;
                 move || {
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -367,7 +352,7 @@ pub(super) fn action_bar(
                 let press_rows = bar_rows;
                 let press_search = bar_search;
                 move || {
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -452,7 +437,8 @@ pub(super) fn action_bar(
                         disable_search,
                     ))
                     .child(
-                        nsh_base::button()
+                        crate::root::action_button()
+                            .test_id("dialog.service_details")
                             .on_press({
                                 let press_session = details_session.clone();
                                 move || {
@@ -483,7 +469,7 @@ pub(super) fn action_bar(
                 let press_rows = bar_rows;
                 let press_search = bar_search;
                 move || {
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -510,7 +496,8 @@ pub(super) fn action_bar(
             let toggle_rows = bar_rows;
             let toggle_search = bar_search;
             move || {
-                nsh_base::button()
+                crate::root::action_button()
+                    .test_id("nsh-startup-toggle")
                     .on_press({
                         let press_session = toggle_session.clone();
                         move || {
@@ -643,7 +630,7 @@ where
                         .text_color(move || theme().foreground),
                 )
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = close_session.clone();
                             move || {

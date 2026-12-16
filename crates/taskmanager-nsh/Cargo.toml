@@ -19,21 +19,16 @@ nsh-core = { version = "=0.9.0", default-features = false }
 nsh-base = { version = "=0.9.0", default-features = false }
 nsh-platform-gpui = { version = "=0.9.0", default-features = false }
 zhuge-ui-core.workspace = true
-# Host font catalog enumeration (the same fontdb lineage the GPUI host's
-# text system loads), so custom font choices resolve through the owner
-# `FontAvailability` policy instead of failing closed.
-fontdb = { version = "0.23", default-features = true }
-serde_json = "1.0"
-
 taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }
 taskmanager-application = { path = "../taskmanager-application" }
 taskmanager-app-host = { path = "../taskmanager-app-host" }
 taskmanager-assets = { path = "../taskmanager-assets" }
 taskmanager-cli = { path = "../taskmanager-cli" }
+taskmanager-icons = { path = "../taskmanager-icons" }
+taskmanager-nsh-surface = { path = "../taskmanager-nsh-surface" }
 taskmanager-shell = { path = "../taskmanager-shell" }
 taskmanager-theme = { path = "../taskmanager-theme" }
-taskmanager-telemetry-store = { path = "../taskmanager-telemetry-store" }
 taskmanager-ui-contract = { path = "../taskmanager-ui-contract" }
 
 [features]

@@ -1,53 +1,264 @@
-//! Applications table band of the NSH root: a horizontally scrolling
-//! content band whose width is the resolved column sum, carrying the
-//! sticky header row and the vertically scrolling process rows — the
-//! GPUI table's `process_table_content_width` band bound to NSH
-//! scroll views.
+//! The Applications viewport. Only the current page is formatted in the
+//! shared bridge; within that page NSH mounts just the rows on screen.
+//! The header and body share one horizontal origin and resolved width.
 
+use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
+use taskmanager_application::i18n::t;
+use taskmanager_nsh_surface::bridge::{ColView, MAX_ROWS, Session, borrow_session};
 
+use super::ShellUi;
 use super::rows::proc_row;
 use super::sort_header::header_row;
-use crate::bridge::{ProcRow, SharedSession, ViewModel};
 
-pub(super) fn applications_table(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    let width_model = bar_model;
-    let row_session = bar_session.clone();
-    let row_model = bar_model;
-    let row_rows = bar_rows;
-    let row_search = bar_search;
-    scroll().horizontal().flex_1().child(
+#[derive(Clone)]
+pub(super) struct Table {
+    pub ui: ShellUi,
+    pub columns: Memo<Vec<ColView>>,
+    pub gray_zero: Memo<bool>,
+}
+
+impl Table {
+    fn drag(&self, action: impl FnOnce(&mut Session)) {
+        if borrow_session(&self.ui.session).column_drag_active() {
+            self.ui.dispatch(action);
+        }
+    }
+}
+
+pub(super) fn applications_table(ui: ShellUi) -> impl IntoElement {
+    let model = ui.model;
+    let table = Table {
+        ui: ui.clone(),
+        columns: computed(move || model.with(|vm| vm.columns.clone())),
+        gray_zero: computed(move || model.with(|vm| vm.gray_zero_values)),
+    };
+    let drag = table.clone();
+    let release = table.clone();
+    let cancel = table.clone();
+
+    view()
+        .test_id("nsh-process-table")
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .on_mouse_move(move |event: &MouseEvent| {
+            if event.pressed_button.is_some() {
+                drag.drag(|session| session.drag_col_to(event.page_position.x.0));
+            } else {
+                drag.drag(Session::cancel_col_drag);
+            }
+        })
+        .on_mouse_up(move |_: &MouseEvent| release.drag(Session::end_col_drag))
+        .on_mouse_leave(move |_: &MouseEvent| cancel.drag(Session::cancel_col_drag))
+        .child(page_controls(ui, Pager::Processes))
+        .child(
+            scroll()
+                .test_id("nsh-process-list")
+                .horizontal()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    view()
+                        .flex_col()
+                        .flex_none()
+                        .h_full()
+                        .w(move || px(model.with(|vm| vm.table_width)))
+                        .child(header_row(table.clone()))
+                        .child(process_list(table)),
+                ),
+        )
+}
+
+fn process_list(table: Table) -> impl IntoElement {
+    let rows = table.ui.rows;
+    let frame = table.ui.frame;
+    let list_ref = element_ref();
+    let visible = stored(None::<(usize, usize)>);
+    // Depend on selection, not on generation or CPU samples. A live
+    // update must not yank the viewport away from a manual wheel scroll.
+    let focus = computed(move || {
+        rows.with(|items| {
+            items
+                .iter()
+                .enumerate()
+                .find(|(_, row)| row.focused)
+                .map(|(local, row)| (local, row.index, row.anchor.map(|anchor| anchor.id())))
+        })
+    });
+    let initial = focus.get_untracked().map_or(0, |(local, _, _)| local);
+    effect(move || {
+        let Some((local, _, _)) = focus.get() else {
+            return;
+        };
+        let align = match visible.get() {
+            Some((first, last)) if (first..=last).contains(&local) => return,
+            Some((_, last)) if local > last => 1.0,
+            _ => 0.0,
+        };
+        if let Ok(index) = u32::try_from(local) {
+            list_ref.scroll_to_index(index, Percentage(align), px(0.0), false);
+        }
+    });
+
+    list(
+        move || rows.with(Vec::len),
+        move |at| proc_row(table.clone(), at),
+    )
+    .test_id("nsh-process-rows")
+    .element_ref(&list_ref)
+    .key_at(move |i| {
+        rows.with(|items| {
+            items
+                .get(i)
+                .map(|row| (row.pid, row.anchor.map(|anchor| anchor.id())))
+        })
+    })
+    .initial_scroll_index(initial)
+    .estimated_item_size(move || px(frame.get().row))
+    .viewability(Viewability {
+        item_visible_threshold: Some(Percentage(1.0)),
+        ..Viewability::default()
+    })
+    .on_viewable_items_change(move |items: &ViewableItems| {
+        visible.replace(items.viewable);
+    })
+    .flex_1()
+    .min_h_0()
+}
+
+/// A frame starts at a global filtered offset in either projection.
+/// Keep the button state, range and callbacks bound to the same owner.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pager {
+    Processes,
+    Inventory,
+}
+
+impl Pager {
+    fn advance(self, session: &mut Session, forward: bool) {
+        match self {
+            Self::Processes => session.page_processes(forward),
+            Self::Inventory => {
+                session.navigate_inventory(if forward { "PageDown" } else { "PageUp" }, MAX_ROWS);
+            }
+        }
+    }
+}
+
+pub(super) fn page_controls(ui: ShellUi, pager: Pager) -> impl IntoElement {
+    let model = ui.model;
+    let frame = ui.frame;
+    let page = computed(move || {
+        model.with(|vm| match pager {
+            Pager::Processes => vm.process_page,
+            Pager::Inventory => vm.list_page,
+        })
+    });
+    let previous = ui.clone();
+    let next = ui.clone();
+    scroll().horizontal().flex_shrink_0().min_w_0().child(
         view()
-            .flex_col()
-            .w(move || px(width_model.get().table_width))
-            .child(header_row(
-                bar_session.clone(),
-                bar_model,
-                bar_rows,
-                bar_search,
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .min_h(move || px(frame.get().control))
+            .child(
+                text(move || {
+                    let page = page.get();
+                    let first = if page.total == 0 { 0 } else { page.start + 1 };
+                    format!(
+                        "{} {first}–{} / {}",
+                        t("proc.focus_visible"),
+                        page.end(),
+                        page.total
+                    )
+                })
+                .tabular_nums()
+                .text_color(move || theme().foreground),
+            )
+            .child(when(
+                move || page.get().has_previous() || page.get().has_next(),
+                move || {
+                    let back = previous.clone();
+                    let forward = next.clone();
+                    view()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            nsh_base::button()
+                                .test_id(match pager {
+                                    Pager::Processes => "nsh-process-previous",
+                                    Pager::Inventory => "nsh-list-previous",
+                                })
+                                .disabled(move || !page.get().has_previous())
+                                .on_press(move || {
+                                    back.dispatch(|session| pager.advance(session, false))
+                                })
+                                .child(text(t("prop.previous_page")).px_2().py_1().text_color(
+                                    move || {
+                                        if page.get().has_previous() {
+                                            theme().foreground
+                                        } else {
+                                            theme().muted_foreground
+                                        }
+                                    },
+                                )),
+                        )
+                        .child(
+                            nsh_base::button()
+                                .test_id(match pager {
+                                    Pager::Processes => "nsh-process-next",
+                                    Pager::Inventory => "nsh-list-next",
+                                })
+                                .disabled(move || !page.get().has_next())
+                                .on_press(move || {
+                                    forward.dispatch(|session| pager.advance(session, true))
+                                })
+                                .child(text(t("prop.next_page")).px_2().py_1().text_color(
+                                    move || {
+                                        if page.get().has_next() {
+                                            theme().foreground
+                                        } else {
+                                            theme().muted_foreground
+                                        }
+                                    },
+                                )),
+                        )
+                },
+            ))
+            .child(when(
+                move || pager == Pager::Processes && page.get().selected_count > 1,
+                move || {
+                    let clear = ui.clone();
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            text(move || {
+                                t("proc.batch_selected")
+                                    .replace("{count}", &page.get().selected_count.to_string())
+                            })
+                            .text_color(move || theme().primary),
+                        )
+                        .child(
+                            nsh_base::button()
+                                .test_id("nsh-process-clear")
+                                .on_press(move || clear.dispatch(Session::clear_process_selection))
+                                .child(
+                                    text(t("proc.clear_selection"))
+                                        .px_2()
+                                        .py_1()
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                },
             ))
             .child(
-                scroll()
-                    .flex_1()
-                    .child(each(bar_rows, |row: &ProcRow| row.pid, {
-                        let row_session = row_session.clone();
-                        move |item: ReadSignal<ProcRow>, index: ReadSignal<usize>| {
-                            proc_row(
-                                row_session.clone(),
-                                row_model,
-                                row_rows,
-                                row_search,
-                                item,
-                                index,
-                            )
-                        }
-                    })),
+                text(move || model.with(|vm| vm.sort_text.clone()))
+                    .text_color(move || theme().muted_foreground),
             ),
     )
 }

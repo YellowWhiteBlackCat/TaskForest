@@ -11,25 +11,26 @@ TaskForest 是 Linux、Windows、macOS 三平台系统监视器；数据存在�
 
 显示服务器体系：**Linux (Wayland) + Windows (Win32) + macOS (Cocoa/Metal)**。
 Linux 上图形前端（GPUI、Iced、Bevy-UI、NSH）以 Wayland 为会话面；前三者不支持也不
-链接 X11（NSH 的 gpui-fast 双显示偏差见 ADR-065）；纯文本终端产品 `taskforest-t`
-（Ratatui）作为跨全终端环境（含无头控制台、SSH、容器）的通用基石。
+链接 X11（NSH 的 gpui-fast 双显示偏差见 ADR-065）。`taskforest-t` 和 `taskforest-nt`
+均面向终端，包括 SSH 和无图形会话的控制台。
 
-五个前端是五个独立产品：GPUI、Iced、Ratatui、Bevy 和 NSH 各自是一个产品 crate 加一个二进制
-（ADR-051、ADR-065），消费同一应用投影，不拥有独立业务事实。已发行四端全部纳入官方发布
-流水线矩阵并享有同等地位；NSH 为 GPUI 宿主服务的 Tier-1 后继产品，在平权验收前不进入发行包矩阵。
+相同的 NSH 表现层 `taskmanager-nsh-surface` 服务两个独立宿主。
+GPUI Fast 负责 `taskforest-n` 的窗口，`nsh-platform-tui` 负责 `taskforest-nt` 的字符网格。
+宿主不互相依赖，运行时不切换后端。已发行的四个产品保持不变；
+两个 NSH 宿主在各自通过验收前均不进入发行包矩阵（ADR-051、ADR-065）。
 
 ## 2. 单向依赖与数据流
 
-产品轴在分层之上：五个产品 crate（`taskforest-g`、`taskforest-i`、`taskmanager-tui`、
-`taskforest-b`、`taskforest-n`）各自是"前端 crate + 共享 CLI 组合边（`taskmanager-cli`）"，没有第三种产品形态，也没有任何 feature 开关（ADR-051）：
+产品轴在分层之上。每个产品通过 `taskmanager-cli` 注入宿主类型和可选能力；
+不使用前端 feature 开关，也不按程序名推断图形依赖。
 
 ```text
-taskforest-g  taskforest-i  taskmanager-tui  taskforest-b  taskforest-n   ← 产品 bin
+taskforest-g  taskforest-i  taskforest-t  taskforest-b  taskforest-n  taskforest-nt
   └─────────────── 每个产品一个 [[bin]]，能力以值注入 ───────────────┘
                           │
         taskmanager-cli（共享 CLI：解析 / 中性模式 / help / tracing）
                           │
-frontend (taskmanager-gpui / -iced / -tui / -bevy-ui / -nsh)
+frontend (taskmanager-gpui / -iced / -tui / -bevy-ui / -nsh / -nsh-tui)
    │ commands / render intent
    ▼
 application ───────► core / shell

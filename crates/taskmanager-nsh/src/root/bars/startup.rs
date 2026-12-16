@@ -12,7 +12,9 @@ use taskmanager_application::i18n::t;
 use taskmanager_shell::StartupStatusFilter;
 
 use super::publish;
-use crate::bridge::{BootSegmentView, PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    BootSegmentView, PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 /// All Startup-page conditional controls in one column: the
 /// status-filter pills, the degraded-source notice, and the boot
@@ -69,12 +71,12 @@ pub(crate) fn startup_filter_rows(
         let press_session_outer = bar_session.clone();
         move || {
             let press_session = press_session_outer.clone();
-            view().flex_row().gap_2().child(each(
+            view().flex_row().flex_wrap().gap_2().child(each(
                 move || StartupStatusFilter::ALL.to_vec(),
                 |filter| filter.key().to_owned(),
                 move |item: ReadSignal<StartupStatusFilter>, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -141,7 +143,7 @@ pub(crate) fn startup_source_notice_bar(
                     .child(when(move || retry_model.get().startup_source_retryable, {
                         let press_session = retry_session.clone();
                         move || {
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {

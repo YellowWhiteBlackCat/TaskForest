@@ -2,10 +2,9 @@
 
 ## Role
 
-Shared CLI composition harness for the four frontend products (ADR-051).
-Every product `[[bin]]` (`taskforest-g`, `taskforest-i`, `taskmanager-tui`,
-`taskforest-b`) is a thin shim that calls [`taskmanager_cli::run`] with its
-own binary name and capability handlers. This crate owns:
+Shared CLI composition harness for the frontend products (ADR-051, ADR-065).
+Every product binary calls [`taskmanager_cli::run`] with its
+own binary name, host type and capability handlers. This crate owns:
 
 - argv parsing ([`cli::parse_args`], the `CliMode` enum and typed arg errors);
 - the UI-neutral modes: `--json`, `--suggest-thresholds`,
@@ -13,7 +12,7 @@ own binary name and capability handlers. This crate owns:
   escalation modes drive the ADR-023 polkit/pkexec helpers on demand);
 - the help text and the honest `unsupported` reporting for capabilities a
   product does not carry;
-- tracing initialization on the GUI path only;
+- tracing initialization for interactive modes without drawing over a terminal;
 - the one-shot snapshot collector (`collect_json_snapshot_from_client`,
   including the per-process GPU fdinfo bulk scan in
   [`cli_process_gpu`]).
@@ -21,7 +20,7 @@ own binary name and capability handlers. This crate owns:
 ## Boundary
 
 Shape differences enter as plain values in `run::FrontendHandlers`; the handler
-set, the no-cfg/no-frontend-identity rule and the fifth-frontend path are
+set, host selection and the path for adding a product are
 specified in [`docs/MODES_AND_HANDLERS.md`](docs/MODES_AND_HANDLERS.md).
 Dependencies stop at the composition edge: core, application, app-host,
 assets, escalation — no toolkit, no OS adapter, no frontend crate.

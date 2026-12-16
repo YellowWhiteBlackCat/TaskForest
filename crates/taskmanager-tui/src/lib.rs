@@ -92,6 +92,7 @@ pub fn run_cli(binary_name: &'static str) {
     run(
         binary_name,
         FrontendHandlers {
+            host: FrontendHost::Terminal,
             run_gui,
             snapshot_text: Some(snapshot_text),
             capture_window: None,
@@ -121,7 +122,7 @@ use taskmanager_application::{
     AppAction, AppPage, ConfigClient, ConfigRevision, DesktopAppearanceEvent, KeyCode, Modifiers,
     PlatformEffect, PlatformEventBatch, RefreshRequest, SurfaceKind, i18n::t, source_notice,
 };
-use taskmanager_cli::{FrontendHandlers, run};
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 use taskmanager_shell::{
     FeedbackLifecycle, FeedbackSeverity, FeedbackSource, InputDispatch, SearchSlot, ShellKeyEvent,
     SortCol, matches_process_query,

@@ -1,21 +1,21 @@
-//! Performance device sidebar of the NSH root: visible devices in
-//! persisted order (owner visibility policy), owner-icon rows with
-//! sparklines, click selection, an edit mode with visibility and
-//! reorder affordances, and a right-edge width drag handle
-//! persisting the owner sidebar width.
+//! A single keyed device list, displayed as either a rail or a compact
+//! horizontal strip. Both forms keep the visibility and reorder controls.
 
 use nsh_base::theme;
-use nsh_core::MouseEvent;
 use nsh_core::element::ImageSrc;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 use taskmanager_assets::{asset_bytes, icon_path};
+use taskmanager_nsh_surface::bridge::{
+    ProcRow, SharedSession, SidebarDeviceView, ViewModel, borrow_session,
+};
+use taskmanager_ui_contract::presentation::{
+    budget::PerformancePageBudget, vocabulary::PERFORMANCE_SLOT_GAP,
+};
 
 use super::publish;
-use crate::bridge::{ProcRow, SharedSession, SidebarDeviceView, ViewModel, borrow_session};
 
-/// The owner SVG icon for one sidebar device key prefix.
 fn device_icon(key: &str) -> AnyElement {
     let path = match key.split_once(':').map(|(prefix, _)| prefix).unwrap_or(key) {
         "cpu" => icon_path::CPU,
@@ -35,54 +35,29 @@ fn device_icon(key: &str) -> AnyElement {
 }
 
 pub(super) fn device_sidebar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    budget: Memo<PerformancePageBudget>,
 ) -> impl IntoElement {
-    let width_model = bar_model;
-    let list_model = bar_model;
-    let list_session = bar_session.clone();
-    let list_pub_model = bar_model;
-    let list_pub_rows = bar_rows;
-    let list_pub_search = bar_search;
-    let edit_session = bar_session.clone();
-    let move_session = bar_session.clone();
-    let up_session = bar_session.clone();
-    let up_model = bar_model;
-    let up_rows = bar_rows;
-    let up_search = bar_search;
-    let handle_session = bar_session.clone();
+    let start = session.clone();
+    let drag = session.clone();
+    let release = session.clone();
+    let cancel = session.clone();
     view()
+        .test_id("nsh-device-sidebar")
         .flex_row()
-        .gap_2()
-        .on_mouse_move({
-            let session = move_session.clone();
-            move |event: &MouseEvent| {
-                if event.pressed_button.is_some() {
-                    {
-                        let mut guard = borrow_session(&session);
-                        guard.drag_sidebar_to(event.page_position.x.0);
-                    }
-                    publish(&session, bar_model, bar_rows, bar_search);
-                }
-            }
-        })
-        .on_mouse_up({
-            let session = up_session.clone();
-            move |_event: &MouseEvent| {
-                {
-                    let mut guard = borrow_session(&session);
-                    guard.end_sidebar_drag();
-                }
-                publish(&session, up_model, up_rows, up_search);
-            }
-        })
+        .flex_shrink_0()
+        .w(move || px(budget.get().sidebar_width))
+        .min_h_0()
         .child(
             view()
+                .flex_1()
                 .flex_col()
+                .min_w_0()
+                .min_h_0()
                 .gap_2()
-                .w(move || px(width_model.get().sidebar_width))
                 .child(
                     view()
                         .flex_row()
@@ -91,181 +66,243 @@ pub(super) fn device_sidebar(
                         .child(
                             text(t("sidebar.devices"))
                                 .flex_1()
+                                .min_w_0()
+                                .truncate()
                                 .text_color(move || theme().foreground),
                         )
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = edit_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.toggle_sidebar_edit();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            list_pub_model,
-                                            list_pub_rows,
-                                            list_pub_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("sidebar.edit_devices"))
-                                        .text_color(move || theme().foreground),
-                                ),
-                        ),
+                        .child(edit_button(session.clone(), model, rows, search)),
                 )
-                .child(scroll().h(px(520.0)).child(each(
-                    move || list_model.get().sidebar_devices.clone(),
-                    |row: &SidebarDeviceView| row.key.clone(),
-                    {
-                        let press_session = list_session.clone();
-                        move |item: ReadSignal<SidebarDeviceView>, _index: ReadSignal<usize>| {
-                            device_row(
-                                press_session.clone(),
-                                list_pub_model,
-                                list_pub_rows,
-                                list_pub_search,
-                                item,
-                            )
-                        }
-                    },
-                ))),
+                .child(
+                    scroll()
+                        .flex_1()
+                        .min_h_0()
+                        .child(device_list(session, model, rows, search, false)),
+                ),
         )
         .child(
             view()
-                .w(px(12.0))
-                .h(px(560.0))
-                .bg(move || theme().muted)
-                .on_press_down(move |event: &nsh_core::PressEvent| {
-                    {
-                        let mut guard = borrow_session(&handle_session);
-                        guard.begin_sidebar_drag(event.page_position.x.0);
-                    }
-                    publish(&handle_session, bar_model, bar_rows, bar_search);
-                }),
+                .test_id("nsh-device-resize")
+                .w(px(PERFORMANCE_SLOT_GAP))
+                .flex_shrink_0()
+                .items_center()
+                .cursor(Cursor::ColResize)
+                .claim_touches(TouchClaim::on_start())
+                .keep_touches(true)
+                .on_responder_grant(move |event: &ResponderEvent| {
+                    borrow_session(&start).begin_sidebar_drag_at(
+                        event.page.x.0,
+                        budget.get_untracked().sidebar_width,
+                    );
+                })
+                .on_responder_move(move |event: &ResponderEvent| {
+                    borrow_session(&drag).drag_sidebar_to(event.page.x.0);
+                    publish(&drag, model, rows, search);
+                })
+                .on_responder_release(move |_: &ResponderEvent| {
+                    borrow_session(&release).end_sidebar_drag();
+                    publish(&release, model, rows, search);
+                })
+                .on_responder_terminate(move |_: &ResponderEvent| {
+                    borrow_session(&cancel).cancel_sidebar_drag();
+                    publish(&cancel, model, rows, search);
+                })
+                .child(view().w(px(1.0)).h_full().bg(move || theme().muted)),
         )
 }
 
-fn device_row(
-    press_session: SharedSession,
-    list_pub_model: Signal<ViewModel>,
-    list_pub_rows: Signal<Vec<ProcRow>>,
-    list_pub_search: Signal<String>,
-    item: ReadSignal<SidebarDeviceView>,
+pub(super) fn device_strip(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
 ) -> impl IntoElement {
-    let row = item.get();
-    let edit = list_pub_model.get().sidebar_edit;
-    let mut line = view()
+    view()
+        .test_id("nsh-device-strip")
         .flex_row()
         .items_center()
         .gap_2()
-        .on_press({
-            let press_session = press_session.clone();
-            move || {
-                let key = item.get().key;
-                {
-                    let mut guard = borrow_session(&press_session);
-                    guard.select_device(&key);
-                }
-                publish(
-                    &press_session,
-                    list_pub_model,
-                    list_pub_rows,
-                    list_pub_search,
-                );
-            }
+        .min_w_0()
+        .flex_shrink_0()
+        .child(scroll().horizontal().flex_1().min_w_0().child(device_list(
+            session.clone(),
+            model,
+            rows,
+            search,
+            true,
+        )))
+        .child(edit_button(session, model, rows, search))
+}
+
+fn edit_button(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    let editing = move || model.with(|vm| vm.sidebar_edit);
+    nsh_base::button()
+        .test_id("nsh-sidebar-edit")
+        .selected(editing)
+        .on_press(move || {
+            borrow_session(&session).toggle_sidebar_edit();
+            publish(&session, model, rows, search);
         })
-        .child(device_icon(&row.key))
         .child(
             text(move || {
-                let row = item.get();
-                let marker =
-                    if list_pub_model.get().selected_device.as_deref() == Some(row.key.as_str()) {
-                        "▸"
-                    } else {
-                        " "
-                    };
-                if row.spark.is_empty() {
-                    format!("{marker} {}\n{}\n{}", row.title, row.cap1, row.cap2)
+                t(if editing() {
+                    "common.close"
                 } else {
-                    format!(
-                        "{marker} {}\n{}\n{} {}",
-                        row.title, row.cap1, row.cap2, row.spark
-                    )
-                }
+                    "sidebar.edit_devices"
+                })
             })
-            .flex_1()
             .text_color(move || theme().foreground),
-        );
-    if edit {
-        let key = row.key.clone();
-        let visible = row.visible;
-        line = line
-            .child(
-                nsh_base::button()
-                    .on_press({
-                        let press_session = press_session.clone();
-                        let key = key.clone();
-                        move || {
-                            {
-                                let mut guard = borrow_session(&press_session);
-                                guard.toggle_device_override(&key);
-                            }
-                            publish(
-                                &press_session,
-                                list_pub_model,
-                                list_pub_rows,
-                                list_pub_search,
-                            );
-                        }
-                    })
+        )
+}
+
+fn device_list(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    strip: bool,
+) -> impl IntoElement {
+    let list = if strip {
+        view().flex_row()
+    } else {
+        view().flex_col().w_full()
+    };
+    list.gap_2().child(each(
+        move || model.with(|vm| vm.sidebar_devices.clone()),
+        |row: &SidebarDeviceView| row.key.clone(),
+        move |item: ReadSignal<SidebarDeviceView>, _: ReadSignal<usize>| {
+            let pick = session.clone();
+            let edit = session.clone();
+            let selected = move || {
+                model.with(|vm| {
+                    item.with(|row| vm.selected_device.as_deref().unwrap_or("cpu") == row.key)
+                })
+            };
+            let heading = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(device_icon(&item.get_untracked().key))
+                .child(
+                    text(move || item.with(|row| row.title.clone()))
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(move || theme().foreground),
+                );
+            let mut content = view()
+                .flex_col()
+                .min_w_0()
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .bg(move || {
+                    if selected() {
+                        theme().secondary
+                    } else {
+                        theme().card
+                    }
+                })
+                .child(heading);
+            if strip {
+                content = content.max_w(px(220.0));
+            } else {
+                content = content
+                    .w_full()
                     .child(
-                        text(t(if visible {
+                        text(move || item.with(|row| row.cap1.clone()))
+                            .truncate()
+                            .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        text(move || item.with(|row| row.cap2.clone()))
+                            .truncate()
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(when(
+                        move || item.with(|row| !row.spark.is_empty()),
+                        move || {
+                            text(move || item.with(|row| row.spark.clone()))
+                                .truncate()
+                                .text_color(move || theme().chart_1)
+                        },
+                    ));
+            }
+            view()
+                .flex_col()
+                .min_w_0()
+                .flex_shrink_0()
+                .child(
+                    nsh_base::button()
+                        .test_id(&format!(
+                            "nsh-device-{}",
+                            item.with_untracked(|row| row.key.clone())
+                        ))
+                        .selected(selected)
+                        .on_press(move || {
+                            item.with_untracked(|row| {
+                                borrow_session(&pick).select_device(&row.key)
+                            });
+                            publish(&pick, model, rows, search);
+                        })
+                        .child(content),
+                )
+                .child(when(
+                    move || model.with(|vm| vm.sidebar_edit),
+                    move || edit_controls(edit.clone(), model, rows, search, item),
+                ))
+        },
+    ))
+}
+
+fn edit_controls(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    item: ReadSignal<SidebarDeviceView>,
+) -> impl IntoElement {
+    let toggle = session.clone();
+    let reorder = move |up: bool| {
+        let press = session.clone();
+        nsh_base::button()
+            .on_press(move || {
+                item.with_untracked(|row| borrow_session(&press).move_device(&row.key, up));
+                publish(&press, model, rows, search);
+            })
+            .child(text(if up { "↑" } else { "↓" }).text_color(move || theme().foreground))
+    };
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            nsh_base::button()
+                .test_id(&format!(
+                    "nsh-visibility-{}",
+                    item.with_untracked(|row| row.key.clone())
+                ))
+                .on_press(move || {
+                    item.with_untracked(|row| {
+                        borrow_session(&toggle).toggle_device_override(&row.key)
+                    });
+                    publish(&toggle, model, rows, search);
+                })
+                .child(
+                    text(move || {
+                        t(if item.with(|row| row.visible) {
                             "sidebar.hide_device"
                         } else {
                             "sidebar.show_device"
-                        }))
-                        .text_color(move || theme().foreground),
-                    ),
-            )
-            .child(
-                nsh_base::button()
-                    .on_press({
-                        let press_session = press_session.clone();
-                        let key = key.clone();
-                        move || {
-                            {
-                                let mut guard = borrow_session(&press_session);
-                                guard.move_device(&key, true);
-                            }
-                            publish(
-                                &press_session,
-                                list_pub_model,
-                                list_pub_rows,
-                                list_pub_search,
-                            );
-                        }
+                        })
                     })
-                    .child(text("↑").text_color(move || theme().foreground)),
-            )
-            .child(
-                nsh_base::button()
-                    .on_press(move || {
-                        {
-                            let mut guard = borrow_session(&press_session);
-                            guard.move_device(&key, false);
-                        }
-                        publish(
-                            &press_session,
-                            list_pub_model,
-                            list_pub_rows,
-                            list_pub_search,
-                        );
-                    })
-                    .child(text("↓").text_color(move || theme().foreground)),
-            );
-    }
-    line
+                    .text_color(move || theme().foreground),
+                ),
+        )
+        .child(reorder(true))
+        .child(reorder(false))
 }

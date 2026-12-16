@@ -47,7 +47,7 @@ const DEFAULT_COLLECTION_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CliCapabilities {
     /// The product renders headless terminal text-frame evidence
-    /// (`--snapshot [W H]`); only the TUI product provides it today.
+    /// (`--snapshot [W H]`) using its own demo projection.
     pub snapshot_text: bool,
     /// The product captures its own composited window (`--capture-window`);
     /// only the Windows GPUI product provides it today.
@@ -60,10 +60,9 @@ pub enum CliMode {
     /// Launch the product's UI frontend (ADR-051). `demo` runs the fixture
     /// data with no host I/O; every graphical product provides this mode.
     Gui { app_id: Option<String>, demo: bool },
-    /// Headless terminal text-frame evidence (TUI product only): render a
-    /// fixed-size frame of the demo app to stdout and exit. Width/height
-    /// default to 120×36; products without the capability report that the
-    /// mode is not supported.
+    /// Headless text-frame evidence: render a bounded frame of the demo app
+    /// to stdout and exit. Width/height default to 120×36; products without
+    /// the capability report that the mode is not supported.
     Snapshot { width: u16, height: u16 },
     /// Dump a one-shot JSON snapshot to stdout and exit 0.
     JsonSnapshot,
@@ -167,8 +166,8 @@ impl Error for CliArgError {}
 ///
 /// A single leading flag selects the mode (the unified CLI, ADR-051):
 /// `--app-id`/`-a` configures the GUI's desktop identity; `--demo` runs the
-/// product UI on fixture data; `--snapshot [W H]` renders headless TUI
-/// text-frame evidence; `--json`/`-j` request a JSON snapshot;
+/// product UI on fixture data; `--snapshot [W H]` renders a headless
+/// demo text frame; `--json`/`-j` request a JSON snapshot;
 /// `--suggest-thresholds` requests per-metric threshold suggestions as JSON;
 /// `--gpu-engines` drives the on-demand per-feature PMU escalation;
 /// `--memory-smbios`, `--package-power` and `--msr` drive the SMBIOS memory,
@@ -748,7 +747,7 @@ pub fn print_help_to(
     if capabilities.snapshot_text {
         writeln!(
             writer,
-            "  {binary} --snapshot [W H]  headless text-frame evidence (TUI product; default 120x36)"
+            "  {binary} --snapshot [W H]  render a headless demo text frame (default 120x36)"
         )?;
     }
     if capabilities.capture_window {

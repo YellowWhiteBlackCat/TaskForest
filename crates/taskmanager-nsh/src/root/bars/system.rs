@@ -6,7 +6,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{
+use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, SYSTEM_SECTIONS, SharedSession, ViewModel, borrow_session,
     section_label_key, section_token,
 };
@@ -24,12 +24,12 @@ pub(crate) fn system_section_rows(
         let press_session_outer = bar_session.clone();
         move || {
             let press_session = press_session_outer.clone();
-            view().flex_row().gap_2().child(each(
+            view().flex_row().flex_wrap().gap_2().child(each(
                 move || SYSTEM_SECTIONS.to_vec(),
                 |section| section_token(*section).to_owned(),
                 move |item, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {

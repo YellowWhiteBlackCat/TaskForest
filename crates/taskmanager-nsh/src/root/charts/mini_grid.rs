@@ -10,151 +10,131 @@ use taskmanager_application::system_timeline::{
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 
-use super::paint::{MINI_CHART_H, MINI_CHART_W, draw_series};
-
-/// Compact GPU-memory chart viewport (points).
-const GPU_MEMORY_CHART_W: f32 = 560.0;
-const GPU_MEMORY_CHART_H: f32 = 64.0;
-
-/// Dashboard history chart cell viewport (points).
-const DASHBOARD_CHART_W: f32 = 260.0;
-const DASHBOARD_CHART_H: f32 = 64.0;
+use super::paint::{Traces, draw_series};
 use super::publish;
 use super::selected_kind;
-use crate::bridge::ViewModel;
-use crate::bridge::{PageKind, ProcRow, SharedSession, UsageEntryView, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcRow, SharedSession, UsageEntryView, ViewModel, borrow_session,
+};
 
-/// Per-core mini-chart grid (CPU page): one small canvas per logical
-/// core under its GPUI cell label.
-pub(super) fn per_core_grid(bar_model: Signal<ViewModel>) -> impl IntoElement {
-    let grid_model = bar_model;
-    when(move || selected_kind(&grid_model.get()) == "cpu", {
-        move || {
-            view().flex_col().gap_2().child(each(
-                move || {
-                    grid_model
-                        .get()
-                        .per_core_series
-                        .iter()
-                        .enumerate()
-                        .map(|(index, series)| (index, series.clone()))
-                        .collect::<Vec<(usize, Vec<f32>)>>()
-                },
-                |(index, _series)| index.to_string(),
-                move |item: ReadSignal<(usize, Vec<f32>)>, _index: ReadSignal<usize>| {
-                    let cell_model = grid_model;
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            text(move || {
-                                let (index, _series) = item.get();
-                                let label = cell_model
-                                    .get()
-                                    .perf_detail
-                                    .as_ref()
-                                    .and_then(|detail| detail.core_labels.get(index))
-                                    .cloned()
-                                    .unwrap_or_else(missing_value);
-                                format!("{} {}: {label}", t("common.cores"), index + 1)
-                            })
-                            .text_color(move || theme().foreground),
-                        )
-                        .child(
-                            canvas(move || {
-                                let (_index, series) = item.get();
-                                draw_series(&series, 100.0, MINI_CHART_W, MINI_CHART_H)
-                            })
-                            .w(px(MINI_CHART_W))
-                            .h(px(MINI_CHART_H))
-                            .bg(move || theme().card)
-                            .text_color(move || theme().chart_1),
-                        )
-                },
-            ))
-        }
-    })
+const MINI_CHART_H: f32 = 48.0;
+const DASHBOARD_CHART_H: f32 = 64.0;
+
+#[derive(Clone, Copy, PartialEq)]
+enum RowKind {
+    Core,
+    Engine,
 }
 
-/// GPU engine mini rows: name + current readout + one small canvas per
-/// engine lane.
-pub(super) fn gpu_engine_rows(bar_model: Signal<ViewModel>) -> impl IntoElement {
-    let grid_model = bar_model;
-    when(move || selected_kind(&grid_model.get()) == "gpu", {
+impl RowKind {
+    fn count(self, vm: &ViewModel) -> usize {
+        match (self, selected_kind(vm)) {
+            (Self::Core, "cpu") => vm.per_core_series.len(),
+            (Self::Engine, "gpu") => vm.gpu_engine_series.len(),
+            _ => 0,
+        }
+    }
+
+    fn label(self, vm: &ViewModel, index: usize) -> String {
+        match self {
+            Self::Core => {
+                let value = vm
+                    .perf_detail
+                    .as_ref()
+                    .and_then(|detail| detail.core_labels.get(index))
+                    .cloned()
+                    .unwrap_or_else(missing_value);
+                format!("{} {}: {value}", t("common.cores"), index + 1)
+            }
+            Self::Engine => vm
+                .gpu_engine_series
+                .get(index)
+                .map_or_else(missing_value, |lane| {
+                    format!("{}  {}", lane.name, lane.current)
+                }),
+        }
+    }
+
+    fn samples(self, vm: &ViewModel, index: usize) -> &[f32] {
+        match self {
+            Self::Core => vm.per_core_series.get(index).map_or(&[], Vec::as_slice),
+            Self::Engine => vm
+                .gpu_engine_series
+                .get(index)
+                .map_or(&[], |lane| &lane.series),
+        }
+    }
+}
+
+/// Each row borrows just its lane from the current frame, never cloning
+/// the full process and hardware model once per logical CPU.
+fn mini_rows(model: Signal<ViewModel>, kind: RowKind) -> impl IntoElement {
+    when(
+        move || model.with(|vm| kind.count(vm) > 0),
         move || {
             view()
                 .flex_col()
+                .w_full()
+                .min_w_0()
                 .gap_2()
-                .child(text(t("gpu.per_engine_title")).text_color(move || theme().foreground))
+                .child(when(
+                    move || kind == RowKind::Engine,
+                    || text(t("gpu.per_engine_title")).text_color(move || theme().foreground),
+                ))
                 .child(each(
-                    move || grid_model.get().gpu_engine_series.clone(),
-                    |lane| lane.name.clone(),
-                    move |item: ReadSignal<crate::bridge::GpuEngineLaneView>,
-                          _index: ReadSignal<usize>| {
+                    move || model.with(|vm| (0..kind.count(vm)).collect::<Vec<_>>()),
+                    |index: &usize| index.to_string(),
+                    move |item: ReadSignal<usize>, _: ReadSignal<usize>| {
+                        let width = signal(0.0_f32);
                         view()
                             .flex_row()
                             .items_center()
+                            .w_full()
+                            .min_w_0()
                             .gap_2()
                             .child(
-                                text(move || {
-                                    let lane = item.get();
-                                    format!("{}  {}", lane.name, lane.current)
-                                })
-                                .text_color(move || theme().foreground),
+                                text(move || model.with(|vm| kind.label(vm, item.get())))
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_color(move || theme().foreground),
                             )
                             .child(
                                 canvas(move || {
-                                    let lane = item.get();
-                                    draw_series(&lane.series, 100.0, MINI_CHART_W, MINI_CHART_H)
+                                    model.with(|vm| {
+                                        Traces::single(kind.samples(vm, item.get())).draw(
+                                            100.0,
+                                            width.get(),
+                                            MINI_CHART_H,
+                                            vm.chart_capacity,
+                                            None,
+                                        )
+                                    })
                                 })
-                                .w(px(MINI_CHART_W))
+                                .flex_1()
+                                .min_w_0()
                                 .h(px(MINI_CHART_H))
+                                .on_layout(move |bounds: &Bounds<Points>| {
+                                    width.set(bounds.size.width.0)
+                                })
                                 .bg(move || theme().card)
-                                .text_color(move || theme().chart_3),
+                                .text_color(move || match kind {
+                                    RowKind::Core => theme().chart_1,
+                                    RowKind::Engine => theme().chart_3,
+                                }),
                             )
                     },
                 ))
-        }
-    })
-}
-
-/// Compact GPU memory chart (GPUI `render_gpu_memory_graph` parity):
-/// the selected adapter's memory-utilization percent lane under the
-/// engine rows. Hidden until a counter pair has been observed —
-/// never a fabricated flat line.
-pub(super) fn gpu_memory_chart(bar_model: Signal<ViewModel>) -> impl IntoElement {
-    let chart_model = bar_model;
-    when(
-        move || {
-            let bound = chart_model.get();
-            selected_kind(&bound) == "gpu" && !bound.gpu_memory_series.is_empty()
-        },
-        {
-            let shown_model = bar_model;
-            move || {
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .child(text(t("gpu.graph_memory")).text_color(move || theme().foreground))
-                    .child(
-                        canvas(move || {
-                            let bound = shown_model.get();
-                            draw_series(
-                                &bound.gpu_memory_series,
-                                100.0,
-                                GPU_MEMORY_CHART_W,
-                                GPU_MEMORY_CHART_H,
-                            )
-                        })
-                        .w(px(GPU_MEMORY_CHART_W))
-                        .h(px(GPU_MEMORY_CHART_H))
-                        .bg(move || theme().card)
-                        .text_color(move || theme().chart_3),
-                    )
-            }
         },
     )
+}
+
+pub(super) fn per_core_grid(model: Signal<ViewModel>) -> impl IntoElement {
+    mini_rows(model, RowKind::Core)
+}
+
+pub(super) fn gpu_engine_rows(model: Signal<ViewModel>) -> impl IntoElement {
+    mini_rows(model, RowKind::Engine)
 }
 
 /// System Dashboard history block (GPUI `render_dashboard` text-form
@@ -382,9 +362,11 @@ fn dashboard_cell(
         "network" => (TimelineMetric::Network, "dashboard.network_io", 0.0),
         _ => (TimelineMetric::Cpu, "common.cpu", 100.0),
     };
-    let chart_model = bar_model;
+    let width = signal(0.0_f32);
     view()
         .flex_col()
+        .min_w_0()
+        .flex_1()
         .gap_2()
         .child(text(t(label_key)).text_color(move || theme().foreground))
         .child(
@@ -412,16 +394,19 @@ fn dashboard_cell(
         )
         .child(
             canvas(move || {
-                let bound = chart_model.get();
-                let samples = match metric {
-                    TimelineMetric::Cpu => &bound.dashboard_cpu_series,
-                    TimelineMetric::Memory => &bound.dashboard_memory_series,
-                    TimelineMetric::Disk => &bound.dashboard_disk_series,
-                    TimelineMetric::Network => &bound.dashboard_network_series,
-                };
-                draw_series(samples, peak, DASHBOARD_CHART_W, DASHBOARD_CHART_H)
+                bar_model.with(|bound| {
+                    let samples = match metric {
+                        TimelineMetric::Cpu => &bound.dashboard_cpu_series,
+                        TimelineMetric::Memory => &bound.dashboard_memory_series,
+                        TimelineMetric::Disk => &bound.dashboard_disk_series,
+                        TimelineMetric::Network => &bound.dashboard_network_series,
+                    };
+                    draw_series(samples, peak, width.get(), DASHBOARD_CHART_H)
+                })
             })
-            .w(px(DASHBOARD_CHART_W))
+            .w_full()
+            .min_w_0()
+            .on_layout(move |bounds: &Bounds<Points>| width.set(bounds.size.width.0))
             .h(px(DASHBOARD_CHART_H))
             .bg(move || theme().card)
             .text_color(move || theme().chart_3),

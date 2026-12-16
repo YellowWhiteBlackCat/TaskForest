@@ -1,0 +1,32 @@
+[package]
+name = "taskmanager-nsh-surface"
+version = "0.7.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "Apache-2.0"
+description = "TaskForest NSH session, projections and cell frames shared by both native hosts"
+readme = "README.md"
+publish = false
+
+# NSH values only. Each product selects its own platform and hardware
+# closure; neither windowing nor terminal event loops belong here.
+[dependencies]
+nsh-core = { version = "=0.9.0", default-features = false }
+fontdb = "0.23"
+serde_json = "1.0"
+unicode-segmentation = "1.13"
+unicode-width = "0.2"
+zhuge-ui-core.workspace = true
+
+taskforest-core = { path = "../taskforest-core" }
+taskforest-contract = { path = "../taskforest-contract" }
+taskmanager-application = { path = "../taskmanager-application" }
+taskmanager-app-host = { path = "../taskmanager-app-host" }
+taskmanager-assets = { path = "../taskmanager-assets" }
+taskmanager-shell = { path = "../taskmanager-shell" }
+taskmanager-theme = { path = "../taskmanager-theme" }
+taskmanager-telemetry-store = { path = "../taskmanager-telemetry-store" }
+taskmanager-ui-contract = { path = "../taskmanager-ui-contract" }
+
+[lints]
+workspace = true

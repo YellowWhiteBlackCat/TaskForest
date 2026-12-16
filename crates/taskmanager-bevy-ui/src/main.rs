@@ -15,7 +15,7 @@ use std::process::ExitCode;
 
 use taskmanager_bevy_ui::run_demo_window;
 use taskmanager_bevy_ui::run_window;
-use taskmanager_cli::{FrontendHandlers, run};
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 
 /// Launch the Bevy window. The desktop `app_id` is accepted and ignored so
 /// the CLI surface stays uniform across products; `demo` switches the
@@ -36,6 +36,7 @@ fn main() {
     run(
         "taskforest-b",
         FrontendHandlers {
+            host: FrontendHost::Desktop,
             run_gui,
             snapshot_text: None,
             capture_window: None,

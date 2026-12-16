@@ -10,7 +10,9 @@ use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::{session_control_action_label, t};
 
 use super::{publish, spawn_confirm_dialog};
-use crate::bridge::{PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 fn session_control_button(
     action: SessionControlAction,
@@ -19,7 +21,15 @@ fn session_control_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    let unavailable = move || {
+        bar_model.with(|vm| {
+            !vm.sessions
+                .get(vm.list_cursor)
+                .is_some_and(|row| row.anchor.is_some())
+        })
+    };
+    crate::root::action_button()
+        .disabled(unavailable)
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -31,7 +41,15 @@ fn session_control_button(
                 spawn_confirm_dialog(&press_session, bar_model, bar_rows, bar_search);
             }
         })
-        .child(text(session_control_action_label(action)).text_color(move || theme().foreground))
+        .child(
+            text(session_control_action_label(action)).text_color(move || {
+                if unavailable() {
+                    theme().muted_foreground
+                } else {
+                    theme().foreground
+                }
+            }),
+        )
 }
 
 /// Users-page control column: action row (Disconnect / Lock / status
@@ -57,6 +75,7 @@ pub(crate) fn users_controls(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(session_control_button(
                             SessionControlAction::Disconnect,
@@ -97,12 +116,14 @@ pub(crate) fn users_controls(
                                             .clone()
                                             .unwrap_or_default()
                                     })
+                                    .min_w_0()
+                                    .flex_1()
                                     .text_color(move || theme().foreground),
                                 )
                                 .child(when(move || retry_model.get().sessions_source_retryable, {
                                     let press_session = retry_session.clone();
                                     move || {
-                                        nsh_base::button()
+                                        crate::root::action_button()
                                             .on_press({
                                                 let press_session = press_session.clone();
                                                 move || {

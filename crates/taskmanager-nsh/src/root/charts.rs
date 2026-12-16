@@ -1,479 +1,507 @@
-//! Performance charts and the detached chart window of the NSH root.
-//!
-//! Selecting a chart opens a real separate OS window through the NSH
-//! `window()` element (the GPUI host backend owns its native chrome),
-//! mirroring GPUI's detached chart windows: same engine, same signals,
-//! one series presented large. The Performance page itself is the
-//! single selected-device page (GPUI parity): headline chart(s) for
-//! the sidebar-selected device only, secondary lanes/panels under it,
-//! and the pinned detail rail at the right. Closing the OS window clears the
-//! bridge chart state through `on_open_change`.
+//! Measured Performance workspace. The parent has already spent shell
+//! chrome. Allocate only the three slots inside this component, once.
+
+mod mini_grid;
+mod paint;
+mod plot;
+mod window;
 
 use nsh_base::theme;
-use nsh_core::MouseEvent;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
+use taskmanager_nsh_surface::bridge::{
+    ChartKind, PerfDetailView, ProcRow, SharedSession, ViewModel, borrow_session,
+};
+use taskmanager_shell::presentation::gpu_chart_metric::{
+    GpuChartMetricChoice, GpuChartMetricChoiceState,
+};
 use taskmanager_shell::presentation::missing_value;
+use taskmanager_ui_contract::FrontendShape;
+use taskmanager_ui_contract::presentation::{
+    budget::{PerformancePageBudget, PerformanceSlotRequest},
+    thresholds::bands,
+    vocabulary::{
+        DeviceNavigationPresentation, LayoutProfile, PERFORMANCE_STATS_STACK_HEIGHT,
+        PerformanceChartInventory, PerformanceDetailsPresentation,
+    },
+};
 
 use super::publish;
-use super::sidebar::device_sidebar;
-use crate::bridge::{
-    ChartKind, HoverTexts, PageKind, PerfDetailView, ProcRow, SharedSession, ViewModel,
-    borrow_session,
-};
-
-fn hover_readout(model: &ViewModel, kind: ChartKind) -> Option<&str> {
-    let texts = model.hover_texts.as_ref()?;
-    Some(match kind {
-        ChartKind::Cpu => texts.cpu.as_str(),
-        ChartKind::Memory => texts.memory.as_str(),
-        ChartKind::Gpu => texts.gpu.as_str(),
-        ChartKind::Network => texts.network.as_str(),
-        ChartKind::Disk => texts.disk.as_str(),
-    })
-}
-
-fn chart_button(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-    label_key: &'static str,
-    kind: ChartKind,
-) -> impl IntoElement {
-    nsh_base::button()
-        .on_press(move || {
-            {
-                let mut guard = borrow_session(&bar_session);
-                guard.open_chart(kind);
-            }
-            publish(&bar_session, bar_model, bar_rows, bar_search);
-        })
-        .child(text(t(label_key)).text_color(move || theme().foreground))
-}
-
-/// One performance chart's bindings: its label, peak and series
-/// projections, visibility predicate, stroke color, and hover readout.
-struct ChartSpec {
-    label_key: &'static str,
-    peak: fn(&ViewModel) -> f32,
-    series: fn(&ViewModel) -> &Vec<f32>,
-    visible: fn(&ViewModel) -> bool,
-    stroke: fn() -> nsh_core::element::AdaptiveColor,
-    /// Hover readout selector (lane blocks read their own lane text).
-    readout: fn(&HoverTexts) -> &str,
-    /// Detached-chart kind when the label opens a window; lane blocks
-    /// share their family's main series dialog, so they carry `None`
-    /// and render as a plain label.
-    dialog: Option<ChartKind>,
-}
-
-fn chart_block(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-    spec: ChartSpec,
-) -> impl IntoElement {
-    let ChartSpec {
-        label_key,
-        peak,
-        series,
-        visible,
-        stroke,
-        readout,
-        dialog,
-    } = spec;
-    let chart_model = bar_model;
-    when(move || visible(&chart_model.get()), {
-        let block_session = bar_session.clone();
-        let block_model = bar_model;
-        let block_rows = bar_rows;
-        let block_search = bar_search;
-        move || {
-            let heading: AnyElement = match dialog {
-                Some(dialog_kind) => chart_button(
-                    block_session.clone(),
-                    block_model,
-                    block_rows,
-                    block_search,
-                    label_key,
-                    dialog_kind,
-                )
-                .into_element(),
-                None => text(t(label_key))
-                    .text_color(move || theme().foreground)
-                    .into_element(),
-            };
-            view().flex_col().gap_2().child(heading).child(
-                canvas(move || {
-                    let bound = chart_model.get();
-                    draw_series_with_hover(
-                        series(&bound),
-                        peak(&bound),
-                        CHART_W,
-                        CHART_H,
-                        bound.chart_hover,
-                        bound.hover_texts.as_ref().map(readout),
-                    )
-                })
-                .w(px(CHART_W))
-                .h(px(CHART_H))
-                .bg(move || theme().card)
-                .text_color(stroke)
-                .on_mouse_move({
-                    let hover_session = block_session.clone();
-                    move |event: &MouseEvent| {
-                        let len = series(&block_model.get()).len();
-                        let index = hover_index(event.position.x.0, CHART_W, len);
-                        {
-                            let mut guard = borrow_session(&hover_session);
-                            guard.set_chart_hover(index);
-                        }
-                        publish(&hover_session, block_model, block_rows, block_search);
-                    }
-                })
-                .on_mouse_leave({
-                    let hover_session = block_session.clone();
-                    move |_event: &MouseEvent| {
-                        {
-                            let mut guard = borrow_session(&hover_session);
-                            guard.set_chart_hover(None);
-                        }
-                        publish(&hover_session, block_model, block_rows, block_search);
-                    }
-                }),
-            )
-        }
-    })
-}
-
-mod dual;
-mod mini_grid;
-mod paint;
-mod window;
-
-pub(super) use window::chart_window;
-
-use dual::{DualSpec, dual_block};
+use super::sidebar::{device_sidebar, device_strip};
 pub(super) use mini_grid::dashboard_charts;
 use mini_grid::{
-    directory_usage_panel, gpu_engine_rows, gpu_memory_chart, partition_panel, per_core_grid,
-    smart_button,
+    directory_usage_panel, gpu_engine_rows, partition_panel, per_core_grid, smart_button,
 };
-use paint::{CHART_H, CHART_W, draw_series_with_hover, hover_index};
+use plot::{Slot, plot_view};
+pub(super) use window::chart_window;
 
-/// The selected sidebar device's kind (`cpu` when nothing is
-/// selected, mirroring GPUI's default CPU device page).
-fn selected_kind(model: &ViewModel) -> &'static str {
-    let key = model
+fn selected_kind(model: &ViewModel) -> &str {
+    // An absent detail can mean a removed device. Never relabel CPU as it.
+    model
         .perf_detail
         .as_ref()
-        .map_or("cpu", |detail| detail.key.as_str());
-    match key.split(':').next() {
-        Some("memory") => "memory",
-        Some("disk") => "disk",
-        Some("network") => "network",
-        Some("gpu") => "gpu",
-        Some("battery") => "battery",
-        Some("fan") => "fan",
-        _ => "cpu",
+        .and_then(|detail| detail.key.split(':').next())
+        .unwrap_or_default()
+}
+
+fn detachable(model: &ViewModel) -> Option<ChartKind> {
+    match selected_kind(model) {
+        "cpu" => Some(ChartKind::Cpu),
+        "memory" => Some(ChartKind::Memory),
+        "disk" => Some(ChartKind::Disk),
+        "network" => Some(ChartKind::Network),
+        "gpu" => Some(ChartKind::Gpu),
+        _ => None,
     }
 }
 
-pub(super) fn performance_charts(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    when(move || bar_model.get().page == PageKind::Performance, {
-        move || {
-            view()
-                .flex_row()
-                .gap_2()
-                .child(device_sidebar(
-                    bar_session.clone(),
-                    bar_model,
-                    bar_rows,
-                    bar_search,
-                ))
-                .child(
-                    scroll().flex_1().child(
-                        view()
-                            .flex_col()
-                            .flex_1()
-                            .gap_2()
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "common.cpu",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.cpu_series,
-                                    visible: |model| selected_kind(model) == "cpu",
-                                    stroke: || theme().chart_1,
-                                    readout: |texts| &texts.cpu,
-                                    dialog: Some(ChartKind::Cpu),
-                                },
-                            ))
-                            .child(per_core_grid(bar_model))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "common.memory",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.mem_series,
-                                    visible: |model| selected_kind(model) == "memory",
-                                    stroke: || theme().chart_2,
-                                    readout: |texts| &texts.memory,
-                                    dialog: Some(ChartKind::Memory),
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "mem.swap",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.swap_series,
-                                    visible: |model| {
-                                        selected_kind(model) == "memory"
-                                            && model.has_swap
-                                            && !model.swap_series.is_empty()
-                                    },
-                                    stroke: || theme().chart_2,
-                                    readout: |texts| &texts.swap,
-                                    dialog: None,
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "common.gpu",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.gpu_series,
-                                    visible: |model| selected_kind(model) == "gpu",
-                                    stroke: || theme().chart_3,
-                                    readout: |texts| &texts.gpu,
-                                    dialog: Some(ChartKind::Gpu),
-                                },
-                            ))
-                            .child(gpu_engine_rows(bar_model))
-                            .child(gpu_memory_chart(bar_model))
-                            .child(dual_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                DualSpec {
-                                    label_key: "common.network",
-                                    dialog: ChartKind::Network,
-                                    peak: |model| model.net_lane_peak,
-                                    primary: |model| &model.net_rx_series,
-                                    secondary: |model| &model.net_tx_series,
-                                    aggregate: |model| &model.net_series,
-                                    visible: |model| selected_kind(model) == "network",
-                                    stroke: || theme().chart_4,
-                                    primary_label_key: "net.receive",
-                                    secondary_label_key: "net.send",
-                                    readout: |texts| {
-                                        format!(
-                                            "{} {} · {} {}",
-                                            t("net.receive"),
-                                            texts.net_rx,
-                                            t("net.send"),
-                                            texts.net_tx
-                                        )
-                                    },
-                                },
-                            ))
-                            .child(dual_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                DualSpec {
-                                    label_key: "common.disk",
-                                    dialog: ChartKind::Disk,
-                                    peak: |model| model.disk_lane_peak,
-                                    primary: |model| &model.disk_read_series,
-                                    secondary: |model| &model.disk_write_series,
-                                    aggregate: |model| &model.disk_aggregate_series,
-                                    visible: |model| selected_kind(model) == "disk",
-                                    stroke: || theme().chart_5,
-                                    primary_label_key: "disk.read",
-                                    secondary_label_key: "disk.write",
-                                    readout: |texts| {
-                                        format!(
-                                            "{} {} · {} {}",
-                                            t("disk.read"),
-                                            texts.disk_read,
-                                            t("disk.write"),
-                                            texts.disk_write
-                                        )
-                                    },
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "disk.active_time",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.disk_series,
-                                    visible: |model| {
-                                        selected_kind(model) == "disk"
-                                            && !model.disk_series.is_empty()
-                                    },
-                                    stroke: || theme().chart_5,
-                                    readout: |texts| &texts.disk,
-                                    dialog: None,
-                                },
-                            ))
-                            .child(partition_panel(bar_model))
-                            .child(directory_usage_panel(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                            ))
-                            .child(smart_button(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "common.battery",
-                                    peak: |_| 100.0,
-                                    series: |model| &model.battery_series,
-                                    visible: |model| selected_kind(model) == "battery",
-                                    stroke: || theme().chart_1,
-                                    readout: |texts| &texts.battery,
-                                    dialog: None,
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "battery.power_graph",
-                                    peak: |_| 0.0,
-                                    series: |model| &model.battery_power_series,
-                                    visible: |model| {
-                                        selected_kind(model) == "battery"
-                                            && !model.battery_power_series.is_empty()
-                                    },
-                                    stroke: || theme().chart_1,
-                                    readout: |texts| &texts.battery_power,
-                                    dialog: None,
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "common.fan",
-                                    peak: |model| model.fan_peak,
-                                    series: |model| &model.fan_series,
-                                    visible: |model| selected_kind(model) == "fan",
-                                    stroke: || theme().chart_1,
-                                    readout: |texts| &texts.fan_rpm,
-                                    dialog: None,
-                                },
-                            ))
-                            .child(chart_block(
-                                bar_session.clone(),
-                                bar_model,
-                                bar_rows,
-                                bar_search,
-                                ChartSpec {
-                                    label_key: "fan.temperature_graph",
-                                    peak: |_| 0.0,
-                                    series: |model| &model.fan_temperature_series,
-                                    visible: |model| {
-                                        selected_kind(model) == "fan"
-                                            && !model.fan_temperature_series.is_empty()
-                                    },
-                                    stroke: || theme().chart_1,
-                                    readout: |texts| &texts.fan_temp,
-                                    dialog: None,
-                                },
-                            )),
-                    ),
-                )
-                .child(perf_detail_panel(bar_model))
-        }
-    })
+fn page_budget(width: f32, height: f32, sidebar_width: f32) -> PerformancePageBudget {
+    let profile = LayoutProfile::for_content_width(width);
+    PerformancePageBudget::allocate(
+        PerformanceSlotRequest {
+            profile,
+            workspace_width: width,
+            content_height: height,
+            page_padding: profile.page_padding(),
+            sidebar_visible: true,
+            persisted_sidebar_width: Some(sidebar_width),
+        },
+        &bands(FrontendShape::Nsh),
+    )
 }
 
-/// Pinned right detail panel (GPUI's stats rail): the selected device's
-/// title, subtitle, vital line, ordered stat rows, per-core labels, and
-/// typed footer as one text surface.
-fn perf_detail_panel(bar_model: Signal<ViewModel>) -> impl IntoElement {
-    let panel_model = bar_model;
+pub(super) fn performance_charts(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    let measured = signal((0.0_f32, 0.0_f32));
+    let budget = computed(move || {
+        let (width, height) = measured.get();
+        page_budget(width, height, model.with(|vm| vm.sidebar_width))
+    });
+    let rail_session = session.clone();
+    let strip_session = session.clone();
+    view()
+        .test_id("nsh-performance-workspace")
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .w_full()
+        .on_layout(move |bounds: &Bounds<Points>| {
+            measured.set((bounds.size.width.0, bounds.size.height.0));
+        })
+        .child(when(
+            move || budget.get().device_navigation == DeviceNavigationPresentation::Strip,
+            move || device_strip(strip_session.clone(), model, rows, search),
+        ))
+        .child(
+            view()
+                .flex_row()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(when(
+                    move || budget.get().device_navigation == DeviceNavigationPresentation::Sidebar,
+                    move || device_sidebar(rail_session.clone(), model, rows, search, budget),
+                ))
+                .child(
+                    view()
+                        .flex_1()
+                        .flex_col()
+                        .min_w_0()
+                        .min_h_0()
+                        .pr(move || px(budget.get().main_trailing_inset))
+                        .child(main_view(session, model, rows, search, budget))
+                        .child(when(
+                            move || budget.get().details == PerformanceDetailsPresentation::Stacked,
+                            move || {
+                                scroll()
+                                    .h(px(PERFORMANCE_STATS_STACK_HEIGHT))
+                                    .min_h_0()
+                                    .child(detail_view(model))
+                            },
+                        )),
+                )
+                .child(when(
+                    move || budget.get().details == PerformanceDetailsPresentation::Pinned,
+                    move || {
+                        scroll()
+                            .test_id("nsh-performance-stats")
+                            .min_h_0()
+                            .flex_shrink_0()
+                            .w(move || px(budget.get().stats_width))
+                            .child(detail_view(model))
+                    },
+                )),
+        )
+}
+
+fn main_view(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    budget: Memo<PerformancePageBudget>,
+) -> impl IntoElement {
+    let full = move || budget.get().chart_inventory == PerformanceChartInventory::Full;
+    let expanded = signal(false);
+    let can_expand = move || {
+        !full()
+            && (budget.get().details == PerformanceDetailsPresentation::Hidden
+                || model.with(has_supplement))
+    };
+    let more_session = session.clone();
+    let selector_session = session.clone();
+    view()
+        .flex_1()
+        .flex_col()
+        .gap_2()
+        .min_w_0()
+        .min_h_0()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(move || {
+                        model.with(|vm| {
+                            vm.perf_detail.as_ref().map_or_else(
+                                || t("empty.unavailable_title").to_owned(),
+                                |detail| detail.title.clone(),
+                            )
+                        })
+                    })
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(move || theme().foreground),
+                )
+                .child(when(can_expand, move || {
+                    nsh_base::button()
+                        .test_id("nsh-performance-detail-toggle")
+                        .selected(move || expanded.get())
+                        .on_press(move || expanded.set(!expanded.get_untracked()))
+                        .child(
+                            text(move || {
+                                t(if expanded.get() {
+                                    "common.close"
+                                } else {
+                                    "common.details"
+                                })
+                            })
+                            .text_color(move || theme().foreground),
+                        )
+                }))
+                .child(detach_button(session, model, rows, search)),
+        )
+        .child(
+            when(
+                move || can_expand() && expanded.get(),
+                move || {
+                    // On compact frames detail and secondary data take turns with
+                    // the headline, rather than stealing the graph's last pixels.
+                    scroll()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .child(when(
+                            move || budget.get().details == PerformanceDetailsPresentation::Hidden,
+                            move || detail_view(model),
+                        ))
+                        .child(supplement(more_session.clone(), model, rows, search))
+                },
+            )
+            .otherwise(move || {
+                let secondary_session = selector_session.clone();
+                view()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .gap_2()
+                    .flex_col()
+                    .child(gpu_selector(selector_session.clone(), model, rows, search))
+                    .child(plot_view(model, Slot::Headline, move || {
+                        budget.get().vertical.carries_core_stack()
+                    }))
+                    .child(when(
+                        move || full() && model.with(has_supplement),
+                        move || {
+                            scroll().flex_1().min_h_0().min_w_0().child(supplement(
+                                secondary_session.clone(),
+                                model,
+                                rows,
+                                search,
+                            ))
+                        },
+                    ))
+            }),
+        )
+}
+
+fn has_supplement(vm: &ViewModel) -> bool {
+    Slot::Companion.plot(vm).is_some()
+        || match selected_kind(vm) {
+            "cpu" => !vm.per_core_series.is_empty(),
+            "gpu" => !vm.gpu_engine_series.is_empty(),
+            "disk" => true,
+            _ => false,
+        }
+}
+
+fn supplement(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .min_w_0()
+        .w_full()
+        .gap_2()
+        .child(when(
+            move || model.with(|vm| Slot::Companion.plot(vm).is_some()),
+            move || {
+                view()
+                    .flex_col()
+                    .w_full()
+                    .h(px(144.0))
+                    .flex_shrink_0()
+                    .child(
+                        text(move || {
+                            model.with(|vm| {
+                                Slot::Companion.plot(vm).map_or("", |plot| t(plot.label))
+                            })
+                        })
+                        .text_color(move || theme().foreground),
+                    )
+                    .child(plot_view(model, Slot::Companion, || true))
+            },
+        ))
+        .child(per_core_grid(model))
+        .child(gpu_engine_rows(model))
+        .child(partition_panel(model))
+        .child(directory_usage_panel(session.clone(), model, rows, search))
+        .child(smart_button(session, model, rows, search))
+}
+
+fn detach_button(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    let opened = move || model.with(|vm| vm.chart_dialog.is_some());
     when(
-        move || panel_model.get().perf_detail.is_some(),
+        move || opened() || model.with(|vm| detachable(vm).is_some()),
         move || {
-            text(move || {
-                panel_model
-                    .get()
-                    .perf_detail
-                    .as_ref()
-                    .map_or_else(String::new, perf_detail_text)
-            })
-            .w(px(320.0))
-            .text_color(move || theme().foreground)
+            let button_session = session.clone();
+            nsh_base::button()
+                .test_id("nsh-detach-chart")
+                .selected(opened)
+                .on_press(move || {
+                    if opened() {
+                        borrow_session(&button_session).close_chart();
+                    } else if let Some(kind) = model.with_untracked(detachable) {
+                        borrow_session(&button_session).open_chart(kind);
+                    }
+                    publish(&button_session, model, rows, search);
+                })
+                .child(
+                    text(move || {
+                        t(if opened() {
+                            "perf.chart.reattach"
+                        } else {
+                            "perf.chart.detach"
+                        })
+                    })
+                    .text_color(move || theme().foreground),
+                )
         },
     )
 }
 
-fn perf_detail_text(detail: &PerfDetailView) -> String {
-    let mut out = detail.title.clone();
-    if !detail.subtitle.is_empty() {
-        out.push_str(&format!("\n{}", detail.subtitle));
-    }
-    if let Some(vital) = detail.vital.as_ref() {
-        out.push_str(&format!("\n{vital}"));
-    }
-    let missing = missing_value();
-    for row in &detail.stats {
-        out.push_str(&format!(
-            "\n{}: {}",
-            row.label(),
-            row.value().unwrap_or(missing.as_str())
-        ));
-    }
-    for (index, label) in detail.core_labels.iter().enumerate() {
-        out.push_str(&format!("\n{} {}: {label}", t("common.cores"), index + 1));
-    }
-    if let Some(footer) = detail.footer.as_ref() {
-        out.push_str(&format!("\n{footer}"));
-    }
-    out
+fn gpu_selector(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    when(
+        move || model.with(|vm| vm.gpu_metric.is_some()),
+        move || {
+            let press = session.clone();
+            scroll()
+                .test_id("nsh-gpu-metrics")
+                .horizontal()
+                .flex_shrink_0()
+                .min_w_0()
+                .child(view().flex_row().items_center().gap_2().child(each(
+                    move || {
+                        model.with(|vm| {
+                            vm.gpu_metric
+                                .map_or_else(Vec::new, |gpu| gpu.choices.to_vec())
+                        })
+                    },
+                    |choice: &GpuChartMetricChoice| choice.metric.id_stem().to_owned(),
+                    move |item: ReadSignal<GpuChartMetricChoice>, _: ReadSignal<usize>| {
+                        let select = press.clone();
+                        let selected = move || {
+                            matches!(
+                                item.get().state,
+                                GpuChartMetricChoiceState::Selected
+                                    | GpuChartMetricChoiceState::SelectedUnavailable
+                            )
+                        };
+                        let unavailable = move || {
+                            matches!(
+                                item.get().state,
+                                GpuChartMetricChoiceState::Unavailable
+                                    | GpuChartMetricChoiceState::SelectedUnavailable
+                            )
+                        };
+                        nsh_base::button()
+                            .test_id(&format!(
+                                "nsh-gpu-{}",
+                                item.get_untracked().metric.id_stem()
+                            ))
+                            .selected(selected)
+                            .disabled(unavailable)
+                            .on_press(move || {
+                                let metric = item.get_untracked().metric;
+                                let changed =
+                                    borrow_session(&select).select_gpu_chart_metric(metric);
+                                if changed {
+                                    publish(&select, model, rows, search);
+                                }
+                            })
+                            .child(
+                                view()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(move || {
+                                        if selected() {
+                                            theme().secondary
+                                        } else {
+                                            theme().card
+                                        }
+                                    })
+                                    .child(
+                                        text(move || {
+                                            let label = t(item.get().metric.label_key());
+                                            if unavailable() {
+                                                format!("{label} {}", missing_value())
+                                            } else {
+                                                label.to_owned()
+                                            }
+                                        })
+                                        .text_color(
+                                            move || {
+                                                if unavailable() {
+                                                    theme().muted_foreground
+                                                } else {
+                                                    theme().foreground
+                                                }
+                                            },
+                                        ),
+                                    ),
+                            )
+                    },
+                )))
+        },
+    )
+}
+
+fn detail_view(model: Signal<ViewModel>) -> impl IntoElement {
+    view()
+        .flex_col()
+        .min_w_0()
+        .w_full()
+        .gap_2()
+        .p_2()
+        .bg(move || theme().card)
+        .child(
+            text(move || {
+                model.with(|vm| {
+                    vm.perf_detail.as_ref().map_or_else(String::new, |detail| {
+                        let mut heading = detail.title.clone();
+                        if !detail.subtitle.is_empty() {
+                            heading.push('\n');
+                            heading.push_str(&detail.subtitle);
+                        }
+                        heading
+                    })
+                })
+            })
+            .selectable(true)
+            .text_color(move || theme().foreground),
+        )
+        .child(when(
+            move || model.with(|vm| vm.perf_detail.as_ref().is_some_and(|d| d.vital.is_some())),
+            move || {
+                text(move || {
+                    model.with(|vm| {
+                        vm.perf_detail
+                            .as_ref()
+                            .and_then(|d| d.vital.clone())
+                            .unwrap_or_default()
+                    })
+                })
+                .selectable(true)
+                .text_color(move || theme().chart_1)
+            },
+        ))
+        .child(each(
+            move || model.with(|vm| vm.perf_detail.as_ref().map_or_else(Vec::new, stat_lines)),
+            |(index, _, _)| index.to_string(),
+            move |item: ReadSignal<(usize, String, String)>, _: ReadSignal<usize>| {
+                view()
+                    .flex_col()
+                    .min_w_0()
+                    .child(
+                        text(move || item.with(|row| row.1.clone()))
+                            .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        text(move || item.with(|row| row.2.clone()))
+                            .selectable(true)
+                            .text_color(move || theme().foreground),
+                    )
+            },
+        ))
+        .child(
+            text(move || {
+                model.with(|vm| {
+                    vm.perf_detail
+                        .as_ref()
+                        .and_then(|d| d.footer.clone())
+                        .unwrap_or_default()
+                })
+            })
+            .selectable(true)
+            .text_color(move || theme().muted_foreground),
+        )
+}
+
+fn stat_lines(detail: &PerfDetailView) -> Vec<(usize, String, String)> {
+    detail
+        .stats
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            (
+                index,
+                row.label().to_owned(),
+                row.value().map_or_else(missing_value, str::to_owned),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

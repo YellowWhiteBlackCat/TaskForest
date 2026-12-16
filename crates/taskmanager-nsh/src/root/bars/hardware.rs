@@ -10,7 +10,9 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 /// Hardware Copy/Export affordances, visible on the System page's
 /// Hardware section only.
@@ -43,9 +45,10 @@ pub(crate) fn hardware_actions_bar(
                     .child(
                         view()
                             .flex_row()
+                            .flex_wrap()
                             .gap_2()
                             .child(
-                                nsh_base::button()
+                                crate::root::action_button()
                                     .on_press({
                                         let press_session = press_session_outer.clone();
                                         move || {
@@ -68,7 +71,7 @@ pub(crate) fn hardware_actions_bar(
                                     ),
                             )
                             .child(
-                                nsh_base::button()
+                                crate::root::action_button()
                                     .on_press({
                                         let press_session = export_session_outer.clone();
                                         move || {

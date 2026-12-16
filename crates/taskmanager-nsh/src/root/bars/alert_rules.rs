@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{
+use taskmanager_nsh_surface::bridge::{
     AlertRuleRowView, ProcRow, RuleAdjustment, SharedSession, ViewModel, borrow_session,
 };
 
@@ -26,7 +26,7 @@ fn rule_button(
     adjustment: Option<RuleAdjustment>,
     signals: RuleSignals,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = signals.session.clone();
             move || {
@@ -44,7 +44,7 @@ fn rule_button(
 }
 
 fn remove_button(rule_id: String, signals: RuleSignals) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = signals.session.clone();
             move || {
@@ -68,6 +68,7 @@ fn stepper_row(
 ) -> impl IntoElement {
     view()
         .flex_row()
+        .flex_wrap()
         .gap_2()
         .child(text(format!("{}: {value}", t(label_key))).text_color(move || theme().foreground))
         .child(rule_button(
@@ -93,6 +94,7 @@ fn rule_row(row: AlertRuleRowView, signals: RuleSignals) -> impl IntoElement {
     .to_owned();
     let mut controls = view()
         .flex_row()
+        .flex_wrap()
         .gap_2()
         .child(
             text(format!("{} · {}", row.metric_label, row.severity_label))
@@ -175,9 +177,10 @@ pub(crate) fn alert_rules_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -229,7 +232,7 @@ pub(crate) fn alert_rules_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -283,9 +286,10 @@ pub(crate) fn alert_rules_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -307,7 +311,7 @@ pub(crate) fn alert_rules_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_signals.session.clone();
                                     move || {

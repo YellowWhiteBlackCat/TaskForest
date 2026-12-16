@@ -249,6 +249,8 @@ EVIDENCE_SCOPE_PATTERNS = (
     # Feature-coverage declarations (shared contract registry plus every
     # per-frontend adapter) and their tests.
     "crates/*/feature_coverage*",
+    "crates/taskmanager-nsh-surface/tests/*",
+    "crates/taskmanager-nsh/tests/*",
 )
 
 # Frontend -> (cargo package, extra nextest args).
@@ -257,7 +259,8 @@ FRONTEND_PACKAGES = {
     "iced": ("taskmanager-iced", []),
     "tui": ("taskmanager-tui", []),
     "bevy": ("taskmanager-bevy-ui", []),
-    "nsh": ("taskmanager-nsh", []),
+    # NSH desktop anchors cover its renderer and the shared Session owner.
+    "nsh": ("taskmanager-nsh", ["-p", "taskmanager-nsh-surface"]),
 }
 
 

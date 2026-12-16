@@ -300,6 +300,7 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
     // JS/webview runtime parts (pure-Rust root, default-features off).
     let required = [
         "taskmanager-nsh",
+        "taskmanager-nsh-surface",
         "nsh-platform-gpui",
         "nsh-core",
         "nsh-base",
@@ -329,6 +330,9 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
         "webkit6",
         "gtk4",
         "nsh-updater",
+        "nsh-platform-tui",
+        "taskmanager-nsh-tui",
+        "ratatui",
     ];
     // The all-targets dev graph (`--edges all`) also traverses dev edges
     // of dependencies: gpui-fast's own dev graph reaches gpui-pre. The
@@ -349,6 +353,9 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
         "webkit6",
         "gtk4",
         "nsh-updater",
+        "nsh-platform-tui",
+        "taskmanager-nsh-tui",
+        "ratatui",
     ];
 
     for (edges, all_targets) in [("no-dev", false), ("all", true)] {
@@ -371,6 +378,70 @@ fn nsh_frontend_closure_is_gpui_fast_hosted_and_gpui_pre_free() {
                 !closure.contains(package),
                 "NSH {edges} closure reached forbidden package {package}: {closure:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn nsh_surface_has_no_host_and_terminal_never_selects_a_window_backend() {
+    // Ask about each product separately: a workspace build unifies features
+    // and could conceal a terminal-only dependency on an installed toolkit.
+    for (edges, all_targets) in [("no-dev", false), ("all", true)] {
+        for (package, terminal) in [
+            ("taskmanager-nsh-surface", false),
+            ("taskmanager-nsh-tui", true),
+        ] {
+            let Some(closure) = cargo_tree_packages(package, edges, all_targets) else {
+                return;
+            };
+            for required in [
+                "nsh-core",
+                "taskmanager-nsh-surface",
+                "taskmanager-app-host",
+                "taskmanager-application",
+                "taskmanager-shell",
+                "taskmanager-theme",
+                "taskmanager-ui-contract",
+            ] {
+                assert!(
+                    closure.contains(required),
+                    "{package} {edges} lost the shared owner {required}"
+                );
+            }
+            for backend in [
+                "taskmanager-cli",
+                "nsh-engine",
+                "nsh-platform-tui",
+                "ratatui",
+                "crossterm",
+            ] {
+                assert_eq!(
+                    closure.contains(backend),
+                    terminal,
+                    "{package} {edges}: only the terminal host should select {backend}"
+                );
+            }
+            for forbidden in [
+                "taskmanager-nsh",
+                "taskmanager-tui",
+                "taskmanager-gpui",
+                "taskmanager-bevy-ui",
+                "taskmanager-iced",
+                "nsh-platform-gpui",
+                "gpui",
+                "gpui-fast",
+                "gpui-pre",
+                "gtk4",
+                "webkit6",
+                "x11rb",
+                "nsh-updater",
+                "rquickjs",
+            ] {
+                assert!(
+                    !closure.contains(forbidden),
+                    "{package} {edges} reached forbidden host dependency {forbidden}"
+                );
+            }
         }
     }
 }

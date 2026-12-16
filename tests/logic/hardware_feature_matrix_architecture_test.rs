@@ -159,6 +159,8 @@ fn every_native_os_hardware_backend_feature_is_in_the_standard_artifact() {
         "taskmanager-iced",
         "taskmanager-tui",
         "taskmanager-bevy-ui",
+        "taskmanager-nsh",
+        "taskmanager-nsh-tui",
     ];
     let products: Vec<_> = product_names
         .iter()
@@ -317,6 +319,8 @@ fn every_release_composition_edge_rejects_reduced_hardware_profiles() {
         "crates/taskmanager-iced/src/lib.rs",
         "crates/taskmanager-tui/src/lib.rs",
         "crates/taskmanager-bevy-ui/src/lib.rs",
+        "crates/taskmanager-nsh/src/lib.rs",
+        "crates/taskmanager-nsh-tui/src/lib.rs",
         "crates/taskmanager-platform-native/src/lib.rs",
         "crates/taskmanager-platform-linux/src/lib.rs",
         "crates/taskmanager-platform-macos/src/lib.rs",

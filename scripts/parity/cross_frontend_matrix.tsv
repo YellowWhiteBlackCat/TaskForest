@@ -225,7 +225,7 @@ interaction	mc07-tui-skins	tui	P0-MC-07	lib	theme::tests::every_skin_variant_res
 interaction	mc07-tui-capture-visual	tui	P0-MC-07	lib	runtime::seam::tests::capture_marker_records_the_typed_demo_frame_identity	evidence	-	evidence	
 interaction	mc00-nsh-nav-keyboard	nsh	P0-MC-00	lib	bridge::tests::alt_digit_selects_shared_pages	success|keyboard	-	success	
 interaction	mc01-nsh-dynamic-series	nsh	P0-MC-01	lib	bridge::tests::demo_timeline_series_feed_the_performance_canvases	success	-	success	
-interaction	mc02-nsh-disk-series	nsh	P0-MC-02	lib	bridge::tests::sidebar_tests::chart_hover_and_disk_series_project	success	-	success	
+interaction	mc02-nsh-disk-series	nsh	P0-MC-02	lib	bridge::chart::tests::detached_disk_follows_original_generation_and_measured_throughput	success	-	success	
 interaction	mc03-nsh-device-rail	nsh	P0-MC-03	lib	bridge::tests::sidebar_tests::sidebar_devices_follow_categories_overrides_and_order	success|pointer	-	success	
 interaction	mc04-nsh-gpu-series	nsh	P0-MC-04	lib	bridge::tests::census_tests::gpu_series_projects_from_demo_timeline	success	-	success	
 interaction	mc05-nsh-units-bind	nsh	P0-MC-05	lib	bridge::tests::gray_zero_graphs_shows_and_units_bind	success	-	success	

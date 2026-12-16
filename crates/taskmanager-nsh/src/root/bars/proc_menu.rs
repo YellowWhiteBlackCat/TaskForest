@@ -7,10 +7,12 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::{publish, spawn_confirm_dialog};
-use crate::bridge::{PageKind, ProcCopyField, ProcRow, SharedSession, ViewModel, borrow_session};
 #[cfg(target_os = "linux")]
 use taskforest_core::core::process::ProcessSignal;
 use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcCopyField, ProcRow, SharedSession, ViewModel, borrow_session,
+};
 
 /// Applications batch-action button (GPUI process-menu Kill/Suspend/
 /// Resume parity): arms or submits through the shell gate, then
@@ -23,7 +25,7 @@ fn proc_batch_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -49,7 +51,7 @@ fn proc_copy_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -59,8 +61,7 @@ fn proc_copy_button(
                 };
                 match copy_text {
                     None => {
-                        let mut guard = borrow_session(&press_session);
-                        guard.set_proc_action_feedback(Some(
+                        borrow_session(&press_session).set_proc_action_feedback(Some(
                             t("hint.no_process_to_copy").replace("{}", what),
                         ));
                         publish(&press_session, bar_model, bar_rows, bar_search);
@@ -93,7 +94,7 @@ fn proc_batch_history_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -115,8 +116,7 @@ fn proc_batch_history_button(
                         });
                     }
                     Err(error) => {
-                        let mut guard = borrow_session(&press_session);
-                        guard.set_proc_action_feedback(Some(format!(
+                        borrow_session(&press_session).set_proc_action_feedback(Some(format!(
                             "{}: {error}",
                             t("proc.batch_history_export_failed")
                         )));
@@ -139,7 +139,7 @@ fn proc_signal_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = bar_session.clone();
             move || {
@@ -176,7 +176,7 @@ pub(crate) fn proc_action_rows(
                     .flex_row()
                     .gap_2()
                     .child(
-                        nsh_base::button()
+                        crate::root::action_button()
                             .on_press({
                                 let press_session = press_session.clone();
                                 move || {
@@ -193,7 +193,7 @@ pub(crate) fn proc_action_rows(
                             ),
                     )
                     .child(
-                        nsh_base::button()
+                        crate::root::action_button()
                             .on_press({
                                 let press_session = press_session.clone();
                                 move || {
@@ -235,7 +235,7 @@ pub(crate) fn proc_action_rows(
                             .flex_row()
                             .gap_2()
                             .child(
-                                nsh_base::button()
+                                crate::root::action_button()
                                     .on_press({
                                         let press_session = press_session.clone();
                                         move || {

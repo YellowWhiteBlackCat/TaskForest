@@ -1,0 +1,39 @@
+//! The TaskForest NSH host for character-cell terminals.
+
+#![forbid(unsafe_code)]
+
+#[cfg(all(not(debug_assertions), not(feature = "hardware-all")))]
+compile_error!(
+    "release builds require the default `hardware-all` feature; \
+     vendor-specific TaskForest artifacts are not supported"
+);
+
+mod root;
+mod transport;
+
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
+use taskmanager_nsh_surface::snapshot::snapshot_text;
+
+fn run_terminal(app_id: Option<String>, demo: bool) {
+    if let Err(error) = transport::run(app_id, demo) {
+        eprintln!("taskforest-nt: {error}");
+        std::process::exit(1);
+    }
+}
+
+/// Launch the NSH terminal, or let the shared CLI handle a neutral mode.
+pub fn run_cli(binary_name: &'static str) {
+    run(
+        binary_name,
+        FrontendHandlers {
+            host: FrontendHost::Terminal,
+            run_gui: run_terminal,
+            snapshot_text: Some(snapshot_text),
+            capture_window: None,
+        },
+    );
+}
+
+#[cfg(test)]
+#[path = "../tests/gui/terminal_tests.rs"]
+mod tests;

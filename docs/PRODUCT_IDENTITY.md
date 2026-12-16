@@ -8,13 +8,14 @@
 | GPUI | TaskForestG | `io.github.YellowWhiteBlackCat.TaskForestG` |
 | Iced | TaskForestI | `io.github.YellowWhiteBlackCat.TaskForestI` |
 | Bevy | TaskForestB | `io.github.YellowWhiteBlackCat.TaskForestB` |
-| NSH | TaskForestN | `io.github.YellowWhiteBlackCat.TaskForestN` |
+| NSH + GPUI | TaskForestN | `io.github.YellowWhiteBlackCat.TaskForestN` |
+| NSH + TUI | TaskForest | `taskforest-nt`，不注册桌面应用 |
 | TUI | TaskForest | 终端进程，无桌面 app id |
 
 GPUI、Iced、TUI 与 Bevy 四大前端均已全部纳入官方发行包矩阵，享有平等的安装包分发地位
-（提供 DEB、RPM、MSI 官方安装包）。NSH（`TaskForestN`）为 ADR-065 指定的 Tier-1 后继产品，
-在其通过平权审计与发行矩阵验收前不进入官方安装包矩阵。各端独立二进制分别为
-`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`、`taskforest-n`。
+（提供 DEB、RPM、MSI 官方安装包）。NSH（`TaskForestN`）为 ADR-065 指定的 Tier-1 后继产品。
+NSH 桌面版和终端版各自通过平权审计与发行验收后才进入官方安装包矩阵。各端独立二进制分别为
+`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`、`taskforest-n`、`taskforest-nt`。
 
 "已发行四端平权"仅指已发行四端发行物与前端语义同权，不含"跨平台功能对等"，也不表示三个平台具备
 相同的系统级能力。平台能力一律以 typed 结果呈现——要么是可用值，要么是 typed 不可用
@@ -28,7 +29,7 @@ typed 缺席作答（`CapabilityId::EXPECTED_SURFACE`，机制见
 ## 程序与兼容名称
 
 仓库和 crate 仍使用 `taskmanager` / `taskmanager-*` 内部名称，以保持配置、包和升级兼容。
-Linux 发行包安装已发行各前端对应的可执行文件（`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`；`taskforest-n` 在验收前只以开发构建存在）；兼容 CLI 名称为 `taskmanager`。
+Linux 发行包安装已发行各前端对应的可执行文件（`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`；`taskforest-n` 和 `taskforest-nt` 在验收前只以开发构建存在）；兼容 CLI 名称为 `taskmanager`。
 
 公开安装与产品说明只使用上表中的 TaskForest 标识；兼容名称只保留在必要的内部实现边界。
 

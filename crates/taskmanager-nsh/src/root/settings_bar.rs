@@ -6,7 +6,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{ProcRow, Session, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{ProcRow, Session, SharedSession, ViewModel, borrow_session};
 
 /// One settings axis button: press runs the bridge action through the
 /// shared session and republishes (the existing buttons' pattern).
@@ -18,7 +18,7 @@ fn axis_button(
     label_key: &'static str,
     action: fn(&mut Session),
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press(move || {
             {
                 let mut guard = borrow_session(&bar_session);
@@ -136,10 +136,10 @@ pub(super) fn settings_bar(
                 )
                 .child(
                     view()
-                        .flex_row()
+                        .flex_row().flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = skin_session.clone();
                                     move || {
@@ -155,7 +155,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = fontui_session.clone();
                                     move || {
@@ -177,7 +177,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = fontmono_session.clone();
                                     move || {
@@ -199,7 +199,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = size_session.clone();
                                     move || {
@@ -216,7 +216,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = density_session.clone();
                                     move || {
@@ -238,7 +238,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = motion_session.clone();
                                     move || {
@@ -260,7 +260,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = rendering_session.clone();
                                     move || {
@@ -282,7 +282,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = setup_session.clone();
                                     move || {
@@ -304,7 +304,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = lang_session.clone();
                                     move || {
@@ -321,7 +321,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = hist_session.clone();
                                     move || {
@@ -338,7 +338,7 @@ pub(super) fn settings_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {
@@ -372,7 +372,7 @@ pub(super) fn settings_bar(
                 .child(text(shortcuts_line()).text_color(move || theme().foreground))
                 .child(
                     view()
-                        .flex_row()
+                        .flex_row().flex_wrap()
                         .gap_2()
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.mode", Session::cycle_mode))
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.high_contrast", Session::toggle_high_contrast))
@@ -386,7 +386,7 @@ pub(super) fn settings_bar(
                 )
                 .child(
                     view()
-                        .flex_row()
+                        .flex_row().flex_wrap()
                         .gap_2()
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.show_cpu", Session::toggle_show_cpu))
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.show_memory", Session::toggle_show_memory))
@@ -404,7 +404,7 @@ pub(super) fn settings_bar(
                 )
                 .child(
                     view()
-                        .flex_row()
+                        .flex_row().flex_wrap()
                         .gap_2()
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.memory_usage_unit", Session::toggle_memory_use_bytes))
                         .child(axis_button(bar_session.clone(), bar_model, bar_rows, bar_search, "settings.memory_usage_base", Session::toggle_memory_use_base2))
@@ -526,7 +526,7 @@ fn privilege_rows(
             .text_color(move || theme().foreground),
         )
         .child(
-            view().flex_row().gap_2().children(
+            view().flex_row().flex_wrap().gap_2().children(
                 shown_model
                     .get()
                     .settings
@@ -542,7 +542,7 @@ fn privilege_rows(
                             t("settings.privileges_authorize"),
                             t(row.label_key)
                         );
-                        nsh_base::button()
+                        crate::root::action_button()
                             .on_press(move || {
                                 {
                                     let mut guard = borrow_session(&press_session);

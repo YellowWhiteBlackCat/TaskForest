@@ -4,12 +4,31 @@
 //! through the shared shell/platform seams only.
 
 use nsh_base::theme;
+use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskmanager_application::i18n::t;
 
-use super::publish;
-use crate::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
+use super::{CompositionState, publish};
+
+use taskmanager_nsh_surface::bridge::{ProcRow, Session, SharedSession, ViewModel, borrow_session};
+
+fn draft_input() -> Input {
+    let ime = use_context::<CompositionState>();
+    let reset = move || {
+        if let Some(state) = ime {
+            state.0.set(false);
+        }
+    };
+    cleanup(reset);
+    nsh_base::input()
+        .on_composition_change(move |event: &Composition| {
+            if let Some(state) = ime {
+                state.0.set(event.composing);
+            }
+        })
+        .on_blur(reset)
+}
 
 pub(super) fn run_task_bar(
     bar_session: SharedSession,
@@ -34,8 +53,9 @@ pub(super) fn run_task_bar(
                 .flex_col()
                 .gap_2()
                 .child(
-                    nsh_base::input()
+                    draft_input()
                         .value(draft)
+                        .test_id("nsh-run-draft")
                         .placeholder(t("search.run_command"))
                         .on_change({
                             let input_session = input_session.clone();
@@ -53,7 +73,7 @@ pub(super) fn run_task_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = run_session.clone();
                                     move || {
@@ -69,7 +89,7 @@ pub(super) fn run_task_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = cancel_session.clone();
                                     move || {
@@ -121,8 +141,9 @@ pub(super) fn affinity_bar(
                         .text_color(move || theme().foreground),
                 )
                 .child(
-                    nsh_base::input()
+                    draft_input()
                         .value(draft)
+                        .test_id("nsh-affinity-draft")
                         .placeholder(t("proc.affinity_mask"))
                         .on_change({
                             let input_session = input_session.clone();
@@ -136,7 +157,7 @@ pub(super) fn affinity_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = apply_session.clone();
                                     move || {
@@ -157,7 +178,7 @@ pub(super) fn affinity_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {
@@ -182,89 +203,88 @@ pub(super) fn affinity_bar(
     })
 }
 
-pub(super) fn dialog_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    when(move || bar_model.get().overlay.is_some(), {
-        let shown_model = bar_model;
-        let confirm_session = bar_session.clone();
-        let confirm_model = bar_model;
-        let confirm_rows = bar_rows;
-        let confirm_search = bar_search;
-        let cancel_session = bar_session.clone();
-        let cancel_model = bar_model;
-        let cancel_rows = bar_rows;
-        let cancel_search = bar_search;
-        move || {
+/// Scroll only the explanation. The safe action is first in focus order
+/// and both controls remain available even for a long batch confirmation.
+pub(super) fn dialog_bar(ui: super::ShellUi) -> impl IntoElement {
+    let model = ui.model;
+    let frame = ui.frame;
+    let cancel = ui.clone();
+    view()
+        .test_id("nsh-confirmation")
+        .flex_1()
+        .min_h_0()
+        .p(move || px(frame.get().layout.page_padding))
+        .child(
             view()
-                .flex_col()
-                .gap_2()
+                .flex_1()
+                .min_h_0()
+                .gap_3()
+                .p(move || px(frame.get().layout.page_padding))
+                .bg(move || theme().card)
+                .rounded(move || theme().radius)
                 .child(
                     text(move || {
-                        shown_model.get().overlay.map_or_else(String::new, |info| {
-                            format!("{}\n{}", info.title, info.body)
+                        model.with(|vm| {
+                            vm.overlay
+                                .as_ref()
+                                .map_or_else(String::new, |info| info.title.clone())
                         })
                     })
+                    .test_id("nsh-confirm-title")
+                    .number_of_lines(2u32)
+                    .text_size(move || px(frame.get().size.section_title_font_size().0))
                     .text_color(move || theme().foreground),
+                )
+                .child(
+                    scroll()
+                        .test_id("nsh-confirm-body")
+                        .flex_1()
+                        .min_h_0()
+                        .child(
+                            text(move || {
+                                model.with(|vm| {
+                                    vm.overlay
+                                        .as_ref()
+                                        .map_or_else(String::new, |info| info.body.clone())
+                                })
+                            })
+                            .selectable(true)
+                            .text_color(move || theme().foreground),
+                        ),
                 )
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
+                        .justify_end()
                         .gap_2()
                         .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = confirm_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.confirm_overlay();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            confirm_model,
-                                            confirm_rows,
-                                            confirm_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(move || {
-                                        confirm_model
-                                            .get()
-                                            .overlay
-                                            .map_or_else(String::new, |info| info.confirm_label)
-                                    })
-                                    .text_color(move || theme().foreground),
-                                ),
-                        )
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = cancel_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.dismiss_overlay();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            cancel_model,
-                                            cancel_rows,
-                                            cancel_search,
-                                        );
-                                    }
-                                })
+                            super::action_button()
+                                .test_id("nsh-cancel")
+                                .on_press(move || cancel.dispatch(Session::dismiss_overlay))
                                 .child(
                                     text(t("common.cancel")).text_color(move || theme().foreground),
                                 ),
+                        )
+                        .child(
+                            super::action_button()
+                                .test_id("nsh-confirm")
+                                .border_1()
+                                .border_color(move || theme().destructive)
+                                .on_press(move || ui.dispatch(Session::confirm_overlay))
+                                .child(
+                                    text(move || {
+                                        model.with(|vm| {
+                                            vm.overlay.as_ref().map_or_else(String::new, |info| {
+                                                info.confirm_label.clone()
+                                            })
+                                        })
+                                    })
+                                    .text_color(move || theme().destructive),
+                                ),
                         ),
-                )
-        }
-    })
+                ),
+        )
 }
 
 pub(super) fn diagnostic_bar(
@@ -296,7 +316,7 @@ pub(super) fn diagnostic_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = export_session.clone();
                                     move || {
@@ -318,7 +338,7 @@ pub(super) fn diagnostic_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {
@@ -376,7 +396,7 @@ pub(super) fn first_run_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = run_session.clone();
                                     move || {
@@ -393,7 +413,7 @@ pub(super) fn first_run_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = revert_session.clone();
                                     move || {
@@ -415,7 +435,7 @@ pub(super) fn first_run_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {

@@ -1,22 +1,19 @@
-//! Applications process rows of the NSH root.
-//!
-//! Each row is a flex line aligned to the resolved column band: the
-//! selection marker, one fixed-width cell per visible contract column
-//! (numeric cells right-aligned like GPUI's), and the CPU trend span
-//! after the CPU cell. Cell text comes pre-formatted from the bridge
-//! (`RowCellText` parity); the whole row selects on press.
+//! Recycled process rows. Keep a press tied to what was displayed when
+//! it began, even if an incoming sample reorders or reuses this slot.
 
 use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
+use taskmanager_nsh_surface::bridge::columns::{
+    COLUMN_GAP, CPU_TOKEN, NAME_TOKEN, SELECTION_WIDTH, TREND_WIDTH,
+};
+use taskmanager_nsh_surface::bridge::{ColView, ProcRow, ProcessPick};
 
-use super::publish;
-use crate::bridge::columns::{CPU_TOKEN, NAME_TOKEN};
-use crate::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
+use super::table::Table;
 
 fn cell_value(row: &ProcRow, token: &'static str) -> String {
     if token == NAME_TOKEN {
-        return row.name.chars().take(28).collect();
+        return row.name.clone();
     }
     row.cells
         .iter()
@@ -24,73 +21,149 @@ fn cell_value(row: &ProcRow, token: &'static str) -> String {
         .map_or_else(|| "—".to_owned(), |(_, value)| value.clone())
 }
 
-pub(super) fn proc_row(
-    row_session: SharedSession,
-    row_model: Signal<ViewModel>,
-    row_rows: Signal<Vec<ProcRow>>,
-    row_search: Signal<String>,
-    item: ReadSignal<ProcRow>,
-    index: ReadSignal<usize>,
-) -> impl IntoElement {
-    let press_session = row_session.clone();
-    let columns = row_model.get().columns;
-    let mut cells: Vec<AnyElement> = vec![
-        text(move || {
-            if row_model.get().selected_pid == Some(item.get().pid) {
-                "▸"
-            } else {
-                " "
-            }
+fn cell(
+    item: Memo<Option<ProcRow>>,
+    column: ReadSignal<ColView>,
+    gray_zero: Memo<bool>,
+) -> Vec<AnyElement> {
+    // Token and alignment are immutable for the lifetime of this keyed
+    // column. Widths, readings and zero treatment remain live bindings.
+    let (token, numeric) = column.with_untracked(|col| (col.token, col.numeric));
+    let mut value = text(move || {
+        item.with(|row| {
+            row.as_ref()
+                .map_or_else(String::new, |row| cell_value(row, token))
         })
-        .w(px(18.0))
-        .text_color(move || theme().foreground)
-        .into_element(),
-    ];
-    for column in &columns {
-        let token = column.token;
-        let cell_item = item;
+    })
+    .w(move || px(column.with(|col| col.width)))
+    .flex_none()
+    .truncate()
+    .text_color(move || {
         let dimmed = token != NAME_TOKEN
-            && row_model.get().gray_zero_values
-            && item
-                .get()
-                .zero
-                .iter()
-                .zip(item.get().cells.iter())
-                .any(|(zero, (cell_token, _))| *zero && *cell_token == token);
-        let mut cell = text(move || cell_value(&cell_item.get(), token))
-            .w(px(column.width))
-            .text_color(move || {
-                if dimmed {
-                    theme().muted_foreground
-                } else {
-                    theme().foreground
-                }
+            && gray_zero.get()
+            && item.with(|row| {
+                row.as_ref().is_some_and(|row| {
+                    row.zero
+                        .iter()
+                        .zip(&row.cells)
+                        .any(|(zero, (cell_token, _))| *zero && *cell_token == token)
+                })
             });
-        if column.numeric {
-            cell = cell.text_right();
+        if dimmed {
+            theme().muted_foreground
+        } else {
+            theme().foreground
         }
-        cells.push(cell.into_element());
-        if token == CPU_TOKEN {
-            let spark_item = item;
-            cells.push(
-                text(move || spark_item.get().spark.clone())
-                    .w(px(56.0))
-                    .text_color(move || theme().foreground)
-                    .into_element(),
-            );
-        }
+    });
+    if numeric {
+        value = value.tabular_nums().text_right();
     }
+    let mut cells = vec![value.into_element()];
+    if token == CPU_TOKEN {
+        cells.push(
+            text(move || {
+                item.with(|row| {
+                    row.as_ref()
+                        .map_or_else(String::new, |row| row.spark.clone())
+                })
+            })
+            .w(px(TREND_WIDTH))
+            .flex_none()
+            .truncate()
+            .text_color(move || theme().foreground)
+            .into_element(),
+        );
+    }
+    cells
+}
+
+pub(super) fn proc_row(table: Table, at: Position) -> impl IntoElement {
+    let ui = table.ui;
+    let context = ui.clone();
+    let rows = ui.rows;
+    let frame = ui.frame;
+    let item = computed(move || rows.with(|rows| rows.get(at.index()).cloned()));
+    let pressed = stored(None::<ProcRow>);
+    let selected = computed(move || {
+        item.with(|row| row.as_ref().is_some_and(|row| row.marked || row.focused))
+    });
     view()
+        .test_id("nsh-process-row")
+        .role(AccessibilityRole::Row)
+        .accessibility_state(move || AccessibilityState {
+            selected: selected.get(),
+            disabled: item.with(|row| row.as_ref().is_none_or(|row| row.anchor.is_none())),
+            ..AccessibilityState::default()
+        })
         .flex_row()
         .items_center()
-        .gap_2()
-        .on_press(move || {
-            let at = index.get();
-            {
-                let mut guard = borrow_session(&press_session);
-                guard.select_row(at);
+        .h(move || px(frame.get().row))
+        .gap(px(COLUMN_GAP))
+        .bg(move || {
+            if selected.get() {
+                theme().secondary
+            } else {
+                theme().card
             }
-            publish(&press_session, row_model, row_rows, row_search);
         })
-        .children(cells)
+        .hover(|s| s.bg(move || theme().muted))
+        .on_press_down(move |_: &PressEvent| {
+            pressed.replace(item.get_untracked());
+        })
+        .on_context_menu(move |_: &ContextMenuEvent| {
+            let Some(row) = item.get_untracked() else {
+                return;
+            };
+            let mut accepted = false;
+            context.dispatch(|session| {
+                accepted = session.pick_process_row(&row, ProcessPick::Context);
+            });
+            if accepted {
+                context.expanded.set(true);
+            }
+        })
+        .on_press(move |event: &PressEvent| {
+            let row = if event.clicks == 0 {
+                // Keyboard and accessibility activations have no press-down.
+                item.get_untracked()
+            } else {
+                pressed.replace(None)
+            };
+            let Some(row) = row else {
+                return;
+            };
+            let pick = if event.modifiers.shift {
+                ProcessPick::Extend
+            } else if event.modifiers.ctrl || event.modifiers.cmd {
+                ProcessPick::Toggle
+            } else {
+                ProcessPick::Single
+            };
+            ui.dispatch(|session| {
+                if session.pick_process_row(&row, pick)
+                    && event.clicks == 2
+                    && row.focused
+                    && pick == ProcessPick::Single
+                {
+                    session.open_properties();
+                }
+            });
+        })
+        .child(
+            text(move || {
+                item.with(|row| match row {
+                    Some(row) if row.focused => "▸",
+                    Some(row) if row.marked => "✓",
+                    _ => "",
+                })
+            })
+            .w(px(SELECTION_WIDTH))
+            .flex_none()
+            .text_color(move || theme().primary),
+        )
+        .child(each(
+            table.columns,
+            |col: &ColView| col.token,
+            move |column, _| cell(item, column, table.gray_zero),
+        ))
 }

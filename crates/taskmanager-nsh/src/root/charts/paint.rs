@@ -1,165 +1,154 @@
-//! Performance chart painters: gap-aware polyline strokes, dual-lane
-//! headlines (solid primary / dashed secondary / dotted aggregate),
-//! and the shared hover marker readout.
+//! One chart grid for paint and pointer resolution. Positions are stored
+//! as offsets from the right so shorter lanes and growing windows line up.
 
 use nsh_core::SvgPaint;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
+use taskmanager_shell::presentation::{ChartSlots, finite_max_floored};
 use zhuge_ui_core::value::interval_fraction;
 
-/// Performance canvas size in points (fixed chart viewport).
-pub(super) const CHART_W: f32 = 560.0;
-pub(super) const CHART_H: f32 = 120.0;
-
-/// Mini-chart viewport for per-core / GPU-engine cells.
-pub(super) const MINI_CHART_W: f32 = 260.0;
-pub(super) const MINI_CHART_H: f32 = 48.0;
-
-fn series_top(samples: &[f32], peak: f32) -> f32 {
-    if peak > 0.0 {
-        peak
-    } else {
-        samples.iter().copied().fold(0.0_f32, f32::max)
-    }
-}
-
-/// Append one gap-aware polyline path to `drawing` (NaN samples lift
-/// the pen, never a fabricated segment).
-fn append_series_path(
-    drawing: Painter,
-    samples: &[f32],
-    peak: f32,
-    width: f32,
-    height: f32,
-) -> Painter {
-    let top = series_top(samples, peak);
-    let mut drawing = drawing.begin_path();
-    if samples.len() >= 2 {
-        let step = width / (samples.len() - 1) as f32;
-        let mut pen_down = false;
-        for (index, sample) in samples.iter().enumerate() {
-            if !sample.is_finite() {
-                pen_down = false;
-                continue;
-            }
-            let x = index as f32 * step;
-            let level = interval_fraction(*sample, 0.0, top, 0.0);
-            let y = height * (1.0 - level);
-            drawing = if pen_down {
-                drawing.line_to(x, y)
-            } else {
-                pen_down = true;
-                drawing.move_to(x, y)
-            };
-        }
-    }
-    drawing
-}
-
-/// Stroke one timeline series as a polyline across the chart
-/// viewport. The stroke paint follows the canvas view's text color
-/// (the bound chart token), so appearance switches need no redraw.
-pub(super) fn draw_series(samples: &[f32], peak: f32, width: f32, height: f32) -> Painter {
-    append_series_path(Painter::new(), samples, peak, width, height)
-        .stroke_style_from_view(SvgPaint::CurrentColor)
-        .line_width(2.0)
-        .stroke()
-}
-
-/// Map a pointer x position inside a chart viewport to the nearest
-/// sample index. Out-of-range positions clamp to the ends; fewer than
-/// two samples have nothing to hover.
-pub(super) fn hover_index(x: f32, width: f32, len: usize) -> Option<usize> {
-    if len < 2 || width <= 0.0 || !x.is_finite() {
-        return None;
-    }
-    let fraction = interval_fraction(x, 0.0, width, 0.0);
-    Some(((fraction * (len - 1) as f32).round() as usize).min(len - 1))
-}
-
-fn paint_hover_marker(
-    drawing: Painter,
-    samples: &[f32],
-    peak: f32,
-    width: f32,
-    height: f32,
-    hover: Option<usize>,
-    readout: Option<&str>,
-) -> Painter {
-    let Some(index) = hover.filter(|index| *index < samples.len() && samples.len() >= 2) else {
-        return drawing;
-    };
-    let top = series_top(samples, peak);
-    let step = width / (samples.len() - 1) as f32;
-    let x = index as f32 * step;
-    let y = height * (1.0 - interval_fraction(samples[index], 0.0, top, 0.0));
-    let mut drawing = drawing.fill_style_from_view(SvgPaint::CurrentColor);
-    drawing = drawing.fill_rect(x - 0.5, 0.0, 1.0, height);
-    drawing = drawing.fill_rect(x - 2.5, y - 2.5, 5.0, 5.0);
-    if let Some(text) = readout {
-        let text_x = (x + 6.0).min((width - 90.0).max(0.0));
-        drawing = drawing.fill_text(text, text_x, 14.0);
-    }
-    drawing
-}
-
-/// Draw a series plus, when a hover sample is active, a vertical
-/// marker line and point at that sample (GPUI graph crosshair parity
-/// in NSH painter form).
-pub(super) fn draw_series_with_hover(
-    samples: &[f32],
-    peak: f32,
-    width: f32,
-    height: f32,
-    hover: Option<usize>,
-    readout: Option<&str>,
-) -> Painter {
-    let drawing = draw_series(samples, peak, width, height);
-    paint_hover_marker(drawing, samples, peak, width, height, hover, readout)
-}
-
-/// Draw GPUI's dual-headline lanes over one shared peak: aggregate
-/// dotted-thin underneath, secondary dashed, primary solid on top,
-/// then the shared hover marker/readout.
-pub(super) struct DualLanes<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct Traces<'a> {
     pub(super) primary: &'a [f32],
     pub(super) secondary: &'a [f32],
     pub(super) aggregate: &'a [f32],
 }
 
-pub(super) fn draw_dual_series_with_hover(
-    lanes: DualLanes<'_>,
-    peak: f32,
-    width: f32,
-    height: f32,
-    hover: Option<usize>,
-    readout: Option<&str>,
-) -> Painter {
-    let DualLanes {
-        primary,
-        secondary,
-        aggregate,
-    } = lanes;
-    let mut drawing = Painter::new();
-    drawing = append_series_path(drawing, aggregate, peak, width, height)
-        .stroke_style_from_view(SvgPaint::CurrentColor)
-        .line_width(1.0)
-        .line_dash(&[px(2.0), px(3.0)])
-        .stroke();
-    drawing = append_series_path(drawing, secondary, peak, width, height)
-        .stroke_style_from_view(SvgPaint::CurrentColor)
-        .line_width(1.5)
-        .line_dash(&[px(6.0), px(4.0)])
-        .stroke();
-    drawing = append_series_path(drawing, primary, peak, width, height)
-        .stroke_style_from_view(SvgPaint::CurrentColor)
-        .line_width(2.5)
-        .stroke();
-    // Marker tracks the primary lane when it has a point at the hover
-    // index; a gap there falls back to the secondary lane's height.
-    let marker_samples = match hover {
-        Some(index) if primary.get(index).is_some_and(|value| value.is_finite()) => primary,
-        _ => secondary,
-    };
-    paint_hover_marker(drawing, marker_samples, peak, width, height, hover, readout)
+impl<'a> Traces<'a> {
+    pub(super) const fn single(samples: &'a [f32]) -> Self {
+        Self {
+            primary: samples,
+            secondary: &[],
+            aggregate: &[],
+        }
+    }
+
+    fn len(self) -> usize {
+        self.primary
+            .len()
+            .max(self.secondary.len())
+            .max(self.aggregate.len())
+    }
+
+    /// An empty ring has not reported yet. A nonempty ring containing
+    /// only gaps has already reported that no measurement is available.
+    pub(super) fn status_key(self) -> Option<&'static str> {
+        let finite = self
+            .primary
+            .iter()
+            .chain(self.secondary)
+            .chain(self.aggregate)
+            .filter(|sample| sample.is_finite())
+            .take(2)
+            .count();
+        match finite {
+            0 if self.len() > 0 => Some("dashboard.unavailable"),
+            0 | 1 => Some("common.collecting_telemetry"),
+            _ => None,
+        }
+    }
+
+    pub(super) fn at(self, offset: usize) -> [Option<f32>; 3] {
+        [self.primary, self.secondary, self.aggregate].map(|samples| {
+            let index = samples.len().checked_sub(offset.saturating_add(1))?;
+            samples
+                .get(index)
+                .copied()
+                .filter(|sample| sample.is_finite())
+        })
+    }
+
+    pub(super) fn offset_at(self, x: f32, width: f32, capacity: usize) -> Option<usize> {
+        let count = self.len();
+        let index = ChartSlots::new(count, capacity, width).index_at(x)?;
+        Some(count - 1 - index)
+    }
+
+    pub(super) fn draw(
+        self,
+        peak: f32,
+        width: f32,
+        height: f32,
+        capacity: usize,
+        hover: Option<usize>,
+    ) -> Painter {
+        let count = self.len();
+        if count == 0 || !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0
+        {
+            return Painter::new();
+        }
+        let top = if peak.is_finite() && peak > 0.0 {
+            peak
+        } else {
+            finite_max_floored(1.0, self.primary)
+        };
+        let y = |value| height * (1.0 - interval_fraction(value, 0.0, top, 0.0));
+        let point = |drawing: Painter, x: f32, value, diameter: f32| {
+            let side = diameter.min(width).min(height);
+            drawing.fill_rect(
+                (x - side / 2.0).clamp(0.0, width - side),
+                (y(value) - side / 2.0).clamp(0.0, height - side),
+                side,
+                side,
+            )
+        };
+        let mut drawing = Painter::new()
+            .stroke_style_from_view(SvgPaint::CurrentColor)
+            .fill_style_from_view(SvgPaint::CurrentColor);
+        let dotted = [px(2.0), px(3.0)];
+        let dashed = [px(6.0), px(4.0)];
+        // Dash is canvas state, not path state: explicitly return to solid.
+        for (samples, weight, dash) in [
+            (self.aggregate, 1.0, dotted.as_slice()),
+            (self.secondary, 1.5, dashed.as_slice()),
+            (self.primary, 2.0, &[][..]),
+        ] {
+            if samples.is_empty() {
+                continue;
+            }
+            let slots = ChartSlots::new(samples.len(), capacity.max(count), width);
+            drawing = drawing.begin_path().line_width(weight).line_dash(dash);
+            let mut pen_down = false;
+            for (index, &sample) in samples.iter().enumerate() {
+                if !sample.is_finite() {
+                    pen_down = false;
+                    continue;
+                }
+                let x = slots.x(index);
+                if pen_down {
+                    drawing = drawing.line_to(x, y(sample));
+                } else if samples.get(index + 1).is_some_and(|next| next.is_finite()) {
+                    drawing = drawing.move_to(x, y(sample));
+                } else {
+                    // A single reading (including a genuine zero) has no
+                    // segment. Give it a visible point without filling a gap.
+                    drawing = point(drawing, x, sample, 3.0);
+                }
+                pen_down = true;
+            }
+            drawing = drawing.stroke();
+        }
+        let Some(offset) = hover.filter(|offset| *offset < count) else {
+            return drawing;
+        };
+        let values = self.at(offset);
+        if values.iter().all(Option::is_none) {
+            return drawing;
+        }
+        let x = ChartSlots::new(count, capacity, width).x(count - 1 - offset);
+        let rule = 1.0_f32.min(width);
+        drawing = drawing
+            .global_alpha(0.5)
+            .fill_rect((x - rule / 2.0).clamp(0.0, width - rule), 0.0, rule, height)
+            .global_alpha(1.0);
+        for value in values.into_iter().flatten() {
+            drawing = point(drawing, x, value, 5.0);
+        }
+        drawing
+    }
+}
+
+/// The dashboard has already chosen its complete time span.
+pub(super) fn draw_series(samples: &[f32], peak: f32, width: f32, height: f32) -> Painter {
+    Traces::single(samples).draw(peak, width, height, samples.len(), None)
 }

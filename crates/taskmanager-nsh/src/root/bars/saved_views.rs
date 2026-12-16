@@ -8,7 +8,9 @@ use taskmanager_application::i18n::t;
 use taskmanager_shell::saved_views::SavedViewTransferFeedback;
 
 use super::publish;
-use crate::bridge::{ProcRow, SavedViewRowView, SharedSession, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    ProcRow, SavedViewRowView, SharedSession, ViewModel, borrow_session,
+};
 
 /// The four bar signals every control republishes through.
 #[derive(Clone)]
@@ -22,8 +24,8 @@ struct ViewSignals {
 fn preset_row(row: SavedViewRowView, signals: ViewSignals) -> impl IntoElement {
     let id = row.id;
     let apply_signals = signals.clone();
-    let mut controls = view().flex_row().gap_2().child(
-        nsh_base::button()
+    let mut controls = view().flex_row().flex_wrap().gap_2().child(
+        crate::root::action_button()
             .on_press({
                 let press_session = apply_signals.session.clone();
                 move || {
@@ -43,7 +45,7 @@ fn preset_row(row: SavedViewRowView, signals: ViewSignals) -> impl IntoElement {
     );
     if !row.built_in {
         controls = controls.child(
-            nsh_base::button()
+            crate::root::action_button()
                 .on_press({
                     let press_session = signals.session.clone();
                     move || {
@@ -92,9 +94,10 @@ pub(crate) fn saved_views_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = action_signals.session.clone();
                                     move || {
@@ -116,7 +119,7 @@ pub(crate) fn saved_views_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = action_signals.session.clone();
                                     move || {
@@ -150,7 +153,7 @@ pub(crate) fn saved_views_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = action_signals.session.clone();
                                     move || {
@@ -248,7 +251,7 @@ pub(crate) fn saved_views_bar(
                     },
                 ))
                 .child(
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = close_signals.session.clone();
                             move || {

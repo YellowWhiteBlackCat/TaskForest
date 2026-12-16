@@ -1,0 +1,90 @@
+# taskmanager-nsh-tui
+
+## Role
+
+`taskforest-nt` is TaskForest's NSH terminal product. It runs a Rust NSH
+component on the official `nsh-platform-tui` backend. It does not start
+GPUI and does not replace or wrap the original `taskforest-t`.
+
+From the workspace root:
+
+```bash
+# Interactive demo, no collector or host actions
+cargo run --locked -p taskmanager-nsh-tui -- --demo
+# Live monitor in a real terminal
+cargo run --locked -p taskmanager-nsh-tui
+# Reproducible text frame, also works with redirected output
+cargo run --locked -p taskmanager-nsh-tui -- --snapshot 80 24
+```
+
+## Boundary
+
+The [shared NSH surface](../taskmanager-nsh-surface/README.md) owns
+`Session`, the projected rows, action requests, and bounded text and hit
+planning. The NSH desktop and terminal products use the same demo, shell,
+live app-host and snapshot renderer. This crate owns the cell-scale NSH
+root, input bindings and terminal lifetime. Ratatui supplies the grid;
+Crossterm supplies input and terminal modes. The official NSH `AppView` and
+`run_app` own painting, input dispatch, resize and idle deadlines.
+The UI drains a live session once a second, not on every draw.
+
+## Contract and verification
+
+Both stdin and stdout must be terminals for interactive use. Linux does
+not require a Wayland session. Raw mode, mouse capture, bracketed paste,
+focus reporting and the alternate screen are scoped to the interactive
+run. Set `NO_COLOR=1` for monochrome output. The shared CLI's
+`--snapshot [W H]` is the demo body rather than an ANSI recording of the
+interactive tab and command bars.
+
+| Input | Behavior |
+| --- | --- |
+| Alt+1…7, Tab / Shift+Tab, ← / → | Performance, Apps, Services, System, Startup, Users, History. Click a tab to select it. |
+| ↑ / ↓, wheel, Home / End | Select a row, device or System section. Click a listed item to select it. |
+| PgUp / PgDn | Page through a list or scroll the details document. Device and System headings stay fixed. |
+| / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
+| s / Shift+S | Cycle the Apps sort column or reverse the direction. |
+| f | Cycle the status filter on Apps, Services or Startup. |
+| Ctrl/Cmd-click, Shift-click | Toggle or extend a process selection if the terminal reports modifiers. |
+| Enter | Open process properties or service details; on Performance or System advance to the next device or section. |
+| Esc | Close a detail panel or cancel a pending action. |
+| g | Cycle available chart metrics on a selected GPU. |
+| F5 | Request a refresh. In service details, refresh logs; f/p/l/t change follow, pause, level and time. |
+| F9 | Review ending selected processes (also Delete), changing a startup entry, or a Services / Users action. |
+| q, Ctrl+C | Quit outside text editing and pending confirmations; Ctrl+C always exits, including from an input. |
+
+On Services and Users, F9 opens an action selector in the footer only for
+an identified target. Use ← / → to choose and Enter to request a separate
+confirmation. Only **y** on a fully displayed confirmation goes through
+the shared confirmation gate. If the target or actions cannot fit, cancel
+with Esc or enlarge the terminal. No service, startup, session or process
+control is submitted by this product directly.
+
+While the first complete telemetry frame is pending, the title explains
+a delay after five seconds. After fifteen seconds, F5 on Performance
+retries the dashboard collection without reporting partial observations
+as current values. Other inventory pages keep their own refresh targets.
+
+Small screens progressively omit labels, secondary hints and columns.
+This is not a graphical window capture: charts use compact text and
+history glyphs. Detached windows, desktop settings and OS tray integration
+are not terminal features. Local terminal shortcuts can take precedence
+over Alt or mouse modifiers.
+
+```bash
+cargo nextest run --locked -p taskmanager-nsh-tui -p taskmanager-nsh-surface -j 4
+cargo tree --locked -p taskmanager-nsh-tui --edges no-dev
+```
+
+The in-memory tests mount the production NSH component and route actual
+terminal events on a Ratatui test backend. They require neither a
+compositor nor a controlling terminal.
+
+## Module map
+
+- `src/main.rs`, `src/lib.rs`: product entry and [CLI handlers](../taskmanager-cli/docs/MODES_AND_HANDLERS.md).
+- `src/transport.rs`: terminal installation, restoration and event translation.
+- `src/root.rs`: session, signals, viewport budgeting and stable row hit keys.
+- `src/root/chrome.rs`: localized route tabs, controlled search input, hints and confirmation key.
+- `src/root/controls.rs`, `src/root/menu.rs`: page navigation, detail scrolling and action review.
+- `tests/gui/terminal_tests.rs`: real NSH terminal interaction tests on an in-memory backend.

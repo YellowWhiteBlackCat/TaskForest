@@ -2,8 +2,8 @@
 //!
 //! The GPUI host serves NSH: `nsh-platform-gpui` runs a GPUI Fast
 //! application whose window renders this crate's Rust root component.
-//! The root binds the shared snapshot summary collected through the
-//! app-host seam; the shared CLI harness (`taskmanager-cli`, ADR-051)
+//! The root projects the shared NSH session through the app-host
+//! seam; the shared CLI harness (`taskmanager-cli`, ADR-051)
 //! owns argv parsing and the neutral modes.
 
 #![forbid(unsafe_code)]
@@ -14,18 +14,17 @@ compile_error!(
      vendor-specific TaskForest artifacts are not supported"
 );
 
-mod bridge;
 pub mod feature_coverage;
 mod root;
-mod theme_binding;
 
-pub use bridge::{ListRow, PageKind, ProcRow, Session, SessionStatus, ViewModel};
 pub use feature_coverage::feature_coverage_declaration;
 
 use nsh_platform_gpui::{AppOptions, AppSource, Root, run_app, set_ui_sets};
 use taskmanager_assets::embedded_fonts;
 use taskmanager_assets::product::{NAME, NSH_APP_ID};
-use taskmanager_cli::{FrontendHandlers, run};
+use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
+use taskmanager_nsh_surface::snapshot::snapshot_text;
+use taskmanager_nsh_surface::theme_binding;
 
 fn run_gui(app_id: Option<String>, demo: bool) {
     root::set_demo(demo);
@@ -52,8 +51,9 @@ pub fn run_cli(binary_name: &'static str) {
     run(
         binary_name,
         FrontendHandlers {
+            host: FrontendHost::Desktop,
             run_gui,
-            snapshot_text: None,
+            snapshot_text: Some(snapshot_text),
             capture_window: None,
         },
     );

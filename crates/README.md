@@ -22,8 +22,8 @@ frontend → application → core / shell → platform runtime → app-host / na
   「必须提供什么」，本身不含实现。
 - **platform**：provider SPI 与各平台适配器负责真实 I/O，runtime 负责调度、并发、背压与事件
   投递，app-host 负责挑选并组合平台实现。
-- **frontend**：GPUI、Iced、TUI、Bevy 与 NSH 是五个独立产品 crate，共享同一套应用投影，区别只在渲染
-  与交互；共享的 CLI harness 提供它们共同的启动骨架。NSH 由 GPUI 宿主服务（ADR-065）。
+- **frontend**：四个已发行产品和两个 NSH 宿主各有独立的 product crate，由同一套 CLI 解析命令。
+  NSH 的桌面与终端共用会话、投影与文本帧，不互相依赖（ADR-065）。
 - **受审边界与工具**：只有少数受审 crate 允许 `unsafe` 或直接触碰内核/系统接口，能力按需授权、
   可单独撤销；`test-support` 与 fuzz workspace 只服务测试，不属于产品依赖。
 
@@ -76,7 +76,9 @@ Cargo metadata 决定，下表是按层归组的阅读地图：
 - [taskmanager-iced](taskmanager-iced/README.md) — Iced 桌面前端
 - [taskmanager-tui](taskmanager-tui/README.md) — 终端前端
 - [taskmanager-bevy-ui](taskmanager-bevy-ui/README.md) — Bevy 第四前端
-- [taskmanager-nsh](taskmanager-nsh/README.md) — NSH 前端（GPUI 宿主，Tier-1 后继产品，ADR-065）
+- [taskmanager-nsh](taskmanager-nsh/README.md)：GPUI Fast 上的 NSH 桌面产品
+- [taskmanager-nsh-tui](taskmanager-nsh-tui/README.md)：NSH 终端产品
+- [taskmanager-nsh-surface](taskmanager-nsh-surface/README.md)：两个 NSH 宿主共用的会话、视图模型和文本帧
 
 **UI 组件与资产**
 

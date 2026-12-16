@@ -5,6 +5,15 @@ use super::*;
 use taskmanager_application::PlatformClient;
 use taskmanager_platform_native::NativePlatformRuntime;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_live_desktop_launch_needs_wayland() {
+    assert!(FrontendHost::Desktop.requires_wayland(false, false));
+    assert!(!FrontendHost::Desktop.requires_wayland(true, false));
+    assert!(!FrontendHost::Desktop.requires_wayland(false, true));
+    assert!(!FrontendHost::Terminal.requires_wayland(false, false));
+}
+
 #[test]
 fn no_args_launches_the_gui() {
     assert_eq!(
