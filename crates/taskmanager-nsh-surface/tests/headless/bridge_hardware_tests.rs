@@ -517,7 +517,7 @@ fn process_surfaces_render_owner_credentials_from_canonical_metadata() {
     use taskmanager_application::i18n::t;
     use taskmanager_shell::fixture::edit_processes;
 
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     edit_processes(&mut session.shell, |processes| {
         let processes = processes.as_mut().expect("demo processes");
         processes[0].apply_metadata_observations(ProcessMetadataObservations::current(

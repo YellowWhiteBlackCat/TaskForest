@@ -17,7 +17,7 @@ use taskmanager_shell::fixture::{ProjectionSeedFact, edit_processes, seed_projec
 /// Seed the shared fixture insights projection for the demo row's frozen
 /// properties target, with one snapshot mutation applied first.
 fn seed_demo_insights(session: &mut Session, mutate: impl FnOnce(&mut ProcessTelemetrySnapshot)) {
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -114,7 +114,7 @@ fn threads_facet_renders_rows_with_missing_cpu_dash() {
 #[test]
 fn properties_lineage_renders_the_ancestor_chain() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     edit_processes(&mut session.shell, |rows| {
         if let Some(first) = rows.as_mut().and_then(|rows| rows.first_mut()) {
             first.set_ancestor_lineage(vec![
@@ -445,7 +445,7 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
     use taskforest_core::core::process::{PriorityTier, ProcessBatchAction};
     use taskmanager_application::ConfirmationKind;
     use taskmanager_application::i18n::t;
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     let first = session.view_model().rows[0].clone();
 
     let name_text = session.selected_process_copy_text(ProcCopyField::Name);
@@ -683,73 +683,90 @@ fn alert_rules_manager_projects_and_edits_managed_rules() {
 
 #[test]
 fn alert_events_projection_filters_rows_and_unread() {
-    use crate::bridge::EventFilter;
-    use crate::bridge::alert_events::{event_row_text, unread_count, visible_events};
+    use crate::bridge::{EventCenterIntent, EventFilter};
     use taskforest_core::core::alerts::{
-        Alert, AlertEvent, AlertEventId, AlertEventKind, AlertInstanceId, AlertMetric, AlertRuleId,
-        AlertSeverity, AlertTargetIdentity,
+        Alert, AlertEventKind, AlertInstanceId, AlertMetric, AlertRuleId, AlertSeverity,
+        AlertTargetIdentity,
     };
+    use taskmanager_application::AlertEventSeed;
     use taskmanager_application::i18n::{alert_metric_label, t};
-    let alert = |value: f32| Alert {
-        instance_id: AlertInstanceId::new(AlertRuleId::new("rule-1"), AlertTargetIdentity::System),
-        rule_id: AlertRuleId::new("rule-1"),
-        target: "system".to_owned(),
-        metric: AlertMetric::CpuUsagePercent,
-        severity: AlertSeverity::Warning,
-        value,
-        threshold: 75.0,
-        active_since_ms: 100,
-    };
-    let event = |id: u64, kind: AlertEventKind, value: f32, observed: u64| AlertEvent {
-        id: AlertEventId::new(id).expect("non-zero event id"),
+    use taskmanager_shell::fixture::demo_app;
+
+    let event = |kind, value, observed_at_ms| AlertEventSeed {
         kind,
-        alert: alert(value),
-        observed_at_ms: observed,
+        alert: Alert {
+            instance_id: AlertInstanceId::new(
+                AlertRuleId::new("rule-1"),
+                AlertTargetIdentity::System,
+            ),
+            rule_id: AlertRuleId::new("rule-1"),
+            target: "system".to_owned(),
+            metric: AlertMetric::CpuUsagePercent,
+            severity: AlertSeverity::Warning,
+            value,
+            threshold: 75.0,
+            active_since_ms: 100,
+        },
+        observed_at_ms,
     };
-    let events = vec![
-        event(1, AlertEventKind::Activated, 80.0, 1000),
-        event(2, AlertEventKind::Cleared, 70.0, 2000),
-        event(3, AlertEventKind::Activated, 90.0, 3000),
-    ];
-    let all = visible_events(&events, EventFilter::All);
+    let mut session = Session::with_defaults(demo_app(), None, true, None);
+    session.open_alert_events();
+    let empty = session.view_model();
+    let doc = empty
+        .event_center
+        .expect("unseeded fixture opens real empty document");
+    assert!(doc.alerts.is_empty() && doc.batch.is_none() && doc.review.is_none());
+    assert_eq!(doc.filter, EventFilter::All);
+    assert_eq!(empty.alert_events_unread, 0);
+    session.event_center_action(EventCenterIntent::Filter(EventFilter::Cleared));
+    let empty_filtered = session.view_model().event_center.expect("still open");
+    assert_eq!(empty_filtered.filter, EventFilter::Cleared);
+    assert!(empty_filtered.alerts.is_empty());
+    session.close_alert_events();
+    assert!(session.view_model().event_center.is_none());
+
+    session.shell.replace_alert_event_history(vec![
+        event(AlertEventKind::Activated, 80.0, 1000),
+        event(AlertEventKind::Cleared, 70.0, 2000),
+        event(AlertEventKind::Activated, 90.0, 3000),
+    ]);
+    session.open_alert_events();
+    session.event_center_action(EventCenterIntent::Filter(EventFilter::All));
+    let all = session.view_model().event_center.expect("open");
     assert_eq!(
-        all.iter().map(|event| event.id.get()).collect::<Vec<_>>(),
-        vec![3, 2, 1],
-        "newest first"
+        all.alerts
+            .iter()
+            .map(|row| row.id.get())
+            .collect::<Vec<_>>(),
+        [3, 2, 1]
     );
-    let active = visible_events(&events, EventFilter::Active);
-    assert_eq!(active.len(), 2);
-    assert!(active.iter().all(|e| e.kind == AlertEventKind::Activated));
-    assert_eq!(visible_events(&events, EventFilter::Cleared).len(), 1);
+    assert_eq!(all.unread, 3);
     assert_eq!(
-        event_row_text(&events[2]),
+        all.alerts[0].heading,
         format!(
-            "{} · {} · system · 90.0 / 75.0 · 3000 ms",
+            "{} · {}",
             t("events.activated"),
             alert_metric_label(AlertMetric::CpuUsagePercent)
-        )
+        ),
     );
-    assert_eq!(unread_count(&events, None), 3);
-    assert_eq!(
-        unread_count(&events, Some(AlertEventId::new(2).expect("id"))),
-        1
+    assert_eq!(all.alerts[0].details(), "system · 90.0% / 75.0%");
+    assert_eq!(all.alerts[0].stamp, "3000 ms");
+    session.event_center_action(EventCenterIntent::Filter(EventFilter::Active));
+    let active = session.view_model().event_center.expect("open");
+    assert_eq!(active.alerts.len(), 2);
+    assert!(
+        active
+            .alerts
+            .iter()
+            .all(|row| row.heading.starts_with(t("events.activated")))
     );
-
-    // VM wiring: demo history is empty; open shows the typed empty set
-    // and mark/clear stay honest no-ops.
-    let mut session = Session::demo();
-    session.open_alert_events();
-    let vm = session.view_model();
-    assert_eq!(vm.alert_events, Some(Vec::new()));
-    assert_eq!(vm.alert_events_filter, "all");
-    assert_eq!(vm.alert_events_unread, 0);
-    session.set_events_filter(EventFilter::Cleared);
-    assert_eq!(session.view_model().alert_events_filter, "cleared");
-    session.mark_all_events_read();
-    session.clear_alert_events();
-    assert_eq!(session.view_model().alert_events, Some(Vec::new()));
-    session.close_alert_events();
-    assert!(session.view_model().alert_events.is_none());
+    session.event_center_action(EventCenterIntent::Filter(EventFilter::Cleared));
+    let cleared = session.view_model().event_center.expect("open");
+    assert_eq!(cleared.alerts.len(), 1);
+    session.event_center_action(EventCenterIntent::MarkRead(
+        cleared.batch.expect("nonempty"),
+    ));
+    assert_eq!(session.view_model().alert_events_unread, 0);
 }
 
 #[test]

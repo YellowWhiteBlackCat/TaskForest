@@ -36,7 +36,7 @@ use taskmanager_ui_contract::presentation::{
 use super::publish;
 use super::sidebar::{device_sidebar, device_strip};
 pub(super) use dashboard::dashboard_plot;
-use mini_grid::{directory_usage_panel, partition_panel, smart_button};
+use mini_grid::{directory_usage_panel, partition_panel};
 use plot::plot_view;
 pub(super) use replay::replay_plot;
 pub(super) use window::chart_window;
@@ -258,8 +258,7 @@ fn supplement(
         .child(chart_group(model, budget, true))
         .child(chart_group(model, budget, false))
         .child(partition_panel(model))
-        .child(directory_usage_panel(session.clone(), model, rows, search))
-        .child(smart_button(session, model, rows, search))
+        .child(directory_usage_panel(session, model, rows, search))
 }
 
 fn chart_group(

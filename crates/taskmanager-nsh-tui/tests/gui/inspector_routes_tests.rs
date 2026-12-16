@@ -3,11 +3,13 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use taskmanager_application::i18n::t;
+use taskmanager_application::{AppAction, AppPage};
+use taskmanager_nsh_surface::bridge::Session;
 use unicode_width::UnicodeWidthStr;
 
 use super::Screen;
 
-fn click_caption(screen: &mut Screen, caption: &str) {
+pub(super) fn click_caption(screen: &mut Screen, caption: &str) {
     let frame = screen.showing(caption);
     let (row, column) = frame
         .lines()
@@ -75,7 +77,7 @@ fn about_uses_the_shared_copy_and_system_information_controls() {
 #[test]
 fn process_insights_reaches_the_eighth_facet_and_pages_the_frozen_open_files() {
     let mut screen = Screen::demo(83, 17);
-    screen.showing("4201");
+    screen.focus_demo_process();
     screen.key(KeyCode::Enter);
     screen.showing(&format!("· {}", t("prop.overview")));
     for key in ["prop.performance", "prop.command", "prop.insights"] {
@@ -142,4 +144,68 @@ fn selected_line(frame: &str) -> &str {
         .lines()
         .find(|line| line.starts_with('▸'))
         .expect("selected projected row")
+}
+
+#[test]
+fn the_service_inspector_keeps_read_only_logs_scoped_in_a_narrow_terminal() {
+    let mut screen = Screen::demo(84, 18);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('3'), KeyModifiers::ALT);
+    let services = screen.showing(&format!("[3 {}]", t("tab.services")));
+    let service = selected_line(&services).to_owned();
+    screen.key(KeyCode::Enter);
+    let details = screen.showing(t("svc.logs_read_only"));
+    assert!(details.contains(t("dialog.service_details")));
+    screen.terminal.backend_mut().resize(44, 8);
+    screen.showing(t("svc.logs_read_only"));
+    for key in [KeyCode::F(5), KeyCode::Char('c'), KeyCode::Char('e')] {
+        screen.key(key);
+    }
+    screen.key(KeyCode::PageDown);
+    let scrolled = screen.until(
+        "scrolled service facts, still inside the inspector",
+        |text, _| {
+            !text.contains(t("svc.logs_read_only"))
+                && !text.contains("[3 Services]")
+                && text.contains(t("common.close"))
+        },
+    );
+    assert!(!scrolled.contains(t("hint.copied")));
+    assert!(screen.osc52.is_empty());
+    screen.terminal.backend_mut().resize(84, 18);
+    screen.showing(t("common.close"));
+    screen.key(KeyCode::Esc);
+    let restored = screen.showing(&format!("[3 {}]", t("tab.services")));
+    assert!(restored.contains(&service));
+}
+
+#[test]
+fn smart_without_an_observed_device_lease_leaves_the_live_disk_focused() {
+    let mut demo = Session::demo();
+    demo.act(AppAction::SelectPage(AppPage::Performance));
+    let first = demo.view_model();
+    let (index, disk) = first
+        .sidebar_devices
+        .iter()
+        .enumerate()
+        .find(|(_, device)| device.key.starts_with("disk:"))
+        .expect("demo disk");
+    demo.select_device(&disk.key);
+    assert!(demo.view_model().smart_entry.is_none());
+    let mut screen = Screen::demo(120, 20);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('1'), KeyModifiers::ALT);
+    screen.showing(&format!("[1 {}]", t("tab.performance")));
+    screen.key(KeyCode::Home);
+    for _ in 0..index {
+        screen.key(KeyCode::Down);
+    }
+    let disk_caption = format!("▸ {}", disk.title);
+    screen.showing(&disk_caption);
+    screen.key(KeyCode::Char('i'));
+    screen.key(KeyCode::Tab);
+    let apps = screen.showing(&format!("[2 {}]", t("tab.apps")));
+    assert!(!apps.contains(t("dialog.smart_health")));
+    screen.chord(KeyCode::Char('1'), KeyModifiers::ALT);
+    screen.showing(&disk_caption);
 }

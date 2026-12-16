@@ -644,9 +644,13 @@ fn directory_usage_panel_projects_totals_entries_and_targeting() {
 
 #[test]
 fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
+    use crate::bridge::{SmartAction, SmartEvidence, SmartFactKind};
+    use taskforest_core::core::identity::DeviceGeneration;
     use taskforest_core::core::metrics::SmartAvailability;
+    use taskmanager_application::{AppAction, AppPage};
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
     let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Performance));
     let disk_key = session
         .view_model()
         .sidebar_devices
@@ -656,10 +660,9 @@ fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
         .expect("demo disk row");
     session.select_device(&disk_key);
     assert!(
-        !session.view_model().smart_visible,
+        session.view_model().smart_entry.is_none(),
         "fixture disk exposes no SMART section"
     );
-    session.open_smart_details();
     assert!(
         session.view_model().smart_details.is_none(),
         "dialog never opens for a disk without a SMART section"
@@ -672,6 +675,7 @@ fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
         .as_ref()
         .expect("demo snapshot"))
     .clone();
+    snap.disks[0].device_generation = DeviceGeneration::INITIAL;
     snap.disks[0].smart_availability = SmartAvailability::Available;
     snap.disks[0].smart_temperature_c = Some(41.0);
     snap.disks[0].smart_temp_critical_c = Some(80.0);
@@ -685,27 +689,27 @@ fn smart_details_dialog_projects_gpui_rows_and_gates_on_visibility() {
         ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
     );
     session.select_device(&disk_key);
-    assert!(session.view_model().smart_visible);
-    assert!(
-        session.view_model().smart_details.is_none(),
-        "dialog text stays closed until opened"
-    );
-    session.open_smart_details();
-    let text = session
-        .view_model()
-        .smart_details
-        .expect("SMART dialog opens for the seeded disk");
-    assert!(
-        text.contains("41 °C  (critical: 80 °C)"),
-        "temperature row uses the dialog critical spelling:\n{text}"
-    );
-    assert!(text.contains(t("disk.endurance_used")), "{text}");
-    assert!(text.contains("9000 h"), "power-on dialog spelling:\n{text}");
-    assert!(text.contains(t("disk.unsafe_shutdowns")), "{text}");
-    assert!(
-        !text.contains(t("disk.warning_text")),
-        "no critical warning line when the flag is false:\n{text}"
-    );
+    let lease = session.view_model().smart_entry.expect("read-only entry");
+    assert!(session.view_model().smart_details.is_none());
+    session.smart_action(SmartAction::Open(lease));
+    let details = session.view_model().smart_details.expect("SMART dialog");
+    let SmartEvidence::Readout { facts, alert } = details.evidence else {
+        panic!("SMART target should be current");
+    };
+    for (kind, value) in [
+        (SmartFactKind::Temperature, "41 °C"),
+        (SmartFactKind::CriticalTemperature, "80 °C"),
+        (SmartFactKind::Endurance, "12%"),
+        (SmartFactKind::PowerOn, "9000 h"),
+        (SmartFactKind::UnsafeShutdowns, "3"),
+    ] {
+        assert!(
+            facts
+                .iter()
+                .any(|fact| fact.kind == kind && fact.value.starts_with(value))
+        );
+    }
+    assert_eq!(alert, None);
     session.close_smart_details();
     assert!(session.view_model().smart_details.is_none());
 }

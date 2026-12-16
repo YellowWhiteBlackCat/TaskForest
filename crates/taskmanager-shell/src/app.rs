@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use crate::presentation::ProcessLifecycleEvent;
 use crate::system_timeline::project_timeline;
-use taskforest_contract::{CapabilityId, CapabilitySnapshot, CapabilityStatus, RequestId};
+use taskforest_contract::{
+    CapabilityDescriptor, CapabilityId, CapabilitySnapshot, CapabilityStatus, RequestId,
+};
 use taskforest_core::core::source::SourceStatus;
 use taskforest_core::{
     ContainerRollup, DirectoryUsageSnapshot, FrozenProcessIdentity, HardwareInfo,
@@ -307,9 +309,14 @@ impl SystemProjectionStore {
 
     #[must_use]
     pub fn capability_status(&self, id: &CapabilityId) -> Option<CapabilityStatus> {
-        self.capabilities
-            .get(id)
+        self.capability_descriptor(id)
             .map(|descriptor| descriptor.status)
+    }
+
+    /// Admitted capability metadata, not attribution for any individual event.
+    #[must_use]
+    pub fn capability_descriptor(&self, id: &CapabilityId) -> Option<&CapabilityDescriptor> {
+        self.capabilities.get(id)
     }
 
     fn replace_capability_snapshot(&mut self, snapshot: CapabilitySnapshot) -> bool {

@@ -13,6 +13,7 @@ use std::collections::HashSet;
 
 use taskforest_core::config::{ColumnWidthConfig, Config};
 use taskforest_core::core::metrics::SystemSnapshot;
+use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::presentation::swap_column_visible;
 use taskmanager_shell::saved_views::{
@@ -82,6 +83,13 @@ pub struct ColumnToggleView {
     pub label: String,
     pub hidden: bool,
     pub disabled: bool,
+}
+
+/// The same desired-state action is emitted by both NSH pickers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnPickerAction {
+    SetVisible { token: &'static str, visible: bool },
+    Close,
 }
 
 /// Toggle rows for one snapshot (swap policy folded inside).
@@ -227,7 +235,25 @@ impl Session {
 
     /// Open the column-visibility bar (GPUI columns dropdown parity).
     pub fn open_columns(&mut self) {
-        self.show_bar(LocalBar::Columns);
+        if self.shell.page() == AppPage::Applications && self.shell.interaction_surface().is_none()
+        {
+            self.show_bar(LocalBar::Columns);
+        }
+    }
+
+    pub fn column_picker_action(&mut self, action: ColumnPickerAction) {
+        if self.local_bar != LocalBar::Columns
+            || self.shell.page() != AppPage::Applications
+            || self.confirmation_active()
+        {
+            return;
+        }
+        match action {
+            ColumnPickerAction::SetVisible { token, visible } => {
+                self.change_column_hidden(token, Some(!visible));
+            }
+            ColumnPickerAction::Close => self.close_columns(),
+        }
     }
 
     /// Close the column-visibility bar.
@@ -239,6 +265,10 @@ impl Session {
     /// (GPUI dropdown item mirror): the identity column never hides,
     /// and Swap stays policy-hidden while no swap is configured.
     pub fn toggle_column(&mut self, token: &'static str) {
+        self.change_column_hidden(token, None);
+    }
+
+    fn change_column_hidden(&mut self, token: &'static str, desired: Option<bool>) {
         let Some(column) = sort_from_token(token) else {
             return;
         };
@@ -250,9 +280,16 @@ impl Session {
         {
             return;
         }
-        self.cancel_col_drag();
         let mut hidden = self.current_hidden_columns();
-        if !hidden.insert(column) {
+        let current = hidden.contains(&column);
+        let desired = desired.unwrap_or(!current);
+        if desired == current {
+            return;
+        }
+        self.cancel_col_drag();
+        if desired {
+            hidden.insert(column);
+        } else {
             hidden.remove(&column);
         }
         let tokens = hidden_tokens(&hidden);
@@ -352,3 +389,7 @@ impl Session {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/headless/columns_picker_tests.rs"]
+mod picker_tests;

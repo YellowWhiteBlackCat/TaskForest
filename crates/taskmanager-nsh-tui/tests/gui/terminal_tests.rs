@@ -15,8 +15,8 @@ use ratatui::crossterm::event::{
 use taskforest_core::core::history::HistoryWindow;
 use taskmanager_application::i18n::{history_window_label, process_details_section_label, t};
 use taskmanager_application::{AppAction, AppPage, ProcessDetailsSection};
-use taskmanager_nsh_surface::bridge::Session;
 use taskmanager_nsh_surface::bridge::chart_cards::{ChartId, ChartRow};
+use taskmanager_nsh_surface::bridge::{ProcRow, ProcessView, Session};
 use taskmanager_shell::page_help;
 
 use unicode_width::UnicodeWidthStr;
@@ -141,6 +141,33 @@ impl Screen {
     fn showing(&mut self, expected: &str) -> String {
         self.until(expected, |screen, _| screen.contains(expected))
     }
+
+    fn focus_demo_process(&mut self) -> String {
+        self.showing(t("proc.mode_category_tree"));
+        self.key(KeyCode::Home);
+        self.key(KeyCode::Down);
+        self.until("explicit focus on the zed leaf", |text, _| {
+            text.lines()
+                .any(|line| line.starts_with('▸') && line.contains("4201"))
+        })
+    }
+
+    fn switch_to_flat(&mut self) {
+        let tree = t("proc.mode_category_tree");
+        self.showing(tree);
+        self.key(KeyCode::Char('t'));
+        self.until("flat process frame", |text, _| {
+            text.contains("4201") && !text.contains(tree)
+        });
+        self.key(KeyCode::Home);
+    }
+}
+
+fn flat_demo_rows() -> Vec<ProcRow> {
+    let mut demo = Session::demo();
+    demo.set_process_view(ProcessView::Flat);
+    demo.select_row(0);
+    demo.view_model().rows
 }
 
 impl Drop for Screen {
@@ -154,6 +181,7 @@ fn interactive_entry_shows_demo_cells_and_visits_every_page_without_a_window() {
     let mut screen = Screen::demo(120, 24);
     let first = screen.showing("4201");
     assert!(first.contains(t("demo.no_host_actions")));
+    assert!(first.contains(t("proc.mode_category_tree")) && first.contains('▾'));
     assert!(first.contains("zed") && first.contains("gnome-shell"));
     for page in page_help() {
         let number = page.shortcut.chars().last().expect("route key");
@@ -200,15 +228,9 @@ fn click_the_painted_process_then_inspect_and_dismiss_its_details() {
     let initial = screen.showing("gnome-shell");
     let target = initial
         .lines()
-        .find(|line| {
-            !line.starts_with('▸') && (line.contains("gnome-shell") || line.contains("zed"))
-        })
+        .find(|line| !line.starts_with('▸') && line.contains("4201") && line.contains("zed"))
         .expect("unselected row");
-    let name = if target.contains("gnome-shell") {
-        "gnome-shell"
-    } else {
-        "zed"
-    };
+    let name = "zed";
     let y = initial
         .lines()
         .position(|line| line == target)
@@ -234,8 +256,7 @@ fn click_the_painted_process_then_inspect_and_dismiss_its_details() {
 #[test]
 fn batch_review_freezes_keyboard_selection_and_narrow_confirmation_cannot_take_y() {
     let mut screen = Screen::demo(96, 17);
-    screen.showing("4201");
-    screen.key(KeyCode::Home);
+    screen.switch_to_flat();
     screen.chord(KeyCode::Down, KeyModifiers::SHIFT);
     let marked = screen.showing(&format!("2 {}", t("proc.selected_mark")));
     assert!(
@@ -277,7 +298,8 @@ fn batch_review_freezes_keyboard_selection_and_narrow_confirmation_cannot_take_y
 #[test]
 fn compact_viewport_moves_to_the_last_process_and_restores_home() {
     let mut screen = Screen::demo(40, 8);
-    let rows = Session::demo().view_model().rows;
+    screen.switch_to_flat();
+    let rows = flat_demo_rows();
     let first = rows.first().expect("first").pid.to_string();
     let last = rows.last().expect("last").pid.to_string();
     let top = screen.showing(&first);
@@ -368,7 +390,8 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
 #[test]
 fn process_page_motion_advances_one_body_viewport_instead_of_ten_rows() {
     let mut screen = Screen::demo(40, 8);
-    let rows = Session::demo().view_model().rows;
+    screen.switch_to_flat();
+    let rows = flat_demo_rows();
     let first = rows.first().expect("first").pid.to_string();
     let top = screen.showing(&first);
     let shown = rows
@@ -397,7 +420,7 @@ fn process_page_motion_advances_one_body_viewport_instead_of_ten_rows() {
 #[test]
 fn detail_sections_have_independent_scroll_and_escape_restores_navigation() {
     let mut screen = Screen::demo(56, 7);
-    screen.showing("4201");
+    screen.focus_demo_process();
     screen.key(KeyCode::Enter);
     let close = format!("Esc {}", t("common.close"));
     let heading = |section| format!("zed · {}", process_details_section_label(section));
@@ -428,7 +451,7 @@ fn detail_sections_have_independent_scroll_and_escape_restores_navigation() {
 #[test]
 fn proposed_option_cannot_accept_enter_after_its_label_is_cut_off() {
     let mut screen = Screen::demo(80, 14);
-    screen.showing("4201");
+    screen.focus_demo_process();
     screen.key(KeyCode::F(9));
     screen.until("full review option", |text, _| {
         text.lines()
@@ -527,7 +550,7 @@ fn shared_chrome_routes_are_clickable_and_action_labels_survive_resize() {
     screen.showing("4201");
 
     screen.terminal.backend_mut().resize(100, 18);
-    screen.key(KeyCode::Home);
+    screen.focus_demo_process();
     screen.key(KeyCode::Delete);
     let cancel = format!("[Esc {}]", t("common.cancel"));
     let ready = screen.showing(&format!("y {}", t("common.confirm")));
@@ -624,3 +647,6 @@ mod shared_routes;
 
 #[path = "inspector_routes_tests.rs"]
 mod inspector_routes;
+
+#[path = "columns_routes_tests.rs"]
+mod columns_routes;

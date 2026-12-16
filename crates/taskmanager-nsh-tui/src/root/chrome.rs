@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::ProcessDetailsSection;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcessAction, ServiceLogAction, Session, ViewModel,
+    EventCenterIntent, PageKind, ProcessAction, Session, ViewModel,
 };
 use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
 use taskmanager_nsh_surface::ui::{
@@ -89,6 +89,7 @@ pub(super) fn confirmation(controls: Controls, height: Points) -> impl IntoEleme
     let grid = controls.grid;
     let frame = controls.frame;
     let accept = controls.clone();
+    let clear = model.with_untracked(|vm| vm.event_center.as_deref().and_then(|doc| doc.review));
     review::confirmation(
         ReviewLayout::Cells {
             columns: computed(move || grid.get().width),
@@ -98,7 +99,13 @@ pub(super) fn confirmation(controls: Controls, height: Points) -> impl IntoEleme
         computed(move || model.with(|m| m.overlay.clone())),
         move || {
             if frame.with_untracked(|f| f.can_confirm) {
-                accept.apply(Session::confirm_overlay);
+                if let Some(review) = clear {
+                    accept.apply(|session| {
+                        session.event_center_action(EventCenterIntent::ConfirmClear(review))
+                    });
+                } else {
+                    accept.apply(Session::confirm_overlay);
+                }
             }
         },
         move || controls.apply(Session::dismiss_overlay),
@@ -153,16 +160,6 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         add("Enter", t("common.close"));
     } else if model.has_panel() {
         add("Esc", t("common.close"));
-        if let Some(details) = &model.service_details {
-            for item in details.logs.controls.iter().filter(|c| c.enabled) {
-                let key = if item.action == ServiceLogAction::Refresh {
-                    "F5"
-                } else {
-                    item.action.key()
-                };
-                add(key, &item.label);
-            }
-        }
         if let Some(properties) = &model.properties {
             add("←→/Tab", "");
             if properties.section_selected == ProcessDetailsSection::Insights {
@@ -172,7 +169,14 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 }
             }
         }
-        if model.settings.is_some() || model.affinity.is_some() || model.global_panel().is_some() {
+        if model.settings.is_some()
+            || model.affinity.is_some()
+            || model.global_panel().is_some()
+            || model.event_center.is_some()
+            || model.column_toggles.is_some()
+            || model.service_details.is_some()
+            || model.smart_details.is_some()
+        {
             add("Tab/Enter", "");
         }
         add("PgUp/PgDn", "");
@@ -199,6 +203,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         }
         if model.page == PageKind::Applications {
             add("t", view_toggle_label(model.process_view));
+            add("C", t("proc.choose_columns"));
         }
         if model.page == PageKind::Startup && model.startup_evidence.is_some() {
             add("b", t("startup.timeline"));
@@ -211,17 +216,30 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
             if !model.search_query.is_empty() {
                 add("Esc", t("common.clear"));
             }
-            let details = frame.focused()
-                && (model.page == PageKind::Applications
-                    || (model.page == PageKind::Services
-                        && model.service_controls.target.is_some()));
-            if details {
-                add("Enter", t("common.details"));
+            let process = model.rows.iter().find(|row| row.focused);
+            if frame.focused() {
+                if let Some(expanded) = process
+                    .and_then(|row| row.tree.as_ref())
+                    .and_then(|cell| cell.expanded)
+                {
+                    add(
+                        "Enter",
+                        t(if expanded {
+                            "proc.collapse_branch"
+                        } else {
+                            "proc.expand_branch"
+                        }),
+                    );
+                } else if process.is_some_and(|row| row.anchor.is_some())
+                    || (model.page == PageKind::Services && model.service_controls.target.is_some())
+                {
+                    add("Enter", t("common.details"));
+                }
             }
             if matches!(model.page, PageKind::Applications | PageKind::Services) {
                 add("s/S", t("proc.focus_sort"));
             }
-            if model.page == PageKind::Applications && frame.focused() {
+            if frame.focused() && process.is_some_and(|row| row.anchor.is_some()) {
                 add("m", t("help.binding.mark_batch"));
             }
             add("f", t("proc.status_filter"));
@@ -240,6 +258,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
             add("PgUp/PgDn", "");
             if model.page == PageKind::Performance && model.performance_replay.can_open() {
                 add("r", t("perf.replay.toggle"));
+            }
+            if model.page == PageKind::Performance && model.smart_entry.is_some() {
+                add("i", t("dialog.smart_health"));
             }
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {
                 add("g", t("help.binding.gpu_chart_metric"));

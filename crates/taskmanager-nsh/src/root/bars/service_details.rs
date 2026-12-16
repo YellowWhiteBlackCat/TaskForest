@@ -5,14 +5,14 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskforest_core::core::services::ServiceStatus;
-use taskforest_core::core::target::ServiceId;
 use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    ListRow, ProcRow, ServiceColumn, ServiceDetailSection, ServiceLogControl,
-    ServiceLogCopyFeedback, SharedSession, ViewModel, borrow_session,
+    ListRow, ProcRow, ServiceColumn, ServiceLogCopyFeedback, SharedSession, ViewModel,
+    borrow_session,
 };
 use taskmanager_nsh_surface::ui::inventory::{inventory_choices, inventory_strip};
+use taskmanager_nsh_surface::ui::service_inspector::desktop_service_inspector;
 
 use super::super::{ShellUi, action_button, style_action_button};
 use super::publish;
@@ -184,185 +184,26 @@ pub(crate) fn service_details_bar(
     when(
         move || model.with(|vm| vm.service_details.is_some()),
         move || {
-            view()
-                .test_id("nsh-service-details")
-                .gap_3()
-                .child(
-                    text(move || {
-                        model.with(|vm| {
-                            vm.service_details
-                                .as_ref()
-                                .map_or("", |details| details.title)
-                        })
-                    })
-                    .text_color(move || theme().foreground),
-                )
-                .child(each(
-                    move || {
-                        model.with(|vm| {
-                            vm.service_details
-                                .as_ref()
-                                .map_or_else(Vec::new, |details| details.sections.clone())
-                        })
-                    },
-                    |section: &ServiceDetailSection| section.title,
-                    |section: ReadSignal<ServiceDetailSection>, _: ReadSignal<usize>| {
-                        view()
-                            .gap_2()
-                            .bg(move || theme().card)
-                            .child(
-                                text(move || section.with(|section| section.title))
-                                    .text_color(move || theme().foreground),
-                            )
-                            .child(each(
-                                move || section.with(|section| section.facts.clone()),
-                                |(label, _): &(String, String)| label.clone(),
-                                |fact: ReadSignal<(String, String)>, _: ReadSignal<usize>| {
-                                    view()
-                                        .flex_row()
-                                        .gap_3()
-                                        .min_w_0()
-                                        .child(
-                                            text(move || fact.with(|row| row.0.clone()))
-                                                .flex_1()
-                                                .min_w_0()
-                                                .text_color(move || theme().muted_foreground),
-                                        )
-                                        .child(
-                                            text(move || fact.with(|row| row.1.clone()))
-                                                .flex_1()
-                                                .flex_grow(2.0)
-                                                .min_w_0()
-                                                .selectable(true)
-                                                .text_color(move || theme().foreground),
-                                        )
-                                },
-                            ))
-                            .child(
-                                text(move || {
-                                    section
-                                        .with(|section| section.notice.clone().unwrap_or_default())
-                                })
-                                .text_color(move || theme().muted_foreground),
-                            )
-                    },
-                ))
-                .child(log_section(session.clone(), model, rows, search))
+            let press = session.clone();
+            desktop_service_inspector(
+                computed(move || model.with(|vm| vm.service_details.clone())),
+                move |lease, action| {
+                    let copy = borrow_session(&press).service_log_action_for(&lease, action);
+                    publish(&press, model, rows, search);
+                    if let Some(copy) = copy {
+                        let done = press.clone();
+                        spawn(async move {
+                            let feedback = match set_clipboard_text(copy).await {
+                                ClipboardWrite::Written => ServiceLogCopyFeedback::Copied,
+                                ClipboardWrite::Requested => ServiceLogCopyFeedback::Requested,
+                                ClipboardWrite::Failed => ServiceLogCopyFeedback::Failed,
+                            };
+                            borrow_session(&done).finish_service_log_copy(&lease, feedback);
+                            publish(&done, model, rows, search);
+                        });
+                    }
+                },
+            )
         },
     )
-}
-
-fn log_section(
-    session: SharedSession,
-    model: Signal<ViewModel>,
-    rows: Signal<Vec<ProcRow>>,
-    search: Signal<String>,
-) -> impl IntoElement {
-    view()
-        .test_id("nsh-service-log")
-        .gap_2()
-        .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.service_details
-                        .as_ref()
-                        .map_or("", |details| details.logs.title)
-                })
-            })
-            .text_color(move || theme().foreground),
-        )
-        .child(view().flex_row().flex_wrap().gap_2().child(each(
-            move || {
-                model.with(|vm| {
-                    vm.service_details
-                        .as_ref()
-                        .map_or_else(Vec::new, |details| {
-                            details
-                                .logs
-                                .controls
-                                .iter()
-                                .map(|control| (details.id.clone(), control.clone()))
-                                .collect()
-                        })
-                })
-            },
-            |(id, control): &(ServiceId, ServiceLogControl)| (id.clone(), control.action),
-            move |control: ReadSignal<(ServiceId, ServiceLogControl)>, _: ReadSignal<usize>| {
-                let press = session.clone();
-                action_button()
-                    .test_id(&format!(
-                        "nsh-service-log-{}",
-                        control.get_untracked().1.action.key()
-                    ))
-                    .disabled(move || !control.with(|(_, control)| control.enabled))
-                    .on_press(move || {
-                        let (target, control) = control.get_untracked();
-                        let copy =
-                            borrow_session(&press).service_log_action_for(&target, control.action);
-                        publish(&press, model, rows, search);
-                        if let Some(copy) = copy {
-                            let done = press.clone();
-                            spawn(async move {
-                                let feedback = match set_clipboard_text(copy).await {
-                                    ClipboardWrite::Written => ServiceLogCopyFeedback::Copied,
-                                    ClipboardWrite::Requested => ServiceLogCopyFeedback::Requested,
-                                    ClipboardWrite::Failed => ServiceLogCopyFeedback::Failed,
-                                };
-                                borrow_session(&done).finish_service_log_copy(&target, feedback);
-                                publish(&done, model, rows, search);
-                            });
-                        }
-                    })
-                    .child(
-                        text(move || control.with(|(_, control)| control.label.clone()))
-                            .text_color(move || {
-                                if control.with(|(_, control)| control.enabled) {
-                                    theme().foreground
-                                } else {
-                                    theme().muted_foreground
-                                }
-                            }),
-                    )
-            },
-        )))
-        .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.service_details
-                        .as_ref()
-                        .and_then(|details| details.logs.notice.clone())
-                        .unwrap_or_default()
-                })
-            })
-            .text_color(move || theme().muted_foreground),
-        )
-        .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.service_details
-                        .as_ref()
-                        .map_or_else(String::new, |details| details.logs.rows.join("\n"))
-                })
-            })
-            .selectable(true)
-            .text_color(move || theme().foreground),
-        )
-        .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.service_details
-                        .as_ref()
-                        .map_or_else(String::new, |details| {
-                            details
-                                .logs
-                                .copy_feedback
-                                .into_iter()
-                                .chain(details.logs.export_notice.as_deref())
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        })
-                })
-            })
-            .text_color(move || theme().muted_foreground),
-        )
 }

@@ -11,7 +11,7 @@ use super::Session;
 #[test]
 fn a_demo_signal_is_armed_without_dispatch_and_consumed_exactly_once() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let pid = session.view_model().selected_pid.expect("selected process");
     session.request_process_signal(ProcessSignal::Hangup);
     let review = session.view_model().overlay.expect("shared confirmation");
@@ -29,7 +29,7 @@ fn a_demo_signal_is_armed_without_dispatch_and_consumed_exactly_once() {
 #[test]
 fn cancellation_lost_identity_and_multi_selection_never_make_a_signal_effect() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_process_signal(ProcessSignal::Interrupt);
     session.act(AppAction::SelectPage(AppPage::Services));
     assert_eq!(session.view_model().selected_pid, Some(4201));
@@ -40,7 +40,7 @@ fn cancellation_lost_identity_and_multi_selection_never_make_a_signal_effect() {
     session.extend_process_selection_by(1);
     session.request_process_signal(ProcessSignal::User1);
     assert!(session.view_model().overlay.is_none());
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_process_signal(ProcessSignal::User2);
     assert!(session.view_model().overlay.is_some());
     edit_processes(&mut session.shell, |processes| {
@@ -58,7 +58,7 @@ fn cancellation_lost_identity_and_multi_selection_never_make_a_signal_effect() {
 #[test]
 fn a_signal_outside_the_reviewed_action_catalog_cannot_create_an_intent() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_process_signal(ProcessSignal::Kill);
     assert!(session.view_model().overlay.is_none());
     assert!(session.confirm_signal_effect().is_none());

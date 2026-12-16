@@ -89,7 +89,18 @@ impl<'a> Table<'a> {
         let longest = model
             .rows
             .iter()
-            .map(|row| process_tree_name(row).width())
+            .map(|row| {
+                // A tree label's budget includes exactly the visible
+                // indentation/disclosure, not just the ungrouped name.
+                // In shorter locales a category can be narrower than a
+                // leaf; ignoring the prefix then clips the leaf even
+                // with free cells available.
+                let prefix = row
+                    .tree
+                    .as_ref()
+                    .map_or(0, |tree| process_tree_prefix(tree, available).width());
+                process_tree_name(row).width().saturating_add(prefix)
+            })
             .max()
             .unwrap_or_default();
         let reserve = longest.clamp(10, 24).min((width / 3).max(8));

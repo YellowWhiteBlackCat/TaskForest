@@ -21,6 +21,7 @@ mod cells;
 mod chart;
 pub mod columns;
 mod devices;
+mod event_fixture;
 mod global;
 mod health;
 use panels::LocalBar;
@@ -53,16 +54,24 @@ mod users;
 mod viewmodel;
 mod warmup;
 
-pub use alert_events::EventFilter;
+use alert_events::EventCenterState;
+pub use alert_events::{
+    AlertEventRow, EventBatch, EventCenterDocument, EventCenterIntent, EventClearReview,
+    EventFilter, lifecycle_trace_text,
+};
 pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
 pub use cells::SidebarDeviceView;
 pub use chart::chart_cards;
 pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
-pub use columns::ColumnToggleView;
+pub use columns::{ColumnPickerAction, ColumnToggleView};
 pub use hardware_view::HardwareView;
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
+use perf::smart::SmartInspectTarget;
+pub use perf::smart::{
+    SmartAction, SmartDetails, SmartEvidence, SmartFact, SmartFactKind, SmartLease, SmartTone,
+};
 pub use process_menu::{
     ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
     ProcessActionMenu, ProcessActionOutcome, ProcessCopy, ProcessCopyStatus,
@@ -78,9 +87,9 @@ pub use properties::{
 pub use saved_views::SavedViewRowView;
 pub use series::GpuEngineLaneView;
 pub use service_details::{
-    ServiceColumn, ServiceControlBlock, ServiceControls, ServiceDetailSection, ServiceDetailsView,
-    ServiceFilter, ServiceLogAction, ServiceLogControl, ServiceLogCopyFeedback, ServiceLogView,
-    ServicesSourceNotice,
+    ServiceColumn, ServiceControlBlock, ServiceControls, ServiceDetailSection, ServiceDetailsLease,
+    ServiceDetailsView, ServiceFilter, ServiceLogAction, ServiceLogControl, ServiceLogCopyFeedback,
+    ServiceLogLine, ServiceLogSource, ServiceLogView, ServicesSourceNotice,
 };
 use settings_axes::SettingsInfo;
 pub use startup::{BootComparison, BootSegmentView, StartupEvidenceView};
@@ -139,7 +148,7 @@ use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineSelection;
 use taskmanager_application::{
-    AppAction, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
+    AppAction, AppPage, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
 use taskmanager_shell::presentation::smart::self_test_intent;
 use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter, queue_effect};
@@ -367,11 +376,9 @@ pub struct ViewModel {
     /// Localized alert-rule transfer feedback line while pending
     /// display (export/import outcome); `None` when idle.
     pub alert_transfer_feedback: Option<String>,
-    /// Alert event-center rows while its bar is open (`None` closed),
-    /// the active filter token, and the unread count past the
-    /// read-through cursor (GPUI Events panel parity).
-    pub alert_events: Option<Vec<String>>,
-    pub alert_events_filter: String,
+    /// Live Event Center document; LocalBar owns its presence.
+    pub event_center: Option<Arc<EventCenterDocument>>,
+    /// Unread alert transitions, even while the inspector is closed.
     pub alert_events_unread: usize,
     /// Saved-view rows while its bar is open (`None` closed), the
     /// transfer feedback line, and the save-error notice (GPUI
@@ -469,10 +476,10 @@ pub struct ViewModel {
     pub disk_usage_mounts: Vec<String>,
     pub disk_usage_scanning: bool,
     pub disk_usage_entries: Vec<UsageEntryView>,
-    /// SMART details dialog text while its bar is open; `None` when closed.
-    pub smart_details: Option<String>,
-    /// Whether the selected disk's SMART section is visible (dialog gate).
-    pub smart_visible: bool,
+    /// Read-only SMART action from the current Performance disk generation.
+    pub smart_entry: Option<SmartLease>,
+    /// Inspector for the frozen disk, including an unavailable target.
+    pub smart_details: Option<SmartDetails>,
     /// Selected-device detail-page projection (title/vital/stats/footer).
     pub perf_detail: Option<PerfDetailView>,
     pub total_processes: Option<usize>,
@@ -500,6 +507,7 @@ pub struct Session {
     history: HistoryFrontendRuntime,
     history_page: usize,
     performance_presentation: PerformancePresentation,
+    smart_inspect: Option<SmartInspectTarget>,
     config: Option<ConfigClient>,
     config_snapshot: Arc<Config>,
     local_bar: LocalBar,
@@ -520,8 +528,7 @@ pub struct Session {
     batch_history: ProcessBatchHistory,
     last_recorded_batch_request: Option<RequestId>,
     alert_transfer_feedback: Option<String>,
-    events_filter: EventFilter,
-    events_read_through: Option<taskforest_core::core::alerts::AlertEventId>,
+    events: EventCenterState,
     saved_views: Vec<SavedViewPreset>,
     next_saved_view_id: u64,
     saved_view_transfer_feedback: Option<SavedViewTransferFeedback>,
@@ -536,6 +543,7 @@ pub struct Session {
     startup_query: String,
     startup_boot_baseline: Option<BootTimeline>,
     service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
+    service_details_opening: u64,
     system_section: SystemPageSection,
     dashboard_window: SystemHistoryWindow,
     dashboard_first_metric: usize,
@@ -555,7 +563,10 @@ impl Session {
     ) -> Self {
         let config_snapshot = Arc::new(Config::default());
         shell.set_history_capacity(config_snapshot.graph_data_points as usize);
-        Self {
+        // The shell's historical numeric cursor is not a selection in the
+        // canonical NSH tree, even if a fixture already has process data.
+        shell.clear_process_selection();
+        let mut session = Self {
             shell,
             platform,
             demo,
@@ -566,6 +577,7 @@ impl Session {
             history: HistoryFrontendRuntime::default(),
             history_page: 0,
             performance_presentation: PerformancePresentation::default(),
+            smart_inspect: None,
             config: None,
             config_snapshot,
             local_bar: LocalBar::None,
@@ -586,8 +598,7 @@ impl Session {
             batch_history: ProcessBatchHistory::default(),
             last_recorded_batch_request: None,
             alert_transfer_feedback: None,
-            events_filter: EventFilter::All,
-            events_read_through: None,
+            events: EventCenterState::default(),
             saved_views: default_built_in_presets(),
             next_saved_view_id: 4,
             saved_view_transfer_feedback: None,
@@ -602,6 +613,7 @@ impl Session {
             startup_query: String::new(),
             startup_boot_baseline: None,
             service_log_copy_feedback: None,
+            service_details_opening: 0,
             system_section: SystemPageSection::Dashboard,
             dashboard_window: SystemHistoryWindow::FifteenMinutes,
             dashboard_first_metric: 0,
@@ -610,7 +622,11 @@ impl Session {
             sidebar_drag: None,
             sidebar_preview: None,
             sidebar_edit: false,
+        };
+        if session.shell.page() == AppPage::Applications {
+            session.reset_tree_cursor();
         }
+        session
     }
 
     pub const fn live_enabled(&self) -> bool {
@@ -684,14 +700,18 @@ impl Session {
 
     /// Apply one shell action and queue its platform effect, if any.
     pub fn act(&mut self, action: AppAction) {
-        if self.signal_review.is_some() {
+        if self.signal_review.is_some() || self.events.reviewing() {
             if action == AppAction::DismissOverlay {
                 self.signal_review = None;
+                let _ = self.events.cancel_review();
             }
             return;
         }
         if action == AppAction::ConfirmServiceControl && !self.inventory_confirmation_current() {
             self.dismiss_overlay();
+            return;
+        }
+        if !self.accepts_process_command(action) {
             return;
         }
         if action == AppAction::OpenAlerts {
@@ -737,6 +757,9 @@ impl Session {
     /// owner intent freeze rejects unsupported or stale-generation
     /// devices; confirmation then runs the shared overlay flow.
     pub fn request_smart_test(&mut self) {
+        if self.confirmation_active() {
+            return;
+        }
         let Some(disk) = self
             .shell
             .projection()
@@ -755,6 +778,11 @@ impl Session {
     /// Confirm the pending shared overlay, routing by kind to the one
     /// shell confirm seam per kind (the only path to a platform effect).
     pub fn confirm_overlay(&mut self) {
+        // Only the rendered Event Center review can authorize a local
+        // history clear. An older unrelated platform dialog cannot do it.
+        if self.events.reviewing() {
+            return;
+        }
         if self.signal_review.is_some() {
             let effect = self.confirm_signal_effect();
             self.queue(effect);
@@ -791,7 +819,7 @@ impl Session {
 
     /// Dismiss the pending shared overlay without submitting anything.
     pub fn dismiss_overlay(&mut self) {
-        if self.signal_review.take().is_none() {
+        if self.signal_review.take().is_none() && !self.events.cancel_review() {
             self.act(AppAction::DismissOverlay);
         }
     }

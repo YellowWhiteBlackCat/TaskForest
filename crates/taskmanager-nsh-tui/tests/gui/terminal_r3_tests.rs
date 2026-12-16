@@ -6,23 +6,22 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use taskforest_core::core::process::ProcessSignal;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemPageSection;
-use taskmanager_nsh_surface::bridge::{
-    ProcCopyField, ProcessAction, ProcessView, Session, section_label_key,
-};
+use taskmanager_nsh_surface::bridge::{ProcCopyField, ProcessAction, Session, section_label_key};
 
-use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
-
-use super::Screen;
+use super::{Screen, inspector_routes::click_caption};
 
 fn show_process_choice(screen: &mut Screen, action: ProcessAction) -> String {
-    let vm = Session::demo().view_model();
-    let menu = vm.process_menu.as_ref().expect("demo menu");
+    let mut session = Session::demo();
+    session.navigate_process_tree("Home", 1);
+    session.navigate_process_tree("ArrowDown", 1);
+    let vm = session.view_model();
+    let menu = vm.process_menu.as_ref().expect("explicit demo leaf menu");
     let index = menu
         .items
         .iter()
         .position(|item| item.action == action)
         .expect("action");
-    screen.showing("4201");
+    screen.focus_demo_process();
     screen.key(KeyCode::F(9));
     screen.showing("← [1/");
     for _ in 0..index {
@@ -113,35 +112,44 @@ fn a_posix_signal_menu_item_must_open_a_frozen_review_and_allows_cancel() {
 }
 
 #[test]
-fn app_tree_branches_are_navigable_but_never_targets_for_delete() {
+fn the_initial_tree_has_a_disclosure_but_no_implicit_pid_target() {
     let mut screen = Screen::demo(84, 18);
-    screen.showing("4201");
-    screen.key(KeyCode::Char('t'));
-    let tree = view_toggle_label(ProcessView::Tree);
-    screen.showing(tree);
+    let tree = t("proc.mode_category_tree");
+    let shown = screen.showing(tree);
+    assert!(shown.lines().any(|line| line.starts_with("▸ ▾")) && shown.contains("zed"));
+    screen.terminal.backend_mut().resize(43, 8);
     screen.key(KeyCode::Home);
-    let focused = screen.until("focused branch", |frame, _| {
-        frame.lines().any(|line| {
-            line.starts_with('▸')
-                && (line.contains('▾') || line.contains('▸') && !line.contains("4201"))
-        })
+    let branch = screen.until("selected expanded category", |frame, _| {
+        frame.lines().any(|line| line.starts_with("▸ ▾"))
     });
-    let branch = focused
-        .lines()
-        .find(|line| line.starts_with('▸'))
-        .expect("branch")
-        .to_owned();
+    assert!(!branch.contains(&format!("F9 {}", t("common.actions"))));
+    // A fabricated process target would make Enter hit an action instead.
+    for key in [
+        KeyCode::Delete,
+        KeyCode::F(9),
+        KeyCode::Char('m'),
+        KeyCode::Enter,
+    ] {
+        screen.key(key);
+    }
+    let folded = screen.until("collapsed category remains the focus", |frame, _| {
+        frame.lines().any(|line| line.starts_with("▸ ▸")) && !frame.contains("4201")
+    });
+    assert!(!folded.contains(t("proc.confirm_end_title")));
+    assert!(!folded.contains(t("common.actions")));
+    screen.key(KeyCode::Right);
+    screen.until("keyboard reopens the same category", |frame, _| {
+        frame.lines().any(|line| line.starts_with("▸ ▾")) && frame.contains("4201")
+    });
+    screen.focus_demo_process();
+    let confirm = format!("y {}", t("common.confirm"));
     screen.key(KeyCode::Delete);
-    screen.key(KeyCode::Enter);
-    let changed = screen.until("opened or closed category", |frame, _| {
-        frame
-            .lines()
-            .any(|line| line.starts_with('▸') && line != branch)
-    });
-    assert!(!changed.contains(t("proc.confirm_end_title")));
-    assert!(changed.contains(tree));
-    screen.key(KeyCode::Char('t'));
-    assert!(screen.showing("4201").contains("zed"));
+    let review = screen.showing(&confirm);
+    assert!(review.contains("zed") && review.contains("4201"));
+    screen.key(KeyCode::Esc);
+    screen.switch_to_flat();
+    let flat = screen.showing("4201");
+    assert!(!flat.contains('▾') && !flat.contains(tree));
 }
 
 #[test]
@@ -168,24 +176,41 @@ fn system_shares_section_controls_and_the_dashboard_window() {
 }
 
 #[test]
-fn system_event_summary_opens_only_the_shared_read_only_event_report() {
+fn the_system_event_center_shares_filtering_and_fails_closed_at_unsafe_review_size() {
     let mut screen = Screen::demo(120, 20);
     screen.showing("4201");
     screen.chord(KeyCode::Char('4'), KeyModifiers::ALT);
-    let label = t("dashboard.active_alerts");
-    let dashboard = screen.showing(label);
-    let (row, column) = dashboard
-        .lines()
-        .enumerate()
-        .find_map(|(row, line)| line.find(label).map(|column| (row, column)))
-        .expect("event summary");
-    screen.click(
-        u16::try_from(column + 1).expect("visible element column"),
-        u16::try_from(row).expect("visible element row"),
-    );
-    let notice = screen.showing(t("events.title"));
-    assert!(notice.contains(t("events.empty")));
-    assert!(!notice.contains("▸ Dashboard"));
+    let summary = t("dashboard.active_alerts");
+    click_caption(&mut screen, summary);
+    let title = t("events.title");
+    let all = screen.showing("93.0%");
+    assert!(all.starts_with(title) && all.contains("65.0%"));
+    assert!(!all.contains("▸ Dashboard"));
+
+    click_caption(&mut screen, &format!("[{}]", t("events.cleared")));
+    screen.until("cleared transition only", |frame, _| {
+        frame.contains("65.0%") && !frame.contains("93.0%")
+    });
+    click_caption(&mut screen, t("events.mark_all_read"));
+    screen.showing(&t("events.unread").replace("{count}", "0"));
+    let clear = format!("[{}]", t("common.clear"));
+    click_caption(&mut screen, &clear);
+    let prompt = t("events.clear_title");
+    screen.showing(prompt);
+    screen.terminal.backend_mut().resize(36, 2);
+    let blocked = screen.showing(t("empty.terminal_too_small"));
+    let confirm = format!("y {}", t("common.confirm"));
+    assert!(!blocked.contains(&confirm));
+    screen.key(KeyCode::Char('y'));
+    screen.terminal.backend_mut().resize(120, 20);
+    screen.showing(prompt);
     screen.key(KeyCode::Esc);
-    assert!(screen.showing(label).contains("▸ Dashboard"));
+    let retained = screen.showing("65.0%");
+    assert!(retained.starts_with(title) && !retained.contains(prompt));
+    click_caption(&mut screen, &clear);
+    screen.showing(&confirm);
+    screen.key(KeyCode::Char('y'));
+    assert!(screen.showing(t("events.empty")).starts_with(title));
+    screen.key(KeyCode::Esc);
+    assert!(screen.showing(summary).contains("▸ Dashboard"));
 }

@@ -29,9 +29,10 @@ mod motion;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProcessView {
-    /// Preserve the 0.7.0 ungrouped entry point; the tree is one switch away.
-    #[default]
+    /// Ungrouped view, explicitly chosen for the current session.
     Flat,
+    /// The canonical category-first Applications entry point.
+    #[default]
     Tree,
 }
 
@@ -315,6 +316,14 @@ impl Projection {
         key.and_then(|key| self.positions.get(key).copied())
     }
 
+    /// A visual entry point is never the first actionable process by luck.
+    fn root_focus(&self) -> Option<Occurrence> {
+        self.entries
+            .iter()
+            .find(|entry| entry.row.is_group() && entry.row.depth() == 0)
+            .map(|entry| entry.key.clone())
+    }
+
     fn checked(&self, at: &ProcessTreeTarget) -> Option<&Entry> {
         let entry = self.entries.get(at.index)?;
         (at.epoch == self.epoch && at.key == entry.key).then_some(entry)
@@ -450,7 +459,17 @@ impl Session {
     pub(in crate::bridge) fn reset_tree_cursor(&mut self) {
         let tree = self.tree_projection();
         self.shell.clear_process_selection();
-        self.process_tree.focus = tree.entries.first().map(|entry| entry.key.clone());
+        self.process_tree.focus = tree.root_focus();
+    }
+
+    pub(super) fn reconcile_tree_cursor(&mut self) {
+        let tree = self.tree_projection();
+        if tree.index(self.process_tree.focus.as_ref()).is_none() {
+            // First usable sample, or a focused entry that disappeared.
+            // Only restore structure. Never target the replacement row.
+            self.shell.clear_process_selection();
+            self.process_tree.focus = tree.root_focus();
+        }
     }
 }
 

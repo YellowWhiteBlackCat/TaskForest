@@ -28,6 +28,7 @@ use taskmanager_shell::{ShellApp, queue_effect};
 use super::Session;
 use super::captions::sidebar_devices;
 use super::cells::SidebarDeviceView;
+use super::event_fixture::seed_event_history;
 
 /// Sidebar width floor mirroring GPUI's load clamp.
 pub(super) const SIDEBAR_MIN_WIDTH: f32 = 200.0;
@@ -453,6 +454,7 @@ impl Session {
     pub fn demo() -> Self {
         let mut shell = fixture::demo_app();
         let _ = shell.apply_action(AppAction::SelectPage(AppPage::Applications));
+        seed_event_history(&mut shell);
         Self::with_defaults(shell, None, true, None)
     }
 }

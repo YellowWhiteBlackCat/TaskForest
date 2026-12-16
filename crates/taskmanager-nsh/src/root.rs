@@ -245,7 +245,15 @@ impl ShellUi {
             move || model.with(|vm| vm.global_panel().is_some()),
             move || docs.global_documents(),
         )
-        .otherwise(move || local.inspection_panel())
+        .otherwise(move || {
+            let events = local.clone();
+            let other = local.clone();
+            when(
+                move || model.with(|vm| vm.event_center.is_some()),
+                move || events.bind(alert_events_bar),
+            )
+            .otherwise(move || other.inspection_panel())
+        })
     }
 
     fn inspection_panel(&self) -> impl IntoElement + use<> {
@@ -302,7 +310,6 @@ impl ShellUi {
                                 .child(other.bind(settings_bar))
                                 .child(other.bind(alerts_bar))
                                 .child(other.bind(alert_rules_bar))
-                                .child(other.bind(alert_events_bar))
                                 .child(other.bind(saved_views_bar))
                                 .child(other.bind(containers_bar))
                                 .child(other.bind(health_bar))

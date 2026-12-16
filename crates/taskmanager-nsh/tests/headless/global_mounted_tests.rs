@@ -75,6 +75,7 @@ fn global_about_uses_the_same_inspector_and_preserves_the_confirm_gate() {
     assert!(!app.has("nsh-about"));
 
     app.shortcut("alt+2", false);
+    app.shortcut("ArrowDown", false);
     app.shortcut("delete", false);
     assert!(app.has("nsh-confirmation"));
     for stroke in ["f1", "shift+/", "f2", "ctrl+a", "alt+3"] {

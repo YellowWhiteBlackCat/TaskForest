@@ -23,16 +23,22 @@ use taskmanager_nsh_surface::snapshot::{FrameRow, body_rows_at, confirmation_fit
 use taskmanager_nsh_surface::theme_binding::{self, FontBinding};
 use taskmanager_nsh_surface::ui::affinity;
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_nsh_surface::ui::columns::{ColumnPickerLayout, picker};
+use taskmanager_nsh_surface::ui::events::{EventLayout, event_center};
 use taskmanager_nsh_surface::ui::global::{CopyOutcome, Documents, GlobalLayout, documents};
 use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::performance::replay::{ReplayCell, terminal_replay_row};
+use taskmanager_nsh_surface::ui::performance::smart::{SmartRow, terminal_smart_row};
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
+use taskmanager_nsh_surface::ui::service_inspector::{
+    ServiceInspectorRow, ServiceLogLayout, service_log_controls, terminal_service_row,
+};
 use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
 use taskmanager_nsh_surface::ui::startup_boot::{BootRow, terminal_boot_row};
 use taskmanager_nsh_surface::ui::system::terminal_system_row;
@@ -127,7 +133,36 @@ struct Grid {
     search_input: bool,
     heading: bool,
     footer: bool,
-    insight_controls: bool,
+    inspector_header: InspectorHeader,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InspectorHeader {
+    None,
+    Insights,
+    ServiceLog,
+}
+
+impl InspectorHeader {
+    fn fit(model: &ViewModel, width: u16, rows: u16) -> Self {
+        if model.overlay.is_some() || width < 16 || rows < 3 {
+            Self::None
+        } else if model
+            .properties
+            .as_ref()
+            .is_some_and(|doc| doc.section_selected == ProcessDetailsSection::Insights)
+        {
+            Self::Insights
+        } else if model
+            .service_details
+            .as_ref()
+            .is_some_and(|doc| !doc.logs.controls.is_empty())
+        {
+            Self::ServiceLog
+        } else {
+            Self::None
+        }
+    }
 }
 
 impl Grid {
@@ -158,22 +193,16 @@ impl Grid {
         let tabs = !covered && height >= 5 + u16::from(search) && width >= 20;
         let body_height =
             height - u16::from(tabs) - u16::from(search) - u16::from(heading) - u16::from(footer);
-        let insight_controls = model.overlay.is_none()
-            && width >= 16
-            && body_height >= 3
-            && model
-                .properties
-                .as_ref()
-                .is_some_and(|doc| doc.section_selected == ProcessDetailsSection::Insights);
+        let inspector_header = InspectorHeader::fit(model, width, body_height);
         Self {
             width,
-            body_height: body_height - u16::from(insight_controls),
+            body_height: body_height - u16::from(inspector_header != InspectorHeader::None),
             tabs,
             search,
             search_input,
             heading,
             footer,
-            insight_controls,
+            inspector_header,
         }
     }
 }
@@ -243,6 +272,8 @@ impl Frame {
                     system,
                     replay,
                     boot,
+                    service,
+                    smart,
                     ..
                 } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
@@ -255,6 +286,8 @@ impl Frame {
                     system,
                     replay,
                     boot,
+                    service,
+                    smart,
                     selected,
                 }
             })
@@ -341,6 +374,8 @@ struct Line {
     system: Option<SystemRow>,
     replay: Option<ReplayCell>,
     boot: Option<BootRow>,
+    service: Option<ServiceInspectorRow>,
+    smart: Option<SmartRow>,
     selected: bool,
 }
 
@@ -365,7 +400,43 @@ fn panel_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
         move || model.with(|vm| vm.global_panel().is_some()),
         move || global_document(global.clone(), row_height),
     )
-    .otherwise(move || editor_or_body(controls.clone(), row_height))
+    .otherwise(move || optional_inspectors(controls.clone(), row_height))
+}
+
+fn optional_inspectors(controls: Controls, row_height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let grid = controls.grid;
+    let events = controls.clone();
+    when(
+        move || model.with(|vm| vm.event_center.is_some()),
+        move || {
+            let actions = events.clone();
+            event_center(
+                computed(move || model.with(|vm| vm.event_center.clone())),
+                EventLayout::Cells {
+                    columns: computed(move || grid.get().width),
+                    height: row_height,
+                },
+                move |intent| actions.apply(|session| session.event_center_action(intent)),
+            )
+        },
+    )
+    .otherwise(move || {
+        let columns = controls.clone();
+        let fallback = controls.clone();
+        when(
+            move || model.with(|vm| vm.column_toggles.is_some()),
+            move || {
+                let actions = columns.clone();
+                scroll().min_h_0().flex_1().child(picker(
+                    computed(move || model.with(|vm| vm.column_toggles.clone())),
+                    ColumnPickerLayout::Cells { height: row_height },
+                    move |intent| actions.apply(|session| session.column_picker_action(intent)),
+                ))
+            },
+        )
+        .otherwise(move || editor_or_body(fallback.clone(), row_height))
+    })
 }
 
 fn global_document(controls: Controls, row_height: Points) -> impl IntoElement {
@@ -438,11 +509,12 @@ fn inspector_body(controls: Controls, row_height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let model = controls.model;
     let input = controls.clone();
+    let log = controls.clone();
     view()
         .min_h_0()
         .flex_1()
         .child(when(
-            move || grid.get().insight_controls,
+            move || grid.get().inspector_header == InspectorHeader::Insights,
             move || {
                 let actions = input.clone();
                 view().h(row_height).flex_shrink_0().child(insight_controls(
@@ -450,6 +522,23 @@ fn inspector_body(controls: Controls, row_height: Points) -> impl IntoElement {
                     Some(row_height),
                     move |lease, action| actions.properties_choice(lease, action),
                 ))
+            },
+        ))
+        .child(when(
+            move || grid.get().inspector_header == InspectorHeader::ServiceLog,
+            move || {
+                let actions = log.clone();
+                view()
+                    .h(row_height)
+                    .flex_shrink_0()
+                    .child(service_log_controls(
+                        computed(move || model.with(|vm| vm.service_details.clone())),
+                        ServiceLogLayout::Cells {
+                            available_columns: Rc::new(move || grid.get().width.into()),
+                            row_height,
+                        },
+                        move |lease, action| actions.service_log_choice(lease, action),
+                    ))
             },
         ))
         .child(body(controls, row_height))
@@ -480,6 +569,8 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     line.system.as_ref().map(SystemRow::key),
                     line.replay.as_ref().map(ReplayCell::key),
                     line.boot.as_ref().map(BootRow::key),
+                    line.service.as_ref().map(ServiceInspectorRow::key),
+                    line.smart.as_ref().map(SmartRow::key),
                 )
             },
             move |line: ReadSignal<Line>, _| {
@@ -528,6 +619,25 @@ fn special_line(
     let grid = controls.grid;
     let columns = move || grid.get().width.into();
     let actions = controls.clone();
+    if line.with_untracked(|row| row.service.is_some()) {
+        return Some(
+            terminal_service_row(
+                computed(move || line.with(|row| row.service.clone().unwrap_or_default())),
+                row_height,
+            )
+            .into_element(),
+        );
+    }
+    if line.with_untracked(|row| row.smart.is_some()) {
+        return Some(
+            terminal_smart_row(
+                computed(move || line.with(|row| row.smart.clone().unwrap_or_default())),
+                row_height,
+                move |intent| actions.smart_choice(intent),
+            )
+            .into_element(),
+        );
+    }
     if line.with_untracked(|row| row.replay.is_some()) {
         return Some(
             terminal_replay_row(

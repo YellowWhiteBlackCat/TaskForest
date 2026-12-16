@@ -41,6 +41,11 @@ commands require a Wayland session.
   on Performance retries the dashboard without inventing measurements.
 - Services, Startup and Users resolve actions from the displayed identity.
   An accepted, correlated service-control success requests one refresh.
+  Service Details is a read-only inspector scoped to the selected service.
+  The shared log controls distinguish a one-shot refresh from following
+  live entries, and preserve last known lines alongside a failed request.
+  Copy and export use the installed output paths only; the demo does not
+  read host logs or offer to transfer them.
   Startup's Boot details opens the same elapsed-time waterfall as the
   terminal's `b` inspector. A measured zero, an activation without a
   measured duration, and a unit without a reported activation are distinct.

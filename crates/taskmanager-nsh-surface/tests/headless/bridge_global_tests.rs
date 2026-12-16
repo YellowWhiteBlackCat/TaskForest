@@ -28,7 +28,7 @@ fn global_documents_keep_the_single_owner_and_respect_confirmation() {
     assert_eq!(session.view_model().page, PageKind::Services);
 
     session.global_action(GlobalAction::Page(AppPage::Applications));
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     let pending = session.shell.pending_end().expect("review").clone();
     for action in [

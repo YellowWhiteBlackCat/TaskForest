@@ -73,10 +73,13 @@ GPUI product pending the parity hard cutover)
    search, status, confirmation, process-command and tree, performance
    cards and durable replay, System, settings, Help/About, process
    insights, application history, and affinity components mounted by
-   both products. The inventories consume the same columns and anchored
-   NSH action controls. Boot bands project measured endpoints and keep
-   unknown duration distinct from zero. The shell remains the owner of
-   correlated control completions and inventory refresh. Hosts supply
+   both products. Applications opens on the canonical category tree;
+   the same column selector serves both layouts. The inventories consume
+   the same columns and anchored controls. Services uses a shared log
+   inspector; the shell retains request correlation, availability and
+   inventory refresh. Events and the read-only SMART inspector are also
+   shared. Boot bands preserve observed offsets and distinguish
+   unknown duration from zero. Hosts supply
    layout metrics and capability adapters (for example Canvas vs cell
    plots); they do not create separate action inventories or copy. The
    baseline for matching behavior and the visual hierarchy is the actual

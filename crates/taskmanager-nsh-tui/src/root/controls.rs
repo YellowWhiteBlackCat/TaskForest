@@ -10,8 +10,9 @@ use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFace
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
     GlobalAction, InsightDirection, PageKind, ProcRow, ProcessPick, ProcessProperties, ProcessView,
-    PropertiesAction, PropertiesLease, SYSTEM_SECTIONS, ServiceFilter, ServiceLogCopyFeedback,
-    Session, SystemIntent, ViewModel, section_token,
+    PropertiesAction, PropertiesLease, SYSTEM_SECTIONS, ServiceDetailsLease, ServiceFilter,
+    ServiceLogAction, ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, ViewModel,
+    section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
 use taskmanager_nsh_surface::ui::navigation::active_page;
@@ -26,7 +27,7 @@ use super::{Controls, Hit, active_device, inventory};
 impl Controls {
     pub(super) fn bind(&self) {
         for binding in shortcuts(GlobalHost::Terminal) {
-            if !types_help_character(binding) {
+            if !types_search_character(binding) {
                 self.bind_global(binding);
             }
         }
@@ -36,6 +37,7 @@ impl Controls {
             "delete",
             "f",
             "g",
+            "i",
             "w",
             "p",
             "l",
@@ -71,8 +73,8 @@ impl Controls {
         }
     }
 
-    // A character that also opens Help belongs to the field while the
-    // terminal is handing off focus. The non-character F1 remains global.
+    // Typable shortcuts belong to the field while focus is handed off.
+    // Non-character shortcuts such as F1 can remain global.
     pub(super) fn search_character_bindings(&self) -> impl IntoElement + use<> {
         let editing = self.editing;
         let controls = self.clone();
@@ -80,7 +82,7 @@ impl Controls {
             move || !editing.get(),
             move || {
                 for binding in shortcuts(GlobalHost::Terminal) {
-                    if types_help_character(binding) {
+                    if types_search_character(binding) {
                         controls.bind_global(binding);
                     }
                 }
@@ -105,7 +107,11 @@ impl Controls {
         when(
             move || {
                 model.with(|vm| {
-                    vm.settings.is_none() && vm.affinity.is_none() && vm.global_panel().is_none()
+                    vm.settings.is_none()
+                        && vm.affinity.is_none()
+                        && vm.global_panel().is_none()
+                        && vm.event_center.is_none()
+                        && vm.column_toggles.is_none()
                 })
             },
             move || {
@@ -114,7 +120,10 @@ impl Controls {
                 when(
                     move || {
                         model.with(|vm| {
-                            vm.page != PageKind::Performance || !vm.performance_replay.is_replay()
+                            vm.service_details.is_none()
+                                && vm.smart_details.is_none()
+                                && (vm.page != PageKind::Performance
+                                    || !vm.performance_replay.is_replay())
                         })
                     },
                     move || {
@@ -376,6 +385,9 @@ impl Controls {
                 let sort = if key == "s" { "s" } else { "S" };
                 self.apply(|session| session.handle_key(sort, false, false, key != "s", false));
             }
+            "i" if let Some(lease) = &model.smart_entry => {
+                self.smart_choice(SmartAction::Open(lease.clone()));
+            }
             "g" if model.page == PageKind::Performance && model.gpu_metric.is_some() => {
                 self.apply(|session| {
                     let _ = session.cycle_gpu_chart_metric();
@@ -398,33 +410,46 @@ impl Controls {
             "up" | "down" | "home" | "end" | "pagedown" | "pageup" => self.scroll(key),
             _ if let Some(properties) = &model.properties => self.property_key(properties, key),
             _ if let Some(details) = &model.service_details => {
-                let action = details
-                    .logs
-                    .controls
-                    .iter()
-                    .find(|control| control.enabled && control.action.key() == key);
-                if let Some(control) = action {
-                    let mut copied = None;
-                    self.apply(|session| {
-                        copied = session.service_log_action_for(&details.id, control.action);
-                    });
-                    if let Some(text) = copied {
-                        let controls = self.clone();
-                        let id = details.id.clone();
-                        self.task(async move {
-                            let feedback = if crate::clipboard::request(text).await {
-                                ServiceLogCopyFeedback::Requested
-                            } else {
-                                ServiceLogCopyFeedback::Failed
-                            };
-                            controls
-                                .apply(|session| session.finish_service_log_copy(&id, feedback));
-                        });
-                    }
+                if let Some(action) = details.logs.action_for_shortcut(key) {
+                    self.service_log_choice(details.lease.clone(), action);
                 }
             }
             _ => {}
         }
+    }
+
+    pub(super) fn service_log_choice(&self, lease: ServiceDetailsLease, action: ServiceLogAction) {
+        let mut copied = None;
+        self.apply(|session| copied = session.service_log_action_for(&lease, action));
+        if let Some(text) = copied {
+            let controls = self.clone();
+            self.task(async move {
+                let feedback = if crate::clipboard::request(text).await {
+                    ServiceLogCopyFeedback::Requested
+                } else {
+                    ServiceLogCopyFeedback::Failed
+                };
+                controls.apply(|session| session.finish_service_log_copy(&lease, feedback));
+            });
+        }
+    }
+
+    pub(super) fn smart_choice(&self, action: SmartAction) {
+        if self.model.with_untracked(|vm| {
+            vm.overlay.is_some()
+                || match &action {
+                    SmartAction::Open(_) => {
+                        vm.page != PageKind::Performance
+                            || vm.performance_replay.is_replay()
+                            || self.pick_blocked(vm)
+                    }
+                    SmartAction::Close => vm.smart_details.is_none(),
+                }
+        }) {
+            return;
+        }
+        self.offset.set(0);
+        self.apply(|session| session.smart_action(action));
     }
 
     fn property_key(&self, properties: &ProcessProperties, key: &str) {
@@ -552,8 +577,8 @@ impl Controls {
     }
 }
 
-fn types_help_character(binding: Shortcut) -> bool {
-    binding.action == GlobalAction::Help && !binding.while_editing
+fn types_search_character(binding: Shortcut) -> bool {
+    matches!(binding.action, GlobalAction::Help | GlobalAction::Columns) && !binding.while_editing
 }
 
 pub(super) fn shortcut() -> KeyOptions {

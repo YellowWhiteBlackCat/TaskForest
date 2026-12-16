@@ -22,6 +22,8 @@ impl Frame {
             system: Some(row),
             replay: None,
             boot: None,
+            service: None,
+            smart: None,
         };
         // Preserve one report row at minimum height. Ordinary section
         // controls remain key-accessible when their cell row is omitted.
@@ -60,6 +62,7 @@ impl Frame {
         if self.performance_replay(model, offset) {
             return;
         }
+        self.smart_entry(model);
         let devices = &model.sidebar_devices;
         let selected = model
             .selected_device

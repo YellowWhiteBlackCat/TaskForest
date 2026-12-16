@@ -34,6 +34,8 @@ fn press_row(app: &mut Desktop, index: usize, click: PressEvent) {
 #[test]
 fn mounted_process_table_tracks_pointer_selection_and_confirmation() {
     let mut app = Desktop::new(1150.0, 760.0);
+    app.click("nsh-process-tree-switch");
+    assert!(!app.selected("nsh-process-tree-switch"));
     let rows = mounted_rows(&app);
     assert!(rows.len() >= 3, "the NSH list did not mount its first rows");
     let click = PressEvent {
@@ -141,6 +143,8 @@ fn mounted_process_headers_stay_aligned_while_resizing_and_hiding_columns() {
 #[test]
 fn mounted_menu_does_not_retarget_when_the_selection_changes() {
     let mut app = Desktop::new(1150.0, 760.0);
+    app.click("nsh-process-tree-switch");
+    assert!(!app.selected("nsh-process-tree-switch"));
     let first = PressEvent {
         clicks: 1,
         ..PressEvent::default()
@@ -193,6 +197,12 @@ fn mounted_menu_does_not_retarget_when_the_selection_changes() {
 fn mounted_process_tree_uses_disclosure_and_keyboard_on_the_same_rows() {
     let mut app = Desktop::new(930.0, 680.0);
     app.visible("nsh-process-tree-switch", 930.0, 680.0);
+    assert!(app.selected("nsh-process-tree-switch"));
+    app.shortcut("shift+f10", false);
+    assert!(!app.has("nsh-process-details"), "no implicit process menu");
+    app.shortcut("Delete", false);
+    assert!(!app.has("nsh-confirmation"), "no implicit process review");
+    app.click("nsh-process-tree-switch");
     let flat = mounted_rows(&app).len();
     assert!(flat > 1);
     app.click("nsh-process-tree-switch");
@@ -229,7 +239,7 @@ fn mounted_process_tree_uses_disclosure_and_keyboard_on_the_same_rows() {
 #[test]
 fn mounted_process_insights_pages_are_visible_and_own_the_keyboard_after_resize() {
     let mut app = Desktop::new(930.0, 680.0);
-    app.click("nsh-process-tree-switch");
+    assert!(app.selected("nsh-process-tree-switch"));
     app.raw_key("Home");
     app.raw_key("ArrowDown");
     app.shortcut("Enter", false);

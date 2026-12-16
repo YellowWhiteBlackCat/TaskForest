@@ -30,7 +30,7 @@ fn accept_mask(session: &mut Session, id: RequestId, cpus: Vec<u32>) {
 #[test]
 fn affinity_seeds_observed_cpu_chips_and_does_not_submit_an_untouched_mask() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_affinity();
     accept_mask(&mut session, RequestId::MIN, vec![2, 7]);
     let ready = session.view_model().affinity.expect("ready");
@@ -57,7 +57,7 @@ fn affinity_seeds_observed_cpu_chips_and_does_not_submit_an_untouched_mask() {
 #[test]
 fn a_stale_affinity_button_cannot_edit_a_new_read_even_for_the_same_process() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_affinity();
     accept_mask(&mut session, RequestId::MIN, vec![1, 2]);
     let old = session
@@ -81,7 +81,7 @@ fn a_stale_affinity_button_cannot_edit_a_new_read_even_for_the_same_process() {
 #[component]
 fn AffinityFixture() -> impl IntoElement {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_affinity();
     accept_mask(&mut session, RequestId::MIN, vec![0, 1, 7]);
     let model = session.view_model().affinity;

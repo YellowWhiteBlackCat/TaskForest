@@ -6,7 +6,8 @@ mod document;
 
 pub use catalog::{ServiceColumn, ServiceControlBlock, ServiceControls, ServicesSourceNotice};
 pub use document::{
-    ServiceDetailSection, ServiceDetailsView, ServiceLogAction, ServiceLogControl, ServiceLogView,
+    ServiceDetailSection, ServiceDetailsLease, ServiceDetailsView, ServiceLogAction,
+    ServiceLogControl, ServiceLogLine, ServiceLogSource, ServiceLogView,
 };
 
 use std::time::SystemTime;
@@ -16,7 +17,6 @@ use taskforest_core::core::services::{
     ServiceItem, ServiceLogErrorKind, ServiceLogFailure, ServiceLogLevelFilter,
     ServiceLogTimeFilter, ServiceStatus,
 };
-use taskforest_core::core::target::ServiceId;
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::i18n::t;
 use taskmanager_application::service_submission_failure;
@@ -42,12 +42,16 @@ impl Session {
     /// log stream (initial query) plus a one-shot snapshot fill — the
     /// renderer-neutral composed-track path every frontend drives.
     pub fn open_service_details(&mut self) {
+        if self.local_bar == LocalBar::ServiceDetails {
+            return;
+        }
         let Some(service) = self.selected_service().cloned() else {
             return;
         };
         if !self.show_bar(LocalBar::ServiceDetails) {
             return;
         }
+        self.service_details_opening = self.service_details_opening.wrapping_add(1);
         self.service_log_copy_feedback = None;
         self.service_log_export_notice = None;
         if self.shell.service_dependencies.target() != Some(&service.id)
@@ -114,11 +118,23 @@ impl Session {
         }
     }
 
-    /// Apply a shared log control. Copy returns the visible text for the
-    /// host clipboard; other actions update the shell projection.
-    fn service_log_action(&mut self, action: ServiceLogAction) -> Option<String> {
+    fn accepts_service_log(&self, lease: &ServiceDetailsLease) -> bool {
+        self.log_controls_ready()
+            && self.service_details_opening == lease.opening
+            && self
+                .selected_log_service()
+                .is_some_and(|service| service.id == lease.id)
+    }
+
+    /// Dispatch only from the still-open inspector that painted the item.
+    /// Copy returns exactly the current visible entries for the host port.
+    pub fn service_log_action_for(
+        &mut self,
+        lease: &ServiceDetailsLease,
+        action: ServiceLogAction,
+    ) -> Option<String> {
         let now_micros = unix_millis(SystemTime::now()) * 1000;
-        if !self.log_controls_ready() {
+        if !self.accepts_service_log(lease) || !self.allows_service_log_action(action, now_micros) {
             return None;
         }
         match action {
@@ -133,38 +149,21 @@ impl Session {
         None
     }
 
-    /// Dispatch only to the identity whose detail controls are painted.
-    pub fn service_log_action_for(
+    /// A delayed clipboard receipt belongs to this exact panel opening,
+    /// not a newly opened panel for the very same service.
+    pub fn finish_service_log_copy(
         &mut self,
-        id: &ServiceId,
-        action: ServiceLogAction,
-    ) -> Option<String> {
-        if self
-            .selected_log_service()
-            .is_none_or(|service| &service.id != id)
-        {
-            return None;
-        }
-        let copied = self.service_log_action(action);
-        if action == ServiceLogAction::Copy && copied.is_none() && self.log_controls_ready() {
-            self.service_log_copy_feedback = Some(ServiceLogCopyFeedback::NoData);
-        }
-        copied
-    }
-
-    /// The asynchronous clipboard result must not attach to a new service.
-    pub fn finish_service_log_copy(&mut self, id: &ServiceId, feedback: ServiceLogCopyFeedback) {
-        if self
-            .selected_log_service()
-            .is_some_and(|service| &service.id == id)
-        {
+        lease: &ServiceDetailsLease,
+        feedback: ServiceLogCopyFeedback,
+    ) {
+        if self.accepts_service_log(lease) && !self.demo {
             self.service_log_copy_feedback = Some(feedback);
         }
     }
 
     pub(super) fn log_controls_ready(&self) -> bool {
         self.local_bar == LocalBar::ServiceDetails
-            && self.shell.pending_confirmation().is_none()
+            && !self.confirmation_active()
             && self.selected_log_service().is_some()
     }
 }

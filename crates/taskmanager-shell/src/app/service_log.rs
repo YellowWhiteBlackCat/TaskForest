@@ -237,31 +237,33 @@ impl ShellApp {
         if open.lifecycle.target() != Some(&service_id) || !open.resolve_snapshot(request_id) {
             return;
         }
-        let entries = match state {
-            ServiceLogState::Ready(lines) => lines
-                .as_slice()
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(index, message)| ServiceLogEntry {
-                    cursor: format!("snapshot:{index}"),
-                    realtime_timestamp_micros: None,
-                    priority: None,
-                    level: ServiceLogLevel::Unknown,
-                    message,
-                })
-                .collect(),
-            _ => Vec::new(),
+        let state = match state {
+            ServiceLogState::Ready(lines) => {
+                let entries = lines
+                    .as_slice()
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .map(|(index, message)| ServiceLogEntry {
+                        cursor: format!("snapshot:{index}"),
+                        realtime_timestamp_micros: None,
+                        priority: None,
+                        level: ServiceLogLevel::Unknown,
+                        message,
+                    })
+                    .collect();
+                let query = ServiceLogQuery {
+                    service_id,
+                    level: ServiceLogLevelFilter::All,
+                    time: ServiceLogTimeFilter::All,
+                    after_cursor: None,
+                };
+                ServiceLogStreamState::from_query_entries(&query, entries)
+            }
+            ServiceLogState::Loading => ServiceLogStreamState::Loading,
+            ServiceLogState::Empty => ServiceLogStreamState::Empty,
+            ServiceLogState::Unavailable(failure) => ServiceLogStreamState::Unavailable(failure),
         };
-        let state = ServiceLogStreamState::from_query_entries(
-            &ServiceLogQuery {
-                service_id,
-                level: ServiceLogLevelFilter::All,
-                time: ServiceLogTimeFilter::All,
-                after_cursor: None,
-            },
-            entries,
-        );
         let Some(open_service_id) = open.lifecycle.target().cloned() else {
             return;
         };

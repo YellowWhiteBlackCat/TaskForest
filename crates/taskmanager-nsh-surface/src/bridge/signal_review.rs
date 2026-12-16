@@ -33,7 +33,9 @@ impl SignalReview {
 
 impl Session {
     pub(super) fn confirmation_active(&self) -> bool {
-        self.signal_review.is_some() || self.shell.pending_confirmation().is_some()
+        self.signal_review.is_some()
+            || self.events.reviewing()
+            || self.shell.pending_confirmation().is_some()
     }
 
     pub(super) fn signal_capability(&self, signal: ProcessSignal) -> Result<(), FailureKind> {

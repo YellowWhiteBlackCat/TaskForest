@@ -27,7 +27,7 @@ fn replacing_a_panel_closes_its_request_session_and_releases_its_slot() {
 #[test]
 fn properties_and_local_panels_replace_each_other_without_hidden_surfaces() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     assert!(session.view_model().has_panel());
     session.open_settings();
@@ -46,7 +46,7 @@ fn properties_and_local_panels_replace_each_other_without_hidden_surfaces() {
 #[test]
 fn stale_panel_controls_cannot_cancel_or_cover_a_pending_confirmation() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     let target = session.shell.pending_end().expect("target frozen").clone();
     assert!(!session.view_model().has_panel());
@@ -77,7 +77,7 @@ fn typed_properties_keep_the_command_separate_from_observed_history() {
             item.cmdline = format!("worker\n{} --demo", t("prop.insights"));
         }
     });
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let doc = session.view_model().properties.expect("typed details");
     let overview = doc.section(ProcessDetailsSection::Overview);
@@ -108,7 +108,7 @@ fn reused_pid_releases_properties_instead_of_blocking_invisible_input() {
     use taskmanager_shell::fixture::edit_processes;
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell

@@ -7,11 +7,11 @@ use taskforest_core::core::metrics::ScalarObservation;
 use taskforest_core::core::process::{
     ProcessApplicationIdentity, ProcessItem, ProcessMetadataObservation, ProcessScalarObservations,
 };
-use taskmanager_application::PendingConfirmation;
 use taskmanager_application::i18n::t;
+use taskmanager_application::{AppAction, AppPage, PendingConfirmation};
 use taskmanager_shell::fixture::edit_processes;
 use taskmanager_shell::fixture::process_tree::container_group_processes;
-use taskmanager_shell::{ProcessStatusFilter, SortCol};
+use taskmanager_shell::{ProcessStatusFilter, ShellApp, SortCol};
 
 fn fact(pid: u32, parent: Option<u32>, name: &str) -> ProcessItem {
     let mut process = ProcessItem::new(pid, name);
@@ -42,7 +42,7 @@ fn apps() -> Session {
     edit_processes(&mut session.shell, |rows| {
         *rows = Some(vec![root, branch, leaf])
     });
-    session.set_process_view(ProcessView::Tree);
+    session.reconcile_process_selection();
     session
 }
 
@@ -67,6 +67,112 @@ fn group(session: &Session, name: &str) -> ProcRow {
 fn expand_app(session: &mut Session) {
     let app = group(session, "Fixture App");
     assert!(session.toggle_process_branch(&app));
+}
+
+fn assert_neutral_entry(session: &mut Session) {
+    let model = session.view_model();
+    assert_eq!(model.process_view, ProcessView::Tree);
+    assert_eq!(model.process_page.selected_count, 0);
+    assert!(model.selected_pid.is_none());
+    assert!(model.process_menu.is_none());
+    assert!(session.shell.selected_process_identity().is_none());
+    session.act(AppAction::OpenProperties);
+    session.act(AppAction::RequestEndTask);
+    session.handle_key("Delete", false, false, false, false);
+    let model = session.view_model();
+    assert!(model.overlay.is_none());
+    assert!(model.properties.is_none());
+}
+
+#[test]
+fn canonical_tree_opens_with_only_category_focus_in_demo_and_on_the_first_live_sample() {
+    let mut demo = Session::demo();
+    assert_neutral_entry(&mut demo);
+    let model = demo.view_model();
+    let top = &model.rows[0];
+    assert!(top.focused);
+    assert!(top.anchor.is_none());
+    assert_eq!(top.tree.as_ref().expect("category").expanded, Some(true));
+    demo.select_row(0);
+    demo.handle_key("Enter", false, false, false, false);
+    assert_neutral_entry(&mut demo);
+    let top = &demo.view_model().rows[0];
+    assert_eq!(top.tree.as_ref().expect("category").expanded, Some(false));
+
+    // Use the shared production initialization path, without a platform
+    // client: accepted samples and refreshes here are entirely synthetic.
+    let mut live = Session::with_defaults(ShellApp::new(), None, false, None);
+    assert!(live.live_enabled());
+    live.act(AppAction::SelectPage(AppPage::Applications));
+    assert!(live.view_model().rows.is_empty());
+    assert_neutral_entry(&mut live);
+    edit_processes(&mut live.shell, |rows| {
+        *rows = Some(vec![fact(31, None, "first sample")]);
+    });
+    live.drain();
+    assert_neutral_entry(&mut live);
+    assert!(live.view_model().rows[0].focused);
+    assert!(by_pid(&live, 31).anchor.is_some());
+    live.request_refresh(live.view_model().refresh_request());
+    assert_neutral_entry(&mut live);
+}
+
+#[test]
+fn default_tree_revalidates_filters_and_pid_reuse_before_any_process_action() {
+    let mut session = Session::demo();
+    edit_processes(&mut session.shell, |rows| {
+        *rows = Some(vec![fact(35, None, "listener"), fact(57, None, "client")]);
+    });
+    session.drain();
+    let initial = by_pid(&session, 35);
+    assert!(session.select_process_row(&initial));
+    session.set_search("pid:57");
+    session.finish_search();
+    assert_neutral_entry(&mut session);
+    assert!(!session.select_process_row(&initial));
+    let client = by_pid(&session, 57);
+    assert!(session.select_process_row(&client));
+    assert_eq!(session.view_model().selected_pid, Some(57));
+    session.act(AppAction::OpenProperties);
+    assert_eq!(
+        session.view_model().properties.expect("exact client").title,
+        "client"
+    );
+    session.close_properties();
+    edit_processes(&mut session.shell, |rows| {
+        let client = &mut rows.as_mut().expect("fixture")[1];
+        let mut facts = *client.scalar_observations();
+        facts.start_token = ScalarObservation::available(2_000, 2);
+        client.apply_scalar_observations(facts);
+    });
+    session.drain();
+    assert_neutral_entry(&mut session);
+    assert!(!session.select_process_row(&client));
+    let replacement = by_pid(&session, 57);
+    assert_ne!(client.anchor, replacement.anchor);
+    assert!(session.select_process_row(&replacement));
+    session.request_end_task();
+    assert!(session.view_model().overlay.is_some());
+    session.dismiss_overlay();
+}
+
+#[test]
+fn explicit_flat_and_page_changes_do_not_default_to_a_process_selection() {
+    let mut session = Session::demo();
+    session.toggle_process_view();
+    let flat = session.view_model();
+    assert_eq!(flat.process_view, ProcessView::Flat);
+    assert!(flat.rows.iter().all(|row| row.tree.is_none()));
+    assert!(flat.process_menu.is_none());
+    session.request_end_task();
+    assert!(session.view_model().overlay.is_none());
+    assert!(session.select_process_row(&flat.rows[0]));
+    assert!(session.view_model().selected_pid.is_some());
+    session.toggle_process_view();
+    session.act(AppAction::SelectPage(AppPage::Services));
+    session.act(AppAction::SelectPage(AppPage::Applications));
+    assert_neutral_entry(&mut session);
+    assert!(session.view_model().rows[0].focused);
 }
 
 #[test]

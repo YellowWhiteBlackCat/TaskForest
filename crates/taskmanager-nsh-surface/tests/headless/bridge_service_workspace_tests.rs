@@ -209,7 +209,7 @@ fn stale_action_controls_cannot_arm_a_neighbor_and_permission_is_checked_again_o
     session.request_service_control_for(&selected, ServiceAction::Start);
     assert!(session.shell.pending_confirmation().is_none());
     session.open_service_details_for(&selected);
-    assert_ne!(details(&session).id.as_str(), "");
+    assert_ne!(details(&session).id().as_str(), "");
 }
 
 #[test]
@@ -233,6 +233,15 @@ fn an_anonymous_service_stays_readable_but_arms_neither_a_control_nor_a_log() {
     session.open_service_details();
     assert!(session.shell.pending_confirmation().is_none());
     assert!(session.shell.service_log.is_none());
+}
+
+fn log_lines(details: &ServiceDetailsView) -> Vec<&str> {
+    details
+        .logs
+        .rows
+        .iter()
+        .map(|row| row.text.as_str())
+        .collect()
 }
 
 fn log_rows(session: &mut Session, id: &ServiceId, now_ms: u64) {
@@ -267,25 +276,32 @@ fn log_rows(session: &mut Session, id: &ServiceId, now_ms: u64) {
 fn details_and_filtered_logs_remain_scoped_to_the_same_service() {
     let mut session = services();
     session.open_service_details();
-    let id = details(&session).id;
+    let opening = details(&session);
+    let id = opening.id().clone();
+    let lease = opening.lease;
     let now_ms = taskforest_core::core::time::unix_millis(std::time::SystemTime::now());
     log_rows(&mut session, &id, now_ms);
     let loaded = details(&session);
     assert!(loaded.logs.notice.is_none());
     assert_eq!(
-        loaded.logs.rows,
+        log_lines(&loaded),
         ["[Info] one-line no fake row", "[Error] second entry"]
     );
     assert_eq!(
-        session
-            .service_log_action_for(&id, ServiceLogAction::Copy)
-            .as_deref(),
+        session.service_log_copy_text(now_ms * 1_000).as_deref(),
         Some("[Info] one-line no fake row\n[Error] second entry"),
     );
-    session.finish_service_log_copy(&id, ServiceLogCopyFeedback::Copied);
-    assert_eq!(details(&session).logs.copy_feedback, Some(t("hint.copied")));
-    let _ = session.service_log_action_for(&id, ServiceLogAction::Pause);
-    let _ = session.service_log_action_for(&id, ServiceLogAction::Follow);
+    assert!(
+        loaded.logs.controls.iter().all(|item| {
+            !matches!(
+                item.action,
+                ServiceLogAction::Copy | ServiceLogAction::Export
+            )
+        }),
+        "demo exposes no transfers"
+    );
+    let _ = session.service_log_action_for(&lease, ServiceLogAction::Pause);
+    let _ = session.service_log_action_for(&lease, ServiceLogAction::Follow);
     let paused = session
         .shell
         .service_log
@@ -294,14 +310,14 @@ fn details_and_filtered_logs_remain_scoped_to_the_same_service() {
         .feed
         .clone();
     assert!(paused.paused && !paused.follow);
-    let _ = session.service_log_action_for(&id, ServiceLogAction::Time);
+    let _ = session.service_log_action_for(&lease, ServiceLogAction::Time);
     assert_eq!(
         session.shell.service_log.as_ref().expect("open").feed.time,
         ServiceLogTimeFilter::LastHour
     );
-    let _ = session.service_log_action_for(&id, ServiceLogAction::Level);
+    let _ = session.service_log_action_for(&lease, ServiceLogAction::Level);
     let filtered = details(&session);
-    assert_eq!(filtered.logs.rows, ["[Error] second entry"]);
+    assert_eq!(log_lines(&filtered), ["[Error] second entry"]);
     assert!(filtered.logs.copy_feedback.is_none());
     assert!(
         filtered
@@ -313,19 +329,13 @@ fn details_and_filtered_logs_remain_scoped_to_the_same_service() {
     );
 
     session.refresh_service_logs();
-    assert_eq!(details(&session).id, id);
+    assert_eq!(details(&session).id(), &id);
     assert_eq!(
         super::service_logs_export_file_name("My Service!"),
         "taskmanager-My-Service--logs.json"
     );
-    let _ = session.service_log_action_for(&id, ServiceLogAction::Export);
-    assert!(
-        details(&session)
-            .logs
-            .export_notice
-            .expect("demo file runtime unavailable")
-            .starts_with(t("svc.logs_export_failed"))
-    );
+    let _ = session.service_log_action_for(&lease, ServiceLogAction::Export);
+    assert!(details(&session).logs.export_notice.is_none());
 
     let request = RequestId::new(3).expect("test request");
     session
@@ -355,27 +365,23 @@ fn details_and_filtered_logs_remain_scoped_to_the_same_service() {
     );
     assert_eq!(stale.logs.notice.as_deref(), Some(t("svc.logs_timeout")));
     assert_eq!(
-        stale.logs.rows,
+        log_lines(&stale),
         ["[Error] second entry"],
         "keep last known logs alongside failure"
     );
     session.select_list_row(1);
     session.open_service_details();
     let new_target = details(&session);
-    assert_ne!(new_target.id, id);
+    assert!(stale.logs.retained);
+    assert_ne!(new_target.id(), &id);
     assert!(new_target.logs.rows.is_empty());
     assert!(
         session
-            .service_log_action_for(&id, ServiceLogAction::Copy)
+            .service_log_action_for(&lease, ServiceLogAction::Copy)
             .is_none()
     );
-    session.finish_service_log_copy(&id, ServiceLogCopyFeedback::Copied);
+    session.finish_service_log_copy(&lease, ServiceLogCopyFeedback::Copied);
     assert!(details(&session).logs.copy_feedback.is_none());
-    let _ = session.service_log_action_for(&new_target.id, ServiceLogAction::Export);
-    assert_eq!(
-        details(&session).logs.export_notice.as_deref(),
-        Some(t("svc.logs_nothing_to_export"))
-    );
     session.close_service_details();
     assert!(session.view_model().service_details.is_none());
     assert!(session.shell.service_log.is_none());
@@ -405,7 +411,7 @@ fn missing_follow_port_does_not_disable_one_shot_service_logs() {
     };
     assert!(supported(ServiceLogAction::Refresh));
     assert!(!supported(ServiceLogAction::Follow));
-    let id = model.id;
+    let id = model.id().clone();
     session.close_service_details();
     caps(
         &mut session,
@@ -426,7 +432,7 @@ fn missing_follow_port_does_not_disable_one_shot_service_logs() {
     );
     session.open_service_details();
     let model = details(&session);
-    assert_eq!(model.id, id);
+    assert_eq!(model.id(), &id);
     assert!(session.shell.service_log.is_none());
     assert!(model.logs.controls.iter().all(|control| !control.enabled));
     assert_eq!(

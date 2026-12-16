@@ -24,6 +24,7 @@ use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayView;
 use taskmanager_nsh_surface::bridge::{ListRow, PageKind};
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
 use taskmanager_nsh_surface::ui::performance::replay::{replay_entry, replay_panel};
+use taskmanager_nsh_surface::ui::performance::smart::smart_entry;
 use taskmanager_nsh_surface::ui::system::system_page;
 use taskmanager_ui_contract::presentation::card_width::{CardRowWidthSpec, card_row_columns};
 use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
@@ -251,6 +252,7 @@ impl ShellUi {
         let charts = self.clone();
         let devices = self.clone();
         let choose = self.clone();
+        let inspect = self.clone();
         view()
             .min_w_0()
             .min_h_0()
@@ -259,6 +261,7 @@ impl ShellUi {
             .child(
                 view()
                     .flex_row()
+                    .flex_wrap()
                     .gap_2()
                     .items_center()
                     .child(
@@ -271,6 +274,10 @@ impl ShellUi {
                     .child(replay_entry(replay, move |action| {
                         choose.dispatch(|session| session.performance_replay_action(action))
                     }))
+                    .child(smart_entry(
+                        computed(move || model.with(|vm| vm.smart_entry.clone())),
+                        move |action| inspect.dispatch(|session| session.smart_action(action)),
+                    ))
                     .child(self.disclosure("sidebar.devices", move || {
                         expanded.set(!expanded.get_untracked())
                     })),

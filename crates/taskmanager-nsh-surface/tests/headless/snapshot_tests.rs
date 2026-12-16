@@ -94,7 +94,7 @@ fn search_sort_and_column_changes_reach_the_painted_table() {
 
 #[test]
 fn compact_viewport_tracks_focus_and_hit_indices_even_at_the_end() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     let last = session.view_model().rows.len() - 1;
     session.select_row(last);
     let model = session.view_model();
@@ -119,7 +119,7 @@ fn compact_viewport_tracks_focus_and_hit_indices_even_at_the_end() {
 
 #[test]
 fn confirmation_owns_all_hit_targets_and_never_offers_a_truncated_action() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     session.select_row(0);
     let original = session.view_model();
     assert!(!confirmation_fits(&original, 80, 24));
@@ -246,7 +246,7 @@ fn performance_scroll_keeps_the_selected_device_and_system_changes_the_document(
 
 #[test]
 fn property_scroll_clamps_after_resize_and_closing_restores_list_targets() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     session.select_row(0);
     session.open_properties();
     let model = session.view_model();
@@ -285,7 +285,7 @@ fn property_scroll_clamps_after_resize_and_closing_restores_list_targets() {
 
 #[test]
 fn wide_graphemes_and_provider_controls_do_not_shift_or_create_targets() {
-    let mut model = Session::demo().view_model();
+    let mut model = Session::focused_flat_demo().view_model();
     model.rows[0].name = "远端\r\n\u{1b}[31m\u{9b}\u{202e}xyz".to_owned();
     let rows = frame_rows(&model, 40, 12);
     assert_bounds(&rows, 40, 12);
@@ -344,7 +344,7 @@ fn selected_gpu_metric_uses_its_own_unit_and_does_not_carry_a_stale_value() {
 #[test]
 fn confirmation_preserves_each_frozen_preview_line_and_charges_it_to_the_budget() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     let mut model = session.view_model();
     model.overlay.as_mut().expect("confirmed target").body =

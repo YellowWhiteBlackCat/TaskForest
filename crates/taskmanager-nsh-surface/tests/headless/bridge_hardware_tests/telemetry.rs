@@ -172,7 +172,7 @@ fn properties_render_memory_trend_from_history_samples() {
         let processes = processes.as_mut().expect("demo processes");
         processes[0].mem_history = rising;
     });
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let text = session
         .view_model()
@@ -218,7 +218,7 @@ fn threads_facet_renders_context_switch_counts() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -255,7 +255,7 @@ fn connection_lines_render_socket_queue_depths() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -292,7 +292,7 @@ fn network_facet_renders_unix_socket_peer_topology() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -344,7 +344,7 @@ fn properties_renders_memory_map_regions_from_facet() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -496,7 +496,7 @@ fn properties_render_mandatory_access_control_label() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -533,7 +533,7 @@ fn threads_facet_flags_zombie_threads_when_seeded() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -567,7 +567,7 @@ fn open_files_facet_decodes_memfd_seals_when_seeded() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -605,7 +605,7 @@ fn threads_facet_breaks_down_off_cpu_blocking_by_kind() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
         .shell
@@ -648,7 +648,7 @@ fn properties_render_handle_leak_trend_from_history_samples() {
         let processes = processes.as_mut().expect("demo processes");
         processes[0].handle_history = rising;
     });
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let text = session
         .view_model()

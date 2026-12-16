@@ -36,7 +36,7 @@ use taskmanager_shell::presentation::{
     has_smart_fields, ipc_buffer_saturation, load_average_basis_summary,
     load_average_values_compact_summary, memory_usage_rate_is_visible, missing_value,
     observed_percentage, oom_imminent_warning, pressure_window_values_compact_summary,
-    smart_availability_i18n_key, temperature_c, wifi_signal_quality_percent,
+    temperature_c, wifi_signal_quality_percent,
 };
 use taskmanager_shell::viewmodel::StatRow;
 
@@ -66,13 +66,12 @@ pub(crate) mod dynamic;
 mod gpu;
 pub(crate) mod memory;
 mod network;
+pub(super) mod smart;
 
 pub(super) use self::cpu::cpu_detail;
 pub use self::disk::UsageEntryView;
 pub(super) use self::disk::disk_detail;
-pub(super) use self::disk::{
-    directory_usage_controls, directory_usage_lines, partition_lines, smart_details_text,
-};
+pub(super) use self::disk::{directory_usage_controls, directory_usage_lines, partition_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
 pub(super) use self::gpu::gpu_detail;
 pub(super) use self::memory::memory_detail;

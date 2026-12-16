@@ -319,12 +319,19 @@ impl Session {
         }
         state.pruned_revision = Some(revision);
         let processes = self.shell.projection().processes_slice();
-        let keys: HashSet<_> = processes
-            .iter()
-            .filter_map(ProcessLiveKey::from_process)
-            .collect();
-        state.collapsed.retain(|key| keys.contains(key));
+        if !state.collapsed.is_empty() {
+            let keys: HashSet<_> = processes
+                .iter()
+                .filter_map(ProcessLiveKey::from_process)
+                .collect();
+            state.collapsed.retain(|key| keys.contains(key));
+        }
         let mut branches = default_category_expansions();
+        if state.expanded.iter().all(|key| branches.contains(key)) {
+            // First-entry/default groups cannot expire. Don't allocate
+            // an expansion key per process on every accepted refresh.
+            return;
+        }
         for item in processes {
             if ProcessLiveKey::from_process(item).is_some() {
                 branches.insert(app_tree_expansion_key(item));

@@ -2,7 +2,7 @@
 //! End-to-end shell actions from rendered Applications rows. These tests
 //! intentionally use the demo session: no provider or configuration I/O.
 
-use super::{MAX_ROWS, ProcessPick, Session};
+use super::{MAX_ROWS, ProcessPick, ProcessView, Session};
 use crate::bridge::ProcCopyField;
 use crate::bridge::columns::{COLUMN_GAP, CPU_TOKEN, TREND_WIDTH};
 use taskforest_core::core::metrics::{MemoryMetrics, MemoryScalarObservations, ScalarObservation};
@@ -10,6 +10,29 @@ use taskforest_core::core::process::{ProcessItem, ProcessScalarObservations};
 use taskmanager_application::{AppAction, AppPage, PendingConfirmation};
 use taskmanager_shell::fixture::{edit_processes, edit_snapshot};
 use taskmanager_shell::{ProcessStatusFilter, SortCol, SortDir};
+
+impl Session {
+    /// Tests that examine old flat coordinates explicitly choose the
+    /// ungrouped table and select its first process as the user would.
+    pub(crate) fn focused_flat_demo() -> Self {
+        let mut session = Self::demo();
+        session.set_process_view(ProcessView::Flat);
+        session.select_row(0);
+        session
+    }
+
+    /// Geometry-independent detail and action tests select the same
+    /// painted fixture PID, not any process at a positional cursor.
+    pub(crate) fn focus_demo_leaf(&mut self, pid: u32) {
+        let row = self
+            .view_model()
+            .rows
+            .into_iter()
+            .find(|row| row.pid == pid && row.anchor.is_some())
+            .expect("fixture presents the requested process");
+        assert!(self.select_process_row(&row));
+    }
+}
 
 fn process(pid: u32, token: u64) -> ProcessItem {
     let mut item = ProcessItem::new(pid, format!("worker-{pid:03}"));
@@ -22,7 +45,7 @@ fn process(pid: u32, token: u64) -> ProcessItem {
 }
 
 fn table(count: u32) -> Session {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     edit_processes(&mut session.shell, |rows| {
         *rows = Some(
             (1..=count)

@@ -29,7 +29,7 @@ fn failed_session_projects_typed_failure_never_zero() {
 
 #[test]
 fn demo_rows_carry_typed_scalars_or_honest_absence() {
-    let model = Session::demo().view_model();
+    let model = Session::focused_flat_demo().view_model();
     for row in &model.rows {
         assert!(row.pid > 0);
         assert!(!row.name.is_empty());
@@ -75,7 +75,7 @@ fn sparkline_scales_to_peak_and_flattens_zero() {
 
 #[test]
 fn demo_rows_carry_sparkline_text() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     edit_processes(&mut session.shell, |rows| {
         if let Some(rows) = rows
             && let Some(first) = rows.first_mut()
@@ -90,7 +90,7 @@ fn demo_rows_carry_sparkline_text() {
 #[test]
 fn demo_selected_row_projects_detail_panel() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let model = session.view_model();
     let detail = model.selected_detail.expect("first row is selectable");
     assert!(detail.contains("PID"));
@@ -115,7 +115,7 @@ fn demo_timeline_series_feed_the_performance_canvases() {
 
 #[test]
 fn arrow_down_moves_the_shell_selection() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     session.select_row(0);
     let first = session.view_model().selected_pid;
     session.handle_key("ArrowDown", false, false, false, false);
@@ -175,7 +175,7 @@ fn demo_session_has_no_overlay_until_a_request_arms_one() {
 #[test]
 fn end_task_request_arms_overlay_and_confirm_clears_it() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     let overlay = session
         .view_model()
@@ -226,7 +226,7 @@ fn service_start_enable_disable_arm_their_own_overlay_copy() {
 #[test]
 fn end_task_dismiss_clears_overlay_without_confirming() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     assert!(session.view_model().overlay.is_some());
     session.dismiss_overlay();
@@ -346,7 +346,7 @@ fn smart_test_request_is_safe_without_supported_disk() {
 #[test]
 fn properties_surface_opens_for_selected_row_and_closes() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     assert!(session.view_model().properties.is_none());
     session.open_properties();
     let text = session
@@ -362,7 +362,7 @@ fn properties_surface_opens_for_selected_row_and_closes() {
 #[test]
 fn enter_key_opens_properties_through_the_shell_router() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.handle_key("Enter", false, false, false, false);
     assert!(
         session.view_model().properties.is_some(),
@@ -373,7 +373,7 @@ fn enter_key_opens_properties_through_the_shell_router() {
 #[test]
 fn y_key_confirms_the_pending_overlay_through_the_shell_router() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.request_end_task();
     assert!(session.view_model().overlay.is_some());
     session.handle_key("y", false, false, false, false);
@@ -538,7 +538,7 @@ fn column_drag_previews_then_persists_clamped_width() {
 
 #[test]
 fn full_column_set_projects_contract_defaults_and_cells() {
-    let session = Session::demo();
+    let session = Session::focused_flat_demo();
     let model = session.view_model();
     assert_eq!(
         model.columns.len(),
@@ -709,7 +709,7 @@ fn run_task_bar_rejects_empty_draft_and_demo_submit_stays_open() {
 #[test]
 fn affinity_bar_opens_with_waiting_state_and_closes() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_affinity();
     let text = session
         .view_model()

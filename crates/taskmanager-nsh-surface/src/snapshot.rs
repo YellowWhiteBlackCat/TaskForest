@@ -7,7 +7,9 @@ mod inventory;
 mod pages;
 mod processes;
 mod replay;
+mod service_inspector;
 mod services;
+mod smart;
 
 use taskmanager_application::i18n::{process_details_section_label, t};
 use taskmanager_assets::product::NAME;
@@ -15,9 +17,13 @@ use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::row_page::RowPage;
 
 use crate::bridge::chart_cards::ChartRow;
-use crate::bridge::{PageKind, Session, SessionStatus, SystemRow, ViewModel};
+use crate::bridge::{
+    AlertEventRow, PageKind, Session, SessionStatus, SystemRow, ViewModel, lifecycle_trace_text,
+};
 use crate::ui::app_history::record_text;
 use crate::ui::performance::replay::ReplayCell;
+use crate::ui::performance::smart::SmartRow;
+use crate::ui::service_inspector::ServiceInspectorRow;
 use crate::ui::startup_boot::{BootRow, cell_boot_rows};
 
 use crate::ui::{navigation::caption, review::cell_review, search::search_label, status::notice};
@@ -41,6 +47,10 @@ pub struct FrameRow {
     pub replay: Option<ReplayCell>,
     /// Measured startup evidence at this document position.
     pub boot: Option<BootRow>,
+    /// A read-only service fact, source notice, or log entry.
+    pub service: Option<ServiceInspectorRow>,
+    /// One shared read-only SMART control or evidence row.
+    pub smart: Option<SmartRow>,
 }
 
 /// Headless CLI renderer. A fresh fixture prevents navigation or live
@@ -120,6 +130,8 @@ fn confirmation(model: &ViewModel, width: usize, height: usize) -> Option<Vec<Fr
                 system: None,
                 replay: None,
                 boot: None,
+                service: None,
+                smart: None,
             })
             .collect(),
     )
@@ -183,15 +195,28 @@ fn render(
                 ));
             }
             frame.document(properties.section(section), offset);
-        } else if let Some(events) = &model.alert_events {
-            frame.line(t("events.title"));
-            if events.is_empty() {
-                frame.document(t("events.empty"), offset);
-            } else {
-                frame.document(&events.join("\n"), offset);
+        } else if let Some(events) = &model.event_center {
+            // The interactive hosts mount ui::events. Only noninteractive
+            // reports consume this textual projection.
+            if mode == FrameMode::Content {
+                return (Vec::new(), 0);
             }
+            frame.line(t("events.title"));
+            let mut rows = vec![events.unread_text(), t("events.alert_history").to_owned()];
+            if events.alerts.is_empty() {
+                rows.push(t("events.empty").to_owned());
+            } else {
+                rows.extend(events.alerts.iter().map(AlertEventRow::text));
+            }
+            if !events.trace.is_empty() {
+                rows.push(t("events.process_activity").to_owned());
+                rows.extend(events.trace.iter().map(lifecycle_trace_text));
+            }
+            frame.document(&rows.join("\n"), offset);
         } else if let Some(details) = &model.service_details {
-            frame.document(&details.text(), offset);
+            frame.service_inspector(details, offset, mode != FrameMode::Content);
+        } else if let Some(details) = &model.smart_details {
+            frame.smart_details(details, offset);
         } else if model.startup_boot_open() {
             frame.startup_boot(model, offset);
         } else {
@@ -250,6 +275,8 @@ impl Frame {
                 system: None,
                 replay: None,
                 boot: None,
+                service: None,
+                smart: None,
             });
         }
     }
@@ -293,6 +320,8 @@ impl Frame {
                 system: None,
                 replay: None,
                 boot: None,
+                service: None,
+                smart: None,
             });
         }
     }
@@ -311,6 +340,8 @@ impl Frame {
                 system: None,
                 replay: None,
                 boot: None,
+                service: None,
+                smart: None,
             }),
             offset,
         );
@@ -329,6 +360,8 @@ impl Frame {
                     system: None,
                     replay: None,
                     boot: Some(row),
+                    service: None,
+                    smart: None,
                 }),
             offset,
         );

@@ -477,6 +477,7 @@ fn shared_navigation_reorients_in_place_and_keeps_confirmation_controls_visible(
     app.click("chrome.toggle_orientation");
 
     app.shortcut("Home", false);
+    app.shortcut("ArrowDown", false);
     app.shortcut("Delete", false);
     assert!(!app.has("nsh-navigation"));
     assert!(!app.has("nsh-search"));
@@ -527,3 +528,9 @@ mod inventory_tables;
 
 #[path = "global_mounted_tests.rs"]
 mod global_mounted;
+
+#[path = "columns_picker_mounted_tests.rs"]
+mod columns_picker;
+
+#[path = "event_center_mounted_tests.rs"]
+mod event_center_mounted;

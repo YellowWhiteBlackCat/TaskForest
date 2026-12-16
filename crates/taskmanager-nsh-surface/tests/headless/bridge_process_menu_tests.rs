@@ -16,7 +16,7 @@ use taskmanager_shell::fixture::edit_processes;
 
 #[test]
 fn review_binds_the_rendered_batch_and_never_remaps_an_open_menu() {
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     session.select_row(0);
     let initial = session.view_model();
     let first = initial.process_menu.expect("verified focus");
@@ -86,7 +86,7 @@ fn review_binds_the_rendered_batch_and_never_remaps_an_open_menu() {
 #[test]
 fn a_pid_replacement_or_capability_change_invalidates_an_open_menu() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let menu = session.view_model().process_menu.expect("row");
     let declared = [
         CapabilityDescriptor::typed_absence(CapabilityId::PROCESS_CONTROL),
@@ -147,7 +147,7 @@ fn a_pid_replacement_or_capability_change_invalidates_an_open_menu() {
 #[test]
 fn clipboard_receipts_follow_the_host_and_do_not_disclose_the_payload() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let menu = session.view_model().process_menu.expect("row");
     let ProcessActionOutcome::Copy(copy) =
         session.run_process_action(&menu, ProcessAction::Copy(ProcCopyField::Pid))
@@ -166,7 +166,7 @@ fn clipboard_receipts_follow_the_host_and_do_not_disclose_the_payload() {
         session.view_model().proc_action_feedback,
         Some(t("proc.clipboard_failed").replace("{field}", t("proc.pid")))
     );
-    session.select_row(1);
+    session.focus_demo_leaf(1810);
     session.finish_process_copy(&copy, ProcessCopyStatus::Written);
     assert!(
         session.view_model().proc_action_feedback.is_none(),
@@ -183,7 +183,7 @@ fn clipboard_receipts_follow_the_host_and_do_not_disclose_the_payload() {
 #[test]
 fn properties_selection_is_the_same_shared_state_for_each_opening() {
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let first = session.view_model().process_menu.expect("row");
     assert!(matches!(
         session.run_process_action(&first, ProcessAction::Properties),
@@ -207,7 +207,7 @@ fn properties_selection_is_the_same_shared_state_for_each_opening() {
         assert_eq!(doc.title, first.title);
     }
     session.close_properties();
-    session.select_row(1);
+    session.focus_demo_leaf(1810);
     session.open_properties();
     assert_eq!(
         show(&session).section_selected,
@@ -222,7 +222,7 @@ fn affinity_applies_only_to_the_ready_editor_identity() {
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = Session::demo();
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     let target = session
         .shell
         .selected_process_identity()

@@ -14,6 +14,7 @@ use super::publish;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::performance::smart::smart_inspector;
 
 mod alert_events;
 mod alert_rules;
@@ -194,20 +195,12 @@ pub(super) fn containers_bar(
 }
 
 pub(super) fn smart_details_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    _session: SharedSession,
+    model: Signal<ViewModel>,
+    _rows: Signal<Vec<ProcRow>>,
+    _search: Signal<String>,
 ) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.smart_details.is_some(),
-        |model| model.smart_details.clone().unwrap_or_default(),
-        Session::close_smart_details,
-    )
+    smart_inspector(computed(move || model.with(|vm| vm.smart_details.clone())))
 }
 
 pub(super) fn health_bar(

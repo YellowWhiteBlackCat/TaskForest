@@ -14,7 +14,7 @@ fn doc(session: &Session) -> Arc<ProcessProperties> {
 }
 
 fn open(session: &mut Session) -> PropertiesLease {
-    session.select_row(0);
+    session.focus_demo_leaf(4201);
     session.open_properties();
     let lease = doc(session).lease;
     assert!(session.apply_process_properties(

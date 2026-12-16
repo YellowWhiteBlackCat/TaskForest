@@ -69,7 +69,7 @@ impl Session {
 
     /// Replace the active page-owned search query from the text widget.
     pub fn set_search(&mut self, text: &str) {
-        if self.signal_review.is_some() || self.shell.interaction_surface().is_some() {
+        if self.confirmation_active() || self.shell.interaction_surface().is_some() {
             return;
         }
         let slot = match self.shell.page() {
@@ -117,6 +117,12 @@ impl Session {
             && ((key == "F1" && !shift) || (key == "?" && !self.shell.search_active()))
         {
             self.global_action(GlobalAction::Help);
+            return;
+        }
+        if self.events.reviewing() {
+            if key == "Escape" && modifiers == Modifiers::NONE {
+                self.dismiss_overlay();
+            }
             return;
         }
         if self.signal_review.is_some() {

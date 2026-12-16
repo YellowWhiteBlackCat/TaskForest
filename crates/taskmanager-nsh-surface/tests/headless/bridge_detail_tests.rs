@@ -532,6 +532,7 @@ fn gpu_detail_renders_client_process_inventory() {
 
 #[test]
 fn events_surface_renders_process_lifecycle_trace() {
+    use crate::bridge::lifecycle_trace_text;
     use taskforest_core::core::process::ProcessItem;
     use taskmanager_application::i18n::t;
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
@@ -553,10 +554,20 @@ fn events_surface_renders_process_lifecycle_trace() {
         ProjectionSeedFact::Processes(Some(next)),
     );
     session.open_alert_events();
-    let rows = session
+    let doc = session
         .view_model()
-        .alert_events
-        .expect("events bar projects rows");
+        .event_center
+        .expect("events bar projects a document");
+    let rows = doc
+        .trace
+        .iter()
+        .map(lifecycle_trace_text)
+        .collect::<Vec<_>>();
+    assert!(
+        doc.alerts
+            .iter()
+            .all(|row| !row.target.contains("trace-new-worker"))
+    );
     let joined = rows.join("\n");
     assert!(
         rows.iter().any(

@@ -11,6 +11,7 @@ use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 use super::{
     DashboardDestination, DashboardView, SYSTEM_SECTIONS, section_label_key, section_token,
 };
+use crate::bridge::alert_events::unread_text;
 use crate::bridge::{Session, SessionStatus, ViewModel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +28,7 @@ impl Session {
     /// existing keyboard routes. Detached/stale controls do not act on
     /// another page or escalate a hardware operation.
     pub fn system_intent(&mut self, intent: SystemIntent) {
-        if self.shell.page() != AppPage::System {
+        if self.shell.page() != AppPage::System || self.confirmation_active() {
             return;
         }
         match intent {
@@ -221,7 +222,10 @@ impl SystemPlan {
                 .collect(),
         );
         let groups = match section {
-            SystemPageSection::Dashboard => vm.dashboard.as_ref().map(dashboard_groups),
+            SystemPageSection::Dashboard => vm
+                .dashboard
+                .as_ref()
+                .map(|model| dashboard_groups(model, vm.alert_events_unread)),
             SystemPageSection::Hardware => vm.hardware_view.as_ref().map(|hw| {
                 let mut hero = vec![SystemRow::note(&hw.hero_subtitle, SystemTone::Quiet)];
                 if let Some(badge) = &hw.hero_badge {
@@ -272,7 +276,7 @@ impl SystemPlan {
     }
 }
 
-fn dashboard_groups(model: &DashboardView) -> Vec<SystemGroup> {
+fn dashboard_groups(model: &DashboardView, unread: usize) -> Vec<SystemGroup> {
     let destinations = [
         (
             DashboardDestination::Cpu,
@@ -296,7 +300,11 @@ fn dashboard_groups(model: &DashboardView) -> Vec<SystemGroup> {
             DashboardDestination::Events,
             "summary-events",
             "dashboard.active_alerts",
-            model.active_alerts.to_string(),
+            if unread == 0 {
+                model.active_alerts.to_string()
+            } else {
+                format!("{} · {}", model.active_alerts, unread_text(unread))
+            },
         ),
     ];
     let summaries = destinations

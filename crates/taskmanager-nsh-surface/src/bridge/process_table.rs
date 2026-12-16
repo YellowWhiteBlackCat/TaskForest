@@ -6,8 +6,8 @@
 
 use taskforest_core::core::process::{ProcessItem, ProcessLiveKey};
 use taskforest_core::core::units::UnitPreferences;
-use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
+use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::{ProcessRowAnchor, ProcessRowId};
 
 use super::cells::proc_cells;
@@ -143,6 +143,16 @@ impl Session {
         self.process_table_active() && self.focused_process().is_some() && self.marks_visible()
     }
 
+    pub(super) fn accepts_process_command(&self, action: AppAction) -> bool {
+        match action {
+            AppAction::OpenProperties => {
+                self.process_table_active() && self.focused_process().is_some()
+            }
+            AppAction::RequestEndTask => self.process_actions_available(),
+            _ => true,
+        }
+    }
+
     /// The shell drops dead identities; a still-live process can also
     /// *leave the filter*, e.g. when a Running row goes to sleep. Discard
     /// the selection rather than applying a batch to hidden targets.
@@ -171,7 +181,9 @@ impl Session {
     }
 
     pub(super) fn reconcile_process_selection(&mut self) {
-        if self.process_view() == ProcessView::Tree && self.shell.page() == AppPage::Applications {
+        let tree =
+            self.process_view() == ProcessView::Tree && self.shell.page() == AppPage::Applications;
+        if tree {
             self.forget_exited_tree_branches();
         }
         if self.shell.page() == AppPage::Applications
@@ -181,6 +193,9 @@ impl Session {
         {
             self.shell.clear_process_selection();
             self.proc_action_feedback = Some(t("feedback.target_changed").to_owned());
+        }
+        if tree {
+            self.reconcile_tree_cursor();
         }
     }
 

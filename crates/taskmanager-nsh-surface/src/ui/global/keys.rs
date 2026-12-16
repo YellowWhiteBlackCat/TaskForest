@@ -52,6 +52,13 @@ pub(super) fn key_rows(host: GlobalHost) -> Vec<KeyRow> {
             bind,
         },
         KeyRow {
+            keys: "C",
+            label: "proc.choose_columns",
+            description: Some("command.show_applications.description"),
+            on: GlobalAction::Columns,
+            bind: &[("shift+c", false)],
+        },
+        KeyRow {
             keys: "F5",
             label: "settings.keys_refresh",
             description: None,

@@ -647,7 +647,7 @@ fn source_notice_retryable_flags_follow_owner_policy() {
 #[test]
 fn applications_status_filter_narrows_rows_through_the_shell() {
     use taskmanager_shell::ProcessStatusFilter;
-    let mut session = Session::demo();
+    let mut session = Session::focused_flat_demo();
     let all_rows = session.view_model().rows.len();
     assert!(all_rows > 0, "demo fixture carries processes");
     assert_eq!(

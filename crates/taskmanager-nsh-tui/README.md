@@ -44,7 +44,8 @@ interactive tab and command bars.
 | PgUp / PgDn | Page through a list or scroll the details document. Device and System headings stay fixed. |
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
 | s / Shift+S | Cycle or reverse sort on Apps, Services, Startup and Users. |
-| t on Apps | Switch the flat table to the shared process tree. ← / → or Enter browse a branch; Tab still switches page. |
+| t on Apps | Switch between the default category tree and the flat table. ← / → or Enter browse a branch; Tab still switches page. A category is never a process action target. |
+| C (Shift+C) on Apps | Choose visible columns. Use Tab/Enter or click; Esc returns to the table. |
 | b on Startup | Open the shared boot report when evidence exists. Scroll to inspect elapsed timing, missing measurements and any comparable baseline. |
 | F1 or ? | Open the shared Help and About. Use Tab/Enter or click to open an item; use ↑/↓ or PgUp/PgDn to scroll the document. F1 preserves a search; ? types into an active search. |
 | F2 | Open the shared Settings panel. Tab moves focus, Enter selects, and Esc returns to the page. |
@@ -54,10 +55,12 @@ interactive tab and command bars.
 | 1…8, [ / ], r in Properties Insights | Choose a process-insight facet, page through its accepted rows, or refresh the frozen target. PgUp/PgDn scroll within the current page. |
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
+| i on a disk with SMART evidence | Open the current disk's read-only SMART report. It does not start a self-test or scan. |
 | w on System Dashboard | Cycle the shared chart time window. |
 | r on Performance | Enter read-only replay when continuous history is connected. Use w to switch windows, F5 to reread persisted data, or Esc/r to return to the same live device. |
 | w, F5, PgUp / PgDn in History | Choose a replay window, refresh the selected window, or page through accepted rows when history is enabled. |
-| F5 | Request a refresh. In service details, enabled f/p/l/t/e controls follow, pause, filter and export logs. |
+| F5 | Request a refresh. In service details, Tab/Enter, click, or a visible shortcut activates the corresponding shared log control. |
+| Event center | Open from the System Dashboard's alert summary. Filter or mark events read; clearing in-memory events requires a separate review. |
 | F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
 | q, Ctrl+C | Quit outside text editing and pending confirmations; Ctrl+C always exits, including from an input. |
 

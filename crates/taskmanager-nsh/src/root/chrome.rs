@@ -6,7 +6,9 @@ use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::AppAction;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{GlobalAction, Session, ViewModel, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    EventCenterIntent, GlobalAction, Session, ViewModel, borrow_session,
+};
 use taskmanager_nsh_surface::ui::{
     ChromeMetrics,
     global::{CopyOutcome, Documents, GlobalLayout, documents},
@@ -64,10 +66,20 @@ impl ShellUi {
         let model = self.model;
         let accept = self.clone();
         let cancel = self.clone();
+        let clear =
+            model.with_untracked(|vm| vm.event_center.as_deref().and_then(|doc| doc.review));
         confirmation(
             ReviewLayout::Points(self.chrome_metrics()),
             computed(move || model.with(|vm| vm.overlay.clone())),
-            move || accept.dispatch(Session::confirm_overlay),
+            move || {
+                if let Some(review) = clear {
+                    accept.dispatch(|session| {
+                        session.event_center_action(EventCenterIntent::ConfirmClear(review))
+                    });
+                } else {
+                    accept.dispatch(Session::confirm_overlay);
+                }
+            },
             move || cancel.dispatch(Session::dismiss_overlay),
         )
     }

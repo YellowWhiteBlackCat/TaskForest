@@ -11,7 +11,6 @@ use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineStatistic;
-use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::trend::{self, TrendSeries};
 use taskmanager_shell::presentation::{latest_samples, uninterruptible_process_summary};
@@ -19,6 +18,7 @@ use taskmanager_shell::saved_views::feedback_text;
 
 use crate::theme_binding::AppearanceBinding;
 
+use super::SmartLease;
 use super::overlay::overlay_info;
 use super::perf;
 use super::projections::sparkline;
@@ -27,8 +27,8 @@ use super::properties::unit_prefs;
 use super::service_details::catalog;
 use super::{LocalBar, MAX_ROWS, PageKind, Session, SessionStatus, ViewModel};
 use super::{
-    alert_events, alert_rules, cells, columns, devices, hardware_view, health, projections,
-    saved_views, series, startup, system, users,
+    alert_rules, cells, columns, devices, hardware_view, health, projections, saved_views, series,
+    startup, system, users,
 };
 use crate::bridge::captions;
 
@@ -72,7 +72,9 @@ impl Session {
                 self.shell.pending_confirmation().map(|pending| {
                     overlay_info(pending, store.services.as_deref().unwrap_or_default())
                 })
-            });
+            })
+            .or_else(|| self.clear_history_prompt());
+        let alert_events_unread = self.alert_unread_count();
         let about = if self.local_bar == LocalBar::About {
             Some(match store.hardware.as_ref() {
                 Some(hardware) => {
@@ -272,16 +274,7 @@ impl Session {
             &disk_aggregate_series,
             None,
         );
-        let selected_disk = if is_device("disk") {
-            let key = self.selected_device.as_deref().unwrap_or_default();
-            snapshot.and_then(|snap| {
-                snap.disks
-                    .iter()
-                    .find(|disk| format!("disk:{}", disk.device_id) == key)
-            })
-        } else {
-            None
-        };
+        let selected_disk = self.selected_storage_disk();
         let disk_partition_lines =
             selected_disk.map_or_else(Vec::new, |disk| perf::partition_lines(disk, units));
         let disk_usage_lines = selected_disk.map_or_else(Vec::new, |disk| {
@@ -292,10 +285,11 @@ impl Session {
                 || (Vec::new(), false, Vec::new()),
                 |disk| perf::directory_usage_controls(store.directory_usage.as_ref(), disk),
             );
-        let smart_visible = selected_disk.is_some_and(smart_section_visible);
-        let smart_details = (self.local_bar == LocalBar::SmartDetails)
-            .then(|| selected_disk.and_then(perf::smart_details_text))
-            .flatten();
+        let smart_entry = (self.shell.page() == AppPage::Performance
+            && !self.replay_is_presented())
+        .then(|| selected_disk.and_then(SmartLease::admit))
+        .flatten();
+        let smart_details = self.smart_details(snapshot);
         let startup_visible = startup::filtered_startup_entries(
             &self.shell,
             self.startup_filter,
@@ -465,19 +459,9 @@ impl Session {
                     .collect()
             }),
             alert_transfer_feedback: self.alert_transfer_feedback.clone(),
-            alert_events: (self.local_bar == LocalBar::Events).then(|| {
-                alert_events::event_rows(
-                    store.alert_center.event_history(),
-                    self.events_filter,
-                    &self.shell.process_lifecycle_events(),
-                    MAX_ROWS,
-                )
-            }),
-            alert_events_filter: self.events_filter.token().to_owned(),
-            alert_events_unread: alert_events::unread_count(
-                store.alert_center.event_history(),
-                self.events_read_through,
-            ),
+            event_center: (self.local_bar == LocalBar::Events)
+                .then(|| self.event_document(alert_events_unread)),
+            alert_events_unread,
             saved_views: (self.local_bar == LocalBar::SavedViews)
                 .then(|| saved_views::saved_view_rows(&self.saved_views)),
             saved_view_transfer_feedback: self.saved_view_transfer_feedback.map(feedback_text),
@@ -542,8 +526,8 @@ impl Session {
             disk_usage_mounts,
             disk_usage_scanning,
             disk_usage_entries,
+            smart_entry,
             smart_details,
-            smart_visible,
             perf_detail: perf::perf_detail(
                 &self.shell,
                 snapshot,

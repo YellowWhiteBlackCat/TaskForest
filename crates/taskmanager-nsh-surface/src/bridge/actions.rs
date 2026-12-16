@@ -43,7 +43,6 @@ use taskmanager_application::PlatformEffect;
 use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
 use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
-use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::{ProcessViewing, ShellApp, SortCol, queue_effect};
 
 impl Session {
@@ -259,33 +258,6 @@ impl Session {
     /// Close the System Health surface.
     pub fn close_health(&mut self) {
         self.close_bar(LocalBar::SystemHealth);
-    }
-
-    /// Open the frontend-local SMART details surface for the selected
-    /// disk, only when its SMART section is visible (GPUI enables the
-    /// dialog affordance under the same gate).
-    pub fn open_smart_details(&mut self) {
-        let (Some(key), Some(snapshot)) = (
-            self.selected_device.clone(),
-            self.shell.projection().snapshot.clone(),
-        ) else {
-            return;
-        };
-        let Some(disk) = snapshot
-            .disks
-            .iter()
-            .find(|disk| format!("disk:{}", disk.device_id) == key)
-        else {
-            return;
-        };
-        if smart_section_visible(disk) {
-            self.show_bar(LocalBar::SmartDetails);
-        }
-    }
-
-    /// Close the SMART details surface.
-    pub fn close_smart_details(&mut self) {
-        self.close_bar(LocalBar::SmartDetails);
     }
 
     /// Open the frontend-local Run Task bar.
@@ -533,9 +505,13 @@ impl Session {
         );
     }
 
-    /// Select the visible Applications row at `index` (mouse click).
+    /// Move to the visible Applications coordinate for the active view.
+    /// A painted pointer hit uses `select_process_row` instead, with its
+    /// exact projection lease.
     pub fn select_row(&mut self, index: usize) {
-        if self.process_table_active() && self.shell.select_row(index) {
+        if self.process_view() == super::ProcessView::Tree {
+            self.focus_tree_at(index);
+        } else if self.process_table_active() && self.shell.select_row(index) {
             self.proc_action_feedback = None;
         }
     }

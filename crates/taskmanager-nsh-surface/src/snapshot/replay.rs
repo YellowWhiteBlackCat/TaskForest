@@ -18,6 +18,8 @@ impl Frame {
             chart: None,
             system: None,
             boot: None,
+            service: None,
+            smart: None,
             replay: Some(row),
         };
         let controls = cell_controls(model, width);

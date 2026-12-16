@@ -4,6 +4,8 @@
 
 pub mod affinity;
 pub mod app_history;
+pub mod columns;
+pub mod events;
 pub mod global;
 pub mod inventory;
 pub mod lifecycle;
@@ -15,6 +17,7 @@ pub mod process_tree;
 pub mod review;
 pub mod scene;
 pub mod search;
+pub mod service_inspector;
 pub mod settings;
 pub mod startup_boot;
 pub mod status;

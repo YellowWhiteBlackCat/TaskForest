@@ -166,31 +166,3 @@ pub(super) fn directory_usage_panel(
         },
     )
 }
-
-/// SMART details affordance under the disk panels (GPUI's disk footer
-/// action): opens the shared SMART dialog bar for the selected disk.
-pub(super) fn smart_button(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    let button_model = bar_model;
-    when(
-        move || selected_family(&button_model.get()) == "disk" && button_model.get().smart_visible,
-        move || {
-            nsh_base::button()
-                .on_press({
-                    let press_session = bar_session.clone();
-                    move || {
-                        {
-                            let mut guard = borrow_session(&press_session);
-                            guard.open_smart_details();
-                        }
-                        publish(&press_session, bar_model, bar_rows, bar_search);
-                    }
-                })
-                .child(text(t("disk.smart_health")).text_color(move || theme().foreground))
-        },
-    )
-}

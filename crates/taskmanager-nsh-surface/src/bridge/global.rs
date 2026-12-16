@@ -11,7 +11,7 @@ use taskmanager_application::{
 };
 use taskmanager_assets::product::REPOSITORY_URL;
 
-use super::{LocalBar, Session, SessionStatus, SystemIntent, ViewModel};
+use super::{LocalBar, PageKind, Session, SessionStatus, SystemIntent, ViewModel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlobalPanel {
@@ -27,6 +27,7 @@ pub enum GlobalAction {
     Alerts,
     Refresh,
     Search,
+    Columns,
     About,
     SystemInformation,
     RunTask,
@@ -59,6 +60,7 @@ enum Region {
     Help,
     About,
     Settings,
+    Columns,
     Other,
 }
 
@@ -69,6 +71,7 @@ impl Region {
             LocalBar::Help => Self::Help,
             LocalBar::AboutApp => Self::About,
             LocalBar::Settings => Self::Settings,
+            LocalBar::Columns => Self::Columns,
             _ => Self::Other,
         }
     }
@@ -85,6 +88,7 @@ impl Region {
             GlobalAction::SystemInformation => matches!(self, Self::Page | Self::About),
             GlobalAction::Repository => matches!(self, Self::About),
             GlobalAction::Close => matches!(self, Self::Help | Self::About),
+            GlobalAction::Columns => matches!(self, Self::Page | Self::Columns),
             GlobalAction::Alerts | GlobalAction::Refresh | GlobalAction::Search => {
                 matches!(self, Self::Page)
             }
@@ -108,6 +112,7 @@ impl ViewModel {
     pub fn shortcut_allowed(&self, action: GlobalAction) -> bool {
         self.overlay.is_none()
             && self.status != SessionStatus::Failed
+            && (action != GlobalAction::Columns || self.page == PageKind::Applications)
             && Region::current(self.local_bar, self.properties.is_some()).allows(action)
     }
 }
@@ -136,6 +141,8 @@ impl Session {
             GlobalAction::Settings => self.open_settings(),
             GlobalAction::About => self.open_about_app(),
             GlobalAction::Alerts => self.open_alerts(),
+            GlobalAction::Columns if self.local_bar == LocalBar::Columns => self.close_columns(),
+            GlobalAction::Columns => self.open_columns(),
             GlobalAction::SystemInformation => {
                 self.dismiss_panel();
                 self.act(AppAction::SelectPage(AppPage::System));

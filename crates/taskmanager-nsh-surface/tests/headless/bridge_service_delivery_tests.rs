@@ -2,7 +2,7 @@
 //! Verify the full NSH → shell → app-host path with in-memory native
 //! request ports. No fixture starts, stops or edits an actual service.
 
-use super::super::Session;
+use super::super::{ServiceDetailsLease, ServiceLogAction, ServiceLogCopyFeedback, Session};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -12,11 +12,16 @@ use taskforest_contract::{
     RequestPort, SubmissionError,
 };
 use taskforest_core::core::identity::ProviderId;
-use taskforest_core::core::services::ServiceAction;
+use taskforest_core::core::services::{
+    ServiceAction, ServiceLogEntry, ServiceLogErrorKind, ServiceLogFailure, ServiceLogLevel,
+    ServiceLogLevelFilter, ServiceLogSnapshot, ServiceLogState, ServiceLogStreamSnapshot,
+    ServiceLogStreamState, ServiceLogTimeFilter,
+};
+use taskmanager_application::i18n::t;
 use taskmanager_application::{
     AppAction, AppPage, PlatformClient, PlatformEvent, PlatformFacets, PlatformHandle,
     ServiceControlOutcome, ServiceControlRequest, ServiceEvent, ServiceFacets,
-    ServiceInventoryRequest, ServiceUpdate,
+    ServiceInventoryRequest, ServiceLogSnapshotRequest, ServiceLogStreamRequest, ServiceUpdate,
 };
 
 use taskmanager_shell::fixture::demo_app;
@@ -172,4 +177,268 @@ fn denied_service_control_still_offers_only_the_shared_read_only_details_choice(
     let inspected = session.view_model();
     assert!(inspected.service_details.is_some());
     assert!(inspected.overlay.is_none());
+}
+
+fn service_snapshot_reply(
+    events: &Events,
+    request: &RequestEnvelope<ServiceLogSnapshotRequest>,
+    sequence: u64,
+    state: ServiceLogState,
+) {
+    events
+        .0
+        .lock()
+        .expect("fake events")
+        .push_back(EventEnvelope {
+            request_id: request.id,
+            capability: CapabilityId::SERVICE_LOGS,
+            provider: Some(ProviderId::borrowed("fixture.logs.snapshot")),
+            sequence: EventSequence::new(sequence),
+            observed_at_ms: request.submitted_at_ms + 1,
+            outcome: Ok(PlatformEvent::Services(ServiceEvent::Update(
+                ServiceUpdate::Logs {
+                    request_id: request.id,
+                    snapshot: ServiceLogSnapshot {
+                        service_id: request.payload.service_id.clone(),
+                        state,
+                    },
+                },
+            ))),
+        });
+}
+
+fn service_stream_reply(
+    events: &Events,
+    request: &RequestEnvelope<ServiceLogStreamRequest>,
+    sequence: u64,
+    message: &str,
+) {
+    let observed_at_ms = request.submitted_at_ms + 1;
+    let query = request.payload.query.clone();
+    let entry = ServiceLogEntry {
+        cursor: format!("fixture:{sequence}"),
+        realtime_timestamp_micros: Some(observed_at_ms * 1_000),
+        priority: Some(4),
+        level: ServiceLogLevel::Warning,
+        message: message.to_owned(),
+    };
+    let state = ServiceLogStreamState::from_query_entries(&query, vec![entry]);
+    events
+        .0
+        .lock()
+        .expect("fake events")
+        .push_back(EventEnvelope {
+            request_id: request.id,
+            capability: CapabilityId::SERVICE_LOG_STREAM,
+            provider: Some(ProviderId::borrowed("fixture.logs.follow")),
+            sequence: EventSequence::new(sequence),
+            observed_at_ms,
+            outcome: Ok(PlatformEvent::Services(ServiceEvent::Update(
+                ServiceUpdate::LogStream {
+                    request_id: request.id,
+                    observed_at_ms,
+                    snapshot: ServiceLogStreamSnapshot { query, state },
+                },
+            ))),
+        });
+}
+
+#[test]
+fn service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings() {
+    let catalog = Catalog(CapabilitySnapshot::from_descriptors(
+        [
+            (CapabilityId::SERVICE_LOGS, "fixture.logs.snapshot"),
+            (CapabilityId::SERVICE_LOG_STREAM, "fixture.logs.follow"),
+        ]
+        .into_iter()
+        .map(|(id, provider)| CapabilityDescriptor {
+            id,
+            status: CapabilityStatus::Available,
+            providers: vec![ProviderId::borrowed(provider)],
+            observed_at_ms: 10,
+            last_success_at_ms: None,
+        }),
+    ));
+    let snapshot = Arc::new(Record::<ServiceLogSnapshotRequest>::default());
+    let stream = Arc::new(Record::<ServiceLogStreamRequest>::default());
+    let events = Arc::new(Events::default());
+    let platform = PlatformClient::new(PlatformHandle::new(
+        Arc::new(catalog),
+        events.clone(),
+        PlatformFacets::default().with_service(
+            ServiceFacets::default()
+                .with_log_snapshot(snapshot.clone())
+                .with_log_stream(stream.clone()),
+        ),
+    ));
+    let mut session = Session::with_defaults(demo_app(), Some(platform), false, None);
+    session.act(AppAction::TogglePause);
+    session.act(AppAction::SelectPage(AppPage::Services));
+    session.drain();
+    let copied = |session: &Session| session.view_model().service_details.expect("open details");
+    let snapshots = || snapshot.0.lock().expect("snapshot reads").clone();
+    let streams = || stream.0.lock().expect("follow reads").clone();
+    let action = |session: &mut Session, lease: &ServiceDetailsLease, what: ServiceLogAction| {
+        assert!(session.service_log_action_for(lease, what).is_none());
+    };
+    session.open_service_details();
+    let first = copied(&session);
+    let service = first.id().clone();
+    assert_eq!(snapshots().len(), 1);
+    assert_eq!(streams().len(), 1);
+    assert_eq!(&snapshots()[0].payload.service_id, &service);
+    let initial_reads = streams();
+    let initial = &initial_reads[0].payload.query;
+    assert_eq!(&initial.service_id, &service);
+    assert_eq!(initial.level, ServiceLogLevelFilter::All);
+    assert_eq!(initial.time, ServiceLogTimeFilter::All);
+    assert!(initial.after_cursor.is_none());
+    assert_eq!(first.logs.sources[0].registered, ["fixture.logs.snapshot"]);
+    assert_eq!(first.logs.sources[1].registered, ["fixture.logs.follow"]);
+
+    action(&mut session, &first.lease, ServiceLogAction::Refresh);
+    assert_eq!(snapshots().len(), 2);
+    assert_eq!(snapshots()[1].payload.service_id, service);
+    service_snapshot_reply(
+        &events,
+        &snapshots()[0],
+        1,
+        ServiceLogState::from_lines(vec!["obsolete".to_owned()]),
+    );
+    let failure = ServiceLogFailure {
+        kind: ServiceLogErrorKind::PermissionDenied,
+        detail: None,
+    };
+    service_snapshot_reply(
+        &events,
+        &snapshots()[1],
+        2,
+        ServiceLogState::Unavailable(failure),
+    );
+    session.drain();
+    let denied = copied(&session);
+    assert!(denied.logs.rows.is_empty());
+    assert_eq!(
+        denied.logs.notice.as_deref(),
+        Some(t("svc.logs_permission_denied"))
+    );
+    assert!(denied.logs.caution);
+
+    for (sequence, state, expected) in [
+        (3, ServiceLogState::Loading, t("svc.logs_loading")),
+        (4, ServiceLogState::Empty, t("svc.logs_empty")),
+        (
+            5,
+            ServiceLogState::from_lines(vec!["previously loaded".to_owned()]),
+            "",
+        ),
+        (
+            6,
+            ServiceLogState::Unavailable(ServiceLogFailure {
+                kind: ServiceLogErrorKind::TimedOut,
+                detail: None,
+            }),
+            t("svc.logs_timeout"),
+        ),
+    ] {
+        action(&mut session, &first.lease, ServiceLogAction::Refresh);
+        let request = snapshots().pop().expect("one-shot read");
+        service_snapshot_reply(&events, &request, sequence, state);
+        session.drain();
+        let logs = copied(&session).logs;
+        assert_eq!(logs.notice.as_deref().unwrap_or_default(), expected);
+        if sequence >= 5 {
+            assert_eq!(logs.rows[0].text, "[Unknown] previously loaded");
+        } else {
+            assert!(logs.rows.is_empty());
+        }
+        if sequence == 6 {
+            assert!(logs.retained && logs.caution);
+        }
+    }
+
+    action(&mut session, &first.lease, ServiceLogAction::Pause);
+    action(&mut session, &first.lease, ServiceLogAction::Level);
+    let paused = streams().len();
+    session.poll_service_log_follow();
+    assert_eq!(
+        streams().len(),
+        paused,
+        "paused does not poll even when filters change"
+    );
+    action(&mut session, &first.lease, ServiceLogAction::Follow);
+    action(&mut session, &first.lease, ServiceLogAction::Pause);
+    action(&mut session, &first.lease, ServiceLogAction::Time);
+    session.poll_service_log_follow();
+    assert_eq!(streams().len(), paused, "follow disabled does not poll");
+    action(&mut session, &first.lease, ServiceLogAction::Follow);
+    action(&mut session, &first.lease, ServiceLogAction::Time);
+    session.poll_service_log_follow();
+    assert_eq!(streams().len(), paused + 1);
+    let filtered_reads = streams();
+    let filtered = &filtered_reads
+        .last()
+        .expect("filtered follow")
+        .payload
+        .query;
+    assert_eq!(filtered.service_id, service);
+    assert_eq!(filtered.level, ServiceLogLevelFilter::Errors);
+    assert_eq!(filtered.time, ServiceLogTimeFilter::LastDay);
+
+    action(&mut session, &first.lease, ServiceLogAction::Refresh);
+    let late = snapshots().pop().expect("third one-shot");
+    session.dismiss_panel();
+    session.open_service_details();
+    let reopened = copied(&session);
+    assert_eq!(reopened.id(), first.id());
+    assert_ne!(reopened.lease, first.lease);
+    let before = snapshots().len();
+    action(&mut session, &first.lease, ServiceLogAction::Refresh);
+    session.finish_service_log_copy(&first.lease, ServiceLogCopyFeedback::Copied);
+    assert_eq!(snapshots().len(), before);
+    assert!(copied(&session).logs.copy_feedback.is_none());
+    service_snapshot_reply(
+        &events,
+        &late,
+        7,
+        ServiceLogState::from_lines(vec!["late old panel".to_owned()]),
+    );
+    service_stream_reply(
+        &events,
+        filtered_reads.last().expect("old follow"),
+        8,
+        "late old stream",
+    );
+    session.drain();
+    assert!(copied(&session).logs.rows.is_empty());
+    let new_stream = streams().pop().expect("new follow");
+    service_stream_reply(&events, &new_stream, 9, "fresh stream");
+    session.drain();
+    assert_eq!(copied(&session).logs.rows[0].text, "[Warning] fresh stream");
+    assert_eq!(
+        session
+            .service_log_action_for(&reopened.lease, ServiceLogAction::Copy)
+            .as_deref(),
+        Some("[Warning] fresh stream"),
+        "only the true visible fixture data can be passed to an existing clipboard host",
+    );
+
+    session.select_list_row(1);
+    session.open_service_details();
+    let other = copied(&session);
+    assert_ne!(other.id(), first.id());
+    let before = snapshots().len();
+    action(&mut session, &reopened.lease, ServiceLogAction::Refresh);
+    session.finish_service_log_copy(&reopened.lease, ServiceLogCopyFeedback::Copied);
+    assert_eq!(snapshots().len(), before);
+    assert!(copied(&session).logs.copy_feedback.is_none());
+    assert_eq!(
+        &snapshots()
+            .last()
+            .expect("selected one-shot")
+            .payload
+            .service_id,
+        other.id()
+    );
+    assert!(session.view_model().overlay.is_none());
 }
