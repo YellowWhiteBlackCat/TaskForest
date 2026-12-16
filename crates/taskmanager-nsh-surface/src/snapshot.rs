@@ -3,6 +3,7 @@
 //! from one projection. Neither path starts a collector or a window.
 
 pub(crate) mod cells;
+mod inventory;
 mod pages;
 mod processes;
 mod services;
@@ -13,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::row_page::RowPage;
 
 use crate::bridge::chart_cards::ChartRow;
-use crate::bridge::{PageKind, Session, SessionStatus, ViewModel};
+use crate::bridge::{PageKind, Session, SessionStatus, SystemRow, ViewModel};
 use crate::ui::app_history::record_text;
 
 use crate::ui::{navigation::caption, review::cell_review, search::search_label, status::notice};
@@ -31,6 +32,8 @@ pub struct FrameRow {
     /// A chart from the shared UI at this exact document position. Plain
     /// snapshots still consume its text; NSH mounts the card node instead.
     pub chart: Option<ChartRow>,
+    /// Shared System fact/control/plot occupying this visual line.
+    pub system: Option<SystemRow>,
 }
 
 /// Headless CLI renderer. A fresh fixture prevents navigation or live
@@ -107,6 +110,7 @@ fn confirmation(model: &ViewModel, width: usize, height: usize) -> Option<Vec<Fr
                 target: None,
                 document: false,
                 chart: None,
+                system: None,
             })
             .collect(),
     )
@@ -173,8 +177,23 @@ fn render(
             } else {
                 frame.document(&properties.text(), offset);
             }
+        } else if let Some(events) = &model.alert_events {
+            frame.line(t("events.title"));
+            if events.is_empty() {
+                frame.document(t("events.empty"), offset);
+            } else {
+                frame.document(&events.join("\n"), offset);
+            }
         } else if let Some(details) = &model.service_details {
             frame.document(&details.text(), offset);
+        } else if model.startup_boot_open() {
+            frame.document(
+                model
+                    .startup_boot_text()
+                    .as_deref()
+                    .unwrap_or(t("startup.evidence_unavailable")),
+                offset,
+            );
         } else {
             if mode == FrameMode::Snapshot
                 && (model.search_active || !model.search_query.is_empty())
@@ -187,7 +206,7 @@ fn render(
                 PageKind::Performance => frame.performance(model, offset),
                 PageKind::System => frame.system(model, offset),
                 PageKind::Services => frame.services(model),
-                PageKind::Startup | PageKind::Users => frame.list(model),
+                PageKind::Startup | PageKind::Users => frame.inventory(model),
                 PageKind::AppHistory => {
                     let history = &model.history;
                     if let Some(note) = &history.notice {
@@ -228,6 +247,7 @@ impl Frame {
                 target,
                 document: false,
                 chart: None,
+                system: None,
             });
         }
     }
@@ -268,6 +288,7 @@ impl Frame {
                 target: None,
                 document: false,
                 chart: Some(chart),
+                system: None,
             });
         }
     }
@@ -277,27 +298,34 @@ impl Frame {
         lines: impl Iterator<Item = (String, Option<ChartRow>)>,
         offset: usize,
     ) {
+        self.document_rows(
+            lines.map(|(text, chart)| FrameRow {
+                text: text.trim_end().to_owned(),
+                target: None,
+                document: true,
+                chart,
+                system: None,
+            }),
+            offset,
+        );
+    }
+
+    fn document_rows(&mut self, rows: impl Iterator<Item = FrameRow>, offset: usize) {
         let slots = self.remaining();
         if slots == 0 {
             return;
         }
         let mut tail = std::collections::VecDeque::new();
         let mut seen = 0usize;
-        for line in lines.take(offset.saturating_add(slots)) {
+        for row in rows.take(offset.saturating_add(slots)) {
             if tail.len() == slots {
                 tail.pop_front();
             }
-            tail.push_back(line);
+            tail.push_back(row);
             seen += 1;
         }
         self.offset = seen.saturating_sub(slots);
-        self.rows
-            .extend(tail.into_iter().map(|(line, chart)| FrameRow {
-                text: line.trim_end().to_owned(),
-                target: None,
-                document: true,
-                chart,
-            }));
+        self.rows.extend(tail);
     }
 }
 

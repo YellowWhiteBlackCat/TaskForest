@@ -3,7 +3,10 @@
 
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{PageKind, ServiceLogAction, Session, ViewModel};
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcessAction, ServiceLogAction, Session, ViewModel,
+};
+use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
 use taskmanager_nsh_surface::ui::{
     navigation::{NavigationLayout, active_page, navigation},
     review::{self, ReviewLayout},
@@ -150,12 +153,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
     } else if model.has_panel() {
         add("Esc", t("common.close"));
         if let Some(details) = &model.service_details {
-            for item in details
-                .logs
-                .controls
-                .iter()
-                .filter(|c| c.enabled && c.action != ServiceLogAction::Copy)
-            {
+            for item in details.logs.controls.iter().filter(|c| c.enabled) {
                 let key = if item.action == ServiceLogAction::Refresh {
                     "F5"
                 } else {
@@ -167,12 +165,25 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         if model.properties.is_some() {
             add("←→/Tab", "");
         }
+        if model.settings.is_some() || model.affinity.is_some() {
+            add("Tab/Enter", "");
+        }
         add("PgUp/PgDn", "");
         add("q", t("tray.quit"));
     } else {
         add("q", t("tray.quit"));
+        add("F2", t("tab.settings"));
         if Menu::available(model, frame, grid) {
             add("F9", t("common.actions"));
+        }
+        if model.page == PageKind::Applications {
+            add("t", view_toggle_label(model.process_view));
+        }
+        if model.page == PageKind::Startup && model.startup_evidence.is_some() {
+            add("b", t("startup.timeline"));
+        }
+        if matches!(model.page, PageKind::Startup | PageKind::Users) {
+            add("s/S", t("proc.focus_sort"));
         }
         if search_label(model.page).is_some() {
             add("/", t("settings.keys_search"));
@@ -193,7 +204,13 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 add("m", t("help.binding.mark_batch"));
             }
             add("f", t("proc.status_filter"));
-            if model.page == PageKind::Applications && frame.focused() {
+            if frame.focused()
+                && model
+                    .process_menu
+                    .as_ref()
+                    .and_then(|menu| menu.item(ProcessAction::End))
+                    .is_some_and(|item| item.availability.allows_request())
+            {
                 add("Delete", t("proc.end_task"));
             }
         }
@@ -203,6 +220,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {
                 add("g", t("help.binding.gpu_chart_metric"));
             }
+        }
+        if model.page == PageKind::System && model.dashboard.is_some() {
+            add("w", t("history.application.loaded_window"));
         }
         add("F5", t("common.refresh"));
     }

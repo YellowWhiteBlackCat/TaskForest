@@ -16,47 +16,6 @@ use taskmanager_nsh_surface::bridge::{
     BootSegmentView, PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
 };
 
-/// All Startup-page conditional controls in one column: the
-/// status-filter pills, the degraded-source notice, and the boot
-/// timeline text block.
-pub(crate) fn startup_page_controls(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    let page_model = bar_model;
-    when(move || page_model.get().page == PageKind::Startup, {
-        let controls_session = bar_session.clone();
-        let controls_model = bar_model;
-        let controls_rows = bar_rows;
-        let controls_search = bar_search;
-        move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(startup_filter_rows(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-                .child(startup_source_notice_bar(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-                .child(startup_boot_timeline_bar(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-        }
-    })
-}
-
 /// Status-filter pills over the Startup list (shell-owned filter
 /// vocabulary; labels are the owner's localized strings).
 pub(crate) fn startup_filter_rows(
@@ -77,6 +36,13 @@ pub(crate) fn startup_filter_rows(
                 move |item: ReadSignal<StartupStatusFilter>, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
                     crate::root::action_button()
+                        .test_id(&format!(
+                            "nsh-startup-filter-{}",
+                            item.get_untracked().key()
+                        ))
+                        .selected(move || {
+                            list_model.with(|model| model.startup_filter == item.get().key())
+                        })
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -188,7 +154,7 @@ pub(crate) fn startup_boot_timeline_bar(
     when(
         move || {
             let bound = boot_model.get();
-            bound.page == PageKind::Startup && bound.startup_boot_total_ms.is_some()
+            bound.page == PageKind::Startup && bound.startup_evidence.is_some()
         },
         {
             let text_model = bar_model;
@@ -198,14 +164,21 @@ pub(crate) fn startup_boot_timeline_bar(
                 view()
                     .flex_col()
                     .gap_2()
+                    .test_id("nsh-startup-boot")
                     .child(
                         text(move || {
-                            text_model
-                                .get()
-                                .startup_boot_total_ms
-                                .map_or_else(String::new, |total| {
-                                    format!("{} · {total} ms", t("startup.timeline"))
-                                })
+                            text_model.with(|model| {
+                                model
+                                    .startup_evidence
+                                    .as_ref()
+                                    .map_or_else(String::new, |evidence| evidence.caption())
+                            })
+                        })
+                        .text_color(move || theme().foreground),
+                    )
+                    .child(
+                        text(move || {
+                            text_model.with(|model| model.startup_boot_title().unwrap_or_default())
                         })
                         .text_color(move || theme().foreground),
                     )
@@ -238,15 +211,8 @@ pub(crate) fn startup_boot_timeline_bar(
                                     .bg(move || theme().card),
                                 )
                                 .child(
-                                    text(move || {
-                                        let segment = item.get();
-                                        let delta =
-                                            segment.delta_ms.map_or_else(String::new, |delta| {
-                                                format!(" ({delta:+} ms)")
-                                            });
-                                        format!("{} ms{delta}", segment.duration_ms)
-                                    })
-                                    .text_color(move || theme().foreground),
+                                    text(move || item.with(BootSegmentView::duration_label))
+                                        .text_color(move || theme().foreground),
                                 )
                         },
                     ))
@@ -258,6 +224,29 @@ pub(crate) fn startup_boot_timeline_bar(
                         },
                     ))
             }
+        },
+    )
+}
+
+/// The full, read-only evidence document is the same text as the terminal
+/// inspector, not a new capture or background request.
+pub(in crate::root) fn startup_boot_report(
+    _session: SharedSession,
+    model: Signal<ViewModel>,
+    _rows: Signal<Vec<ProcRow>>,
+    _search: Signal<String>,
+) -> impl IntoElement {
+    when(
+        move || model.with(|vm| vm.startup_boot_open()),
+        move || {
+            text(move || {
+                model.with(|vm| {
+                    vm.startup_boot_text()
+                        .unwrap_or_else(|| t("startup.evidence_unavailable").to_owned())
+                })
+            })
+            .selectable(true)
+            .text_color(move || theme().foreground)
         },
     )
 }

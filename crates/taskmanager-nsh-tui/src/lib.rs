@@ -8,6 +8,7 @@ compile_error!(
      vendor-specific TaskForest artifacts are not supported"
 );
 
+mod clipboard;
 mod root;
 mod transport;
 

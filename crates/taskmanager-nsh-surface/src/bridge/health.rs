@@ -5,21 +5,20 @@
 //! formatters GPUI's containers/health pages use; typed absence
 //! renders through the owner state lines, never fabricated rows.
 
-use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability, SystemPressureSnapshot};
+use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability};
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
-use taskforest_core::core::sensors::SensorCenterSnapshot;
-use taskforest_core::core::storage_health::{
-    FilesystemHealth, FilesystemHealthSnapshot, FilesystemHealthStatus,
-};
-use taskforest_core::core::units::bytes_percent;
+use taskforest_core::core::storage_health::{FilesystemHealth, FilesystemHealthStatus};
+use taskforest_core::core::units::{QuantityFamily, UnitPreferences, bytes_percent};
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
 use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
 use taskmanager_shell::presentation::{
-    filesystem_backing_label, missing_value, use_bottleneck_summary,
+    device_status_i18n_key, filesystem_backing_label, missing_value, use_bottleneck_summary,
 };
 
-use super::MAX_ROWS;
+use super::{MAX_ROWS, SystemGroup, SystemRow, SystemTone};
+use taskmanager_shell::ShellApp;
+use taskmanager_shell::presentation::health_review::{sensor_groups, storage_groups};
 
 fn runtime_label(kind: &IsolationKind) -> &'static str {
     match kind {
@@ -59,12 +58,7 @@ fn filesystem_capacity(filesystem: &FilesystemHealth, disks: &[DiskMetrics]) -> 
 
 /// Containers surface text mirroring GPUI's containers page states
 /// and row cells (typed absence stays a dash, never a zero).
-pub(super) fn containers_text(
-    rollup: Option<&ContainerRollup>,
-    units: taskforest_core::core::units::UnitPreferences,
-) -> String {
-    use taskforest_core::core::units::QuantityFamily;
-
+pub(super) fn containers_text(rollup: Option<&ContainerRollup>, units: UnitPreferences) -> String {
     let mut out = t("containers.title").to_owned();
     let Some(rollup) = rollup else {
         out.push_str(&format!("\n{}", t("status.waiting_for_snapshot")));
@@ -132,63 +126,165 @@ pub(super) fn containers_text(
     out
 }
 
-/// System-health surface text: filesystem rows (capacity joined from
-/// the matching disk metric like GPUI) plus sensor readings.
-pub(super) fn health_text(
-    filesystems: Option<&FilesystemHealthSnapshot>,
-    sensors: Option<&SensorCenterSnapshot>,
-    disks: &[DiskMetrics],
-    pressure: Option<&SystemPressureSnapshot>,
-    units: taskforest_core::core::units::UnitPreferences,
-) -> String {
-    use taskforest_core::core::units::QuantityFamily;
+/// Same storage/sensor facts for the main System tab and the local
+/// Health panel. Missing inventory, known empty inventory and stale
+/// rows are different observations.
+pub(super) fn health_groups(shell: &ShellApp, units: UnitPreferences) -> Vec<SystemGroup> {
+    let store = shell.projection();
+    let snapshot = store.snapshot.as_ref();
+    let disks = snapshot.map_or(&[][..], |snap| snap.disks.as_slice());
+    let waiting = || SystemRow::note(t("status.waiting_for_snapshot"), SystemTone::Quiet);
+    let mut groups = Vec::new();
+    if let Some((filesystems, _)) = store.storage_health_projection() {
+        let mut status = vec![status_row(filesystems.state.status)];
+        if filesystems.filesystems.is_empty() {
+            status.push(SystemRow::note(
+                t("health.no_filesystems"),
+                SystemTone::Quiet,
+            ));
+        }
+        groups.push(SystemGroup::report(t("health.storage"), status));
+        groups.extend(
+            filesystems
+                .filesystems
+                .iter()
+                .take(MAX_ROWS)
+                .map(|fs| filesystem_group(fs, disks, units)),
+        );
+    } else {
+        groups.push(SystemGroup::report(t("health.storage"), vec![waiting()]));
+    }
+    let (smart, _) = store.smart_projection();
+    // The shared owner attaches SMART reports only to an exact current
+    // generation. The first entry is the storage empty-state placeholder
+    // for this report-only read, already painted above.
+    groups.extend(
+        storage_groups(None, disks, smart.observations())
+            .into_iter()
+            .skip(1)
+            .map(|group| {
+                SystemGroup::report(
+                    group.title,
+                    group
+                        .rows
+                        .into_iter()
+                        .map(|row| SystemRow::fact(row.label, row.value))
+                        .collect(),
+                )
+            }),
+    );
 
-    let mut out = t("health.title").to_owned();
-    match filesystems {
-        None => out.push_str(&format!("\n{}", t("status.waiting_for_snapshot"))),
-        Some(snapshot) if snapshot.filesystems.is_empty() => {
-            out.push_str(&format!("\n{}", t("health.no_filesystems")));
-        }
-        Some(snapshot) => {
-            for filesystem in &snapshot.filesystems {
-                let capacity = filesystem_capacity(filesystem, disks).map_or_else(
-                    missing_value,
-                    |(used_pct, available)| {
-                        format!(
-                            "{} · {} {}",
-                            percent_text(used_pct),
-                            units.format_quantity(available, QuantityFamily::Memory, false),
-                            t("health.free")
-                        )
-                    },
-                );
-                out.push_str(&format!(
-                    "\n{} · {} · {} · {} · {}",
-                    filesystem.mount_point.display(),
-                    filesystem.fs_type,
-                    filesystem_backing_label(filesystem.backing_kind),
-                    t(filesystem_status_label(filesystem.status)),
-                    capacity,
-                ));
-            }
-        }
+    if let Some(sensors) = &store.sensors {
+        groups.push(SystemGroup::report(
+            t("health.sensors"),
+            vec![status_row(sensors.state.status)],
+        ));
+        groups.extend(sensor_groups(Some(sensors)).into_iter().map(|group| {
+            SystemGroup::report(
+                group.title,
+                group
+                    .rows
+                    .into_iter()
+                    .take(MAX_ROWS)
+                    .map(|row| SystemRow::fact(row.label, row.value))
+                    .collect(),
+            )
+        }));
+    } else {
+        groups.push(SystemGroup::report(t("health.sensors"), vec![waiting()]));
     }
-    match sensors {
-        None => out.push_str(&format!("\n{}", t("status.waiting_for_snapshot"))),
-        Some(center) if center.readings.is_empty() => {
-            out.push_str(&format!("\n{}", t("health.no_readings")));
-        }
-        Some(center) => {
-            for reading in center.readings.iter().take(MAX_ROWS) {
-                let value = reading
-                    .current_number()
-                    .map_or_else(missing_value, |v| format!("{v:.0}"));
-                out.push_str(&format!("\n{}: {value}", reading.label()));
-            }
-        }
+    if let Some(bottleneck) = snapshot
+        .and_then(|snap| snap.pressure.as_ref())
+        .and_then(use_bottleneck_summary)
+    {
+        groups.push(SystemGroup {
+            rows: vec![SystemRow::Fact {
+                label: t("system.use_bottleneck").to_owned(),
+                value: bottleneck,
+                tone: SystemTone::Warning,
+            }],
+            ..SystemGroup::default()
+        });
     }
-    if let Some(bottleneck) = pressure.and_then(use_bottleneck_summary) {
-        out.push_str(&format!("\n{}: {}", t("system.use_bottleneck"), bottleneck));
+    groups
+}
+
+fn status_row(status: DeviceStatus) -> SystemRow {
+    let tone = match status {
+        DeviceStatus::Healthy => SystemTone::Normal,
+        DeviceStatus::Stale | DeviceStatus::MissingTool => SystemTone::Warning,
+        DeviceStatus::PermissionDenied => SystemTone::Danger,
+        DeviceStatus::Unsupported => SystemTone::Quiet,
+    };
+    SystemRow::Fact {
+        label: t("common.status").to_owned(),
+        value: t(device_status_i18n_key(status)).to_owned(),
+        tone,
     }
-    out
+}
+
+fn filesystem_group(
+    fs: &FilesystemHealth,
+    disks: &[DiskMetrics],
+    units: UnitPreferences,
+) -> SystemGroup {
+    let title = format!(
+        "{} · {} · {}",
+        fs.mount_point.display(),
+        fs.fs_type,
+        filesystem_backing_label(fs.backing_kind)
+    );
+    let status = SystemRow::Fact {
+        label: t("common.status").to_owned(),
+        value: t(filesystem_status_label(fs.status)).to_owned(),
+        tone: match fs.status {
+            FilesystemHealthStatus::Healthy => SystemTone::Normal,
+            FilesystemHealthStatus::ReadOnly => SystemTone::Warning,
+            FilesystemHealthStatus::ErrorsReported => SystemTone::Danger,
+        },
+    };
+    let space = filesystem_capacity(fs, disks).map_or_else(missing_value, |(used, bytes)| {
+        format!(
+            "{} · {} {}",
+            percent_text(used),
+            units.format_quantity(bytes, QuantityFamily::Drive, false),
+            t("health.free")
+        )
+    });
+    let inodes = fs
+        .inode_usage_percent
+        .filter(|v| v.is_finite())
+        .map_or_else(missing_value, percent_text);
+    let read_only = fs.read_only.map_or_else(missing_value, |v| {
+        t(if v { "common.yes" } else { "common.no" }).to_owned()
+    });
+    let mut rows = vec![
+        status,
+        SystemRow::fact(
+            t("health.source"),
+            fs.source
+                .as_ref()
+                .map_or_else(missing_value, |path| path.display().to_string()),
+        ),
+        SystemRow::fact(t("health.space"), space),
+        SystemRow::fact(t("health.inodes"), inodes),
+        SystemRow::fact(t("health.read_only"), read_only),
+        SystemRow::fact(
+            t("health.errors"),
+            fs.error_count.map_or_else(missing_value, |n| n.to_string()),
+        ),
+    ];
+    if fs.state.status != DeviceStatus::Healthy {
+        rows.insert(1, status_row(fs.state.status));
+    }
+    SystemGroup::report(title, rows)
+}
+
+pub(super) fn health_text(groups: &[SystemGroup]) -> String {
+    let mut lines = vec![t("health.title").to_owned()];
+    for group in groups {
+        lines.extend(group.title.iter().cloned());
+        lines.extend(group.rows.iter().map(SystemRow::text));
+    }
+    lines.join("\n")
 }

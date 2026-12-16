@@ -520,7 +520,12 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
     {
         use taskforest_core::core::process::ProcessSignal;
         session.request_process_signal(ProcessSignal::Hangup);
-        assert!(session.view_model().proc_action_feedback.is_none());
+        let overlay = session
+            .view_model()
+            .overlay
+            .expect("explicit signal review");
+        assert!(overlay.body.contains(&first.pid.to_string()));
+        session.dismiss_overlay();
     }
 
     // An empty process name surfaces the typed no-name feedback

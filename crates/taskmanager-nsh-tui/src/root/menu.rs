@@ -10,50 +10,36 @@ use nsh_core::element::on_key_with;
 use nsh_core::prelude::*;
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::services::ServiceAction;
-use taskforest_core::core::session::SessionControlAction;
-use taskmanager_application::i18n::{service_action_label, session_control_action_label, t};
+use taskmanager_application::i18n::{service_action_label, t};
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcessAction, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
-    ProcessActionOutcome, ProcessCopyStatus, Session, ViewModel,
+    InventoryAction, PageKind, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
+    ProcessActionOutcome, ProcessCopy, ProcessCopyStatus, Session, ViewModel,
 };
 use taskmanager_nsh_surface::ui::process_menu::process_action_button;
-use taskmanager_shell::{InventoryRowAnchor, InventoryRowId};
+use taskmanager_shell::InventoryRowAnchor;
 use unicode_width::UnicodeWidthStr;
 
 use super::controls::shortcut;
 use super::{Controls, Frame, Grid, inventory};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum InventoryAction {
+enum InventoryChoice {
     Service(ServiceAction),
-    StartupToggle,
-    User(SessionControlAction),
+    Item(InventoryAction),
 }
 
-impl InventoryAction {
-    fn label(self, model: &ViewModel) -> &'static str {
+impl InventoryChoice {
+    fn label(self) -> &'static str {
         match self {
             Self::Service(action) => service_action_label(action),
-            Self::StartupToggle => t(
-                if model
-                    .startup
-                    .get(model.list_cursor)
-                    .is_some_and(|row| row.enabled)
-                {
-                    "common.disable"
-                } else {
-                    "common.enable"
-                },
-            ),
-            Self::User(action) => session_control_action_label(action),
+            Self::Item(action) => action.label(),
         }
     }
 
     fn request(self, session: &mut Session, anchor: &InventoryRowAnchor) {
         match self {
             Self::Service(action) => session.request_service_control_for(anchor, action),
-            Self::StartupToggle => session.request_startup_toggle(),
-            Self::User(action) => session.request_session_control(action),
+            Self::Item(action) => session.request_inventory_action_for(anchor, action),
         }
     }
 }
@@ -62,19 +48,40 @@ impl InventoryAction {
 enum Target {
     Process(Arc<ProcessActionMenu>),
     Inventory {
-        id: InventoryRowId,
+        anchor: InventoryRowAnchor,
         page: PageKind,
-        startup_enabled: Option<bool>,
-        actions: Vec<InventoryAction>,
+        actions: Vec<InventoryChoice>,
     },
 }
 
-fn inventory_owner(model: &ViewModel) -> Option<&InventoryRowId> {
-    inventory(model)
-        .get(model.list_cursor)?
-        .anchor
-        .as_ref()
-        .map(|anchor| anchor.id())
+fn inventory_owner(model: &ViewModel) -> Option<&InventoryRowAnchor> {
+    let row = inventory(model).get(model.list_cursor)?.anchor.as_ref()?;
+    let catalog = match model.page {
+        PageKind::Services => model.service_controls.target.as_ref(),
+        PageKind::Startup | PageKind::Users => model.inventory_controls.target.as_ref(),
+        _ => None,
+    };
+    (catalog == Some(row)).then_some(row)
+}
+
+fn enabled_inventory_actions(model: &ViewModel) -> impl Iterator<Item = InventoryChoice> + '_ {
+    model
+        .service_controls
+        .actions
+        .iter()
+        .copied()
+        .filter(|_| model.page == PageKind::Services)
+        .map(InventoryChoice::Service)
+        .chain(
+            model
+                .inventory_controls
+                .actions
+                .iter()
+                .filter(|item| {
+                    item.enabled && matches!(model.page, PageKind::Startup | PageKind::Users)
+                })
+                .map(|item| InventoryChoice::Item(item.action)),
+        )
 }
 
 impl Target {
@@ -85,48 +92,11 @@ impl Target {
                 .as_ref()
                 .map(|menu| Self::Process(menu.clone()));
         }
-        let id = inventory_owner(model)?.clone();
-        let (actions, startup_enabled) = match model.page {
-            PageKind::Services => {
-                if model
-                    .service_controls
-                    .target
-                    .as_ref()
-                    .is_none_or(|anchor| anchor.id() != &id)
-                {
-                    return None;
-                }
-                (
-                    model
-                        .service_controls
-                        .actions
-                        .iter()
-                        .copied()
-                        .map(InventoryAction::Service)
-                        .collect(),
-                    None,
-                )
-            }
-            PageKind::Startup => (
-                vec![InventoryAction::StartupToggle],
-                model.startup.get(model.list_cursor).map(|row| row.enabled),
-            ),
-            PageKind::Users => (
-                vec![
-                    InventoryAction::User(SessionControlAction::Lock),
-                    InventoryAction::User(SessionControlAction::Disconnect),
-                ],
-                None,
-            ),
-            _ => return None,
-        };
-        if actions.is_empty() {
-            return None;
-        }
-        Some(Self::Inventory {
-            id,
+        let anchor = inventory_owner(model)?.clone();
+        let actions: Vec<_> = enabled_inventory_actions(model).collect();
+        (!actions.is_empty()).then_some(Self::Inventory {
+            anchor,
             page: model.page,
-            startup_enabled,
             actions,
         })
     }
@@ -138,34 +108,13 @@ impl Target {
                 .as_ref()
                 .is_some_and(|current| menu.same_selection(current)),
             Self::Inventory {
-                id,
+                anchor,
                 page,
-                startup_enabled,
                 actions,
             } => {
                 model.page == *page
-                    && inventory_owner(model) == Some(id)
-                    && match page {
-                        PageKind::Services => {
-                            model
-                                .service_controls
-                                .target
-                                .as_ref()
-                                .is_some_and(|anchor| anchor.id() == id)
-                                && model
-                                    .service_controls
-                                    .actions
-                                    .iter()
-                                    .copied()
-                                    .map(InventoryAction::Service)
-                                    .eq(actions.iter().copied())
-                        }
-                        PageKind::Startup => {
-                            *startup_enabled
-                                == model.startup.get(model.list_cursor).map(|row| row.enabled)
-                        }
-                        _ => true,
-                    }
+                    && inventory_owner(model) == Some(anchor)
+                    && enabled_inventory_actions(model).eq(actions.iter().copied())
             }
         }
     }
@@ -183,21 +132,7 @@ impl Target {
                 let current = model.process_menu.as_ref()?;
                 let old = menu.items.get(at)?;
                 let mut item = current.item(old.action)?.clone();
-                if matches!(
-                    item.action,
-                    // The shared desktop editors and direct-signal path are
-                    // not terminal workflows. A memory clipboard is not a
-                    // system clipboard; don't claim a successful export.
-                    ProcessAction::Affinity
-                        | ProcessAction::Signal(_)
-                        | ProcessAction::Copy(_)
-                        | ProcessAction::ExportHistory
-                ) {
-                    item.availability =
-                        ProcessActionAvailability::Capability(FailureKind::Unsupported);
-                } else if item.availability.allows_request()
-                    && !menu.can_invoke(current, item.action)
-                {
+                if item.availability.allows_request() && !menu.can_invoke(current, item.action) {
                     item.availability =
                         ProcessActionAvailability::Capability(FailureKind::IdentityChanged);
                 }
@@ -206,7 +141,7 @@ impl Target {
             Self::Inventory { actions, .. } => {
                 actions.get(at).copied().map(|action| Entry::Inventory {
                     action,
-                    label: action.label(model),
+                    label: action.label(),
                 })
             }
         }
@@ -217,7 +152,7 @@ impl Target {
 enum Entry {
     Process(ProcessActionItem),
     Inventory {
-        action: InventoryAction,
+        action: InventoryChoice,
         label: &'static str,
     },
 }
@@ -237,26 +172,23 @@ impl Entry {
         }
     }
 
-    fn request(self, target: &Target, model: &ViewModel, session: &mut Session) {
+    fn request(self, target: &Target, session: &mut Session) -> Option<ProcessCopy> {
         match (self, target) {
             (Self::Process(item), Target::Process(menu)) => {
                 if let ProcessActionOutcome::Copy(copy) =
                     session.run_process_action(menu, item.action)
                 {
-                    // NSH AppView's default clipboard is private memory.
-                    session.finish_process_copy(&copy, ProcessCopyStatus::Failed);
+                    return Some(copy);
                 }
             }
-            (Self::Inventory { action, .. }, Target::Inventory { .. }) => {
-                if let Some(row) = inventory(model).get(model.list_cursor)
-                    && let Some(anchor) = &row.anchor
-                    && session.select_list_item(model.page, model.list_cursor, row)
-                {
-                    action.request(session, anchor);
-                }
+            (Self::Inventory { action, .. }, Target::Inventory { anchor, .. }) => {
+                // Only the owner anchor captured when the menu opened may
+                // be used. Never rearm a menu against a replacement row.
+                action.request(session, anchor);
             }
             _ => {}
         }
+        None
     }
 }
 
@@ -415,7 +347,20 @@ impl Menu {
         if allowed && let Some(action) = live {
             controls.menu.set(None);
             controls.offset.set(0);
-            controls.apply(|session| action.request(&self.target, &model, session));
+            let mut copy = None;
+            controls.apply(|session| copy = action.request(&self.target, session));
+            if let Some(copy) = copy {
+                let root = controls.clone();
+                controls.task(async move {
+                    let requested = crate::clipboard::request(copy.text().to_owned()).await;
+                    let status = if requested {
+                        ProcessCopyStatus::Requested
+                    } else {
+                        ProcessCopyStatus::Failed
+                    };
+                    root.apply(|session| session.finish_process_copy(&copy, status));
+                });
+            }
         }
     }
 }

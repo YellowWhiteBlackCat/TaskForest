@@ -7,7 +7,7 @@ use nsh_core::element::KeyEvent;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use taskmanager_application::AppAction;
-use taskmanager_nsh_surface::bridge::{PageKind, Session, ViewModel};
+use taskmanager_nsh_surface::bridge::{PageKind, ProcessView, Session, ViewModel};
 use taskmanager_nsh_surface::ui::search::search_label;
 use taskmanager_shell::page_help;
 
@@ -17,6 +17,7 @@ impl ShellUi {
         // Each change disposes the previous scoped bindings. Don't even
         // consume Escape during composition: the IME owns that transition.
         let blocked = computed(move || ui.model.with(|vm| vm.overlay.is_some() || vm.has_panel()));
+        let tree_view = computed(move || ui.model.with(|vm| vm.process_view == ProcessView::Tree));
         effect(move || {
             if ui.composing.get() {
                 return;
@@ -89,6 +90,27 @@ impl ShellUi {
                 }
             }
             if current == PageKind::Applications {
+                if tree_view.get() {
+                    for (stroke, key) in [
+                        ("left", "ArrowLeft"),
+                        ("right", "ArrowRight"),
+                        ("space", " "),
+                    ] {
+                        let tree = ui.clone();
+                        on_key_with(
+                            stroke,
+                            KeyOptions {
+                                when: When::NotEditing,
+                                ..Default::default()
+                            },
+                            move |_| {
+                                tree.dispatch(|session| {
+                                    session.handle_key(key, false, false, false, false)
+                                })
+                            },
+                        );
+                    }
+                }
                 let menu = ui.clone();
                 on_key_with(
                     "shift+f10",

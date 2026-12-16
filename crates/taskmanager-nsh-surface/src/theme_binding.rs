@@ -12,9 +12,11 @@ use std::sync::OnceLock;
 use nsh_core::element::{AdaptiveColor, Hsla, Tokens};
 use nsh_core::geometry::{Points, px};
 use taskforest_core::config::Config;
+use taskforest_core::core::appearance::{DesktopAppearance, DesktopFamily, PreferredColorScheme};
 use taskmanager_theme::{
     Color, FONT_MISANS_VF, FONT_ROBOTO_MONO, FontAvailability, FontChoice, FontPreference,
-    HighContrast, LightDark, ModePreference, Palette, ResolvedFonts, Skin, Theme, resolve_fonts,
+    HighContrast, LightDark, ModePreference, NativeAppearance, Palette, ResolvedFonts, Skin, Theme,
+    detect_skin, resolve_fonts,
 };
 use zhuge_ui_core::value::interval_fraction;
 
@@ -104,6 +106,7 @@ pub struct AppearanceBinding {
     pub skin: Skin,
     pub mode: ModePreference,
     pub high_contrast: bool,
+    native_mode: Option<LightDark>,
     ui_font: String,
     mono_font: String,
 }
@@ -117,11 +120,30 @@ pub enum FontBinding {
 }
 
 impl AppearanceBinding {
-    pub(crate) fn from_config(config: &Config) -> Self {
+    pub(crate) fn from_config(config: &Config, observed: DesktopAppearance) -> Self {
+        let native = NativeAppearance {
+            family: match observed.family {
+                DesktopFamily::Gnome => Some(Skin::Gnome),
+                DesktopFamily::Kde => Some(Skin::Kde),
+                DesktopFamily::Windows => Some(Skin::Windows),
+                DesktopFamily::Macos => Some(Skin::Macos),
+                DesktopFamily::Unknown => None,
+            },
+            scheme: match observed.color_scheme {
+                PreferredColorScheme::Light => Some(LightDark::Light),
+                PreferredColorScheme::Dark => Some(LightDark::Dark),
+                PreferredColorScheme::Unknown => None,
+            },
+            high_contrast: observed.high_contrast,
+        };
+        let mode = ModePreference::from_config_token(&config.mode);
         Self {
-            skin: Skin::from_config_token(&config.skin).unwrap_or(Skin::Gnome),
-            mode: ModePreference::from_config_token(&config.mode),
+            skin: Skin::from_config_token(&config.skin).unwrap_or_else(|| detect_skin(native)),
+            mode,
             high_contrast: config.hc,
+            native_mode: (mode == ModePreference::FollowNative)
+                .then_some(native.scheme)
+                .flatten(),
             ui_font: config.ui_font.clone(),
             mono_font: config.mono_font.clone(),
         }
@@ -144,7 +166,9 @@ impl AppearanceBinding {
                 mono: FONT_ROBOTO_MONO,
             },
         };
-        let (light, dark) = mode_slots(self.mode);
+        let (light, dark) = self
+            .native_mode
+            .map_or_else(|| mode_slots(self.mode), |mode| (mode, mode));
         build_tokens(
             &palette_for_fonts(self.skin, light, fonts, self.high_contrast),
             &palette_for_fonts(self.skin, dark, fonts, self.high_contrast),

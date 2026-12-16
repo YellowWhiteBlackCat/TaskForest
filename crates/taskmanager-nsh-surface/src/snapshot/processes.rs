@@ -10,7 +10,8 @@ use unicode_width::UnicodeWidthStr;
 use super::cells::{one_line, padded};
 use super::{Frame, viewport};
 use crate::bridge::columns::{CPU_TOKEN, NAME_TOKEN};
-use crate::bridge::{ColView, ProcRow, SessionStatus, ViewModel};
+use crate::bridge::{ColView, ProcRow, ProcessView, SessionStatus, ViewModel};
+use crate::ui::process_tree::{process_tree_name, process_tree_prefix};
 
 impl Frame {
     pub(super) fn processes(&mut self, model: &ViewModel) {
@@ -25,17 +26,27 @@ impl Frame {
             return;
         }
         let selected = model.rows.iter().position(|row| row.focused);
-        // Reserve at least one actual row ahead of any optional chrome.
-        let summary = self.remaining() >= 3;
-        let header = self.remaining() >= 2;
-        let slots = self.remaining() - usize::from(summary) - usize::from(header);
+        // Keep control/copy receipts above the optional table chrome in
+        // priority. A full viewport must not hide the user's own outcome.
+        let feedback = model
+            .proc_action_feedback
+            .as_deref()
+            .filter(|_| self.remaining() >= 2);
+        let budget = self.remaining() - usize::from(feedback.is_some());
+        let summary = budget >= 3;
+        let header = budget >= 2;
+        let slots = budget - usize::from(summary) - usize::from(header);
         let range = viewport(model.rows.len(), selected, slots);
         if summary {
             let start = model.process_page.start + range.start + 1;
             let end = model.process_page.start + range.end;
             let mut line = format!(
                 "{} {start}–{end}/{} · {}",
-                t("common.processes"),
+                t(if model.process_view == ProcessView::Tree {
+                    "proc.mode_category_tree"
+                } else {
+                    "common.processes"
+                }),
                 model.process_page.total,
                 model.sort_text,
             );
@@ -59,9 +70,9 @@ impl Frame {
         }
         for index in range {
             let row = &model.rows[index];
-            self.push(&table.line(Some(row)), row.anchor.as_ref().map(|_| index));
+            self.push(&table.line(Some(row)), row.target().map(|_| index));
         }
-        if let Some(feedback) = &model.proc_action_feedback {
+        if let Some(feedback) = feedback {
             self.line(feedback);
         }
     }
@@ -78,7 +89,7 @@ impl<'a> Table<'a> {
         let longest = model
             .rows
             .iter()
-            .map(|row| one_line(&row.name).width())
+            .map(|row| process_tree_name(row).width())
             .max()
             .unwrap_or_default();
         let reserve = longest.clamp(10, 24).min((width / 3).max(8));
@@ -124,8 +135,17 @@ impl<'a> Table<'a> {
         } else {
             ' '
         };
-        let name = row.map_or_else(|| t("common.name"), |row| row.name.as_str());
-        let mut out = format!("{focus}{mark}{}", padded(name, self.name_width, false));
+        let name = row.map_or_else(
+            || t("common.name").to_owned(),
+            |row| {
+                let name = process_tree_name(row);
+                row.tree.as_ref().map_or_else(
+                    || name.clone(),
+                    |tree| format!("{}{name}", process_tree_prefix(tree, self.name_width)),
+                )
+            },
+        );
+        let mut out = format!("{focus}{mark}{}", padded(&name, self.name_width, false));
         for (col, width) in &self.columns {
             let value = row.map_or_else(|| t(col.label_key), |row| cell(row, col.token));
             out.push_str("  ");

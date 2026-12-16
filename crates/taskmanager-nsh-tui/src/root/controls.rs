@@ -4,10 +4,12 @@
 
 use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
 use nsh_core::keymap::{OverFocused, When};
+use nsh_core::prelude::{IntoElement, when};
+use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcessPick, SYSTEM_SECTIONS, ServiceFilter, ServiceLogAction, Session, ViewModel,
-    section_token,
+    PageKind, ProcRow, ProcessPick, ProcessView, SYSTEM_SECTIONS, ServiceFilter,
+    ServiceLogCopyFeedback, Session, SystemIntent, ViewModel, section_token,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::search::search_label;
@@ -25,20 +27,10 @@ impl Controls {
             on_key_with(page.shortcut, shortcut(), move |_| controls.goto(page.page));
         }
         for key in [
-            "up",
-            "down",
-            "home",
-            "end",
-            "pageup",
-            "pagedown",
-            "left",
-            "right",
-            "tab",
-            "shift+tab",
-            "enter",
             "escape",
             "/",
             "ctrl+f",
+            "f2",
             "f5",
             "f9",
             "delete",
@@ -49,6 +41,8 @@ impl Controls {
             "l",
             "t",
             "e",
+            "c",
+            "b",
             "s",
             "shift+s",
             "shift+up",
@@ -67,6 +61,79 @@ impl Controls {
             let controls = self.clone();
             on_key_with(key, options, move |key| controls.handle(key));
         }
+    }
+
+    pub(super) fn navigation_bindings(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let controls = self.clone();
+        when(
+            move || model.with(|vm| vm.settings.is_none() && vm.affinity.is_none()),
+            move || {
+                for key in [
+                    "up",
+                    "down",
+                    "home",
+                    "end",
+                    "pageup",
+                    "pagedown",
+                    "left",
+                    "right",
+                    "tab",
+                    "shift+tab",
+                    "enter",
+                ] {
+                    let mut options = shortcut();
+                    options.repeat = matches!(key, "up" | "down" | "pageup" | "pagedown");
+                    let controls = controls.clone();
+                    on_key_with(key, options, move |key| controls.handle(key));
+                }
+            },
+        )
+    }
+
+    fn pick_blocked(&self, model: &ViewModel) -> bool {
+        self.menu.get_untracked().is_some()
+            || self.editing.get_untracked()
+            || model.has_panel()
+            || model.overlay.is_some()
+    }
+
+    pub(super) fn pick_process(&self, row: ProcRow, pick: ProcessPick, open: bool) {
+        if self.model.with_untracked(|model| self.pick_blocked(model)) {
+            return;
+        }
+        let mut accepted = false;
+        self.apply(|session| accepted = session.activate_process_row(&row, pick, open));
+        if accepted && pick == ProcessPick::Context {
+            self.open_menu();
+        }
+    }
+
+    pub(super) fn system_choice(&self, intent: SystemIntent) {
+        if self
+            .model
+            .with_untracked(|model| model.page != PageKind::System || self.pick_blocked(model))
+        {
+            return;
+        }
+        if matches!(
+            intent,
+            SystemIntent::Section(_)
+                | SystemIntent::Window(_)
+                | SystemIntent::DashboardDestination(_)
+        ) {
+            self.offset.set(0);
+        }
+        self.apply(|session| session.system_intent(intent));
+    }
+
+    fn open_menu(&self) {
+        let model = self.model.get_untracked();
+        let grid = self.grid.get_untracked();
+        self.menu.set(
+            self.frame
+                .with_untracked(|frame| Menu::open(&model, frame, grid)),
+        );
     }
 
     pub(super) fn goto(&self, page: AppPage) {
@@ -112,34 +179,11 @@ impl Controls {
 
     pub(super) fn pick(&self, hit: &Hit, event: &PressEvent) {
         let model = self.model.get_untracked();
-        if self.menu.get_untracked().is_some()
-            || self.editing.get_untracked()
-            || model.has_panel()
-            || model.overlay.is_some()
-        {
+        if self.pick_blocked(&model) {
             return;
         }
         self.offset.set(0);
         self.apply(|session| match hit {
-            Hit::Process(index, anchor) => {
-                let Some(row) = model.rows.get(*index).filter(|r| r.anchor == Some(*anchor)) else {
-                    return;
-                };
-                let pick = if event.modifiers.shift {
-                    ProcessPick::Extend
-                } else if event.modifiers.ctrl || event.modifiers.cmd {
-                    ProcessPick::Toggle
-                } else {
-                    ProcessPick::Single
-                };
-                if session.pick_process_row(row, pick)
-                    && row.focused
-                    && pick == ProcessPick::Single
-                    && event.clicks == 2
-                {
-                    session.open_properties();
-                }
-            }
             Hit::Device(key)
                 if model.page == PageKind::Performance
                     && model
@@ -204,6 +248,30 @@ impl Controls {
             }
         }
         match key {
+            "f2" => self.apply(Session::open_settings),
+            "b" if model.page == PageKind::Startup && model.startup_evidence.is_some() => {
+                self.offset.set(0);
+                self.apply(Session::open_startup_boot);
+            }
+
+            "w" if model.page == PageKind::System
+                && model.system_section == section_token(SystemPageSection::Dashboard) =>
+            {
+                let windows = SystemHistoryWindow::ALL;
+                let current = windows
+                    .iter()
+                    .position(|window| window.id() == model.dashboard_window);
+                let next = current.map_or(0, |index| (index + 1) % windows.len());
+                self.system_choice(SystemIntent::Window(windows[next]));
+            }
+
+            "left" | "right"
+                if model.page == PageKind::Applications
+                    && model.process_view == ProcessView::Tree =>
+            {
+                self.apply(|session| session.navigate_process_branch(key == "right"));
+            }
+            "t" if model.page == PageKind::Applications => self.apply(Session::toggle_process_view),
             "tab" | "right" => self.goto(adjacent_page(model.page, true)),
             "shift+tab" | "left" => self.goto(adjacent_page(model.page, false)),
             "/" | "ctrl+f" => self.begin_search(),
@@ -217,19 +285,16 @@ impl Controls {
             "delete" if model.page == PageKind::Applications => {
                 self.apply(Session::request_end_task);
             }
-            "f9" => {
-                let grid = self.grid.get_untracked();
-                self.menu.set(
-                    self.frame
-                        .with_untracked(|frame| Menu::open(&model, frame, grid)),
-                );
-            }
+            "f9" => self.open_menu(),
             "shift+up" | "shift+down" if model.page == PageKind::Applications => {
                 let delta = if key == "shift+up" { -1 } else { 1 };
                 self.apply(|session| session.extend_process_selection_by(delta));
             }
             "m" if model.page == PageKind::Applications => {
                 self.apply(Session::toggle_focused_process_mark);
+            }
+            "s" | "shift+s" if matches!(model.page, PageKind::Startup | PageKind::Users) => {
+                self.apply(|session| session.cycle_inventory_sort(key != "s"));
             }
             "s" | "shift+s" if model.page == PageKind::Services => {
                 self.apply(|session| session.cycle_service_sort(key != "s"));
@@ -267,15 +332,29 @@ impl Controls {
                 self.apply(|session| session.select_process_details_section(selected));
             }
             _ if let Some(details) = &model.service_details => {
-                let action = details.logs.controls.iter().find(|control| {
-                    control.enabled
-                        && control.action != ServiceLogAction::Copy
-                        && control.action.key() == key
-                });
+                let action = details
+                    .logs
+                    .controls
+                    .iter()
+                    .find(|control| control.enabled && control.action.key() == key);
                 if let Some(control) = action {
+                    let mut copied = None;
                     self.apply(|session| {
-                        let _ = session.service_log_action_for(&details.id, control.action);
+                        copied = session.service_log_action_for(&details.id, control.action);
                     });
+                    if let Some(text) = copied {
+                        let controls = self.clone();
+                        let id = details.id.clone();
+                        self.task(async move {
+                            let feedback = if crate::clipboard::request(text).await {
+                                ServiceLogCopyFeedback::Requested
+                            } else {
+                                ServiceLogCopyFeedback::Failed
+                            };
+                            controls
+                                .apply(|session| session.finish_service_log_copy(&id, feedback));
+                        });
+                    }
                 }
             }
             _ => {}
@@ -285,7 +364,7 @@ impl Controls {
     fn open(&self, model: &ViewModel) {
         self.offset.set(0);
         match model.page {
-            PageKind::Applications => self.apply(Session::open_properties),
+            PageKind::Applications => self.apply(Session::activate_focused_process),
             PageKind::Services if model.list_cursor < model.services.len() => {
                 self.apply(Session::open_service_details);
             }
@@ -303,6 +382,11 @@ impl Controls {
         self.offset.set(0);
         let slots = self.frame.with_untracked(|f| f.list_rows.max(1));
         self.apply(|session| match model.page {
+            PageKind::Applications if model.process_view == ProcessView::Tree => {
+                if let Some(key) = shell_motion(key) {
+                    session.navigate_process_tree(key, slots);
+                }
+            }
             PageKind::Applications if matches!(key, "pageup" | "pagedown") => {
                 session.page_processes_by(key == "pagedown", slots);
             }
@@ -320,7 +404,7 @@ impl Controls {
                     "down" => (current + 1) % SYSTEM_SECTIONS.len(),
                     _ => step(current, key, slots, SYSTEM_SECTIONS.len()),
                 };
-                session.set_system_section(SYSTEM_SECTIONS[index]);
+                session.system_intent(SystemIntent::Section(SYSTEM_SECTIONS[index]));
             }
             PageKind::Performance => {
                 let rows = &model.sidebar_devices;

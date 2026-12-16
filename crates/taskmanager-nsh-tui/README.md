@@ -43,12 +43,16 @@ interactive tab and command bars.
 | ↑ / ↓, wheel, Home / End | Select a row, device or System section. Click a listed item to select it. |
 | PgUp / PgDn | Page through a list or scroll the details document. Device and System headings stay fixed. |
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
-| s / Shift+S | Cycle the Apps or Services sort column or reverse the direction. |
+| s / Shift+S | Cycle or reverse sort on Apps, Services, Startup and Users. |
+| t on Apps | Switch the flat table to the shared process tree. ← / → or Enter browse a branch; Tab still switches page. |
+| b on Startup | Open the observed boot timeline for keyboard scrolling. |
+| F2 | Open the shared Settings panel. Tab moves focus, Enter selects, and Esc returns to the page. |
 | f | Cycle the status filter on Apps, Services or Startup. |
 | m, Shift+↑ / Shift+↓ | Toggle the focused mark or extend the process selection by keyboard. Ctrl/Cmd-click or Shift-click does the same with the mouse. |
 | Enter | Open process properties or service details; on Performance or System advance to the next device or section. In properties, Left/Right or Tab/Shift+Tab choose Overview, Performance, Command or Insights. |
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
+| w on System Dashboard | Cycle the shared chart time window. |
 | w, F5, PgUp / PgDn in History | Choose a replay window, refresh the selected window, or page through accepted rows when history is enabled. |
 | F5 | Request a refresh. In service details, enabled f/p/l/t/e controls follow, pause, filter and export logs. |
 | F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
@@ -63,9 +67,15 @@ Esc cancels without discarding the current filter or selection.
 A shortened label cannot be used to submit an action.
 
 Process actions and service lifecycle actions come from the shared NSH
-projection. Clipboard copy, the affinity editor and direct signal controls
-are not available in this terminal host. Confirmed effects are dispatched
-through the existing shell and app-host ports, not by the terminal.
+projection. The shared affinity editor applies only to an observed CPU mask
+for the exact process. Permitted Linux signals go through a separate review
+of one frozen identity. Confirmed effects use the existing shell and
+app-host ports, not the terminal.
+
+Explicit Copy requests use the terminal emulator's write-only OSC52
+clipboard. Not all terminals and multiplexers accept it; a completed
+write reports **requested**, never verified success. TaskForest does not
+read back the clipboard, and demo mode never writes to the real one.
 
 While the first complete telemetry frame is pending, the title explains
 a delay after five seconds. After fifteen seconds, F5 on Performance

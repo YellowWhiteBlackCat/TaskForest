@@ -1,26 +1,17 @@
 //! Users-page projections replicating GPUI's `users_view`.
 //!
-//! One row per login session in shell sort order: the six GPUI columns
-//! (Session / User / Seat / TTY / Family / Logon) fold into a text row
-//! whose title is the user and whose detail carries the remaining five
-//! facts with the shared dash for missing seat/TTY/logon. The status
-//! line replicates GPUI's action-bar fold: the shell-owned typed
-//! session outcome when present, else the selection hint. The source
-//! notice replicates the generic merged banner copy (title + typed
-//! failure + retry policy line); the GPUI retry button is deferred in
-//! this text form (NSH-0701).
-
+//! Independent cells and provider-owned outcome copy for each login.
 use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::source::SourceStatus;
 use taskmanager_application::SessionControlOutcome;
 use taskmanager_application::i18n::{
-    control_error_detail, session_control_action_label, session_family_label, t,
+    control_error_detail, control_outcome_text, session_control_action_label, t,
 };
 use taskmanager_application::merge_source_lines;
-use taskmanager_shell::presentation::missing_value;
 use taskmanager_shell::{InventoryRowId, ShellApp};
 
-use super::{ListRow, MAX_ROWS};
+use super::{InventoryFacts, ListRow, MAX_ROWS};
+use crate::text::one_line;
 
 /// Bound session rows in shared sort order (GPUI row census).
 pub(super) fn session_rows(shell: &ShellApp, start: usize) -> Vec<ListRow> {
@@ -39,15 +30,18 @@ pub(super) fn session_rows(shell: &ShellApp, start: usize) -> Vec<ListRow> {
                 session.user,
                 session.timestamp.as_deref().unwrap_or_default(),
             ),
-            title: session.user.clone(),
-            detail: format!(
-                "{} · {} · {} · {} · {}",
-                session.id.as_str(),
-                session.seat.clone().unwrap_or_else(missing_value),
-                session.tty.clone().unwrap_or_else(missing_value),
-                session_family_label(session.family),
-                session.timestamp.clone().unwrap_or_else(missing_value),
-            ),
+            title: one_line(&session.user).into_owned(),
+            detail: String::new(),
+            inventory_facts: Some(InventoryFacts::Session {
+                id: one_line(session.id.as_str()).into_owned(),
+                seat: session.seat.as_deref().map(|s| one_line(s).into_owned()),
+                tty: session.tty.as_deref().map(|s| one_line(s).into_owned()),
+                family: session.family,
+                logon: session
+                    .timestamp
+                    .as_deref()
+                    .map(|s| one_line(s).into_owned()),
+            }),
             enabled: false,
         })
         .collect()
@@ -89,36 +83,12 @@ pub(super) fn session_feedback_text(outcome: &SessionControlOutcome) -> String {
         t("users.session_word"),
         outcome.identity.session_id.as_str()
     );
-    let label = session_control_action_label(outcome.action);
-    match outcome.result {
-        Ok(()) => format_feedback(t("feedback.session_request_accepted"), label, &target, None),
-        Err(kind) => {
-            let detail = control_error_detail(kind);
-            let first = detail
-                .lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .unwrap_or_default();
-            if first.is_empty() {
-                format_feedback(t("feedback.action_failed"), label, &target, None)
-            } else {
-                format_feedback(
-                    t("feedback.action_failed_detail"),
-                    label,
-                    &target,
-                    Some(first),
-                )
-            }
-        }
-    }
-}
-
-/// GPUI `format_action_feedback`: template placeholder substitution.
-fn format_feedback(template: &str, action: &str, target: &str, detail: Option<&str>) -> String {
-    template
-        .replace("{action}", action)
-        .replace("{target}", target)
-        .replace("{detail}", detail.unwrap_or_default())
+    control_outcome_text(
+        session_control_action_label(outcome.action),
+        &target,
+        true,
+        outcome.result,
+    )
 }
 
 /// Generic merged source notice as text plus its retry policy: banner
@@ -133,7 +103,7 @@ pub(super) fn sessions_source_notice(sources: &[SourceStatus]) -> (Option<String
     let mut out = format!(
         "{}\n{}",
         t(merged.kind.banner_title_key()),
-        t(control_error_detail(merged.notice.failure()))
+        control_error_detail(merged.notice.failure())
     );
     if !merged.notice.is_retryable() {
         out.push_str(&format!("\n{}", t("source.retry_after_change")));

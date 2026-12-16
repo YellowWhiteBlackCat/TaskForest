@@ -27,11 +27,11 @@ use taskmanager_nsh_surface::snapshot::snapshot_text;
 use taskmanager_nsh_surface::theme_binding;
 
 fn run_gui(app_id: Option<String>, demo: bool) {
-    root::set_demo(demo);
     set_ui_sets(vec![nsh_base::registry()]);
-    let mut app_root = Root::of::<root::TaskForestRoot>()
-        .tokens(theme_binding::tokens())
-        .app_id(app_id.unwrap_or_else(|| NSH_APP_ID.to_owned()));
+    let mut app_root =
+        Root::new::<root::TaskForestRoot>(move || root::DesktopProps { demo: demo.into() })
+            .tokens(theme_binding::tokens())
+            .app_id(app_id.unwrap_or_else(|| NSH_APP_ID.to_owned()));
     for font in embedded_fonts() {
         app_root = app_root.font(font.into_owned());
     }

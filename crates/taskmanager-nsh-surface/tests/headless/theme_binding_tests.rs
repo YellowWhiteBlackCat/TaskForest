@@ -179,8 +179,42 @@ fn tokens_for_skin_fonts(
         skin,
         mode: ModePreference::from_config_token(mode_token),
         high_contrast,
+        native_mode: None,
         ui_font: ui_token.to_owned(),
         mono_font: mono_token.to_owned(),
     }
     .tokens(FontBinding::Configured)
+}
+
+#[test]
+fn observed_native_skin_and_scheme_win_only_without_explicit_overrides() {
+    use taskforest_core::config::Config;
+    use taskforest_core::core::appearance::{
+        DesktopAppearance, DesktopFamily, PreferredColorScheme,
+    };
+    let observed = DesktopAppearance {
+        family: DesktopFamily::Kde,
+        color_scheme: PreferredColorScheme::Dark,
+        high_contrast: None,
+    };
+    let baseline = AppearanceBinding::from_config(&Config::default(), observed);
+    assert_eq!(baseline.skin, Skin::Kde);
+    assert_eq!(baseline.mode, ModePreference::FollowNative);
+    let colors = baseline.tokens(FontBinding::HostCells);
+    let background = colors.color("background").expect("native background");
+    assert_eq!(background.light, background.dark);
+    assert_eq!(
+        background.dark,
+        hsla(super::palette_for(Skin::Kde, LightDark::Dark).window_backdrop)
+    );
+
+    let explicit = Config {
+        skin: Skin::Windows.config_token().to_owned(),
+        mode: LightDark::Light.config_token().to_owned(),
+        ..Config::default()
+    };
+    let overridden = AppearanceBinding::from_config(&explicit, observed);
+    assert_eq!(overridden.skin, Skin::Windows);
+    assert_eq!(overridden.mode, ModePreference::Explicit(LightDark::Light));
+    assert_eq!(overridden.native_mode, None);
 }

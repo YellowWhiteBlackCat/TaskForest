@@ -49,6 +49,7 @@ pub(crate) fn hardware_actions_bar(
                             .gap_2()
                             .child(
                                 crate::root::action_button()
+                                    .test_id("nsh-system-hardware-copy")
                                     .on_press({
                                         let press_session = press_session_outer.clone();
                                         move || {
@@ -72,6 +73,7 @@ pub(crate) fn hardware_actions_bar(
                             )
                             .child(
                                 crate::root::action_button()
+                                    .test_id("nsh-system-hardware-export")
                                     .on_press({
                                         let press_session = export_session_outer.clone();
                                         move || {

@@ -32,13 +32,22 @@ use taskmanager_application::SmbiosMemoryState;
 use taskmanager_application::i18n::npu_engine_kind_label;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
-    SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
-    TimelineStatistic,
+    SystemHistoryWindow, SystemPageSection, TimelineSelection,
 };
 use taskmanager_application::truncate_text;
 use taskmanager_ui_contract::presentation::dashboard::{DashboardMetricWindow, MetricPaging};
 
 use super::Session;
+
+mod dashboard;
+mod plan;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_system_cards_tests.rs"]
+mod tests;
+
+pub use dashboard::{DashboardCard, DashboardDestination, DashboardView};
+pub use plan::{SystemChoice, SystemGroup, SystemIntent, SystemPlan, SystemRow, SystemTone};
 use taskmanager_shell::presentation::{
     gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
     missing_value, observed_percentage, smbios_memory_inventory_rows,
@@ -534,95 +543,13 @@ pub(super) fn graphics_section_rows(
     rows
 }
 
-/// GPUI history-card label/unit vocabulary per metric.
-const METRIC_UNITS: [(TimelineMetric, &str, &str); 4] = [
-    (TimelineMetric::Cpu, "common.cpu", "%"),
-    (TimelineMetric::Memory, "common.memory", "%"),
-    (TimelineMetric::Disk, "dashboard.disk_io", "MiB/s"),
-    (TimelineMetric::Network, "dashboard.network_io", "MiB/s"),
-];
-
-/// Dashboard section body: the summary counts line (GPUI Counts form)
-/// followed by one Latest/Peak/percentile readout line per visible
-/// metric. Missing readouts render the typed unavailable copy, never
-/// a zero.
-pub(super) fn dashboard_text(
-    series: &TimelineSeries,
-    process_count: Option<usize>,
-    active_alerts: usize,
-    visible: &[TimelineMetric],
-) -> String {
-    let mut out = format!(
-        "{} {} · {} {}",
-        t("dashboard.processes"),
-        process_count.map_or_else(missing_value, |count| count.to_string()),
-        t("dashboard.active_alerts"),
-        active_alerts,
-    );
-    for (metric, label_key, unit) in METRIC_UNITS
-        .into_iter()
-        .filter(|(metric, _, _)| visible.contains(metric))
-    {
-        out.push_str(&format!(
-            "\n{}: {} {} · {} {} · {} {} · {} {} · {} {}",
-            t(label_key),
-            t("dashboard.latest"),
-            format_readout(series, metric, TimelineStatistic::Latest, unit),
-            t("dashboard.peak"),
-            format_readout(series, metric, TimelineStatistic::Peak, unit),
-            t("dashboard.p50"),
-            format_percentile(series, metric, 50.0, unit),
-            t("dashboard.p90"),
-            format_percentile(series, metric, 90.0, unit),
-            t("dashboard.p99"),
-            format_percentile(series, metric, 99.0, unit),
-        ));
-    }
-    out
-}
-
-/// GPUI `format_readout`: one-decimal value with its unit, or the
-/// typed unavailable line.
-fn format_readout(
-    series: &TimelineSeries,
-    metric: TimelineMetric,
-    statistic: TimelineStatistic,
-    unit: &str,
-) -> String {
-    series
-        .readout(TimelineSelection::new(metric, statistic))
-        .map_or_else(
-            || t("dashboard.unavailable").to_owned(),
-            |readout| format!("{:.1} {unit}", readout.value),
-        )
-}
-
-/// Nearest-rank percentile aggregate over the shared history samples
-/// for one metric (finite samples only); an empty series renders the
-/// typed unavailable line, never a fabricated zero.
-fn format_percentile(
-    series: &TimelineSeries,
-    metric: TimelineMetric,
-    pct: f64,
-    unit: &str,
-) -> String {
-    let samples = series.samples(metric);
-    let mut finite: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
-    if finite.is_empty() {
-        return t("dashboard.unavailable").to_owned();
-    }
-    finite.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let rank = (pct / 100.0 * finite.len() as f64).ceil() as usize;
-    let value = finite[rank.clamp(1, finite.len()) - 1];
-    format!("{value:.1} {unit}")
-}
-
 impl Session {
     /// Set the dashboard history window (frontend-local state, GPUI
     /// `DashboardState.history_window` parity).
     pub fn set_dashboard_window(&mut self, window: SystemHistoryWindow) {
         self.dashboard_window = window;
         self.dashboard_first_metric = 0;
+        self.reconcile_dashboard_selection();
     }
 
     /// Current dashboard metric window (two visible metrics, the
@@ -635,6 +562,7 @@ impl Session {
     /// owner `paged` clamps at both ends).
     pub fn page_dashboard_metrics(&mut self, step: MetricPaging) {
         self.dashboard_first_metric = self.dashboard_metric_window().paged(step).first;
+        self.reconcile_dashboard_selection();
     }
 
     /// Select the dashboard readout statistic (GPUI readout pills

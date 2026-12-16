@@ -17,6 +17,7 @@ pub(super) enum LocalBar {
     AboutApp,
     Help,
     ServiceDetails,
+    StartupBoot,
     RunTask,
     Affinity,
     Diagnostic,
@@ -31,6 +32,12 @@ pub(super) enum LocalBar {
 }
 
 impl ViewModel {
+    /// Boot evidence shares the existing inspector slot.
+    #[must_use]
+    pub fn startup_boot_open(&self) -> bool {
+        self.local_bar == LocalBar::StartupBoot
+    }
+
     /// A host may reserve its detail area only when there is a panel to show.
     #[must_use]
     pub fn has_panel(&self) -> bool {
@@ -42,7 +49,7 @@ impl Session {
     /// Open a frontend-local panel. An armed confirmation owns input until
     /// explicitly cancelled or confirmed; a stale click may not cover it.
     pub(super) fn show_bar(&mut self, bar: LocalBar) -> bool {
-        if self.shell.pending_confirmation().is_some() || self.failed.is_some() {
+        if self.confirmation_active() || self.failed.is_some() {
             return false;
         }
         if self.local_bar != bar {
@@ -55,7 +62,7 @@ impl Session {
     /// Close only the current panel. In particular, the generic close button
     /// must never resolve a newly arrived confirmation or a detached chart.
     pub fn dismiss_panel(&mut self) {
-        if self.shell.pending_confirmation().is_some() {
+        if self.confirmation_active() {
             return;
         }
         match self.local_bar {
@@ -80,6 +87,7 @@ impl Session {
             LocalBar::ServiceDetails => self.close_service_details(),
             LocalBar::Settings => self.close_settings(),
             LocalBar::SmartDetails => self.close_smart_details(),
+            LocalBar::StartupBoot => self.close_bar(LocalBar::StartupBoot),
             LocalBar::SystemHealth => self.close_health(),
         }
     }

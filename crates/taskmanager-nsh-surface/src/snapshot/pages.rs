@@ -1,106 +1,57 @@
 //! List, device and System viewports over the bridge's folded text.
 
-use taskmanager_application::i18n::t;
-use taskmanager_shell::StartupStatusFilter;
 use taskmanager_shell::presentation::MISSING_VALUE;
 use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::row_page::page_count;
 
 use super::cells::{one_line, padded, wrap};
-use super::{Frame, viewport};
+use super::{Frame, FrameRow, viewport};
 use crate::bridge::chart_cards::{ChartId, ChartRow, Lane, PerformanceCharts};
-use crate::bridge::{
-    PageKind, SYSTEM_SECTIONS, SessionStatus, ViewModel, section_label_key, section_token,
-};
+use crate::bridge::{SystemPlan, SystemRow, SystemTone, ViewModel};
+use crate::ui::system::{cell_rows, screen_text};
 
 impl Frame {
-    pub(super) fn list(&mut self, model: &ViewModel) {
-        let (rows, empty) = match model.page {
-            PageKind::Startup => {
-                if let Some(notice) = &model.startup_source_notice {
-                    self.line(notice);
-                }
-                if let Some(filter) = StartupStatusFilter::ALL.into_iter().find(|filter| {
-                    *filter != StartupStatusFilter::All && filter.key() == model.startup_filter
-                }) {
-                    self.line(filter.label());
-                }
-                (&model.startup, t("empty.no_startup_reported"))
-            }
-            PageKind::Users => {
-                if let Some(notice) = &model.sessions_source_notice {
-                    self.line(notice);
-                }
-                if self.remaining() >= 2 {
-                    self.line(&model.session_status_line);
-                }
-                (&model.sessions, t("users.no_sessions"))
-            }
-            _ => return,
-        };
-        if rows.is_empty() {
-            if model.status == SessionStatus::Waiting {
-                self.line(t("status.waiting_for_snapshot"));
-            } else if model.page == PageKind::Startup
-                && (!model.search_query.is_empty() || model.startup_filter != "all")
-            {
-                self.line(
-                    t("empty.no_match")
-                        .replace("{noun}", t("tab.startup"))
-                        .replace("{query}", &model.search_query),
-                );
-            } else {
-                self.line(empty);
-            }
-            return;
-        }
-        let page = model.list_page;
-        if (page.has_previous() || page.has_next()) && self.remaining() > 1 {
-            self.line(format!("{}–{}/{}", page.start + 1, page.end(), page.total));
-        }
-        let title_width = rows
-            .iter()
-            .map(|row| one_line(&row.title).width())
-            .max()
-            .unwrap_or_default()
-            .min(self.width / 2);
-        for index in viewport(rows.len(), Some(model.list_cursor), self.remaining()) {
-            let row = &rows[index];
-            let marker = if model.list_cursor == index {
-                '▸'
-            } else {
-                ' '
-            };
-            let title = padded(&row.title, title_width, false);
-            self.push(&format!("{marker} {title}  {}", row.detail), Some(index));
-        }
-        if model.page == PageKind::Startup {
-            for line in model.startup_boot_lines.iter().take(self.remaining()) {
-                self.line(line);
-            }
-        }
-    }
-
     pub(super) fn system(&mut self, model: &ViewModel, offset: usize) {
-        if let Some(section) = SYSTEM_SECTIONS
-            .into_iter()
-            .find(|&section| section_token(section) == model.system_section)
-        {
-            let label = t(section_label_key(section));
-            if !model.dashboard_coverage.is_empty() {
-                self.line(format!("{label} · {}", model.dashboard_coverage));
-            } else {
-                self.line(label);
-            }
-        }
-        if let Some(notice) = &model.snapshot_export_notice {
-            self.line(notice);
-        }
-        if model.system_body.is_empty() {
-            self.line(t("empty.unavailable_title"));
-        } else {
-            self.document(&model.system_body, offset);
-        }
+        let plan = SystemPlan::build(model);
+        let width = self.width;
+        let visual = |row, document| FrameRow {
+            text: screen_text(model, &row, width).trim_end().to_owned(),
+            target: None,
+            document,
+            chart: None,
+            system: Some(row),
+        };
+        // Preserve one report row at minimum height. Ordinary section
+        // controls remain key-accessible when their cell row is omitted.
+        let pinned = self.remaining().saturating_sub(1);
+        self.rows.extend(
+            cell_rows(&plan.navigation, width)
+                .into_iter()
+                .take(pinned)
+                .map(|row| visual(row, false)),
+        );
+        let notice = model
+            .snapshot_export_notice
+            .iter()
+            .map(|text| SystemRow::Note {
+                text: text.clone(),
+                tone: SystemTone::Quiet,
+            });
+        let contents = plan.groups.into_iter().flat_map(|group| {
+            group
+                .title
+                .into_iter()
+                .map(|text| SystemRow::Note {
+                    text,
+                    tone: SystemTone::Normal,
+                })
+                .chain(group.rows)
+        });
+        let rows = notice
+            .chain(contents)
+            .flat_map(|row| cell_rows(&row, width))
+            .map(|row| visual(row, true));
+        self.document_rows(rows, offset);
     }
 
     pub(super) fn performance(&mut self, model: &ViewModel, offset: usize) {

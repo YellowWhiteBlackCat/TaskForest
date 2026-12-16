@@ -105,8 +105,3 @@ impl TracePaint for Traces<'_> {
         drawing
     }
 }
-
-/// The dashboard has already chosen its complete time span.
-pub(super) fn draw_series(samples: &[f32], peak: f32, width: f32, height: f32) -> Painter {
-    Traces::single(samples).draw(peak, width, height, samples.len(), None)
-}

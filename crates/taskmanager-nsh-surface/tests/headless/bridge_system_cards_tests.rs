@@ -1,0 +1,144 @@
+use super::{DashboardView, MetricPaging, Session, SystemIntent, SystemPlan, SystemRow};
+use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::{
+    SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
+    TimelineStatistic,
+};
+use taskmanager_application::{AppAction, AppPage};
+use taskmanager_ui_contract::presentation::dashboard::DashboardMetricWindow;
+use unicode_width::UnicodeWidthStr;
+
+fn system() -> Session {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::System));
+    session
+}
+
+#[test]
+fn dashboard_card_windows_keep_visible_readout_and_directions_on_owner_data() {
+    let mut session = system();
+    session.system_intent(SystemIntent::Window(SystemHistoryWindow::OneMinute));
+    let initial = session.view_model();
+    let dashboard = initial.dashboard.expect("dashboard");
+    assert_eq!(dashboard.window, SystemHistoryWindow::OneMinute);
+    assert_eq!(
+        dashboard.cards.iter().map(|c| c.metric).collect::<Vec<_>>(),
+        [TimelineMetric::Cpu, TimelineMetric::Memory]
+    );
+    let series = session
+        .shell
+        .system_timeline_series(SystemHistoryWindow::OneMinute);
+    let cpu = dashboard.card(TimelineMetric::Cpu).expect("cpu");
+    assert!(std::sync::Arc::ptr_eq(
+        &cpu.samples,
+        &series.samples(TimelineMetric::Cpu)
+    ));
+    assert_eq!(
+        cpu.readout(TimelineStatistic::Peak),
+        series.readout(TimelineSelection::new(
+            TimelineMetric::Cpu,
+            TimelineStatistic::Peak
+        ))
+    );
+
+    session.system_intent(SystemIntent::MetricPage(MetricPaging::Next));
+    let use_peak = TimelineSelection::new(TimelineMetric::Network, TimelineStatistic::Peak);
+    session.system_intent(SystemIntent::Readout(use_peak));
+    let model = session.view_model();
+    let data = model.dashboard.as_ref().expect("dashboard");
+    assert_eq!(data.selection, use_peak);
+    assert_eq!(
+        data.cards.iter().map(|c| c.metric).collect::<Vec<_>>(),
+        [TimelineMetric::Disk, TimelineMetric::Network]
+    );
+    let network = data.card(TimelineMetric::Network).expect("network");
+    let peak = network.statistic(TimelineStatistic::Peak);
+    assert!(
+        peak.contains("MiB/s"),
+        "observed throughput with unit: {peak}"
+    );
+    let plan = SystemPlan::build(&model);
+    assert!(plan.groups.iter().flat_map(|g| &g.rows).any(|r| {
+        matches!(r, SystemRow::Choices(choices) if choices.iter().any(|c| c.selected &&
+            c.intent == SystemIntent::Readout(use_peak) && c.value.as_deref() == Some(&peak)))
+    }));
+    let rows = crate::snapshot::frame_rows(&model, 92, 28);
+    assert!(rows.iter().any(
+        |r| r.system == Some(SystemRow::Plot(TimelineMetric::Network))
+            && r.text.chars().any(|c| matches!(c, '▁'..='█'))
+    ));
+    assert!(rows.iter().any(|r| r.text.contains(&peak)));
+    assert!(
+        rows.iter()
+            .all(|r| r.text.width() <= 92 && r.target.is_none())
+    );
+
+    session.system_intent(SystemIntent::Window(SystemHistoryWindow::SixtyMinutes));
+    let final_model = session.view_model().dashboard.expect("dashboard");
+    assert_eq!(final_model.window, SystemHistoryWindow::SixtyMinutes);
+    assert_eq!(final_model.selection.metric, TimelineMetric::Cpu);
+    assert!(!final_model.visible.can_page_previous());
+}
+
+#[test]
+fn an_empty_card_keeps_its_labels_but_never_paints_a_zero_measurement() {
+    let mut model = system().view_model();
+    model.dashboard = Some(DashboardView::build(
+        &TimelineSeries::default(),
+        SystemHistoryWindow::OneMinute,
+        DashboardMetricWindow::resolve(0, 2),
+        TimelineSelection::default(),
+        None,
+        0,
+    ));
+    let rows = crate::snapshot::frame_rows(&model, 64, 32);
+    let plot = rows
+        .iter()
+        .find(|row| row.system == Some(SystemRow::Plot(TimelineMetric::Cpu)))
+        .expect("shared empty plot");
+    assert_eq!(plot.text, t("common.collecting_telemetry"));
+    let readouts = rows
+        .iter()
+        .filter(|row| {
+            matches!(row.system.as_ref(), Some(SystemRow::Choices(pills))
+        if pills.iter().any(|p| matches!(p.intent, SystemIntent::Readout(_))))
+        })
+        .collect::<Vec<_>>();
+    assert!(!readouts.is_empty());
+    assert!(readouts.iter().all(|row| row.text.contains(t("dashboard.unavailable")) && !row.text.contains("0.0 %")));
+}
+
+#[test]
+fn hardware_tiles_and_health_states_are_readable_documents_without_repeat() {
+    use taskmanager_shell::fixture::health::seed_shell_health;
+    let mut session = system();
+    session.system_intent(SystemIntent::Section(SystemPageSection::Hardware));
+    let model = session.view_model();
+    let hw = model.hardware_view.as_ref().expect("hardware");
+    let first_tile = hw.tiles.first().expect("parameter tile");
+    let plan = SystemPlan::build(&model);
+    let tiles = plan.groups.iter().flat_map(|group| &group.rows).filter(|row| {
+        matches!(row, SystemRow::Fact {label, value, ..} if label == &first_tile.0 && value == &first_tile.1)
+    }).count();
+    assert_eq!(tiles, 1);
+    assert!(
+        model.system_body.contains(&first_tile.1),
+        "copy uses the same facts"
+    );
+
+    seed_shell_health(&mut session.shell);
+    session.system_intent(SystemIntent::Section(SystemPageSection::Health));
+    let model = session.view_model();
+    let body = crate::snapshot::frame_text(&model, 100, 128);
+    for key in [
+        "health.storage",
+        "health.sensors",
+        "health.read_only",
+        "health.inodes",
+    ] {
+        assert!(body.contains(t(key)), "missing {key}:\n{body}");
+    }
+    assert!(body.contains("/srv/archive"));
+    assert!(!body.contains(t("dashboard.active_alerts")));
+    assert!(crate::snapshot::frame_rows_at(&model, 40, 8, usize::MAX).1 > 0);
+}

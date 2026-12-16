@@ -172,7 +172,7 @@ impl Session {
         let notice = if let Some(failure) = own_target
             .then(|| dependencies.failure())
             .flatten()
-            .or_else(|| self.service_capability_failure(&CapabilityId::SERVICE_DEPENDENCIES))
+            .or_else(|| self.inventory_capability_failure(&CapabilityId::SERVICE_DEPENDENCIES))
         {
             Some(control_error_detail(failure).to_owned())
         } else if own_target && dependencies.is_loading() {
@@ -222,8 +222,8 @@ impl Session {
             .selected_log_service()
             .and(self.shell.service_log.as_ref());
         let feed = open.map(|open| &open.feed);
-        let snapshot_failure = self.service_capability_failure(&CapabilityId::SERVICE_LOGS);
-        let stream_failure = self.service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM);
+        let snapshot_failure = self.inventory_capability_failure(&CapabilityId::SERVICE_LOGS);
+        let stream_failure = self.inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM);
         let filtered = self
             .shell
             .visible_service_log_entries(now_micros)

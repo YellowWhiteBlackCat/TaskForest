@@ -70,8 +70,11 @@ GPUI product pending the parity hard cutover)
    sibling product. The CLI uses the injected host type to check Wayland
    and route tracing, independently of headless text support.
 9. **One component set.** The shared `ui` module defines the NSH navigation,
-   search, status, confirmation, process-command, performance-card and
-   application-history components mounted by both products. Hosts supply
+   search, status, confirmation, process-command and tree, performance
+   cards, System, settings, application history and affinity components
+   mounted by both products. The startup and user tables consume the same
+   column and action model; the shell remains the owner of correlated
+   control completions and the matching inventory refresh. Hosts supply
    layout metrics and capability adapters (for example Canvas vs cell
    plots); they do not create separate action inventories or copy. The
    baseline for matching behavior and the visual hierarchy is the actual

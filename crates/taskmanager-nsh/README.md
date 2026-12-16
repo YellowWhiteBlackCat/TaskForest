@@ -29,7 +29,10 @@ commands require a Wayland session.
   Enter for Overview, Performance, Command and Insights. The pinned process
   identity, not its row number or PID alone, owns the details.
   Shift+Arrow extends the selection and Shift+F10 opens the same frozen
-  process action inventory as right-click. Desktop navigation defaults to
+  process action inventory as right-click. The grouped view uses the
+  same expandable application, container and process tree as the terminal;
+  selecting a group never substitutes its first child for an action target.
+  Desktop navigation defaults to
   the reference product's horizontal bar; it can switch to a sidebar.
 - Performance binds the selected device, chart history, gaps and units to
   the shared session. Hover a chart for a sample; a detached chart stays
@@ -37,7 +40,10 @@ commands require a Wayland session.
   gets a notice after five seconds. After fifteen seconds Refresh (F5)
   on Performance retries the dashboard without inventing measurements.
 - Services, Startup and Users resolve actions from the displayed identity.
-  System binds the Dashboard, Hardware and Health sections. App history
+  An accepted, correlated service-control success requests one refresh.
+  System binds the same Dashboard, Hardware and Health components as the
+  terminal. Settings and the affinity editor also use one NSH renderer;
+  only the host-admitted controls apply. App history
   mounts the same range, refresh and peak table as the terminal. A prior
   accepted window remains labelled while a new window loads.
 - The keyboard router gives composition, the active editor and pending

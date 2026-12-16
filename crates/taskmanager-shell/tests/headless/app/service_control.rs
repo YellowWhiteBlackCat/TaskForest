@@ -12,7 +12,7 @@ use taskforest_core::core::target::ServiceId;
 use taskmanager_application::i18n;
 use taskmanager_application::{
     ConfirmationKind, ControlRequestId, CorrelatedEvent, PlatformClient, PlatformEvent,
-    PlatformEventContext, PlatformFacets, PlatformHandle, ServiceControlOutcome,
+    PlatformEventContext, PlatformFacets, PlatformHandle, RefreshRequest, ServiceControlOutcome,
     ServiceControlRequest, ServiceEvent, ServiceFacets, ServiceUpdate, SurfaceKind,
 };
 
@@ -187,6 +187,12 @@ fn service_control_outcome_accepts_only_the_latest_matching_intent() {
         .collect();
     let (superseded, latest) = (ids[0], ids[1]);
 
+    assert!(
+        app.take_service_refresh_request().is_none(),
+        "submission is not success"
+    );
+    let _ = app.apply_action(AppAction::SelectPage(AppPage::Users));
+
     // A superseded completion (old request id, matching target) cannot replace
     // feedback for the latest intent.
     app.set_feedback_activity("baseline");
@@ -197,6 +203,17 @@ fn service_control_outcome_accepts_only_the_latest_matching_intent() {
         ServiceAction::Stop,
         Ok(()),
     ));
+    assert_eq!(app.feedback_text(), "baseline");
+    assert!(app.take_service_refresh_request().is_none());
+
+    // Same request id is not authority for a different operation.
+    app.apply_platform_batch(service_control_batch(
+        latest,
+        "fixture.service:docker.service",
+        ServiceAction::Stop,
+        Ok(()),
+    ));
+    assert!(app.take_service_refresh_request().is_none());
     assert_eq!(app.feedback_text(), "baseline");
 
     // The latest completion lands and clears the pending tracker.
@@ -217,6 +234,19 @@ fn service_control_outcome_accepts_only_the_latest_matching_intent() {
         "the notice is the one owner composition, not a source sentence: {service_feedback}"
     );
     assert_eq!(app.data.service_control_requests.pending(), None);
+    assert_eq!(
+        app.page(),
+        AppPage::Users,
+        "a completion does not switch views"
+    );
+    assert!(app.pending_confirmation().is_none());
+    assert_eq!(
+        app.take_service_refresh_request(),
+        Some(PlatformEffect::Refresh(RefreshRequest::Services))
+    );
+    assert!(app.take_service_refresh_request().is_none());
+    assert!(app.take_startup_refresh_request().is_none());
+    assert!(app.take_session_refresh_request().is_none());
 
     // A repeated stale completion after acceptance is still ignored.
     app.set_feedback_activity("baseline");
@@ -228,6 +258,47 @@ fn service_control_outcome_accepts_only_the_latest_matching_intent() {
         Ok(()),
     ));
     assert_eq!(app.feedback_text(), "baseline");
+    assert!(
+        app.take_service_refresh_request().is_none(),
+        "replay has no side effect"
+    );
+}
+
+#[test]
+fn accepted_service_failure_and_unrelated_batches_never_request_refresh() {
+    let mut app = crate::demo_app();
+    let port = Arc::new(RecordingServiceControl::default());
+    let mut client = service_control_client(port.clone());
+    let target = control_target("fixture.service:docker.service", ServiceAction::Stop);
+    queue_effect(
+        &mut app,
+        &mut client,
+        PlatformEffect::ServiceControl(target.clone()),
+    );
+    let id = port.0.lock().expect("recorded request")[0].request_id;
+    app.apply_platform_batch(PlatformEventBatch::default());
+    assert!(app.take_service_refresh_request().is_none());
+    app.apply_platform_batch(service_control_batch(
+        id,
+        target.service_id.as_str(),
+        target.action,
+        Err(FailureKind::PermissionDenied),
+    ));
+    assert!(
+        app.feedback_text()
+            .contains(i18n::control_error_detail(FailureKind::PermissionDenied))
+    );
+    assert!(app.take_service_refresh_request().is_none());
+    app.apply_platform_batch(service_control_batch(
+        id,
+        target.service_id.as_str(),
+        target.action,
+        Ok(()),
+    ));
+    assert!(
+        app.take_service_refresh_request().is_none(),
+        "a replay cannot upgrade the accepted failure"
+    );
 }
 
 fn service_control_batch(

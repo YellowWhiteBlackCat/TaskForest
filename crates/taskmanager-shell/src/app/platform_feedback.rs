@@ -164,6 +164,14 @@ impl ShellApp {
         self.data.take_process_refresh_request()
     }
 
+    /// At most one targeted refresh for accepted successful service controls
+    /// since the last drain. Submissions, failures and stale outcomes never
+    /// set this latch. Frontends decide whether to consume it.
+    #[must_use]
+    pub fn take_service_refresh_request(&mut self) -> Option<PlatformEffect> {
+        self.data.take_service_refresh_request()
+    }
+
     #[must_use]
     pub fn take_startup_refresh_request(&mut self) -> Option<PlatformEffect> {
         self.data.take_startup_refresh_request()
@@ -241,6 +249,9 @@ impl ShellApp {
             );
         }
         for outcome in &output.service_control_outcomes {
+            if outcome.result.is_ok() {
+                self.data.service_refresh_request = Some(RefreshRequest::Services);
+            }
             self.report_control_outcome(
                 i18n::service_action_label(outcome.action),
                 outcome.service_id.as_str(),

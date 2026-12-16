@@ -282,6 +282,7 @@ pub struct SystemProjectionStore {
     /// Keeping the request payload here avoids a separate bool whose meaning
     /// would have to be reconstructed by every draining frontend.
     pub(crate) process_refresh_request: Option<RefreshRequest>,
+    pub(crate) service_refresh_request: Option<RefreshRequest>,
     pub(crate) startup_refresh_request: Option<RefreshRequest>,
     pub(crate) session_refresh_request: Option<RefreshRequest>,
 }

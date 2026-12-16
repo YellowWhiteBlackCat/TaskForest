@@ -15,6 +15,10 @@ use super::projections::sparkline;
 use super::{MAX_ROWS, ProcRow, Session};
 use crate::text::one_line;
 
+mod tree;
+pub(super) use tree::ProcessTreeState;
+pub use tree::{ProcessRowTarget, ProcessTreeCell, ProcessView};
+
 /// Coordinates refer to the entire filtered projection, not the raw
 /// provider inventory. `start` is inclusive, `end()` exclusive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,6 +60,9 @@ impl Session {
         if self.shell.page() != AppPage::Applications {
             return ProcessPage::default();
         }
+        if self.process_view() == ProcessView::Tree {
+            return self.tree_page();
+        }
         let total = self.shell.visible_process_count();
         let cursor = self.shell.selected.min(total.saturating_sub(1));
         ProcessPage {
@@ -73,6 +80,9 @@ impl Session {
     ) -> Vec<ProcRow> {
         if page.total == 0 {
             return Vec::new();
+        }
+        if self.process_view() == ProcessView::Tree {
+            return self.tree_rows(page, units);
         }
         let store = self.shell.projection();
         let generation = store.process_projection_generation();
@@ -93,6 +103,7 @@ impl Session {
                     cells,
                     zero,
                     spark: sparkline(&item.cpu_history),
+                    tree: None,
                 })
             })
             .collect()
@@ -106,6 +117,9 @@ impl Session {
         }
         let item = self.shell.visible_process_at(self.shell.selected)?;
         let key = ProcessLiveKey::from_process(item)?;
+        if self.process_view() == ProcessView::Tree && !self.tree_shows_focus(key) {
+            return None;
+        }
         // The normal path compares two live keys in place. Do not scan
         // and clone an entire frozen identity for every frame. Only the
         // legacy initial cursor may need the shell's guarded fallback.
@@ -116,7 +130,13 @@ impl Session {
     }
 
     pub(super) fn process_table_active(&self) -> bool {
-        self.shell.page() == AppPage::Applications && self.shell.interaction_surface().is_none()
+        self.shell.page() == AppPage::Applications
+            && self.shell.interaction_surface().is_none()
+            && self.signal_review.is_none()
+    }
+
+    pub(super) fn accepts_tree_keyboard(&self) -> bool {
+        self.process_view() == ProcessView::Tree && self.process_table_active()
     }
 
     pub(super) fn process_actions_available(&self) -> bool {
@@ -127,6 +147,9 @@ impl Session {
     /// *leave the filter*, e.g. when a Running row goes to sleep. Discard
     /// the selection rather than applying a batch to hidden targets.
     pub(super) fn marks_visible(&self) -> bool {
+        if self.process_view() == ProcessView::Tree {
+            return self.tree_marks_visible();
+        }
         let marked = self.shell.selected_identities();
         if marked.is_empty() {
             return true;
@@ -148,6 +171,9 @@ impl Session {
     }
 
     pub(super) fn reconcile_process_selection(&mut self) {
+        if self.process_view() == ProcessView::Tree && self.shell.page() == AppPage::Applications {
+            self.forget_exited_tree_branches();
+        }
         if self.shell.page() == AppPage::Applications
             && (self.shell.selected_row_anchor().is_some()
                 || !self.shell.selected_identities().is_empty())
@@ -164,6 +190,10 @@ impl Session {
         self.cancel_col_drag();
         self.proc_action_feedback = None;
         self.reset_list_cursor();
+        if self.process_view() == ProcessView::Tree && self.shell.page() == AppPage::Applications {
+            self.reset_tree_cursor();
+            return;
+        }
         if self.shell.page() != AppPage::Applications || !self.shell.select_row(0) {
             self.shell.clear_process_selection();
         }
@@ -178,6 +208,12 @@ impl Session {
 
     #[must_use]
     pub fn pick_process_row(&mut self, row: &ProcRow, pick: ProcessPick) -> bool {
+        if self.process_view() == ProcessView::Tree {
+            return self.pick_tree_row(row, pick);
+        }
+        if row.tree.is_some() {
+            return false;
+        }
         let Some(anchor) = row.anchor else {
             return false;
         };
@@ -278,6 +314,8 @@ impl Session {
         };
         if self.shell.selected_identities().len() <= 1 {
             self.shell.toggle_selected_identity(key);
+        } else if self.process_view() == ProcessView::Tree {
+            self.toggle_tree_mark();
         } else {
             let _ = self.toggle_process_row(self.shell.selected);
         }
@@ -287,6 +325,9 @@ impl Session {
     /// Extend the marked range by one visual motion, even across a formatting
     /// boundary. Rows without exact identity never join the set.
     pub fn extend_process_selection_by(&mut self, delta: isize) {
+        if self.process_view() == ProcessView::Tree {
+            return self.extend_tree_selection(delta);
+        }
         if !self.process_table_active()
             || self.shell.search_active()
             || self.local_bar != super::LocalBar::None
@@ -314,6 +355,9 @@ impl Session {
     /// Navigate by the actual row budget of a terminal viewport.
     /// A page step can cross a formatting boundary in either direction.
     pub fn page_processes_by(&mut self, forward: bool, step: usize) {
+        if self.process_view() == ProcessView::Tree {
+            return self.navigate_process_tree(if forward { "PageDown" } else { "PageUp" }, step);
+        }
         if !self.process_table_active()
             || self.shell.search_active()
             || self.local_bar != super::LocalBar::None
@@ -346,6 +390,9 @@ impl Session {
             false if page.has_previous() => page.start.saturating_sub(MAX_ROWS),
             _ => return,
         };
+        if self.process_view() == ProcessView::Tree {
+            return self.focus_tree_at(index);
+        }
         self.focus_process_index(index);
     }
 
@@ -362,3 +409,7 @@ impl Session {
 #[cfg(test)]
 #[path = "../../tests/headless/bridge_process_table_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_process_tree_tests.rs"]
+mod tree_tests;

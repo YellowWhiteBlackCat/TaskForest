@@ -9,16 +9,19 @@ use taskmanager_application::i18n::t;
 
 use super::ShellUi;
 use super::bars::{
-    action_bar, hardware_actions_bar, proc_action_rows, proc_status_filter_rows, service_cells,
-    service_filter_rows, services_header, services_toolbar, startup_page_controls,
-    system_section_rows, users_controls,
+    action_bar, hardware_actions_bar, inventory_cells, inventory_header, inventory_toolbar,
+    proc_action_rows, proc_status_filter_rows, service_cells, service_filter_rows, services_header,
+    services_toolbar, startup_boot_timeline_bar, startup_filter_rows, startup_source_notice_bar,
+    users_source_notice,
 };
-use super::charts::{dashboard_charts, performance_charts};
-use super::hardware_cards::hardware_cards;
+use super::charts::{dashboard_plot, performance_charts};
 use super::page_text::{page_body, page_list, stats_line};
 use super::table::{Pager, applications_table, page_controls};
+use taskmanager_nsh_surface::bridge::SystemPlan;
 use taskmanager_nsh_surface::bridge::{ListRow, PageKind};
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
+use taskmanager_nsh_surface::ui::system::system_page;
+use taskmanager_ui_contract::presentation::card_width::{CardRowWidthSpec, card_row_columns};
 use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
 
 impl ShellUi {
@@ -265,68 +268,53 @@ impl ShellUi {
 
     fn system(&self) -> impl IntoElement + use<> {
         let model = self.model;
-        let hardware = computed(move || model.with(|vm| vm.hardware_view.clone()));
-        view()
-            .test_id("nsh-system")
-            .min_h_0()
-            .min_w_0()
-            .flex_1()
-            .gap_2()
-            .child(self.bind(system_section_rows))
-            .child(
-                scroll()
-                    .test_id("nsh-system-report")
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        view()
-                            .gap_2()
-                            .child(self.bind(hardware_actions_bar))
-                            .child(self.bind(dashboard_charts))
-                            .child(dynamic(move || hardware.get().map(hardware_cards)))
-                            .child(
-                                text(move || model.with(page_body))
-                                    .selectable(true)
-                                    .text_color(move || theme().foreground),
-                            ),
-                    ),
-            )
+        let frame = self.frame;
+        let controls = self.clone();
+        let columns = computed(move || {
+            card_row_columns(
+                frame.get().layout.content_width,
+                CardRowWidthSpec::plain_grid(240.0, 640.0, 8.0, 2),
+            ) as u16
+        });
+        system_page(
+            computed(move || model.with(SystemPlan::build)),
+            columns,
+            self.bind(hardware_actions_bar),
+            move |metric| dashboard_plot(model, metric).into_element(),
+            move |intent| controls.dispatch(|session| session.system_intent(intent)),
+        )
     }
 
     fn inventory(&self, page: PageKind) -> impl IntoElement + use<> {
         let model = self.model;
-        let controls = self.clone();
         let summary = text(move || model.with(page_body))
             .number_of_lines(2u32)
             .min_w_0()
             .text_color(move || theme().muted_foreground);
-        // The Services count and status filters share a measured row. On
-        // wide-short windows the table keeps its runway instead of spending
-        // another tall chrome row on a short count; long labels can wrap.
-        let first_row = if page == PageKind::Services {
-            view()
+        // Keep the upper runway compact at short heights. Source notices
+        // and the full boot timeline remain in reach within the viewport.
+        let mut first_row = view()
+            .flex_row()
+            .flex_wrap()
+            .min_w_0()
+            .items_center()
+            .gap_2()
+            .child(summary);
+        if page == PageKind::Services {
+            first_row = first_row
                 .test_id("nsh-services-summary-controls")
-                .flex_row()
-                .flex_wrap()
-                .min_w_0()
-                .items_center()
-                .gap_2()
-                .child(summary)
-                .child(self.bind(service_filter_rows))
-        } else {
-            view().child(summary)
-        };
-        let mut top = view().gap_2().child(first_row);
-        if matches!(
-            page,
-            PageKind::Services | PageKind::Startup | PageKind::Users
-        ) {
-            let pager = self.clone();
-            top = top.child(when(
-                move || model.with(|vm| vm.list_page.has_previous() || vm.list_page.has_next()),
-                move || page_controls(pager.clone(), Pager::Inventory),
-            ));
+                .child(self.bind(service_filter_rows));
+        } else if page == PageKind::Startup {
+            first_row = first_row.child(self.bind(startup_filter_rows));
+        } else if page == PageKind::Users {
+            first_row = first_row.child(inventory_toolbar(self.clone(), page));
         }
+        let mut top = view().gap_2().child(first_row);
+        let pager = self.clone();
+        top = top.child(when(
+            move || model.with(|vm| vm.list_page.has_previous() || vm.list_page.has_next()),
+            move || page_controls(pager.clone(), Pager::Inventory),
+        ));
         if page == PageKind::Services {
             top = top.child(services_toolbar(self.clone())).child(when(
                 move || model.with(|vm| !vm.services.is_empty()),
@@ -335,18 +323,25 @@ impl ShellUi {
                     move || services_header(columns.clone())
                 },
             ));
-        }
-        if page == PageKind::Startup {
+        } else if matches!(page, PageKind::Startup | PageKind::Users) {
+            if page == PageKind::Startup {
+                top = top.child(inventory_toolbar(self.clone(), page));
+            }
+            let columns = self.clone();
             top = top.child(when(
-                move || {
-                    model.with(|vm| {
-                        vm.startup
-                            .get(vm.list_cursor)
-                            .is_some_and(|item| item.anchor.is_some())
-                    })
-                },
-                move || scroll().horizontal().child(controls.bind(action_bar)),
+                move || model.with(|vm| vm.inventory_empty.is_none()),
+                move || inventory_header(columns.clone(), page),
             ));
+        }
+        let mut list = scroll().test_id("nsh-list").flex_1().min_h_0().min_w_0();
+        if page == PageKind::Startup {
+            list = list.child(self.bind(startup_source_notice_bar));
+        } else if page == PageKind::Users {
+            list = list.child(users_source_notice(self.clone()));
+        }
+        list = list.child(self.list_rows(page));
+        if page == PageKind::Startup {
+            list = list.child(self.bind(startup_boot_timeline_bar));
         }
         view()
             .test_id("nsh-inventory")
@@ -355,16 +350,7 @@ impl ShellUi {
             .flex_1()
             .gap_2()
             .child(top)
-            .child(
-                scroll()
-                    .test_id("nsh-list")
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(self.bind(startup_page_controls))
-                    .child(self.bind(users_controls))
-                    .child(self.list_rows(page)),
-            )
+            .child(list)
     }
 
     fn list_rows(&self, page: PageKind) -> impl IntoElement + use<> {
@@ -429,6 +415,8 @@ impl ShellUi {
                     })
                     .child(if page == PageKind::Services {
                         service_cells(row).into_element()
+                    } else if matches!(page, PageKind::Startup | PageKind::Users) {
+                        inventory_cells(page, row).into_element()
                     } else {
                         view()
                             .flex_row()

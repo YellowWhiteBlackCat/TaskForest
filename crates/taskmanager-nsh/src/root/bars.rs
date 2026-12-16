@@ -19,19 +19,20 @@ mod alert_events;
 mod alert_rules;
 mod columns;
 mod hardware;
+mod inventory;
 mod proc_menu;
 mod proc_status;
 mod properties;
 mod saved_views;
 mod service_details;
 mod startup;
-mod system;
 mod users;
 
 pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use columns::columns_bar;
 pub(super) use hardware::hardware_actions_bar;
+pub(super) use inventory::{inventory_cells, inventory_header, inventory_toolbar};
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use properties::properties_bar;
@@ -39,9 +40,10 @@ pub(super) use saved_views::saved_views_bar;
 pub(super) use service_details::{
     service_cells, service_details_bar, services_header, services_toolbar,
 };
-pub(super) use startup::startup_page_controls;
-pub(super) use system::system_section_rows;
-pub(super) use users::users_controls;
+pub(super) use startup::{
+    startup_boot_report, startup_boot_timeline_bar, startup_filter_rows, startup_source_notice_bar,
+};
+pub(super) use users::users_source_notice;
 
 pub(super) fn alerts_bar(
     bar_session: SharedSession,
@@ -323,49 +325,6 @@ pub(super) fn action_bar(
                 }
             },
         ))
-        .child(when(move || bar_model.get().page == PageKind::Startup, {
-            let toggle_session = bar_session.clone();
-            let toggle_model = bar_model;
-            let toggle_rows = bar_rows;
-            let toggle_search = bar_search;
-            move || {
-                crate::root::action_button()
-                    .test_id("nsh-startup-toggle")
-                    .on_press({
-                        let press_session = toggle_session.clone();
-                        move || {
-                            {
-                                let mut guard = borrow_session(&press_session);
-                                guard.request_startup_toggle();
-                            }
-                            publish(&press_session, toggle_model, toggle_rows, toggle_search);
-                            spawn_confirm_dialog(
-                                &press_session,
-                                toggle_model,
-                                toggle_rows,
-                                toggle_search,
-                            );
-                        }
-                    })
-                    .child(
-                        text(move || {
-                            let bound = toggle_model.get();
-                            bound.startup.get(bound.list_cursor).map_or_else(
-                                || t("common.enable").to_owned(),
-                                |row| {
-                                    t(if row.enabled {
-                                        "common.disable"
-                                    } else {
-                                        "common.enable"
-                                    })
-                                    .to_owned()
-                                },
-                            )
-                        })
-                        .text_color(move || theme().foreground),
-                    )
-            }
-        }))
 }
 
 pub(super) fn about_app_bar(

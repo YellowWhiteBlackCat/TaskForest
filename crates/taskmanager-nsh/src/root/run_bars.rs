@@ -12,6 +12,8 @@ use super::{CompositionState, publish};
 
 use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 
+use taskmanager_nsh_surface::ui::affinity::editor;
+
 fn draft_input() -> Input {
     let ime = use_context::<CompositionState>();
     let reset = move || {
@@ -119,87 +121,27 @@ pub(super) fn affinity_bar(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    when(move || bar_model.get().affinity.is_some(), {
-        let shown_model = bar_model;
-        let draft = signal(shown_model.get().affinity_draft.clone());
-        let input_session = bar_session.clone();
-        let apply_session = bar_session.clone();
-        let apply_model = bar_model;
-        let apply_rows = bar_rows;
-        let apply_search = bar_search;
-        let close_session = bar_session.clone();
-        let close_model = bar_model;
-        let close_rows = bar_rows;
-        let close_search = bar_search;
+    let composition = use_context::<CompositionState>();
+    let model = computed(move || bar_model.with(|vm| vm.affinity.clone()));
+    when(
+        move || model.with(Option::is_some),
         move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(
-                    text(move || shown_model.get().affinity.clone().unwrap_or_default())
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    draft_input()
-                        .value(draft)
-                        .test_id("nsh-affinity-draft")
-                        .placeholder(t("proc.affinity_mask"))
-                        .on_change({
-                            let input_session = input_session.clone();
-                            move |text: &str| {
-                                borrow_session(&input_session).set_affinity_draft(text);
-                            }
-                        }),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_2()
-                        .child(
-                            crate::root::action_button()
-                                .on_press({
-                                    let press_session = apply_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.apply_affinity();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            apply_model,
-                                            apply_rows,
-                                            apply_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("proc.affinity")).text_color(move || theme().foreground),
-                                ),
-                        )
-                        .child(
-                            crate::root::action_button()
-                                .on_press({
-                                    let press_session = close_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.close_affinity();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            close_model,
-                                            close_rows,
-                                            close_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("common.close")).text_color(move || theme().foreground),
-                                ),
-                        ),
-                )
-        }
-    })
+            let session = bar_session.clone();
+            editor(
+                model,
+                None,
+                move |action| {
+                    borrow_session(&session).affinity_action(action);
+                    publish(&session, bar_model, bar_rows, bar_search);
+                },
+                move |editing| {
+                    if let Some(state) = composition {
+                        state.0.set(editing);
+                    }
+                },
+            )
+        },
+    )
 }
 
 pub(super) fn diagnostic_bar(

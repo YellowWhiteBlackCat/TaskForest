@@ -1,10 +1,10 @@
 //! Services page policy and its common table/toolbar vocabulary. Neither
 //! host guesses which service a control will affect or why it is unavailable.
 
-use taskforest_contract::{CapabilityId, CapabilityStatus};
+use taskforest_contract::CapabilityId;
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::services::ServiceAction;
-use taskforest_core::core::source::{SourceOutcome, SourceStatus};
+use taskforest_core::core::source::SourceStatus;
 use taskmanager_application::i18n::{control_error_detail, t};
 use taskmanager_application::{AppPage, SourceStateKind, merge_source_lines, source_line};
 
@@ -13,6 +13,7 @@ use taskmanager_shell::{
     presentation::MISSING_VALUE,
 };
 
+use super::super::inventory::actions::unavailable_inventory;
 use super::super::{ListRow, Session};
 use crate::text::one_line;
 
@@ -150,7 +151,7 @@ impl Session {
         } else {
             Some(ServiceControlBlock::Unselected)
         };
-        let actions = if blocked.is_none() && self.shell.pending_confirmation().is_none() {
+        let actions = if blocked.is_none() && !self.confirmation_active() {
             ServiceControls::ROW_ACTIONS
         } else {
             &[]
@@ -168,40 +169,21 @@ impl Session {
         }
     }
 
-    pub(in crate::bridge) fn service_capability_failure(
-        &self,
-        capability: &CapabilityId,
-    ) -> Option<FailureKind> {
-        match self.shell.projection().capability_status(capability) {
-            Some(CapabilityStatus::Available | CapabilityStatus::Degraded(_)) => None,
-            Some(CapabilityStatus::Unsupported) => Some(FailureKind::Unsupported),
-            Some(CapabilityStatus::PermissionRequired) => Some(FailureKind::PermissionDenied),
-            Some(CapabilityStatus::RequiresEscalation) => Some(FailureKind::RequiresEscalation),
-            Some(CapabilityStatus::MissingDependency) => Some(FailureKind::MissingDependency),
-            None if self.demo => None,
-            Some(CapabilityStatus::Stale | CapabilityStatus::TemporarilyUnavailable) | None => {
-                Some(FailureKind::TemporarilyUnavailable)
-            }
-        }
-    }
-
     pub(in crate::bridge) fn service_control_failure(&self) -> Option<FailureKind> {
-        if let Some(sources) = self.shell.projection().services_source.as_ref()
-            && !sources.is_empty()
-            && sources
-                .iter()
-                .all(|source| matches!(source.outcome, SourceOutcome::Unavailable(_)))
-            && let Some(merged) = merge_source_lines(sources)
-        {
-            return Some(merged.notice.failure());
-        }
-        self.service_capability_failure(&CapabilityId::SERVICE_CONTROL)
+        let sources = self
+            .shell
+            .projection()
+            .services_source
+            .as_deref()
+            .unwrap_or_default();
+        unavailable_inventory(sources)
+            .or_else(|| self.inventory_capability_failure(&CapabilityId::SERVICE_CONTROL))
     }
 
     /// Header activation routes to the existing Shell sort authority.
     pub fn sort_services(&mut self, column: ServiceColumn) {
         if self.shell.page() == AppPage::Services
-            && self.shell.pending_confirmation().is_none()
+            && !self.confirmation_active()
             && let Some(column) = column.sort()
         {
             self.shell.set_info_sort(InfoTable::Services, column);
@@ -210,7 +192,7 @@ impl Session {
 
     /// Use the shell's inventory column order and direction (terminal s/S).
     pub fn cycle_service_sort(&mut self, reverse: bool) {
-        if self.shell.page() != AppPage::Services || self.shell.pending_confirmation().is_some() {
+        if self.shell.page() != AppPage::Services || self.confirmation_active() {
             return;
         }
         if reverse {

@@ -236,6 +236,7 @@ fn affinity_applies_only_to_the_ready_editor_identity() {
             },
         ))),
     );
+    session.set_affinity_draft("1, 0, 1");
     let Some(PlatformEffect::ProcessAffinityControl(request)) = session.affinity_effect() else {
         panic!("validated edit");
     };

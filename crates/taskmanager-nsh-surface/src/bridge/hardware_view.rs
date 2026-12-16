@@ -120,7 +120,6 @@ pub(super) fn build_hardware_view(
     let mut tiles = Vec::new();
     if let Some(snapshot) = snapshot {
         tiles = tile_rows(hardware, snapshot, units);
-        push_group(&mut section_groups, t("system.title"), tiles.clone());
         push_group(
             &mut section_groups,
             t("system.section.memory"),
@@ -178,6 +177,12 @@ pub(super) fn flatten_hardware_view(view: &HardwareView) -> String {
     }
     if let Some(badge) = &view.hero_badge {
         lines.push(badge.clone());
+    }
+    if !view.tiles.is_empty() {
+        lines.push(t("system.title").to_owned());
+        for (label, value) in &view.tiles {
+            lines.push(format!("{label}: {value}"));
+        }
     }
     for group in &view.groups {
         lines.push(group.title.clone());

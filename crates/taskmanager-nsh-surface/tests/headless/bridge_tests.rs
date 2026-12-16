@@ -45,14 +45,14 @@ fn demo_session_projects_service_startup_and_session_pages() {
         "demo fixture carries startup rows"
     );
     assert!(!model.sessions.is_empty(), "demo fixture carries sessions");
-    for row in model
-        .services
-        .iter()
-        .chain(&model.startup)
-        .chain(&model.sessions)
-    {
+    for row in &model.services {
         assert!(!row.title.is_empty());
+        assert!(row.service_status.is_some());
         assert!(!row.detail.is_empty());
+    }
+    for row in model.startup.iter().chain(&model.sessions) {
+        assert!(!row.title.is_empty());
+        assert!(row.inventory_facts.is_some());
     }
 }
 
@@ -715,7 +715,8 @@ fn affinity_bar_opens_with_waiting_state_and_closes() {
         .view_model()
         .affinity
         .expect("affinity bar projects state text");
-    assert!(!text.is_empty());
+    assert!(!text.status.is_empty());
+    assert!(!text.apply);
     session.set_affinity_draft("0,1");
     session.apply_affinity();
     session.close_affinity();

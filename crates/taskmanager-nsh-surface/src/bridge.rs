@@ -11,7 +11,7 @@
 //! fabricated zero.
 
 mod actions;
-mod affinity;
+pub mod affinity;
 mod alert_events;
 mod alert_rules;
 pub mod app_history;
@@ -28,6 +28,10 @@ mod hardware_view;
 mod input;
 mod inventory;
 use inventory::ListSelection;
+pub use inventory::{
+    InventoryAction, InventoryActionItem, InventoryColumn, InventoryControlBlock,
+    InventoryControls, InventoryFacts,
+};
 mod notifications;
 pub mod overlay;
 mod panels;
@@ -39,7 +43,8 @@ mod properties;
 mod saved_views;
 mod series;
 mod service_details;
-mod settings_axes;
+pub mod settings_axes;
+mod signal_review;
 mod startup;
 mod system;
 mod users;
@@ -60,8 +65,9 @@ pub use process_menu::{
     ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
     ProcessActionMenu, ProcessActionOutcome, ProcessCopy, ProcessCopyStatus,
 };
+use process_table::ProcessTreeState;
 pub use process_table::{ProcessPage, ProcessPick};
-use projections::SettingsInfo;
+pub use process_table::{ProcessRowTarget, ProcessTreeCell, ProcessView};
 pub use properties::ProcessProperties;
 pub use saved_views::SavedViewRowView;
 pub use series::GpuEngineLaneView;
@@ -70,10 +76,15 @@ pub use service_details::{
     ServiceFilter, ServiceLogAction, ServiceLogControl, ServiceLogCopyFeedback, ServiceLogView,
     ServicesSourceNotice,
 };
-pub use startup::BootSegmentView;
-pub use system::{SYSTEM_SECTIONS, section_label_key, section_token};
+use settings_axes::SettingsInfo;
+pub use startup::{BootSegmentView, StartupEvidenceView};
+pub use system::{
+    DashboardCard, DashboardView, SYSTEM_SECTIONS, SystemChoice, SystemGroup, SystemIntent,
+    SystemPlan, SystemRow, SystemTone, section_label_key, section_token,
+};
 
 use crate::theme_binding::AppearanceBinding;
+use affinity::{AffinityStamp, AffinityView};
 use app_history::HistoryView;
 
 use std::sync::Arc;
@@ -165,6 +176,7 @@ pub struct ProcRow {
     /// Typed-zero flags aligned with `cells` (gray-zero dimming).
     pub zero: Vec<bool>,
     pub spark: String,
+    pub tree: Option<ProcessTreeCell>,
 }
 
 /// One visible process-table column resolved for the root surface:
@@ -190,6 +202,8 @@ pub struct ListRow {
     pub key: String,
     pub title: String,
     pub detail: String,
+    /// Separate Startup/Users cells; other list surfaces keep their detail.
+    pub inventory_facts: Option<InventoryFacts>,
     /// Services only: the distinct native status column (detail is the description).
     pub service_status: Option<ServiceStatus>,
     /// Startup entries only: the current enabled state (toggle target).
@@ -207,8 +221,13 @@ pub struct ViewModel {
     pub page: PageKind,
     pub rows: Vec<ProcRow>,
     pub process_page: ProcessPage,
+    pub process_view: ProcessView,
     pub services: Vec<ListRow>,
     pub startup: Vec<ListRow>,
+    pub inventory_controls: InventoryControls,
+    pub inventory_sort: Option<(InfoSortCol, SortDir)>,
+    pub startup_status_line: String,
+    pub inventory_empty: Option<String>,
     /// Active Startup status-filter token (`all`/`enabled`/`disabled`).
     pub startup_filter: String,
     /// Degraded-source explanation on the Startup page; `None` when every
@@ -220,6 +239,7 @@ pub struct ViewModel {
     /// Boot critical-chain timeline: untimed/collapsed text lines, the
     /// total measured span, and graphical waterfall segments;
     /// empty/`None` until typed evidence arrives.
+    pub startup_evidence: Option<StartupEvidenceView>,
     pub startup_boot_lines: Vec<String>,
     pub startup_boot_total_ms: Option<u64>,
     pub startup_boot_segments: Vec<BootSegmentView>,
@@ -244,7 +264,10 @@ pub struct ViewModel {
     /// Active System-page section token (`dashboard`/`hardware`/`health`,
     /// GPUI pill order) and its text body.
     pub system_section: String,
+    /// Clipboard/report compatibility text, never a fallback System renderer.
     pub system_body: String,
+    pub dashboard: Option<DashboardView>,
+    pub system_health: Vec<SystemGroup>,
     /// Structured Hardware body for the graphical card rendering
     /// while the Hardware section is active; `None` otherwise (the
     /// text body above stays the copy/export source).
@@ -253,13 +276,6 @@ pub struct ViewModel {
     /// its localized coverage line (GPUI window-controls row).
     pub dashboard_window: String,
     pub dashboard_coverage: String,
-    /// Per-metric dashboard history samples for the active window
-    /// (CPU/Memory %, Disk/Network MiB/s), tail-applied like the
-    /// Performance series.
-    pub dashboard_cpu_series: Vec<f32>,
-    pub dashboard_memory_series: Vec<f32>,
-    pub dashboard_disk_series: Vec<f32>,
-    pub dashboard_network_series: Vec<f32>,
     /// Dashboard metric window + readout selection tokens (GPUI
     /// `DashboardMetricWindow` + `TimelineSelection` parity): the
     /// visible metric ids in product order, paging availability, and
@@ -375,8 +391,7 @@ pub struct ViewModel {
     pub run_task_active: bool,
     pub run_draft: String,
     pub run_error: Option<String>,
-    pub affinity: Option<String>,
-    pub affinity_draft: String,
+    pub affinity: Option<AffinityView>,
     pub selected_pid: Option<u32>,
     pub selected_summary: Option<String>,
     pub selected_detail: Option<String>,
@@ -480,10 +495,12 @@ pub struct Session {
     config: Option<ConfigClient>,
     config_snapshot: Arc<Config>,
     local_bar: LocalBar,
+    signal_review: Option<signal_review::SignalReview>,
     run_draft: String,
     run_error: Option<String>,
-    affinity_draft: String,
+    affinity_draft: Option<(AffinityStamp, String)>,
     details_section: ProcessDetailsSection,
+    process_tree: ProcessTreeState,
     first_run: FirstRunController,
     diag_session: Option<DiagnosticBundleSession<DiagnosticBundleClient>>,
     diag_state: Option<DiagnosticBundleUiState>,
@@ -543,10 +560,12 @@ impl Session {
             config: None,
             config_snapshot,
             local_bar: LocalBar::None,
+            signal_review: None,
             run_draft: String::new(),
             run_error: None,
-            affinity_draft: String::new(),
+            affinity_draft: None,
             details_section: ProcessDetailsSection::default(),
+            process_tree: ProcessTreeState::default(),
             first_run: FirstRunController::from_observation(None),
             diag_session: None,
             diag_state: None,
@@ -638,6 +657,7 @@ impl Session {
             platform.set_telemetry_interval(self.shell.telemetry_interval());
             let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
         }
+        self.drain_inventory_refreshes();
         self.reconcile_gpu_metric();
         self.reconcile_list_selection();
         self.reconcile_properties();
@@ -655,6 +675,12 @@ impl Session {
 
     /// Apply one shell action and queue its platform effect, if any.
     pub fn act(&mut self, action: AppAction) {
+        if self.signal_review.is_some() {
+            if action == AppAction::DismissOverlay {
+                self.signal_review = None;
+            }
+            return;
+        }
         if action == AppAction::ConfirmServiceControl && !self.inventory_confirmation_current() {
             self.dismiss_overlay();
             return;
@@ -715,6 +741,11 @@ impl Session {
     /// Confirm the pending shared overlay, routing by kind to the one
     /// shell confirm seam per kind (the only path to a platform effect).
     pub fn confirm_overlay(&mut self) {
+        if self.signal_review.is_some() {
+            let effect = self.confirm_signal_effect();
+            self.queue(effect);
+            return;
+        }
         if !self.inventory_confirmation_current() {
             self.dismiss_overlay();
             return;
@@ -746,7 +777,9 @@ impl Session {
 
     /// Dismiss the pending shared overlay without submitting anything.
     pub fn dismiss_overlay(&mut self) {
-        self.act(AppAction::DismissOverlay);
+        if self.signal_review.take().is_none() {
+            self.act(AppAction::DismissOverlay);
+        }
     }
 }
 

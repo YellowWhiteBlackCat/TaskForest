@@ -418,6 +418,13 @@ impl SystemProjectionStore {
     }
 
     #[must_use]
+    pub fn take_service_refresh_request(&mut self) -> Option<PlatformEffect> {
+        self.service_refresh_request
+            .take()
+            .map(PlatformEffect::Refresh)
+    }
+
+    #[must_use]
     pub fn take_startup_refresh_request(&mut self) -> Option<PlatformEffect> {
         self.startup_refresh_request
             .take()

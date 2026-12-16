@@ -99,7 +99,13 @@ impl ChartRow {
 /// Same fixed slots as the graphical plot. A terminal cannot draw every
 /// sample, so each cell takes the nearest *actual* observation's height.
 /// Leading capacity and missing readings stay blank, including at zero.
-fn render_trace(samples: &[f32], span: usize, capacity: usize, peak: f32, cols: usize) -> String {
+pub(crate) fn render_trace(
+    samples: &[f32],
+    span: usize,
+    capacity: usize,
+    peak: f32,
+    cols: usize,
+) -> String {
     const RAMP: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
     let width = cols.saturating_sub(1) as f32;
     let slots = ChartSlots::new(samples.len(), capacity.max(span), width);

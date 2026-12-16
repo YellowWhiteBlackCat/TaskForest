@@ -19,6 +19,9 @@ use taskmanager_nsh_surface::bridge::Session;
 use taskmanager_nsh_surface::bridge::chart_cards::{ChartId, ChartRow};
 use taskmanager_shell::page_help;
 
+use unicode_width::UnicodeWidthStr;
+
+use crate::clipboard::ClipboardQueue;
 use crate::root::app;
 use crate::transport::translate;
 
@@ -26,16 +29,24 @@ struct Screen {
     view: AppView,
     terminal: Terminal<TestBackend>,
     wake: Receiver<()>,
+    clipboard: ClipboardQueue,
+    osc52: Vec<u8>,
+    clipboard_enabled: bool,
 }
 
 impl Screen {
     fn demo(width: u16, height: u16) -> Self {
+        Self::demo_with_clipboard(width, height, false)
+    }
+
+    fn demo_with_clipboard(width: u16, height: u16, clipboard_enabled: bool) -> Self {
         let (tx, wake) = sync_channel(1);
         let mut options = AppOptions::default();
         options.wake = Some(Arc::new(move || {
             let _ = tx.try_send(());
         }));
         options.cache = CacheOptions::off();
+        let clipboard = ClipboardQueue::bind(&options.host, clipboard_enabled);
         let mut view = AppView::new(options);
         view.on_error(|error| panic!("NSH engine error: {error}"));
         view.load(app(None, true)).expect("load demo");
@@ -44,6 +55,9 @@ impl Screen {
             view,
             terminal,
             wake,
+            clipboard,
+            osc52: Vec::new(),
+            clipboard_enabled,
         }
     }
 
@@ -81,14 +95,23 @@ impl Screen {
     fn until(&mut self, expected: &str, ready: impl Fn(&str, &AppView) -> bool) -> String {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
+            self.clipboard.write_next(&mut self.osc52);
             self.view.draw_terminal(&mut self.terminal).expect("paint");
             let grid = self.terminal.backend().buffer();
             let screen = grid
                 .content
                 .chunks(usize::from(grid.area.width))
                 .map(|line| {
-                    let line = line.iter().map(|cell| cell.symbol()).collect::<String>();
-                    line.trim_end().to_owned()
+                    // The cell next to a wide CJK grapheme is storage,
+                    // not a space a real terminal would display.
+                    let mut text = String::new();
+                    let mut at = 0;
+                    while let Some(cell) = line.get(at) {
+                        let symbol = cell.symbol();
+                        text.push_str(symbol);
+                        at += symbol.width().max(1);
+                    }
+                    text.trim_end().to_owned()
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
@@ -103,9 +126,15 @@ impl Screen {
                 .view
                 .next_frame_deadline()
                 .map_or(deadline, |due| due.min(deadline));
+            let now = Instant::now();
+            let wake_at = if self.clipboard_enabled {
+                due.min(now + Duration::from_millis(16))
+            } else {
+                due
+            };
             let _ = self
                 .wake
-                .recv_timeout(due.saturating_duration_since(Instant::now()));
+                .recv_timeout(wake_at.saturating_duration_since(now));
         }
     }
 
@@ -582,3 +611,6 @@ fn narrow_performance_keeps_device_selection_and_switches_the_shared_gpu_chart()
     assert!(updated.contains(marker), "{updated}");
     assert!(!updated.contains(&utilization));
 }
+
+#[path = "terminal_r3_tests.rs"]
+mod shared_routes;

@@ -15,6 +15,7 @@ use crate::bridge::{SessionStatus, ViewModel};
 
 #[path = "cards/cells.rs"]
 mod cells;
+pub(crate) use cells::render_trace;
 pub use cells::{ChartRow, ChartRowText};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

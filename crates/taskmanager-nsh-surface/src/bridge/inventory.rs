@@ -2,8 +2,14 @@
 //! authority for a control or a service log. Clicks validate the exact old
 //! generation; an accepted selection follows a unique owner ID on refresh.
 
+pub(super) mod actions;
+mod columns;
+
+pub use actions::{InventoryAction, InventoryActionItem, InventoryControlBlock, InventoryControls};
+pub use columns::{InventoryColumn, InventoryFacts};
+
 use taskforest_core::core::services::{ServiceAction, ServiceItem};
-use taskforest_core::core::session::{SessionControlAction, SessionItem};
+use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::startup::StartupEntry;
 use taskmanager_application::{AppAction, AppPage, PendingConfirmation};
 use taskmanager_shell::{
@@ -13,7 +19,7 @@ use taskmanager_shell::{
 
 use super::{
     ListRow, LocalBar, MAX_ROWS, PageKind, ProcessPage, ServiceFilter, Session, projections,
-    service_details, startup, users,
+    service_details, startup,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,9 +74,24 @@ impl Order<'_> {
 }
 
 impl Session {
+    /// Same app-host queue as manual refresh. Coalesced one-shot effects
+    /// originate in the Shell's already correlated successful outcomes.
+    pub(super) fn drain_inventory_refreshes(&mut self) {
+        if self.demo || self.platform.is_none() {
+            return;
+        }
+        for effect in [
+            self.shell.take_service_refresh_request(),
+            self.shell.take_startup_refresh_request(),
+            self.shell.take_session_refresh_request(),
+        ] {
+            self.queue(effect);
+        }
+    }
+
     /// Set the Services status filter (frontend-local state, GPUI parity).
     pub fn set_service_filter(&mut self, filter: ServiceFilter) {
-        if self.shell.pending_confirmation().is_none() && self.service_filter != filter {
+        if !self.confirmation_active() && self.service_filter != filter {
             self.service_filter = filter;
             if self.shell.page() == AppPage::Services {
                 self.reset_list_cursor();
@@ -80,7 +101,7 @@ impl Session {
 
     /// Set the Startup status filter (frontend-local state, GPUI parity).
     pub fn set_startup_filter(&mut self, filter: StartupStatusFilter) {
-        if self.shell.pending_confirmation().is_none() && self.startup_filter != filter {
+        if !self.confirmation_active() && self.startup_filter != filter {
             self.startup_filter = filter;
             if self.shell.page() == AppPage::Startup {
                 self.reset_list_cursor();
@@ -189,7 +210,7 @@ impl Session {
     /// Matching an index or display name alone never selects an inventory row.
     #[must_use]
     pub fn select_list_item(&mut self, page: PageKind, index: usize, row: &ListRow) -> bool {
-        if self.shell.pending_confirmation().is_some() || self.failed.is_some() {
+        if self.confirmation_active() || self.failed.is_some() {
             return false;
         }
         let selection = match (page, self.shell.page()) {
@@ -238,7 +259,7 @@ impl Session {
 
     /// Synchronous page-local navigation; delayed hits use select_list_item.
     pub fn select_list_row(&mut self, index: usize) {
-        if self.shell.pending_confirmation().is_some() {
+        if self.confirmation_active() {
             return;
         }
         let selection = match self.inventory_domain() {
@@ -258,6 +279,9 @@ impl Session {
     }
 
     pub(super) fn reset_list_cursor(&mut self) {
+        if self.shell.page() != AppPage::Startup {
+            self.close_bar(LocalBar::StartupBoot);
+        }
         if self.local_bar == LocalBar::ServiceDetails {
             self.close_service_details();
         }
@@ -278,7 +302,7 @@ impl Session {
         let Some(domain) = self.inventory_domain() else {
             return;
         };
-        if self.shell.pending_confirmation().is_some() || self.failed.is_some() {
+        if self.confirmation_active() || self.failed.is_some() {
             return;
         }
         let order = self.inventory_order(domain);
@@ -341,7 +365,7 @@ impl Session {
 
     /// Arm the gated action for the selected service, never its old neighbor.
     pub fn request_service_control(&mut self, action: ServiceAction) {
-        if self.shell.pending_confirmation().is_some()
+        if self.confirmation_active()
             || !Self::supports_service_action(action)
             || self.service_control_failure().is_some()
         {
@@ -353,36 +377,6 @@ impl Session {
         if self.shell.select_service_control(&service, action) {
             self.act(AppAction::RequestServiceControl);
         }
-    }
-
-    /// Freeze the exact current entry from the filtered startup view.
-    pub fn request_startup_toggle(&mut self) {
-        if self.shell.pending_confirmation().is_some() {
-            return;
-        }
-        let Some(index) = self.selected_source_index(InventoryRowDomain::Startup) else {
-            return;
-        };
-        let Some(entry) = self.shell.sorted_startup_entry_at(index).cloned() else {
-            return;
-        };
-        let enabled = !entry.enabled;
-        let effect = self.shell.request_startup_control_for(entry, enabled);
-        self.queue(effect);
-    }
-
-    /// Only the exact provider-issued login incarnation can arm a request.
-    pub fn request_session_control(&mut self, action: SessionControlAction) {
-        if self.shell.pending_confirmation().is_some() {
-            return;
-        }
-        let Some(index) = self.selected_source_index(InventoryRowDomain::Sessions) else {
-            return;
-        };
-        let Some(session) = users::unique_session_at(&self.shell, index) else {
-            return;
-        };
-        let _ = self.shell.select_session_control(&session, action);
     }
 
     /// The shell already revalidates session incarnations on confirm.
@@ -398,11 +392,16 @@ impl Session {
             Some(PendingConfirmation::StartupControl(request)) => self
                 .selected_source_index(InventoryRowDomain::Startup)
                 .and_then(|index| self.shell.sorted_startup_entry_at(index))
-                .is_some_and(|entry| entry == &request.entry),
+                .is_some_and(|entry| {
+                    entry == &request.entry && self.startup_write_block(entry).is_none()
+                }),
             Some(PendingConfirmation::SessionControl(intent)) => self
                 .selected_source_index(InventoryRowDomain::Sessions)
                 .and_then(|index| self.shell.sorted_session_at(index))
-                .is_some_and(|row| row.identity() == intent.session.identity()),
+                .is_some_and(|row| {
+                    row.identity() == intent.session.identity()
+                        && self.session_write_block().is_none()
+                }),
             _ => true,
         }
     }
@@ -411,3 +410,11 @@ impl Session {
 #[cfg(test)]
 #[path = "../../tests/headless/bridge_inventory_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_inventory_tables_tests.rs"]
+mod table_tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_service_delivery_tests.rs"]
+mod service_delivery_tests;

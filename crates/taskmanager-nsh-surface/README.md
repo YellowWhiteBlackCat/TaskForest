@@ -16,7 +16,10 @@ shell fixture and does not start a platform client.
   `taskmanager-cli`. Backend selection does not depend on text support.
 - `ui` is the shared NSH component set, not a collection of screenshot
   strings. Both products mount its navigation, search, status, confirmation,
-  process-command, performance-card and application-history components.
+  process-command and tree, performance-card, System, settings,
+  application-history and affinity components. Startup/users share the
+  inventory columns and target/action vocabulary. The scene owner exposes
+  the confirmation, inspection or page slot, never multiple live bodies.
   NSH drives one session tick and binds the same owner palette. The desktop
   resolves configurable font families; character widths are owned by the
   terminal. Both hosts use the same command identity and disclosure rules.

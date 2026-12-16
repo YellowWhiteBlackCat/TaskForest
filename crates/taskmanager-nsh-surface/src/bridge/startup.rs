@@ -1,31 +1,33 @@
 //! Startup-page projections replicating GPUI's `startup_view`.
 //!
-//! Rows bind the GPUI five-column census in one text line (status,
-//! impact, source, command) over the shell-owned sort, narrowed by the
-//! frontend-local status filter and search query through the shared
-//! shell matchers. The degraded-source explanation and the boot
-//! critical-chain timeline replicate GPUI's pure gates in text form;
-//! baseline deltas mirror GPUI's chip rule through the core
-//! `segment_deltas` owner. The production baseline source is the
-//! same opt-in boot-history lane GPUI has today: no shared
-//! boot-comparison client feeds it yet, so the session baseline
-//! stays `None` outside fixtures (NSH-0701).
+//! The shell owns the ordering and narrowed rows. Discrete typed cells
+//! feed both hosts. Boot evidence uses the existing application/core fold.
 
 use std::collections::HashMap;
 
+use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::startup::{
-    BootTimeline, DEFAULT_BOOT_TIMELINE_MAX_SEGMENTS, DEFAULT_BOOT_TIMELINE_MAX_UNTIMED,
-    StartupBootEvidenceSnapshot, StartupEntry, segment_deltas,
+    BootTimeline, StartupBootEvidenceSnapshot, StartupEntry, segment_deltas,
 };
-use taskmanager_application::i18n::t;
-use taskmanager_application::merge_source_lines;
-use taskmanager_shell::presentation::startup_impact_text;
+use taskmanager_application::i18n::{control_error_detail, t};
+use taskmanager_application::{
+    AppPage, boot_timeline_rows, critical_chain_summary, failed_units_summary, merge_source_lines,
+};
+use taskmanager_shell::presentation::{MISSING_VALUE, startup_impact_text};
 use taskmanager_shell::{
-    InventoryRowId, ShellApp, StartupStatusFilter, matches_startup_status, matches_startup_text,
+    FeedbackSource, InventoryRowId, ShellApp, StartupStatusFilter, matches_startup_status,
+    matches_startup_text,
 };
 
-use super::{ListRow, MAX_ROWS};
+use super::{InventoryControls, InventoryFacts, ListRow, LocalBar, MAX_ROWS, Session, ViewModel};
+use crate::text::one_line;
+
+const BOOT_TIMING_PROVIDER: &str = "linux.startup.systemd-blame";
+
+pub(super) fn is_inventory_source(source: &SourceStatus) -> bool {
+    source.provider.as_str() != BOOT_TIMING_PROVIDER
+}
 
 /// Startup rows in shell sort order with the status filter and the
 /// frontend-local search query applied (name or exec substring).
@@ -44,9 +46,7 @@ pub(super) fn filtered_startup_entries<'a>(
         .collect()
 }
 
-/// Bind startup rows: title is the entry name; the detail folds the
-/// remaining GPUI columns in order — enabled state, impact with its
-/// evidence, bare source label, command.
+/// Bind one frame of separately readable startup facts.
 pub(super) fn startup_rows(
     shell: &ShellApp,
     entries: &[&StartupEntry],
@@ -61,18 +61,13 @@ pub(super) fn startup_rows(
             anchor: InventoryRowId::from_startup(entry)
                 .and_then(|id| shell.anchor_inventory_row(&id)),
             key: entry.locator.as_str().to_owned(),
-            title: entry.name.clone(),
-            detail: format!(
-                "{} · {} · {} · {}",
-                t(if entry.enabled {
-                    "common.enabled"
-                } else {
-                    "common.disabled"
-                }),
-                startup_impact_text(entry),
-                entry.source.as_str(),
-                entry.exec,
-            ),
+            title: one_line(&entry.name).into_owned(),
+            detail: String::new(),
+            inventory_facts: Some(InventoryFacts::Startup {
+                impact: startup_impact_text(entry),
+                source: entry.source,
+                command: one_line(&entry.exec).into_owned(),
+            }),
             enabled: entry.enabled,
         })
         .collect()
@@ -86,15 +81,13 @@ pub(super) fn startup_source_detail(sources: &[SourceStatus]) -> Option<String> 
     let mut providers = Vec::new();
     let mut inventory_degraded = false;
     for source in sources {
-        if !matches!(
-            source.outcome,
-            SourceOutcome::Partial(_) | SourceOutcome::Unavailable(_)
-        ) {
-            continue;
-        }
+        let failure = match source.outcome {
+            SourceOutcome::Partial(failure) | SourceOutcome::Unavailable(failure) => failure,
+            _ => continue,
+        };
         let provider = source.provider.as_str();
         let field = match provider {
-            "linux.startup.systemd-blame" => t("startup.source_field_blame"),
+            BOOT_TIMING_PROVIDER => t("startup.source_field_blame"),
             "linux.startup.xdg" => {
                 inventory_degraded = true;
                 t("startup.source_field_xdg")
@@ -117,7 +110,11 @@ pub(super) fn startup_source_detail(sources: &[SourceStatus]) -> Option<String> 
             }
         };
         fields.push(field);
-        providers.push(provider);
+        providers.push(format!(
+            "{}: {}",
+            one_line(provider),
+            control_error_detail(failure)
+        ));
     }
     if fields.is_empty() {
         return None;
@@ -166,20 +163,9 @@ pub(super) fn startup_boot_timeline(
     evidence: Option<&StartupBootEvidenceSnapshot>,
     baseline: Option<&BootTimeline>,
 ) -> (Vec<String>, Option<u64>, Vec<BootSegmentView>) {
-    let Some(evidence) = evidence else {
+    let Some(timeline) = evidence.and_then(boot_timeline_rows) else {
         return (Vec::new(), None, Vec::new());
     };
-    if evidence.critical_chain_failure.is_some() {
-        return (Vec::new(), None, Vec::new());
-    }
-    let timeline = BootTimeline::from_critical_chain(
-        &evidence.critical_chain,
-        DEFAULT_BOOT_TIMELINE_MAX_SEGMENTS,
-        DEFAULT_BOOT_TIMELINE_MAX_UNTIMED,
-    );
-    if timeline.segments.is_empty() && timeline.untimed_count == 0 {
-        return (Vec::new(), None, Vec::new());
-    }
     let deltas: HashMap<String, i64> = baseline
         .map(|baseline| {
             segment_deltas(&timeline, baseline)
@@ -192,7 +178,7 @@ pub(super) fn startup_boot_timeline(
         .segments
         .iter()
         .map(|segment| BootSegmentView {
-            unit: segment.unit.clone(),
+            unit: one_line(&segment.unit).into_owned(),
             duration_ms: segment.duration_ms,
             fraction: timeline.fraction_of_total(segment),
             delta_ms: deltas.get(&segment.unit).copied(),
@@ -204,11 +190,164 @@ pub(super) fn startup_boot_timeline(
             "{} · {} · {}",
             t("startup.timeline_untimed"),
             timeline.untimed_count,
-            timeline.untimed_units.join(" · ")
+            one_line(&timeline.untimed_units.join(" · "))
         ));
     }
     if timeline.collapsed_count > 0 {
         lines.push(format!("+{}", timeline.collapsed_count));
     }
-    (lines, Some(timeline.total_ms), segments)
+    (
+        lines,
+        (!segments.is_empty()).then_some(timeline.total_ms),
+        segments,
+    )
+}
+
+pub(super) fn startup_status_line(
+    shell: &ShellApp,
+    row: Option<&ListRow>,
+    controls: &InventoryControls,
+) -> String {
+    if shell.page() != AppPage::Startup {
+        return String::new();
+    }
+    if let Some(notice) = shell
+        .feedback_notice()
+        .filter(|notice| notice.source() == FeedbackSource::Control)
+    {
+        return one_line(notice.text()).into_owned();
+    }
+    controls.notice().map_or_else(
+        || {
+            row.map_or_else(
+                || t("hint.select_startup").to_owned(),
+                |row| format!("{} {}", t("hint.selected"), row.title),
+            )
+        },
+        str::to_owned,
+    )
+}
+
+impl Session {
+    /// Open the read-only report using the same exclusive panel slot.
+    pub fn open_startup_boot(&mut self) {
+        if self.shell.page() == AppPage::Startup
+            && self.shell.projection().startup_boot_evidence.is_some()
+        {
+            self.show_bar(LocalBar::StartupBoot);
+        }
+    }
+
+    pub(super) fn inventory_empty_label(
+        &self,
+        startup: &[ListRow],
+        users: &[ListRow],
+    ) -> Option<String> {
+        let store = self.shell.projection();
+        match self.shell.page() {
+            AppPage::Startup if startup.is_empty() => {
+                let text = if !self.startup_query.is_empty()
+                    || self.startup_filter != StartupStatusFilter::All
+                {
+                    let query = if self.startup_query.is_empty() {
+                        self.startup_filter.label()
+                    } else {
+                        &self.startup_query
+                    };
+                    t("empty.no_match")
+                        .replace("{noun}", t("tab.startup"))
+                        .replace("{query}", &one_line(query))
+                } else if store.startup_entries.is_none() {
+                    t("status.waiting_for_snapshot").to_owned()
+                } else {
+                    t("empty.no_startup_reported").to_owned()
+                };
+                Some(text)
+            }
+            AppPage::Users if users.is_empty() => Some(
+                if store.sessions.is_none() {
+                    t("status.waiting_for_snapshot")
+                } else {
+                    t("users.no_sessions")
+                }
+                .to_owned(),
+            ),
+            _ => None,
+        }
+    }
+}
+
+/// Independent evidence summaries; an unobserved failed-unit count is not zero.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartupEvidenceView {
+    pub failed_units: String,
+    pub critical_chain: String,
+}
+
+impl StartupEvidenceView {
+    #[must_use]
+    pub fn caption(&self) -> String {
+        format!(
+            "{}: {} · {}: {}",
+            t("startup.failed_units"),
+            self.failed_units,
+            t("startup.critical_chain"),
+            self.critical_chain
+        )
+    }
+}
+
+pub(super) fn startup_evidence(evidence: &StartupBootEvidenceSnapshot) -> StartupEvidenceView {
+    let failed = if evidence.failed_units_failure.is_none()
+        && evidence.failed_units.is_empty()
+        && evidence.failed_units_state.status != DeviceStatus::Healthy
+    {
+        MISSING_VALUE.to_owned()
+    } else {
+        failed_units_summary(evidence)
+    };
+    StartupEvidenceView {
+        failed_units: one_line(&failed).into_owned(),
+        critical_chain: one_line(&critical_chain_summary(evidence, MISSING_VALUE)).into_owned(),
+    }
+}
+
+impl BootSegmentView {
+    #[must_use]
+    pub fn duration_label(&self) -> String {
+        let delta = self
+            .delta_ms
+            .map_or_else(String::new, |delta| format!(" ({delta:+} ms)"));
+        format!("{} ms{delta}", self.duration_ms)
+    }
+}
+
+impl ViewModel {
+    #[must_use]
+    pub fn startup_boot_title(&self) -> Option<String> {
+        if self.startup_boot_lines.is_empty() && self.startup_boot_segments.is_empty() {
+            return None;
+        }
+        let title = t("startup.timeline");
+        Some(self.startup_boot_total_ms.map_or_else(
+            || title.to_owned(),
+            |duration| format!("{title} · {duration} ms"),
+        ))
+    }
+
+    /// Full owner report for a terminal disclosure, independent of the
+    /// compact first viewport and its list-row hit map.
+    #[must_use]
+    pub fn startup_boot_text(&self) -> Option<String> {
+        let evidence = self.startup_evidence.as_ref()?;
+        let mut lines = vec![evidence.caption()];
+        lines.extend(self.startup_boot_title());
+        lines.extend(
+            self.startup_boot_segments
+                .iter()
+                .map(|segment| format!("{} · {}", segment.unit, segment.duration_label())),
+        );
+        lines.extend(self.startup_boot_lines.iter().cloned());
+        Some(lines.join("\n"))
+    }
 }

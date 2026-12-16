@@ -10,7 +10,7 @@ use taskmanager_shell::app::search_input::SEARCH_QUERY_MAX;
 use taskmanager_shell::{SearchSlot, ShellKeyEvent, queue_effect};
 
 use super::app_history::HistoryAction;
-use super::{LocalBar, PageKind, Session, ViewModel};
+use super::{LocalBar, PageKind, ProcessView, Session, ViewModel};
 
 impl ViewModel {
     /// Shared target for Refresh on either NSH host. Loading detailed
@@ -64,7 +64,7 @@ impl Session {
 
     /// Replace the active page-owned search query from the text widget.
     pub fn set_search(&mut self, text: &str) {
-        if self.shell.interaction_surface().is_some() {
+        if self.signal_review.is_some() || self.shell.interaction_surface().is_some() {
             return;
         }
         let slot = match self.shell.page() {
@@ -87,7 +87,12 @@ impl Session {
         if text != self.page_query() {
             self.proc_action_feedback = None;
             match slot {
-                SearchSlot::Applications => self.shell.set_query(text),
+                SearchSlot::Applications => {
+                    self.shell.set_query(text);
+                    if self.process_view() == ProcessView::Tree {
+                        self.reset_tree_cursor();
+                    }
+                }
                 SearchSlot::Services => {
                     self.shell.set_services_query(text);
                     self.reset_list_cursor();
@@ -101,6 +106,16 @@ impl Session {
     /// `key` is the platform's logical key name or single character.
     pub fn handle_key(&mut self, key: &str, ctrl: bool, alt: bool, shift: bool, platform: bool) {
         let modifiers = Modifiers::new(ctrl, alt, shift, platform);
+        if self.signal_review.is_some() {
+            if modifiers == Modifiers::NONE {
+                match key {
+                    "Escape" => self.dismiss_overlay(),
+                    "y" | "Y" => self.confirm_overlay(),
+                    _ => {}
+                }
+            }
+            return;
+        }
         if self.shell.pending_confirmation().is_some() {
             // The host's confirmation seam also checks whether a selected
             // inventory item changed. Never bypass it via the 'y' shortcut.
@@ -133,6 +148,18 @@ impl Session {
             }
         }
         if modifiers == Modifiers::NONE {
+            if table && self.accepts_tree_keyboard() {
+                match key {
+                    "ArrowLeft" | "ArrowRight" => {
+                        return self.navigate_process_branch(key == "ArrowRight");
+                    }
+                    "Enter" | " " => return self.activate_focused_process(),
+                    "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown" => {
+                        return self.navigate_process_tree(key, 0);
+                    }
+                    _ => {}
+                }
+            }
             match key {
                 "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown"
                     if content
@@ -168,6 +195,10 @@ impl Session {
                     }
                     if old_page == AppPage::Services {
                         self.reset_list_cursor();
+                    } else if old_page == AppPage::Applications
+                        && self.process_view() == ProcessView::Tree
+                    {
+                        self.reset_tree_cursor();
                     }
                     return;
                 }
@@ -181,6 +212,10 @@ impl Session {
         let shell_key = |code: KeyCode| ShellKeyEvent::new(code, modifiers);
         let service_query =
             (editing && old_page == AppPage::Services).then(|| self.shell.services_query.clone());
+        let tree_query = (editing
+            && old_page == AppPage::Applications
+            && self.process_view() == ProcessView::Tree)
+            .then(|| self.shell.query.clone());
         let dispatch = match key {
             "ArrowDown" => self.shell.handle_local_key(shell_key(KeyCode::ArrowDown)),
             "ArrowUp" => self.shell.handle_local_key(shell_key(KeyCode::ArrowUp)),
@@ -218,6 +253,8 @@ impl Session {
         };
         if service_query.is_some_and(|old| old != self.shell.services_query) {
             self.reset_list_cursor();
+        } else if tree_query.is_some_and(|old| old != self.shell.query) {
+            self.reset_tree_cursor();
         } else if self.shell.page() != old_page || self.shell.process_sort != old_sort {
             self.reset_table_cursor();
         } else if self.shell.selected != old_cursor {

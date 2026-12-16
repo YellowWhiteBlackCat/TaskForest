@@ -21,6 +21,7 @@ use taskmanager_ui_contract::page_descriptors;
 #[derive(Default)]
 struct Mount {
     ids: HashMap<NodeId, (String, bool)>,
+    checked: HashMap<NodeId, nsh_core::Checked>,
     prompts: HashMap<NodeId, String>,
     texts: HashMap<NodeId, String>,
     keymap: Arc<Keymap>,
@@ -33,7 +34,6 @@ struct Desktop {
 
 impl Desktop {
     fn new(width: f32, height: f32) -> Self {
-        super::set_demo(true);
         let window = size(px(width), px(height));
         let mut core = Core::new(ApproxTextEngine, window);
         core.set_components(nsh_base::registry());
@@ -45,7 +45,8 @@ impl Desktop {
             idiom: nsh_core::platform::Idiom::Desktop,
             ..Environment::default()
         });
-        let root = Root::of::<super::TaskForestRoot>().tokens(theme_binding::tokens());
+        let root = Root::new::<super::TaskForestRoot>(|| super::DesktopProps { demo: true.into() })
+            .tokens(theme_binding::tokens());
         core.mount_root(&root);
         let mut app = Self {
             core,
@@ -63,6 +64,11 @@ impl Desktop {
                 for item in batch.items {
                     match item {
                         MountItem::ViewProps { id, props } => {
+                            if let Some(checked) = props.accessibility.state.checked {
+                                self.mount.checked.insert(id, checked);
+                            } else {
+                                self.mount.checked.remove(&id);
+                            }
                             if let Some(name) = &props.test_id {
                                 self.mount.ids.insert(
                                     id,
@@ -81,6 +87,7 @@ impl Desktop {
                         MountItem::Keymap(keymap) => self.mount.keymap = keymap,
                         MountItem::Delete { id } => {
                             self.mount.ids.remove(&id);
+                            self.mount.checked.remove(&id);
                             self.mount.prompts.remove(&id);
                             self.mount.texts.remove(&id);
                         }
@@ -417,7 +424,7 @@ fn inventory_filters_cannot_leave_an_action_on_a_vanished_target() {
     let mut app = Desktop::new(720.0, 480.0);
     for (route, action) in [
         ("command.show_services.label", "dialog.service_details"),
-        ("command.show_startup.label", "nsh-startup-toggle"),
+        ("command.show_startup.label", "nsh-startup-disable"),
     ] {
         app.click(route);
         app.click("nsh-item-0");
@@ -508,3 +515,12 @@ fn desktop_mount_reaches_shared_history_header_windows_and_disabled_state() {
 
 #[path = "root_service_tests.rs"]
 mod services;
+
+#[path = "settings_mounted_tests.rs"]
+mod settings_mounted;
+
+#[path = "system_mounted_tests.rs"]
+mod system_mounted;
+
+#[path = "root_inventory_tests.rs"]
+mod inventory_tables;

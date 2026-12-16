@@ -52,17 +52,17 @@ impl Session {
         self.service_log_export_notice = None;
         if self.shell.service_dependencies.target() != Some(&service.id)
             && self
-                .service_capability_failure(&CapabilityId::SERVICE_DEPENDENCIES)
+                .inventory_capability_failure(&CapabilityId::SERVICE_DEPENDENCIES)
                 .is_none()
         {
             let effect = ShellApp::request_service_dependencies(service.id.clone());
             self.queue(Some(effect));
         }
         let can_follow = self
-            .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+            .inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
             .is_none();
         let can_snapshot = self
-            .service_capability_failure(&CapabilityId::SERVICE_LOGS)
+            .inventory_capability_failure(&CapabilityId::SERVICE_LOGS)
             .is_none();
         if can_follow || can_snapshot {
             let stream_effect = self.shell.open_service_log_for(service.id.clone());
@@ -90,7 +90,7 @@ impl Session {
     pub fn refresh_service_logs(&mut self) {
         if self.shell.pending_confirmation().is_some()
             || self
-                .service_capability_failure(&CapabilityId::SERVICE_LOGS)
+                .inventory_capability_failure(&CapabilityId::SERVICE_LOGS)
                 .is_some()
         {
             return;
@@ -258,6 +258,7 @@ pub(super) fn service_rows(shell: &ShellApp, filter: ServiceFilter, start: usize
         .skip(start)
         .take(MAX_ROWS)
         .map(|service| ListRow {
+            inventory_facts: None,
             anchor: InventoryRowId::from_service(service)
                 .and_then(|id| shell.anchor_inventory_row(&id)),
             key: service.id.as_str().to_owned(),

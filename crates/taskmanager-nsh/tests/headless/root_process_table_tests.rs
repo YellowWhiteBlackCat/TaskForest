@@ -187,3 +187,40 @@ fn mounted_menu_does_not_retarget_when_the_selection_changes() {
     app.click("nsh-panel-close");
     assert!(app.has("nsh-process-list"));
 }
+
+#[test]
+fn mounted_process_tree_uses_disclosure_and_keyboard_on_the_same_rows() {
+    let mut app = Desktop::new(930.0, 680.0);
+    app.visible("nsh-process-tree-switch", 930.0, 680.0);
+    let flat = mounted_rows(&app).len();
+    assert!(flat > 1);
+    app.click("nsh-process-tree-switch");
+    assert!(app.selected("nsh-process-tree-switch"));
+    app.raw_key("Home");
+    let tree = mounted_rows(&app).len();
+    assert!(tree > 1);
+    let branch = "nsh-process-tree-disclosure";
+    app.visible(branch, 930.0, 680.0);
+    app.click(branch);
+    assert_eq!(
+        mounted_rows(&app).len(),
+        1,
+        "the branch is actually collapsed"
+    );
+    app.raw_key("Delete");
+    assert!(!app.has("nsh-confirmation"), "a category is not a process");
+    app.shortcut("right", false);
+    assert!(
+        mounted_rows(&app).len() > 1,
+        "keyboard expands the same branch"
+    );
+    assert!(app.mount.texts.values().any(|text| text == "zed"));
+    app.raw_key("ArrowDown");
+    app.shortcut("enter", false);
+    assert!(app.has("nsh-inspector"), "a real process opens Properties");
+    app.click("nsh-panel-close");
+    app.click("nsh-process-tree-switch");
+    assert!(!app.selected("nsh-process-tree-switch"));
+    assert!(!app.has(branch));
+    assert!(mounted_rows(&app).len() > 1);
+}

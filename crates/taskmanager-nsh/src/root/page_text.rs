@@ -66,16 +66,7 @@ pub(super) fn page_body(model: &ViewModel) -> String {
             }
             out
         }
-        PageKind::System => {
-            if model.hardware_view.is_some() {
-                // Graphical Hardware cards render instead of the text body.
-                String::new()
-            } else if model.system_body.is_empty() {
-                stats_line(model)
-            } else {
-                model.system_body.clone()
-            }
-        }
+        PageKind::System => String::new(),
         PageKind::Other => stats_line(model),
         // Rows belong to the keyed, selectable viewport. Never prepend a
         // second (unbounded, non-interactive) copy above the scroll owner.
@@ -90,45 +81,26 @@ pub(super) fn page_body(model: &ViewModel) -> String {
                 format!("{}: {}", t("svc.total"), model.list_page.total)
             }
         }
-        PageKind::Startup => list_summary(
-            model,
-            &model.startup,
-            "tab.startup",
-            "empty.no_startup_reported",
-        ),
-        PageKind::Users => list_summary(
-            model,
-            &model.sessions,
-            "users.sessions_title",
-            "empty.unavailable_title",
-        ),
+        PageKind::Startup | PageKind::Users => {
+            if let Some(empty) = &model.inventory_empty {
+                if model.startup_source_notice.is_some() && model.page == PageKind::Startup
+                    || model.sessions_source_notice.is_some() && model.page == PageKind::Users
+                {
+                    String::new()
+                } else {
+                    empty.clone()
+                }
+            } else {
+                let label = if model.page == PageKind::Startup {
+                    "tab.startup"
+                } else {
+                    "users.sessions_title"
+                };
+                format!("{}: {}", t(label), model.list_page.total)
+            }
+        }
         PageKind::AppHistory => model.history.notice.clone().unwrap_or_default(),
     }
-}
-
-fn list_summary(
-    model: &ViewModel,
-    rows: &[ListRow],
-    label: &'static str,
-    empty: &'static str,
-) -> String {
-    if !rows.is_empty() {
-        return format!("{}: {}", t(label), model.list_page.total);
-    }
-    if !model.search_query.is_empty()
-        && matches!(model.page, PageKind::Services | PageKind::Startup)
-    {
-        return t("empty.no_match")
-            .replace("{noun}", t(label))
-            .replace("{query}", &model.search_query);
-    }
-    if model.page == PageKind::Services && model.service_filter != "all" {
-        return t("empty.no_services_match_query").to_owned();
-    }
-    if model.page == PageKind::Startup && model.startup_filter != "all" {
-        return format!("{}: 0", t(label));
-    }
-    t(empty).to_owned()
 }
 
 pub(super) fn page_list(model: &ViewModel) -> Vec<(usize, ListRow)> {

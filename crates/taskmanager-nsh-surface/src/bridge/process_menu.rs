@@ -325,6 +325,11 @@ impl Session {
                 ProcessActionAvailability::SingleOnly
             }
             ProcessAction::EndTree => ProcessActionAvailability::Review,
+            ProcessAction::Signal(signal) => self
+                .signal_capability(signal)
+                .map_or_else(ProcessActionAvailability::Capability, |_| {
+                    ProcessActionAvailability::Review
+                }),
             ProcessAction::Batch(action)
                 if self.shell.selection_requires_batch_confirmation(action) =>
             {

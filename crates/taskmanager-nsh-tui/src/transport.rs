@@ -22,6 +22,7 @@ use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
+use crate::clipboard::ClipboardQueue;
 use crate::root::app;
 
 /// Arm restoration *before* applying the optional modes: a partial setup
@@ -68,6 +69,10 @@ pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<()> {
     if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
         options.capabilities.colors = ColorDepth::Monochrome;
     }
+    let clipboard = ClipboardQueue::bind(
+        &options.host,
+        !demo && std::env::var_os("TERM").is_none_or(|term| term != "dumb"),
+    );
     let mut view = AppView::new(options);
     let failure = Rc::new(RefCell::new(None));
     let on_error = failure.clone();
@@ -83,6 +88,7 @@ pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<()> {
         if let Some(error) = failure.borrow_mut().take() {
             return Err(error);
         }
+        clipboard.write_next(io::stdout());
         if event::poll(timeout)? {
             event::read().map(translate)
         } else {

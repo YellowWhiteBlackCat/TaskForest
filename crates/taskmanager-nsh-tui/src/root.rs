@@ -5,6 +5,7 @@ mod chrome;
 mod controls;
 mod menu;
 
+use std::future::Future;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -14,16 +15,24 @@ use nsh_platform_tui::{App, CellSize, Root};
 use taskmanager_application::AppPage;
 use taskmanager_assets::product::NSH_APP_ID;
 use taskmanager_nsh_surface::bridge::chart_cards::ChartRow;
-use taskmanager_nsh_surface::bridge::{ListRow, PageKind, Session, SharedSession, ViewModel};
+use taskmanager_nsh_surface::bridge::{
+    ListRow, PageKind, ProcRow, ProcessRowTarget, ProcessView, Session, SharedSession, SystemRow,
+    ViewModel,
+};
 use taskmanager_nsh_surface::snapshot::{FrameRow, body_rows_at, confirmation_fits};
 use taskmanager_nsh_surface::theme_binding::{self, FontBinding};
+use taskmanager_nsh_surface::ui::affinity;
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
 use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
-use taskmanager_shell::{InventoryRowAnchor, ProcessRowAnchor};
+use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
+use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
+use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
+use taskmanager_nsh_surface::ui::system::terminal_system_row;
+use taskmanager_shell::InventoryRowAnchor;
 
 pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
     App::Rust(
@@ -31,6 +40,7 @@ pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
             demo: Prop::new(demo),
         })
         .tokens(theme_binding::tokens())
+        .capabilities(crate::clipboard::capabilities())
         .app_id(app_id.unwrap_or_else(|| NSH_APP_ID.to_owned())),
     )
 }
@@ -54,6 +64,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let frame = computed(move || Frame::plan(&model.get(), grid.get(), offset.get()));
     let controls = Controls {
         session: session.clone(),
+        owner: Owner::current(),
         model,
         grid,
         frame,
@@ -67,14 +78,15 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let row_height = cell_size().map_or_else(|| CellSize::default().height(), |size| size.height);
     view()
         .flex_1()
+        .child(controls.navigation_bindings())
         .child(chrome::tabs(controls.clone(), row_height))
         .child(chrome::search(controls.clone(), row_height))
         .child(chrome::heading(controls.clone(), row_height))
-        .child(history_or_workspace(controls.clone(), row_height))
+        .child(workspace(controls.clone(), row_height))
         .child(chrome::footer(controls, row_height))
 }
 
-fn history_or_workspace(controls: Controls, row_height: Points) -> impl IntoElement {
+fn page(controls: Controls, row_height: Points) -> impl IntoElement {
     let model = controls.model;
     let grid = controls.grid;
     let history = controls.clone();
@@ -96,7 +108,7 @@ fn history_or_workspace(controls: Controls, row_height: Points) -> impl IntoElem
             )
         },
     )
-    .otherwise(move || workspace(controls.clone(), row_height))
+    .otherwise(move || body(controls.clone(), row_height))
 }
 
 /// Resolve the backend's *actual* cell dimensions. Round only at the
@@ -123,7 +135,7 @@ impl Grid {
         // multiplied by the same finite, positive cell size.
         let width = (viewport.width.0 / w.0).round() as u16;
         let height = (viewport.height.0 / h.0).round() as u16;
-        let covered = model.overlay.is_some() || model.has_panel();
+        let covered = SurfaceScene::from_model(model) != SurfaceScene::Page;
         let footer = model.overlay.is_none() && height >= 3;
         let search_input = !covered && width > 0 && height >= 2;
         // If a terminal shrinks to one line during editing, leave that
@@ -157,6 +169,7 @@ impl Grid {
 #[derive(Clone)]
 struct Controls {
     session: SharedSession,
+    owner: Owner,
     model: Signal<Rc<ViewModel>>,
     grid: Memo<Grid>,
     frame: Memo<Frame>,
@@ -166,6 +179,14 @@ struct Controls {
 }
 
 impl Controls {
+    /// A committed effect leaves the menu subtree, but its answer must
+    /// live until the root stops. Session revalidates the owner on reply.
+    fn task(&self, work: impl Future<Output = ()> + 'static) {
+        self.owner.run(|| {
+            spawn(work);
+        });
+    }
+
     fn apply(&self, change: impl FnOnce(&mut Session)) {
         self.publish(apply_session(&self.session, change));
     }
@@ -207,6 +228,7 @@ impl Frame {
                     text,
                     target,
                     chart,
+                    system,
                     ..
                 } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
@@ -216,6 +238,7 @@ impl Frame {
                     text,
                     hit,
                     chart,
+                    system,
                     selected,
                 }
             })
@@ -255,7 +278,7 @@ fn inventory(model: &ViewModel) -> &[ListRow] {
 /// click. A recycled screen position must not select a different owner.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Hit {
-    Process(usize, ProcessRowAnchor),
+    Process(usize, ProcessRowTarget),
     Device(String),
     List(AppPage, usize, String, Option<InventoryKey>),
 }
@@ -263,7 +286,7 @@ enum Hit {
 impl Hit {
     fn at(model: &ViewModel, at: usize) -> Option<Self> {
         match model.page {
-            PageKind::Applications => Some(Self::Process(at, model.rows.get(at)?.anchor?)),
+            PageKind::Applications => Some(Self::Process(at, model.rows.get(at)?.target()?)),
             PageKind::Performance => Some(Self::Device(model.sidebar_devices.get(at)?.key.clone())),
             _ => {
                 let row = inventory(model).get(at)?;
@@ -299,56 +322,150 @@ struct Line {
     text: String,
     hit: Option<Hit>,
     chart: Option<ChartRow>,
+    system: Option<SystemRow>,
     selected: bool,
 }
 
 fn workspace(controls: Controls, row_height: Points) -> impl IntoElement {
     let model = controls.model;
     let confirm = controls.clone();
-    view().flex_1().child(
-        when(
-            move || model.with(|model| model.overlay.is_some()),
-            move || chrome::confirmation(confirm.clone(), row_height),
-        )
-        .otherwise(move || body(controls.clone(), row_height)),
+    let inspector = controls.clone();
+    view().flex_1().child(scene_body(
+        computed(move || model.with(|vm| SurfaceScene::from_model(vm))),
+        move || chrome::confirmation(confirm.clone(), row_height).into_element(),
+        move || panel_or_body(inspector.clone(), row_height).into_element(),
+        move || page(controls.clone(), row_height).into_element(),
+    ))
+}
+
+/// Editors retain the backend's real focus, caret and scroll owner. Neither
+/// host carries a translated table of preferences or CPU-mask controls.
+fn panel_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
+    let model = controls.model;
+    let grid = controls.grid;
+    let preferences = controls.clone();
+    let cpus = controls.clone();
+    when(
+        move || model.with(|vm| vm.settings.is_some()),
+        move || {
+            let controls = preferences.clone();
+            scroll().min_h_0().flex_1().child(settings(
+                computed(move || model.with(|vm| vm.settings.clone())),
+                SettingsLayout::Cells {
+                    columns: computed(move || grid.get().width),
+                    height: row_height,
+                },
+                move |action| controls.apply(|session| action.apply(session)),
+            ))
+        },
     )
+    .otherwise(move || {
+        let cpus = cpus.clone();
+        let controls = controls.clone();
+        when(
+            move || model.with(|vm| vm.affinity.is_some()),
+            move || {
+                let controls = cpus.clone();
+                scroll().min_h_0().flex_1().child(affinity::editor(
+                    computed(move || model.with(|vm| vm.affinity.clone())),
+                    Some(row_height),
+                    move |action| controls.apply(|session| session.affinity_action(action)),
+                    |_| {},
+                ))
+            },
+        )
+        .otherwise(move || body(controls.clone(), row_height))
+    })
 }
 
 fn body(controls: Controls, row_height: Points) -> impl IntoElement {
     let frame = controls.frame;
     let grid = controls.grid;
     let model = controls.model;
-    view().flex_1().role(AccessibilityRole::List).child(each(
-        move || frame.with(|f| f.lines.clone()),
-        |line: &Line| (line.index, line.hit.clone(), line.chart),
-        move |line: ReadSignal<Line>, _| {
-            if let Some(chart) = line.with_untracked(|row| row.chart) {
-                return terminal_chart_row(
-                    model,
-                    chart,
-                    move || grid.get().width.into(),
-                    row_height,
+    view()
+        .flex_1()
+        .role(move || {
+            model.with(|vm| {
+                if vm.page == PageKind::Applications && vm.process_view == ProcessView::Tree {
+                    AccessibilityRole::Tree
+                } else {
+                    AccessibilityRole::List
+                }
+            })
+        })
+        .child(each(
+            move || frame.with(|f| f.lines.clone()),
+            |line: &Line| {
+                (
+                    line.index,
+                    line.hit.clone(),
+                    line.chart,
+                    line.system.as_ref().map(SystemRow::key),
                 )
-                .into_element();
-            }
-            let row = text(move || line.with(|line| line.text.clone()))
-                .h(row_height)
-                .number_of_lines(1);
-            let Some(hit) = line.with_untracked(|row| row.hit.clone()) else {
-                return row.into_element();
-            };
-            let controls = controls.clone();
-            view()
-                .h(row_height)
-                .role(AccessibilityRole::Option)
-                .focusable(false)
-                .accessibility_state(move || AccessibilityState {
-                    selected: line.with(|line| line.selected),
-                    ..AccessibilityState::default()
-                })
-                .on_press(move |event: &PressEvent| controls.pick(&hit, event))
-                .child(row)
-                .into_element()
-        },
-    ))
+            },
+            move |line: ReadSignal<Line>, _| {
+                if line.with_untracked(|row| row.system.is_some()) {
+                    let actions = controls.clone();
+                    return terminal_system_row(
+                        model,
+                        computed(move || line.with(|row| row.system.clone().unwrap_or_default())),
+                        move || grid.get().width.into(),
+                        row_height,
+                        move |intent| actions.system_choice(intent),
+                    )
+                    .into_element();
+                }
+                if let Some(chart) = line.with_untracked(|row| row.chart) {
+                    return terminal_chart_row(
+                        model,
+                        chart,
+                        move || grid.get().width.into(),
+                        row_height,
+                    )
+                    .into_element();
+                }
+                let row = text(move || line.with(|line| line.text.clone()))
+                    .h(row_height)
+                    .number_of_lines(1);
+                let Some(hit) = line.with_untracked(|row| row.hit.clone()) else {
+                    return row.into_element();
+                };
+                let controls = controls.clone();
+                if let Hit::Process(at, target) = hit {
+                    return process_tree_row(
+                        move || model.with(|vm| model_process_row(vm, at, &target)),
+                        move |row, pick, open| controls.pick_process(row, pick, open),
+                    )
+                    .h(row_height)
+                    .focusable(false)
+                    .child(row)
+                    .into_element();
+                }
+                view()
+                    .h(row_height)
+                    .role(AccessibilityRole::Option)
+                    .focusable(false)
+                    .accessibility_state(move || AccessibilityState {
+                        selected: line.with(|line| line.selected),
+                        ..AccessibilityState::default()
+                    })
+                    .on_press(move |event: &PressEvent| controls.pick(&hit, event))
+                    .child(row)
+                    .into_element()
+            },
+        ))
+}
+
+// Callers may inspect the projected row, but only Session validates it at
+// activation; a branch is not authority to act on an OS process.
+fn model_process_row(
+    model: &ViewModel,
+    index: usize,
+    target: &ProcessRowTarget,
+) -> Option<ProcRow> {
+    model
+        .rows
+        .get(index)
+        .filter(|row| row.target().as_ref() == Some(target))
+        .cloned()
 }

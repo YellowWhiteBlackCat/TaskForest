@@ -6,7 +6,7 @@
 //! buttons submit shell actions through the same session. Demo mode
 //! binds the shell fixture and performs no host I/O.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use nsh_base::theme;
 use nsh_core::FontSmoothing;
@@ -23,7 +23,6 @@ mod charts;
 mod chrome;
 mod content;
 mod frame;
-mod hardware_cards;
 mod keyboard;
 mod page_text;
 mod rows;
@@ -48,17 +47,11 @@ use taskmanager_nsh_surface::theme_binding::FontBinding;
 use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
+use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
 
-static DEMO_MODE: OnceLock<bool> = OnceLock::new();
-
-/// Record the harness demo flag before the engine starts (one root app
-/// per process, set once from `run_gui`).
-pub fn set_demo(demo: bool) {
-    let _ = DEMO_MODE.set(demo);
-}
-
-fn demo_mode() -> bool {
-    DEMO_MODE.get().copied().unwrap_or(false)
+#[derive(Clone, PartialEq, Props)]
+pub(crate) struct DesktopProps {
+    pub demo: Prop<bool>,
 }
 
 /// Bind the persisted text-rendering token to the NSH font-smoothing
@@ -101,8 +94,8 @@ fn set_projection(
 
 /// Root surface of the NSH product.
 #[component]
-pub fn TaskForestRoot() -> impl IntoElement {
-    let (session, initial) = mount_session(demo_mode());
+pub(crate) fn TaskForestRoot(props: DesktopProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let (session, initial) = mount_session(props.demo.get());
     let smoothing = smoothing_for(&initial.text_rendering);
     let rows = signal(if initial.page == PageKind::Applications {
         initial.rows.clone()
@@ -157,21 +150,12 @@ pub fn TaskForestRoot() -> impl IntoElement {
         .line_height(move || LineHeight::Multiple(model.with(|vm| vm.density_line_height)))
         .focusable(true)
         .on_key_down(move |event: &KeyEvent| key_ui.key_down(event))
-        .child(
-            when(
-                move || model.with(|vm| vm.overlay.is_some()),
-                move || confirm_ui.confirmation(),
-            )
-            .otherwise(move || {
-                let panel = panel_ui.clone();
-                let workspace = workspace_ui.clone();
-                when(
-                    move || model.with(ViewModel::has_panel),
-                    move || panel.panel(),
-                )
-                .otherwise(move || workspace.workspace())
-            }),
-        )
+        .child(scene_body(
+            computed(move || model.with(SurfaceScene::from_model)),
+            move || confirm_ui.confirmation().into_element(),
+            move || panel_ui.panel().into_element(),
+            move || workspace_ui.workspace().into_element(),
+        ))
         .child(ui.bind(charts::chart_window))
 }
 
@@ -289,6 +273,7 @@ impl ShellUi {
                             .child(self.bind(first_run_bar))
                             .child(self.bind(run_task_bar))
                             .child(self.bind(affinity_bar))
+                            .child(self.bind(bars::startup_boot_report))
                             .child(self.bind(service_details_bar))
                             .child(self.bind(settings_bar))
                             .child(self.bind(alerts_bar))

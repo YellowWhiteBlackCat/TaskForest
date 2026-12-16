@@ -6,11 +6,11 @@
 use std::time::SystemTime;
 
 use taskforest_core::core::time::unix_millis;
+use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineStatistic;
-use taskmanager_application::{AppPage, ProcessAffinityState};
 use taskmanager_shell::presentation::smart::smart_section_visible;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::trend::{self, TrendSeries};
@@ -23,8 +23,7 @@ use super::overlay::overlay_info;
 use super::perf;
 use super::projections::sparkline;
 use super::projections::{
-    about_app_text, affinity_text, alerts_data, diagnostic_text, disk_rows_data, help_text,
-    service_rows,
+    about_app_text, alerts_data, diagnostic_text, disk_rows_data, help_text, service_rows,
 };
 use super::properties::unit_prefs;
 use super::service_details::catalog;
@@ -68,9 +67,14 @@ impl Session {
             .shell
             .system_timeline_series(SystemHistoryWindow::SixtyMinutes);
         let overlay = self
-            .shell
-            .pending_confirmation()
-            .map(|pending| overlay_info(pending, store.services.as_deref().unwrap_or_default()));
+            .signal_review
+            .as_ref()
+            .map(super::signal_review::SignalReview::prompt)
+            .or_else(|| {
+                self.shell.pending_confirmation().map(|pending| {
+                    overlay_info(pending, store.services.as_deref().unwrap_or_default())
+                })
+            });
         let about = if self.local_bar == LocalBar::About {
             Some(match store.hardware.as_ref() {
                 Some(hardware) => {
@@ -101,38 +105,20 @@ impl Session {
         let about_app = (self.local_bar == LocalBar::AboutApp).then(about_app_text);
         let help = (self.local_bar == LocalBar::Help).then(help_text);
         let service_details = self.service_details_view(unix_millis(SystemTime::now()) * 1000);
-        let affinity = (self.local_bar == LocalBar::Affinity).then(|| {
-            match self.shell.process_affinity_state() {
-                ProcessAffinityState::Closed => t("status.waiting_for_snapshot").to_owned(),
-                ProcessAffinityState::Loading { last_good, .. } => last_good.as_ref().map_or_else(
-                    || t("status.waiting_for_snapshot").to_owned(),
-                    affinity_text,
-                ),
-                ProcessAffinityState::Ready(ready) => affinity_text(ready),
-                ProcessAffinityState::Failed {
-                    failure, last_good, ..
-                } => last_good.as_ref().map_or_else(
-                    || format!("{}: {:?}", t("svc.result"), failure),
-                    affinity_text,
-                ),
-            }
-        });
+        let affinity = self.affinity_view();
         let containers = (self.local_bar == LocalBar::Containers)
             .then(|| health::containers_text(store.containers.as_ref(), units));
-        let health_text = (self.local_bar == LocalBar::SystemHealth).then(|| {
-            health::health_text(
-                self.shell
-                    .projection()
-                    .storage_health_projection()
-                    .map(|(snapshot, _)| snapshot),
-                store.sensors.as_ref(),
-                snapshot.map_or(&[], |snap| &snap.disks),
-                snapshot.and_then(|snap| snap.pressure.as_ref()),
-                units,
-            )
-        });
-        let dashboard_timeline = (self.system_section == SystemPageSection::Dashboard)
-            .then(|| self.shell.system_timeline_series(self.dashboard_window));
+        let health_active = self.system_section == SystemPageSection::Health
+            || self.local_bar == LocalBar::SystemHealth;
+        let system_health = if health_active {
+            health::health_groups(&self.shell, units)
+        } else {
+            Vec::new()
+        };
+        let health_text =
+            (self.local_bar == LocalBar::SystemHealth).then(|| health::health_text(&system_health));
+        let dashboard =
+            (self.system_section == SystemPageSection::Dashboard).then(|| self.dashboard_view());
         let dashboard_window = self.dashboard_metric_window();
         let hardware_view = hardware_view::build_for_shell(
             &self.shell,
@@ -146,31 +132,13 @@ impl Session {
                 Some(view) => hardware_view::flatten_hardware_view(view),
                 None => t("empty.unavailable_title").to_owned(),
             },
-            SystemPageSection::Health => health::health_text(
-                self.shell
-                    .projection()
-                    .storage_health_projection()
-                    .map(|(snapshot, _)| snapshot),
-                store.sensors.as_ref(),
-                snapshot.map_or(&[], |snap| &snap.disks),
-                snapshot.and_then(|snap| snap.pressure.as_ref()),
-                units,
-            ),
-            SystemPageSection::Dashboard => {
-                dashboard_timeline
-                    .as_ref()
-                    .map_or_else(String::new, |series| {
-                        system::dashboard_text(
-                            series,
-                            store.processes.as_ref().map(|rows| rows.len()),
-                            store.alert_center.active_alerts().len(),
-                            &dashboard_window.metrics().collect::<Vec<_>>(),
-                        )
-                    })
-            }
+            SystemPageSection::Health => health::health_text(&system_health),
+            SystemPageSection::Dashboard => dashboard
+                .as_ref()
+                .map_or_else(String::new, system::DashboardView::text),
         };
         let settings = (self.local_bar == LocalBar::Settings)
-            .then(|| projections::settings_info(&self.shell, &self.config_snapshot));
+            .then(|| super::settings_axes::settings_info(&self.shell, &self.config_snapshot));
         let history = &self.shell.history;
         let chart_capacity = history.capacity();
         let lane_tail = |samples: &[f32]| latest_samples(samples, chart_capacity).to_vec();
@@ -360,6 +328,14 @@ impl Session {
         } else {
             usize::MAX
         };
+        let inventory_controls =
+            self.inventory_controls(startup.get(list_cursor), sessions.get(list_cursor));
+        let startup_status_line = startup::startup_status_line(
+            &self.shell,
+            startup.get(list_cursor),
+            &inventory_controls,
+        );
+        let inventory_empty = self.inventory_empty_label(&startup, &sessions);
         let services_empty = services.is_empty().then(|| {
             if store.services.is_none() {
                 t("status.waiting_for_snapshot")
@@ -400,6 +376,10 @@ impl Session {
             service_controls,
             snapshot_export_notice: self.snapshot_export_notice.clone(),
             startup,
+            inventory_controls,
+            inventory_sort: self.inventory_sort(),
+            startup_status_line,
+            inventory_empty,
             startup_filter: self.startup_filter.key().to_owned(),
             startup_source_notice: startup::startup_source_detail(
                 store.startup_source.as_deref().unwrap_or(&[]),
@@ -407,6 +387,10 @@ impl Session {
             startup_source_retryable: startup::startup_source_retryable(
                 store.startup_source.as_deref().unwrap_or(&[]),
             ),
+            startup_evidence: store
+                .startup_boot_evidence
+                .as_ref()
+                .map(startup::startup_evidence),
             startup_boot_lines,
             startup_boot_total_ms,
             startup_boot_segments,
@@ -416,28 +400,13 @@ impl Session {
             session_status_line: users::session_status_line(&self.shell, session_index),
             system_section: system::section_token(self.system_section).to_owned(),
             system_body,
+            system_health,
             hardware_view,
             dashboard_window: self.dashboard_window.id().to_owned(),
-            dashboard_coverage: dashboard_timeline
+            dashboard_coverage: dashboard
                 .as_ref()
-                .map_or_else(String::new, |series| {
-                    t("dashboard.coverage").replace(
-                        "{minutes}",
-                        &format!("{:.1}", series.covered_ms as f64 / 60_000.0),
-                    )
-                }),
-            dashboard_cpu_series: dashboard_timeline
-                .as_ref()
-                .map_or_else(Vec::new, |series| lane_tail(&series.cpu_percent)),
-            dashboard_memory_series: dashboard_timeline
-                .as_ref()
-                .map_or_else(Vec::new, |series| lane_tail(&series.memory_percent)),
-            dashboard_disk_series: dashboard_timeline
-                .as_ref()
-                .map_or_else(Vec::new, |series| lane_tail(&series.disk_mib_per_sec)),
-            dashboard_network_series: dashboard_timeline
-                .as_ref()
-                .map_or_else(Vec::new, |series| lane_tail(&series.network_mib_per_sec)),
+                .map_or_else(String::new, |dashboard| dashboard.coverage.clone()),
+            dashboard,
             dashboard_visible_metrics: dashboard_window
                 .metrics()
                 .map(|metric| metric.id().to_owned())
@@ -453,7 +422,7 @@ impl Session {
             about,
             history: self.application_history(units),
             settings,
-            appearance: AppearanceBinding::from_config(&self.config_snapshot),
+            appearance: AppearanceBinding::from_config(&self.config_snapshot, self.appearance),
             ui_font_size: projections::ui_font_size(&self.config_snapshot),
             density_line_height: projections::density_line_height(&self.config_snapshot),
             motion_token: self.config_snapshot.motion.clone(),
@@ -529,9 +498,9 @@ impl Session {
             run_draft: self.run_draft.clone(),
             run_error: self.run_error.clone(),
             affinity,
-            affinity_draft: self.affinity_draft.clone(),
             rows: self.process_rows(process_page, selected, units),
             process_page,
+            process_view: self.process_view(),
             selected_pid: selected.map(|item| item.pid),
             selected_summary: if self.shell.page() == AppPage::Applications && selected.is_none() {
                 None

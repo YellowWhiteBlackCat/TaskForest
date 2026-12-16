@@ -6,7 +6,10 @@ use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{ColView, MAX_ROWS, Session, borrow_session};
+use taskmanager_nsh_surface::bridge::{
+    ColView, MAX_ROWS, ProcRow, ProcessView, Session, borrow_session,
+};
+use taskmanager_nsh_surface::ui::process_tree::process_tree_switch;
 
 use super::ShellUi;
 use super::rows::proc_row;
@@ -74,6 +77,7 @@ pub(super) fn applications_table(ui: ShellUi) -> impl IntoElement {
 fn process_list(table: Table) -> impl IntoElement {
     let rows = table.ui.rows;
     let frame = table.ui.frame;
+    let model = table.ui.model;
     let list_ref = element_ref();
     let visible = stored(None::<(usize, usize)>);
     // Depend on selection, not on generation or CPU samples. A live
@@ -84,7 +88,7 @@ fn process_list(table: Table) -> impl IntoElement {
                 .iter()
                 .enumerate()
                 .find(|(_, row)| row.focused)
-                .map(|(local, row)| (local, row.index, row.anchor.map(|anchor| anchor.id())))
+                .map(|(local, row)| (local, row.index, row.mount_key()))
         })
     });
     let initial = focus.get_untracked().map_or(0, |(local, _, _)| local);
@@ -107,14 +111,15 @@ fn process_list(table: Table) -> impl IntoElement {
         move |at| proc_row(table.clone(), at),
     )
     .test_id("nsh-process-rows")
-    .element_ref(&list_ref)
-    .key_at(move |i| {
-        rows.with(|items| {
-            items
-                .get(i)
-                .map(|row| (row.pid, row.anchor.map(|anchor| anchor.id())))
-        })
+    .role(move || {
+        if model.with(|vm| vm.process_view == ProcessView::Tree) {
+            AccessibilityRole::Tree
+        } else {
+            AccessibilityRole::Table
+        }
     })
+    .element_ref(&list_ref)
+    .key_at(move |i| rows.with(|items| items.get(i).map(ProcRow::mount_key)))
     .initial_scroll_index(initial)
     .estimated_item_size(move || px(frame.get().row))
     .viewability(Viewability {
@@ -158,12 +163,29 @@ pub(super) fn page_controls(ui: ShellUi, pager: Pager) -> impl IntoElement {
     });
     let previous = ui.clone();
     let next = ui.clone();
+    let mode = ui.clone();
     scroll().horizontal().flex_shrink_0().min_w_0().child(
         view()
             .flex_row()
             .items_center()
             .gap_2()
             .min_h(move || px(frame.get().control))
+            .child(when(
+                move || pager == Pager::Processes,
+                move || {
+                    let mode = mode.clone();
+                    process_tree_switch(
+                        move || model.with(|vm| vm.process_view),
+                        move || mode.dispatch(Session::toggle_process_view),
+                    )
+                    .px_2()
+                    .py_1()
+                    .flex_shrink_0()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().secondary)
+                    .text_color(move || theme().foreground)
+                },
+            ))
             .child(
                 text(move || {
                     let page = page.get();

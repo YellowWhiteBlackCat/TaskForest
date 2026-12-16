@@ -117,3 +117,63 @@ fn every_settings_axis_toggles_or_cycles_through_the_projection() {
     session.cycle_quiet_end();
     assert_ne!(info(&session).quiet_hours, Some(quiet));
 }
+
+#[test]
+fn shared_settings_choice_writes_only_while_the_owner_panel_is_open() {
+    use crate::bridge::Session;
+    use crate::bridge::settings_axes::{SettingsAction, SettingsChoice};
+    use taskmanager_theme::{LightDark, ModePreference};
+    use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
+
+    let mut session = Session::demo();
+    session.open_settings();
+    let before = session.view_model().settings.expect("Settings");
+    let interval = REFRESH_CHOICES_MS
+        .into_iter()
+        .find(|step| *step != before.refresh_ms)
+        .expect("alternate refresh step");
+    let pick_interval = SettingsAction::Choose(SettingsChoice::Refresh(interval));
+    session.close_settings();
+    pick_interval.apply(&mut session);
+    session.open_settings();
+    assert_eq!(
+        session
+            .view_model()
+            .settings
+            .expect("Settings reopened")
+            .refresh_ms,
+        before.refresh_ms
+    );
+
+    pick_interval.apply(&mut session);
+    SettingsAction::Choose(SettingsChoice::Mode(ModePreference::Explicit(
+        LightDark::Dark,
+    )))
+    .apply(&mut session);
+    let points = CAPACITY_CHOICES
+        .into_iter()
+        .find(|steps| u32::try_from(*steps) != Ok(before.graph_data_points))
+        .expect("alternate graph step");
+    SettingsAction::Choose(SettingsChoice::Capacity(points)).apply(&mut session);
+    SettingsAction::Adjust(Session::toggle_high_contrast).apply(&mut session);
+    let current = session
+        .view_model()
+        .settings
+        .expect("republished owner settings");
+    assert_eq!(current.refresh_ms, interval);
+    assert_eq!(
+        ModePreference::from_config_token(&current.mode),
+        ModePreference::Explicit(LightDark::Dark)
+    );
+    assert_eq!(usize::try_from(current.graph_data_points), Ok(points));
+    assert_ne!(current.high_contrast, before.high_contrast);
+    SettingsAction::Choose(SettingsChoice::Refresh(u64::MAX)).apply(&mut session);
+    assert_eq!(
+        session
+            .view_model()
+            .settings
+            .expect("live settings")
+            .refresh_ms,
+        interval
+    );
+}

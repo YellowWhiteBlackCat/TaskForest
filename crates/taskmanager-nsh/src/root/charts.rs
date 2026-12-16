@@ -1,6 +1,7 @@
 //! Measured Performance workspace. The parent has already spent shell
 //! chrome. Allocate only the three slots inside this component, once.
 
+mod dashboard;
 mod mini_grid;
 mod paint;
 mod plot;
@@ -33,7 +34,7 @@ use taskmanager_ui_contract::presentation::{
 
 use super::publish;
 use super::sidebar::{device_sidebar, device_strip};
-pub(super) use mini_grid::dashboard_charts;
+pub(super) use dashboard::dashboard_plot;
 use mini_grid::{directory_usage_panel, partition_panel, smart_button};
 use plot::plot_view;
 pub(super) use window::chart_window;

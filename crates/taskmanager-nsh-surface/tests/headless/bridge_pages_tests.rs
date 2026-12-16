@@ -1,4 +1,5 @@
 use super::Session;
+use crate::bridge::InventoryColumn;
 
 #[test]
 fn startup_filter_query_and_rows_project_gpui_columns() {
@@ -35,33 +36,22 @@ fn startup_filter_query_and_rows_project_gpui_columns() {
         .iter()
         .find(|row| row.title == "SSH Agent")
         .expect("SSH Agent row binds");
-    let impact = startup_impact_text(&ssh);
-    assert!(
-        row.detail.contains(&impact),
-        "impact with evidence renders: {}",
-        row.detail
-    );
-    assert!(row.detail.contains(ssh.source.as_str()), "source renders");
-    assert!(row.detail.contains(&ssh.exec), "command renders");
-    assert!(row.enabled);
-    let needles = [
-        t("common.enabled").to_owned(),
-        impact.clone(),
-        ssh.source.as_str().to_owned(),
-        ssh.exec.clone(),
-    ];
-    let positions: Vec<usize> = needles
+    let values: Vec<_> = InventoryColumn::for_page(crate::bridge::PageKind::Startup)
         .iter()
-        .map(|needle| {
-            row.detail
-                .find(needle.as_str())
-                .unwrap_or_else(|| panic!("{needle} in detail: {}", row.detail))
-        })
+        .map(|col| col.value(row))
         .collect();
-    assert!(
-        positions.windows(2).all(|pair| pair[0] < pair[1]),
-        "GPUI column order status < impact < source < command: {positions:?}"
+    let impact = startup_impact_text(&ssh);
+    assert_eq!(
+        values,
+        [
+            t("common.enabled"),
+            "SSH Agent",
+            impact.as_str(),
+            ssh.source.as_str(),
+            ssh.exec.as_str()
+        ]
     );
+    assert!(row.enabled);
 
     session.set_startup_filter(StartupStatusFilter::Disabled);
     assert_eq!(
@@ -110,41 +100,20 @@ fn users_rows_project_gpui_six_column_census() {
         "demo sessions carry no incarnation, so no control target exists"
     );
     let first = &vm.sessions[0];
-    assert_eq!(first.title, "devuser");
-    assert!(
-        !first.detail.contains("uid"),
-        "the GPUI census has no uid column: {}",
-        first.detail
-    );
     let family = session_family_label(SessionFamilyFact::Observed(SessionFamily::Console));
-    let needles = ["2", "seat0", "tty2", family, "2026-07-29 08:41"];
-    let positions: Vec<usize> = needles
+    let values: Vec<_> = InventoryColumn::for_page(crate::bridge::PageKind::Users)
         .iter()
-        .map(|needle| {
-            first
-                .detail
-                .find(needle)
-                .unwrap_or_else(|| panic!("{needle} in detail: {}", first.detail))
-        })
+        .map(|col| col.value(first))
         .collect();
-    assert!(
-        positions.windows(2).all(|pair| pair[0] < pair[1]),
-        "GPUI column order session < seat < tty < family < logon: {positions:?}"
+    assert_eq!(
+        values,
+        ["2", "devuser", "seat0", "tty2", family, "2026-07-29 08:41"]
     );
     let second = &vm.sessions[1];
-    assert!(
-        second.detail.contains(&missing_value()),
-        "a missing seat renders the shared dash: {}",
-        second.detail
-    );
-    assert!(
-        second
-            .detail
-            .contains(session_family_label(SessionFamilyFact::Observed(
-                SessionFamily::Remote
-            ))),
-        "remote family label renders: {}",
-        second.detail
+    assert_eq!(InventoryColumn::Seat.value(second), missing_value());
+    assert_eq!(
+        InventoryColumn::Family.value(second),
+        session_family_label(SessionFamilyFact::Observed(SessionFamily::Remote))
     );
 }
 
@@ -432,19 +401,24 @@ fn users_source_notice_control_gates_and_feedback_project() {
         notice.contains(control_error_detail(FailureKind::PermissionDenied)),
         "typed failure detail renders:\n{notice}"
     );
-    assert!(
-        vm.sessions[0]
-            .detail
-            .contains(session_family_label(SessionFamilyFact::Unobserved)),
-        "unobserved family keeps its availability label: {}",
-        vm.sessions[0].detail
+    assert_eq!(
+        InventoryColumn::Family.value(&vm.sessions[0]),
+        session_family_label(SessionFamilyFact::Unobserved)
     );
     assert_eq!(
         vm.session_status_line,
-        format!("{} 7", t("hint.selected_session")),
-        "a unique identified cursor session is the hint target"
+        format!("{} 7", t("hint.selected_session"))
     );
-
+    session.request_session_control(SessionControlAction::Disconnect);
+    assert!(session.shell.pending_confirmation().is_none());
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::SessionsSource(Some(vec![SourceStatus {
+            provider: ProviderId::borrowed("linux.sessions.logind"),
+            outcome: SourceOutcome::Available,
+            item_count: 1,
+        }])),
+    );
     session.request_session_control(SessionControlAction::Disconnect);
     assert_eq!(
         session.shell.confirmation_kind(),

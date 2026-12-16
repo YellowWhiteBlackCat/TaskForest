@@ -6,24 +6,22 @@
 use crate::theme_binding::AppearanceBinding;
 
 use taskforest_core::core::alerts::Alert;
+use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_app_host::HistoryFrontendRuntime;
-use taskmanager_application::ProcessAffinityReady;
 use taskmanager_application::diagnostics::DiagnosticBundleUiState;
 use taskmanager_application::first_run::{FirstRunPhase, FirstRunUiState};
-use taskmanager_application::i18n::{current_language, t};
+use taskmanager_application::i18n::t;
 
 use taskmanager_assets::product::{LICENSE_SPDX, NAME, NSH_NAME, REPOSITORY_URL};
-use taskmanager_shell::ShellApp;
 use taskmanager_shell::command_help;
 use taskmanager_shell::presentation::diagnostics::{
     diagnostic_failure_message, diagnostic_redaction_summary,
 };
 use taskmanager_shell::presentation::first_run::first_run_failure_key;
 use taskmanager_shell::presentation::observed_precise_percentage;
-use taskmanager_shell::presentation::privilege_center::PrivilegeCenterInputs;
 use taskmanager_shell::presentation::smart::self_test_supported;
 use zhuge_ui_core::value::interval_fraction;
 
@@ -81,6 +79,7 @@ pub(super) fn alerts_data(alerts: &[Alert]) -> Vec<ListRow> {
         .iter()
         .take(MAX_ROWS)
         .map(|alert| ListRow {
+            inventory_facts: None,
             service_status: None,
             anchor: None,
             key: format!("{}-{}", alert.target, alert.active_since_ms),
@@ -103,6 +102,7 @@ pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
         .iter()
         .take(MAX_ROWS)
         .map(|disk| ListRow {
+            inventory_facts: None,
             service_status: None,
             anchor: None,
             key: disk.name.clone(),
@@ -154,117 +154,6 @@ pub(super) fn help_text() -> String {
     out
 }
 
-/// Settings surface state projected from the owner configuration
-/// snapshot (language / skin / refresh cadence / history recording).
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingsInfo {
-    pub language: String,
-    pub skin: String,
-    pub refresh_ms: u64,
-    pub history_persistence: bool,
-    pub ui_font: String,
-    pub mono_font: String,
-    pub ui_size: String,
-    pub density: String,
-    pub motion: String,
-    pub text_rendering: String,
-    pub mode: String,
-    pub high_contrast: bool,
-    pub window_decorations: String,
-    pub startup_page: String,
-    pub gray_zero_values: bool,
-    pub notify_enabled: bool,
-    pub quiet_hours: Option<(u16, u16)>,
-    pub show_cpu: bool,
-    pub show_memory: bool,
-    pub show_disks: bool,
-    pub show_network: bool,
-    pub show_gpus: bool,
-    pub show_network_wired: bool,
-    pub show_network_wireless: bool,
-    pub show_network_vpn: bool,
-    pub show_network_virtual: bool,
-    pub show_network_other: bool,
-    pub graph_data_points: u32,
-    pub sliding_graphs: bool,
-    pub network_dynamic_scaling: bool,
-    pub mem_use_bytes: bool,
-    pub mem_use_base2: bool,
-    pub drive_use_bytes: bool,
-    pub drive_use_base2: bool,
-    pub network_use_bytes: bool,
-    pub network_use_base2: bool,
-    pub privileges: Vec<PrivilegeRowView>,
-}
-
-/// One permission-center row as the settings bar renders it: owner
-/// label/state copy keys plus whether an Authorize action is offered.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PrivilegeRowView {
-    pub label_key: &'static str,
-    pub state_key: &'static str,
-    pub actionable: bool,
-}
-
-/// Settings surface projection from the shell + owner config snapshot.
-pub(super) fn settings_info(
-    shell: &ShellApp,
-    config: &taskforest_core::config::Config,
-) -> SettingsInfo {
-    SettingsInfo {
-        language: current_language().code().to_owned(),
-        skin: config.skin.clone(),
-        refresh_ms: config.refresh_ms,
-        history_persistence: config.history_persistence,
-        ui_font: config.ui_font.clone(),
-        mono_font: config.mono_font.clone(),
-        ui_size: config.ui_size.clone(),
-        density: config.density.clone(),
-        motion: config.motion.clone(),
-        text_rendering: config.text_rendering.clone(),
-        mode: config.mode.clone(),
-        high_contrast: config.hc,
-        window_decorations: config.window_decorations.clone(),
-        startup_page: config.startup_page.clone(),
-        gray_zero_values: config.gray_zero_values,
-        notify_enabled: shell.projection().alert_center.policy().enabled,
-        quiet_hours: shell
-            .projection()
-            .alert_center
-            .policy()
-            .quiet_hours
-            .map(|hours| (hours.start_minutes, hours.end_minutes)),
-        show_cpu: config.show_cpu,
-        show_memory: config.show_memory,
-        show_disks: config.show_disks,
-        show_network: config.show_network,
-        show_gpus: config.show_gpus,
-        show_network_wired: config.show_network_wired,
-        show_network_wireless: config.show_network_wireless,
-        show_network_vpn: config.show_network_vpn,
-        show_network_virtual: config.show_network_virtual,
-        show_network_other: config.show_network_other,
-        graph_data_points: config.graph_data_points,
-        sliding_graphs: config.sliding_graphs,
-        network_dynamic_scaling: config.network_dynamic_scaling,
-        mem_use_bytes: config.memory_use_bytes,
-        mem_use_base2: config.memory_use_base2,
-        drive_use_bytes: config.drive_use_bytes,
-        drive_use_base2: config.drive_use_base2,
-        network_use_bytes: config.network_use_bytes,
-        network_use_base2: config.network_use_base2,
-        privileges: PrivilegeCenterInputs::from_shell(shell)
-            .rows()
-            .into_iter()
-            .map(|row| PrivilegeRowView {
-                label_key: row.label_key,
-                state_key: row.state.label_key(),
-                actionable: row.action.is_some(),
-            })
-            .collect(),
-    }
-}
-
 /// Fold the diagnostic-bundle UI state into root bar text.
 pub(super) fn diagnostic_text(state: Option<&DiagnosticBundleUiState>) -> String {
     match state {
@@ -291,22 +180,6 @@ pub(super) fn diagnostic_text(state: Option<&DiagnosticBundleUiState>) -> String
         Some(DiagnosticBundleUiState::Failed(error)) => diagnostic_failure_message(error),
         None => t("diagnostics.failed").to_owned(),
     }
-}
-
-/// Fold one ready affinity state into editor text.
-pub(super) fn affinity_text(ready: &ProcessAffinityReady) -> String {
-    format!(
-        "{} (PID {})\n{}: {}",
-        ready.target.name,
-        ready.target.pid,
-        t("proc.affinity_mask"),
-        ready
-            .cpus
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(","),
-    )
 }
 
 /// Fold the first-run controller state into bar text.
@@ -349,6 +222,7 @@ pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
         .iter()
         .take(MAX_ROWS)
         .map(|gpu| ListRow {
+            inventory_facts: None,
             service_status: None,
             anchor: None,
             key: gpu.device_id.clone(),
@@ -367,6 +241,7 @@ pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
         })
         .collect();
     rows.extend(snapshot.networks.iter().take(MAX_ROWS).map(|net| ListRow {
+        inventory_facts: None,
         service_status: None,
         anchor: None,
         key: net.device_id.to_string(),
@@ -402,6 +277,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         page: super::PageKind::Applications,
         rows: Vec::new(),
         process_page: Default::default(),
+        process_view: Default::default(),
         services: Vec::new(),
         service_filter: "all".to_owned(),
         services_source: None,
@@ -410,9 +286,14 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         service_controls: Default::default(),
         snapshot_export_notice: None,
         startup: Vec::new(),
+        inventory_controls: Default::default(),
+        inventory_sort: None,
+        startup_status_line: String::new(),
+        inventory_empty: None,
         startup_filter: "all".to_owned(),
         startup_source_notice: None,
         startup_source_retryable: false,
+        startup_evidence: None,
         startup_boot_lines: Vec::new(),
         startup_boot_total_ms: None,
         startup_boot_segments: Vec::new(),
@@ -422,13 +303,11 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         session_status_line: String::new(),
         system_section: "dashboard".to_owned(),
         system_body: String::new(),
+        dashboard: None,
+        system_health: Vec::new(),
         hardware_view: None,
         dashboard_window: "history-15m".to_owned(),
         dashboard_coverage: String::new(),
-        dashboard_cpu_series: Vec::new(),
-        dashboard_memory_series: Vec::new(),
-        dashboard_disk_series: Vec::new(),
-        dashboard_network_series: Vec::new(),
         dashboard_visible_metrics: Vec::new(),
         dashboard_can_page_previous: false,
         dashboard_can_page_next: false,
@@ -445,7 +324,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
             0,
         ),
         settings: None,
-        appearance: AppearanceBinding::from_config(&defaults),
+        appearance: AppearanceBinding::from_config(&defaults, DesktopAppearance::default()),
         ui_font_size: 16.0,
         density_line_height: 1.4,
         motion_token: String::new(),
@@ -492,7 +371,6 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         run_draft: String::new(),
         run_error: None,
         affinity: None,
-        affinity_draft: String::new(),
         chart_dialog: None,
         gpu_metric: None,
         gpu_series: Vec::new(),

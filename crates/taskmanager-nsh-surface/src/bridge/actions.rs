@@ -13,8 +13,6 @@ use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
 use taskforest_core::core::failure::FailureKind;
-#[cfg(target_os = "linux")]
-use taskforest_core::core::process::ProcessSignal;
 use taskforest_core::core::process::{FrozenProcessIdentity, ProcessBatchAction, ProcessLiveKey};
 use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
@@ -43,8 +41,6 @@ use crate::theme_binding::{font_availability, next_font_choice};
 use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
 use taskmanager_application::PlatformEffect;
 use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
-#[cfg(target_os = "linux")]
-use taskmanager_shell::ProcessControlAvailability;
 use taskmanager_shell::ProcessStatusFilter;
 use taskmanager_shell::presentation::search_url_for;
 use taskmanager_shell::presentation::smart::smart_section_visible;
@@ -86,7 +82,7 @@ impl Session {
     pub fn toggle_service_log_follow(&mut self) {
         if self.log_controls_ready()
             && self
-                .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
                 .is_none()
         {
             self.shell.toggle_service_log_follow();
@@ -196,7 +192,7 @@ impl Session {
     pub fn poll_service_log_follow(&mut self) {
         if !self.log_controls_ready()
             || self
-                .service_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
                 .is_some()
         {
             return;
@@ -344,7 +340,7 @@ impl Session {
         if !self.show_bar(LocalBar::Affinity) {
             return;
         }
-        self.affinity_draft.clear();
+        self.affinity_draft = None;
         let effect = self.shell.request_process_affinity();
         self.queue(effect);
     }
@@ -352,12 +348,8 @@ impl Session {
     /// Close the affinity editor and its shell request session.
     pub fn close_affinity(&mut self) {
         self.shell.close_process_affinity();
+        self.affinity_draft = None;
         self.close_bar(LocalBar::Affinity);
-    }
-
-    /// Store the affinity draft (`"0,2,4"`) from its text widget.
-    pub fn set_affinity_draft(&mut self, text: &str) {
-        self.affinity_draft = text.to_owned();
     }
 
     /// Fold pending owner-configuration publications into runtime
@@ -445,10 +437,7 @@ impl Session {
             .copied()
             .find(|language| *language != current)
             .unwrap_or(Language::En);
-        set_language(next);
-        self.mutate_config(|config| {
-            config.language = Some(next.code().to_owned());
-        });
+        self.set_settings_language(next);
     }
 
     /// Flip continuous history recording and persist the preference.
@@ -467,7 +456,7 @@ impl Session {
             .position(|skin| *skin == current)
             .unwrap_or(0);
         let next = Skin::ALL[(index + 1) % Skin::ALL.len()];
-        self.mutate_config(|config| config.skin = next.config_token().to_owned());
+        self.set_settings_skin(next);
     }
 
     /// Open the diagnostic-bundle review bar with a freshly prepared
@@ -599,12 +588,6 @@ impl Session {
 
     /// Frozen exact identity of the selected row (menu-action target
     /// authority; `None` without a validated start token).
-    #[cfg(target_os = "linux")]
-    fn selected_frozen_process(&self) -> Option<FrozenProcessIdentity> {
-        self.focused_process()
-            .and_then(FrozenProcessIdentity::from_process)
-    }
-
     /// Reveal the selected process's executable location through the
     /// shared effect lane (GPUI `request_reveal_process` parity).
     pub fn request_reveal_selected(&mut self) {
@@ -642,26 +625,6 @@ impl Session {
             url: search_url_for(&item.name),
         };
         self.queue(Some(PlatformEffect::OpenUrl(request)));
-    }
-
-    /// Send a signal to the selected process (GPUI Linux signal group
-    /// parity): capability-gated, exact frozen target, no fabricated
-    /// submission when the lane is unavailable.
-    #[cfg(target_os = "linux")]
-    pub fn request_process_signal(&mut self, signal: ProcessSignal) {
-        self.proc_action_feedback = None;
-        // Same capability gate GPUI's menu applies, read through the
-        // composed availability projection (single authority).
-        if matches!(
-            self.shell.process_control_availability(),
-            ProcessControlAvailability::CapabilityUnavailable { .. }
-        ) {
-            return;
-        }
-        let Some(target) = self.selected_frozen_process() else {
-            return;
-        };
-        self.queue(Some(PlatformEffect::ProcessSignal { target, signal }));
     }
 
     /// Apply the GPUI header policy without carrying a second sort state.
@@ -742,14 +705,7 @@ impl Session {
         };
         let current = FontChoice::from_config_token(&token, role, availability);
         let next = next_font_choice(current, availability);
-        let persisted = next.config_token(role).to_owned();
-        self.mutate_config(|config| {
-            if ui_role {
-                config.ui_font = persisted;
-            } else {
-                config.mono_font = persisted;
-            }
-        });
+        self.set_settings_font(role, next);
     }
 
     /// Advance the text-rendering axis (platform default → subpixel →
@@ -775,7 +731,7 @@ impl Session {
     pub fn cycle_ui_size(&mut self) {
         let current = UiSize::from_config_token(&self.config_snapshot.ui_size);
         let next = next_in(&UiSize::ALL, current);
-        self.mutate_config(|config| config.ui_size = next.config_token().to_owned());
+        self.set_settings_size(next);
     }
 
     /// Advance the row-density axis and persist its token.
@@ -783,7 +739,7 @@ impl Session {
         let current = RowDensity::from_config_token(&self.config_snapshot.density)
             .unwrap_or(RowDensity::Comfortable);
         let next = next_in(&RowDensity::ALL, current);
-        self.mutate_config(|config| config.density = next.config_token().to_owned());
+        self.set_settings_density(next);
     }
 
     /// Advance the motion-preference axis and persist its token.
