@@ -140,6 +140,7 @@ pub(super) fn alerts_bar(
                                 publish(&press_session, views_model, views_rows, views_search);
                             }
                         })
+                        .test_id("nsh-open-saved-views")
                         .child(text(t("saved_views.title")).text_color(move || theme().foreground)),
                 )
                 .child(

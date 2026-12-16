@@ -16,6 +16,9 @@ use crate::ui::process_tree::{process_tree_name, process_tree_prefix};
 impl Frame {
     pub(super) fn processes(&mut self, model: &ViewModel) {
         if model.rows.is_empty() {
+            if let Some(feedback) = &model.proc_action_feedback {
+                self.line(feedback);
+            }
             self.line(if model.status == SessionStatus::Waiting {
                 t("status.waiting_for_snapshot")
             } else if !model.search_query.is_empty() || model.proc_status_filter != "all" {
@@ -107,9 +110,12 @@ impl<'a> Table<'a> {
         let mut candidates: Vec<_> = model
             .columns
             .iter()
-            .filter(|col| col.token != NAME_TOKEN)
+            .enumerate()
+            .filter(|(_, col)| col.token != NAME_TOKEN)
             .collect();
-        candidates.sort_by_key(|col| match col.token {
+        // Admit useful whole columns first, independently of paint order.
+        // A narrow terminal still reserves identity and hot readouts.
+        candidates.sort_by_key(|(_, col)| match col.token {
             "PID" => 0,
             CPU_TOKEN => 1,
             "Memory" => 2,
@@ -118,20 +124,24 @@ impl<'a> Table<'a> {
             _ => 5,
         });
         let mut columns = Vec::new();
-        for col in candidates {
+        for (index, col) in candidates {
             let cells = model
                 .rows
                 .iter()
                 .map(|row| one_line(cell(row, col.token)).width());
             let largest = cells.fold(t(col.label_key).width(), usize::max);
             if reserve + largest + 2 <= available {
-                columns.push((col, largest));
+                columns.push((index, col, largest));
                 available -= largest + 2;
             }
         }
+        columns.sort_by_key(|(index, _, _)| *index);
         Self {
             name_width: available.min(longest.max(10)),
-            columns,
+            columns: columns
+                .into_iter()
+                .map(|(_, col, width)| (col, width))
+                .collect(),
         }
     }
 

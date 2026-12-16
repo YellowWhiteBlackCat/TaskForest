@@ -1,6 +1,6 @@
 //! Identity-safe session and startup control seams for [`ShellApp`].
 
-use super::ShellApp;
+use super::{ShellApp, StartupControlTarget};
 use crate::presentation::smart::self_test_supported;
 use taskforest_core::core::session::{SessionControlAction, SessionIdentity, SessionItem};
 use taskforest_core::core::startup::StartupEntry;
@@ -122,6 +122,11 @@ impl ShellApp {
         enabled: bool,
     ) -> Option<PlatformEffect> {
         let request_id = self.data.startup_control_requests.begin();
+        self.data.startup_control_target = Some(StartupControlTarget {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            enabled,
+        });
         self.arm_confirmation(PendingConfirmation::StartupControl(StartupControlRequest {
             request_id,
             entry,

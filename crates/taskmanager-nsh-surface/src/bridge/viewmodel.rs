@@ -14,7 +14,6 @@ use taskmanager_application::system_timeline::TimelineStatistic;
 use taskmanager_shell::presentation::system_information::groups;
 use taskmanager_shell::presentation::trend::{self, TrendSeries};
 use taskmanager_shell::presentation::{latest_samples, uninterruptible_process_summary};
-use taskmanager_shell::saved_views::feedback_text;
 
 use crate::theme_binding::AppearanceBinding;
 
@@ -27,8 +26,8 @@ use super::properties::unit_prefs;
 use super::service_details::catalog;
 use super::{LocalBar, MAX_ROWS, PageKind, Session, SessionStatus, ViewModel};
 use super::{
-    alert_rules, cells, columns, devices, hardware_view, health, projections, saved_views, series,
-    startup, system, users,
+    alert_rules, cells, columns, devices, hardware_view, health, projections, series, startup,
+    system, users,
 };
 use crate::bridge::captions;
 
@@ -325,6 +324,8 @@ impl Session {
             startup.get(list_cursor),
             &inventory_controls,
         );
+        let session_status_line =
+            users::session_status_line(&self.shell, session_index, &inventory_controls);
         let inventory_empty = self.inventory_empty_label(&startup, &sessions);
         let services_empty = services.is_empty().then(|| {
             if store.services.is_none() {
@@ -387,7 +388,7 @@ impl Session {
             sessions,
             sessions_source_notice,
             sessions_source_retryable,
-            session_status_line: users::session_status_line(&self.shell, session_index),
+            session_status_line,
             system_section: system::section_token(self.system_section).to_owned(),
             system_body,
             system_health,
@@ -462,10 +463,7 @@ impl Session {
             event_center: (self.local_bar == LocalBar::Events)
                 .then(|| self.event_document(alert_events_unread)),
             alert_events_unread,
-            saved_views: (self.local_bar == LocalBar::SavedViews)
-                .then(|| saved_views::saved_view_rows(&self.saved_views)),
-            saved_view_transfer_feedback: self.saved_view_transfer_feedback.map(feedback_text),
-            saved_view_notice: self.saved_view_notice.clone(),
+            saved_views: self.saved_views_document(),
             disk_rows,
             device_rows,
             sort_text: columns::sort_text(self.shell.process_sort),
@@ -493,7 +491,14 @@ impl Session {
             search_query: self.page_query().to_owned(),
             search_active: self.shell.search_active(),
             proc_status_filter: self.shell.process_status_filter.key().to_owned(),
-            proc_action_feedback: self.proc_action_feedback.clone(),
+            proc_action_feedback: if self.shell.page() == AppPage::Applications {
+                self.shell
+                    .process_control_notice()
+                    .map(|notice| notice.text().to_owned())
+                    .or_else(|| self.proc_action_feedback.clone())
+            } else {
+                None
+            },
             selected_detail: selected.map(|item| cells::selected_detail_text(item, units)),
             cpu_spark: sparkline(&timeline.cpu_percent),
             mem_spark: sparkline(&timeline.memory_percent),

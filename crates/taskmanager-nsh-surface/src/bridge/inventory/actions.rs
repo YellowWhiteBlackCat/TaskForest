@@ -7,12 +7,13 @@ use taskforest_core::core::session::SessionControlAction;
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::startup::{StartupControlPolicy, StartupEntry};
 use taskmanager_application::i18n::{
-    control_error_detail, session_control_action_label, startup_action_label,
+    control_error_detail, control_outcome_text, session_control_action_label, startup_action_label,
     startup_control_policy_label, t,
 };
 use taskmanager_shell::{InventoryRowAnchor, InventoryRowDomain};
 
 use super::super::{ListRow, PageKind, Session, startup, users};
+use crate::text::one_line;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InventoryAction {
@@ -72,12 +73,21 @@ pub struct InventoryControls {
     pub target: Option<InventoryRowAnchor>,
     pub actions: Vec<InventoryActionItem>,
     pub blocked: Option<InventoryControlBlock>,
+    /// Only the current page's correlated control receipt.
+    pub feedback: Option<String>,
 }
 
 impl InventoryControls {
     #[must_use]
     pub fn notice(&self) -> Option<&'static str> {
         self.blocked.map(InventoryControlBlock::label)
+    }
+
+    /// Agreed order at both hosts: the actual action receipt precedes any
+    /// explanation of why a new action cannot be taken right now.
+    #[must_use]
+    pub fn receipt_or_notice(&self) -> Option<&str> {
+        self.feedback.as_deref().or_else(|| self.notice())
     }
 }
 
@@ -202,10 +212,27 @@ impl Session {
                     },
             })
             .collect();
+        let feedback = if page == PageKind::Startup {
+            self.shell.startup_control_feedback().map(|outcome| {
+                control_outcome_text(
+                    startup_action_label(outcome.enabled),
+                    &one_line(&outcome.target_name),
+                    false,
+                    outcome.result,
+                )
+            })
+        } else {
+            self.shell
+                .projection()
+                .session_control_feedback
+                .as_ref()
+                .map(users::session_feedback_text)
+        };
         InventoryControls {
             target,
             actions,
             blocked,
+            feedback,
         }
     }
 

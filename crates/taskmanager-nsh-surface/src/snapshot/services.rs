@@ -12,15 +12,22 @@ impl Frame {
     pub(super) fn services(&mut self, model: &ViewModel) {
         let rows = &model.services;
         let reserve = if rows.is_empty() { 0 } else { 2 };
+        let feedback = model.service_controls.feedback.as_deref();
+        let source_reserve = reserve + usize::from(feedback.is_some());
         if let Some(source) = &model.services_source
-            && self.remaining() > reserve
+            && self.remaining() > source_reserve
         {
             self.line(source.title);
             for detail in &source.details {
-                service_notice(self, detail, reserve);
+                service_notice(self, detail, source_reserve);
             }
         }
         if let Some(empty) = model.services_empty {
+            if let Some(feedback) = feedback {
+                let empty_reserve =
+                    usize::from(model.services_source.is_none() && self.remaining() > 1);
+                service_notice(self, feedback, empty_reserve);
+            }
             if model.services_source.is_none() {
                 self.line(empty);
             }

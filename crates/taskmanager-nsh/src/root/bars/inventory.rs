@@ -29,8 +29,9 @@ pub(in crate::root) fn inventory_toolbar(ui: ShellUi, page: PageKind) -> impl In
                         vm.startup_status_line.clone()
                     } else {
                         vm.inventory_controls
-                            .notice()
-                            .map_or_else(|| vm.session_status_line.clone(), str::to_owned)
+                            .receipt_or_notice()
+                            .unwrap_or(&vm.session_status_line)
+                            .to_owned()
                     }
                 })
             })

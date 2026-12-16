@@ -235,6 +235,9 @@ impl Session {
             && !self.shell.help_open()
             && !self.shell.suggestions_open();
         let table = content && old_page == AppPage::Applications;
+        if table && key == "s" && modifiers == Modifiers::NONE {
+            return self.cycle_visible_process_sort();
+        }
         if table && shift && !ctrl && !alt && !platform {
             let delta = match key {
                 "ArrowUp" => -1,

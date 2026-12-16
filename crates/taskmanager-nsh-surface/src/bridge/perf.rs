@@ -66,17 +66,19 @@ pub(crate) mod dynamic;
 mod gpu;
 pub(crate) mod memory;
 mod network;
+mod partition;
 pub(super) mod smart;
 
 pub(super) use self::cpu::cpu_detail;
 pub use self::disk::UsageEntryView;
 pub(super) use self::disk::disk_detail;
-pub(super) use self::disk::{directory_usage_controls, directory_usage_lines, partition_lines};
+pub(super) use self::disk::{directory_usage_controls, directory_usage_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
 pub(super) use self::gpu::gpu_detail;
 pub(super) use self::memory::memory_detail;
 pub(super) use self::network::network_detail;
 pub(super) use self::network::network_link_speed_graph_max;
+pub(super) use self::partition::{filesystem_space_text, partition_lines};
 
 /// Project the detail page for `selected` (default CPU).
 #[must_use]

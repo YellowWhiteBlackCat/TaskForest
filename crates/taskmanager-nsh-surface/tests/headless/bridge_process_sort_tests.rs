@@ -3,11 +3,16 @@
 //! disposable repository path. No platform runtime or user config is opened.
 
 use super::*;
+use crate::bridge::SavedViewsAction;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use taskforest_core::config::ProcessViewPresetConfig;
+use taskforest_core::config::{ColumnWidthConfig, ProcessViewPresetConfig};
+use taskmanager_ui_contract::COLUMN_WIDTH_MAX;
+
+use crate::bridge::ColumnPickerAction;
+use crate::bridge::columns::ColumnMove;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{
     AppAction, ConfigBootstrap, ConfigCoordinator, ConfigDrain, ConfigStore, ConfigStoreErrorKind,
@@ -104,9 +109,14 @@ fn persisted_sort_tracks_desktop_header_and_terminal_keys_through_restart() {
         (SortCol::Name, SortDir::Asc),
     );
 
+    let header = session.columns();
+    let current = header
+        .iter()
+        .position(|column| column.token == "Name")
+        .expect("Name");
+    let next = sort_from_token(header[current + 1].token).expect("next painted sort column");
     session.handle_key("s", false, false, false, false);
     commit(&mut session);
-    let next = SortCol::Name.next();
     assert_eq!(session.shell.process_sort, (next, SortDir::Asc));
     check_sort(
         &store.load().expect("keyboard column persisted"),
@@ -205,11 +215,12 @@ fn applying_one_preset_publishes_columns_sort_and_remembered_page_together() {
         .view_model()
         .saved_views
         .expect("preset list")
-        .into_iter()
+        .rows
+        .iter()
         .find(|row| row.title == "Memory review")
         .expect("loaded preset")
         .id;
-    session.apply_saved_view(id);
+    session.saved_views_action(SavedViewsAction::Apply(id));
     observer.synchronize(WAIT).expect("preset config committed");
     let ConfigDrain::Publications(publications) = observer.drain() else {
         panic!("expected a single config publication");
@@ -230,7 +241,7 @@ fn applying_one_preset_publishes_columns_sort_and_remembered_page_together() {
     assert!(session.view_model().saved_views.is_none());
 
     // A stale apply after closing the inspector can't cause a second write.
-    session.apply_saved_view(id);
+    session.saved_views_action(SavedViewsAction::Apply(id));
     observer
         .synchronize(WAIT)
         .expect("no hidden config command");
@@ -329,7 +340,7 @@ fn a_flat_sort_publication_or_preset_never_promotes_the_new_first_process() {
 
     session.focus_demo_leaf(4201);
     session.open_saved_views();
-    session.apply_saved_view(3);
+    session.saved_views_action(SavedViewsAction::Apply(3));
     assert_eq!(session.shell.process_sort, (SortCol::Memory, SortDir::Desc));
     assert_eq!(session.process_view(), ProcessView::Flat);
     assert!(session.view_model().selected_pid.is_none());
@@ -390,4 +401,107 @@ fn the_config_owner_can_reject_a_queued_edit_without_a_saved_state() {
         )
     );
     assert!(blocker.is_file());
+}
+
+#[test]
+fn stored_column_layout_keeps_old_width_tokens_and_survives_a_non_owner_edit_and_restart() {
+    let scratch = Scratch::new();
+    let path = scratch.config();
+    let store = ConfigStore::new(&path);
+    let legacy = Config {
+        last_page: "apps".to_owned(),
+        process_sort_col: "User".to_owned(),
+        process_sort_asc: true,
+        process_hidden_columns: vec!["Threads".to_owned()],
+        process_hidden_columns_configured: true,
+        process_col_widths: [
+            ("Name", 201.0),
+            ("User", 3.0),
+            ("User", 151.0),
+            ("User", 199.0),
+            ("PID", 6000.0),
+        ]
+        .into_iter()
+        .map(|(column, width)| ColumnWidthConfig {
+            column: column.to_owned(),
+            width,
+        })
+        .collect(),
+        ..Config::default()
+    };
+    store.save(&legacy).expect("old config");
+    let legacy_json = fs::read_to_string(&path).expect("saved config");
+    assert!(!legacy_json.contains("process_column_order"));
+
+    let (owner, mut session) = open(&path);
+    let name_width = session.col_width("Name");
+    assert_ne!(
+        name_width, 201.0,
+        "the old Name width cannot escape the fixed policy"
+    );
+    assert_eq!(
+        session.col_width("User"),
+        151.0,
+        "first legal legacy width wins"
+    );
+    assert_eq!(session.col_width("PID"), COLUMN_WIDTH_MAX);
+    session.open_columns();
+    session.column_picker_action(ColumnPickerAction::Move {
+        token: "User",
+        direction: ColumnMove::Later,
+        neighbor: "Threads",
+    });
+    commit(&mut session);
+
+    let mut non_owner = owner.client();
+    let ConfigBootstrap::Published(current) = non_owner.wait_for_initial(WAIT) else {
+        panic!("non-owner loaded the same config");
+    };
+    assert_eq!(
+        &current.snapshot().process_column_order[..2],
+        ["Threads", "User"]
+    );
+    // GPUI's config projection does not consume this axis and uses the
+    // default for fields it leaves out. Apply that through the real owner
+    // from a base that already contains the newly saved order.
+    let gray_zero_values = !legacy.gray_zero_values;
+    non_owner
+        .try_submit(Config {
+            process_column_order: Vec::new(),
+            gray_zero_values,
+            ..(**current.snapshot()).clone()
+        })
+        .expect("queue a non-owner preference edit");
+    commit(&mut session);
+    let persisted = store.load().expect("merged config");
+    assert_eq!(&persisted.process_column_order[..2], ["Threads", "User"]);
+    assert!(persisted.gray_zero_values == gray_zero_values);
+    assert_eq!(persisted.process_col_widths, legacy.process_col_widths);
+    check_sort(&persisted, (SortCol::User, SortDir::Asc));
+    drop(non_owner);
+    drop(session);
+    drop(owner);
+
+    let (_reopened_owner, mut reopened) = open(&path);
+    assert_eq!(reopened.col_width("Name"), name_width);
+    assert_eq!(reopened.col_width("User"), 151.0);
+    assert!(
+        !reopened
+            .columns()
+            .iter()
+            .any(|column| column.token == "Threads")
+    );
+    reopened.open_columns();
+    reopened.column_picker_action(ColumnPickerAction::SetVisible {
+        token: "Threads",
+        visible: true,
+    });
+    let columns = reopened.columns();
+    let at = |token| {
+        columns
+            .iter()
+            .position(|column| column.token == token)
+            .expect("column")
+    };
+    assert!(at("Threads") < at("User"));
 }

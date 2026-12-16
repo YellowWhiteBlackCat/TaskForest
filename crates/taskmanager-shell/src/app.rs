@@ -8,6 +8,7 @@ use taskforest_contract::{
     CapabilityDescriptor, CapabilityId, CapabilitySnapshot, CapabilityStatus, RequestId,
 };
 use taskforest_core::core::source::SourceStatus;
+use taskforest_core::core::startup::StartupEntryId;
 use taskforest_core::{
     ContainerRollup, DirectoryUsageSnapshot, FrozenProcessIdentity, HardwareInfo,
     NpuInventorySnapshot, PowerSupplySnapshot, ProcessBatchAction, ProcessBatchIntent, ProcessItem,
@@ -119,6 +120,13 @@ pub const PAGE_STEP: usize = 10;
 pub struct DynamicDeviceProjectionStamp {
     pub sequence: u64,
     pub observed_at_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+struct StartupControlTarget {
+    id: StartupEntryId,
+    name: String,
+    enabled: bool,
 }
 
 /// Renderer-neutral system data projection shared by every frontend
@@ -271,6 +279,8 @@ pub struct SystemProjectionStore {
     pub session_control_feedback: Option<SessionControlOutcome>,
     /// Latest-wins correlation for renderer-neutral startup-entry actions.
     pub startup_control_requests: LatestControlRequest,
+    /// The target for the composed shell's existing pending request id.
+    startup_control_target: Option<StartupControlTarget>,
     /// Latest-wins correlation for renderer-neutral service-control actions,
     /// including exact target authority for accepted outcomes.
     pub service_control_requests: LatestServiceControlRequest,

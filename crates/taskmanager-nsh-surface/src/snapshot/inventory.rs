@@ -21,14 +21,18 @@ impl Frame {
                 model.sessions_source_notice.as_deref(),
                 model
                     .inventory_controls
-                    .notice()
+                    .receipt_or_notice()
                     .unwrap_or(&model.session_status_line),
             ),
             _ => return,
         };
         let reserve = if rows.is_empty() { 0 } else { 2 };
+        let feedback = model.inventory_controls.feedback.as_deref();
         if let Some(notice) = notice {
-            let budget = self.remaining().saturating_sub(reserve).min(3);
+            let budget = self
+                .remaining()
+                .saturating_sub(reserve + usize::from(feedback.is_some()))
+                .min(3);
             let width = self.width;
             for line in notice
                 .lines()
@@ -39,6 +43,9 @@ impl Frame {
             }
         }
         if let Some(empty) = &model.inventory_empty {
+            if let Some(feedback) = feedback {
+                self.line(feedback);
+            }
             if notice.is_none() {
                 self.line(empty);
             }

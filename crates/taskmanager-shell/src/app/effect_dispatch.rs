@@ -9,7 +9,9 @@ use taskforest_core::core::services::{ServiceLogErrorKind, ServiceLogFailure};
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::{
     DesktopAppearanceRequest, PlatformClient, PlatformEffect, PlatformEventBatch,
-    ProcessControlRequest, ServiceControlRequest, SessionControlRequest, ShellUiActionIntent,
+    ProcessControlRequest, ServiceControlOutcome, ServiceControlRequest, ServiceControlTarget,
+    SessionControlOutcome, SessionControlRequest, SessionControlTarget, ShellUiActionIntent,
+    StartupControlOutcome, StartupControlRequest,
 };
 use taskmanager_application::{
     SmartControlRequest, request_submission_failure, service_submission_failure,
@@ -51,16 +53,109 @@ impl SubmissionState {
         app: &mut ShellApp,
         effect: &PlatformEffect,
         accepted: Vec<RequestId>,
+        announce_success: bool,
     ) -> Result<Vec<RequestId>, SubmissionErrorKind> {
         match self {
             Self::NoSubmission => Ok(accepted),
             Self::Rejected(kind) => Err(kind),
             Self::Accepted => {
-                app.report_effect_queued(effect);
+                if announce_success {
+                    app.report_effect_queued(effect);
+                }
                 Ok(accepted)
             }
         }
     }
+}
+
+fn submit_service_control(
+    app: &mut ShellApp,
+    platform: &mut PlatformClient,
+    target: &ServiceControlTarget,
+    now_ms: u64,
+) -> Result<RequestId, SubmissionError> {
+    // The inner id is echoed in the outcome. The platform independently
+    // allocates the envelope id; neither replaces frozen target correlation.
+    let request_id = app
+        .data
+        .service_control_requests
+        .begin(target.service_id.clone(), target.action);
+    app.set_service_control_feedback(None);
+    let submission = platform.submit_service_control(
+        ServiceControlRequest {
+            request_id,
+            service_id: target.service_id.clone(),
+            action: target.action,
+        },
+        now_ms,
+    );
+    if let Err(error) = &submission
+        && app
+            .data
+            .service_control_requests
+            .accept(request_id, &target.service_id, target.action)
+    {
+        app.set_service_control_feedback(Some(ServiceControlOutcome {
+            request_id,
+            service_id: target.service_id.clone(),
+            action: target.action,
+            result: Err(request_submission_failure(error.kind)),
+        }));
+    }
+    submission
+}
+
+fn submit_session_control(
+    app: &mut ShellApp,
+    platform: &mut PlatformClient,
+    target: &SessionControlTarget,
+    now_ms: u64,
+) -> Result<RequestId, SubmissionError> {
+    let submission = platform.submit_session_control(
+        SessionControlRequest {
+            request_id: target.request_id,
+            identity: target.identity.clone(),
+            action: target.action,
+        },
+        now_ms,
+    );
+    if let Err(error) = &submission {
+        let _ = app
+            .data
+            .apply_session_control_outcome(SessionControlOutcome {
+                request_id: target.request_id,
+                identity: target.identity.clone(),
+                action: target.action,
+                result: Err(request_submission_failure(error.kind)),
+            });
+    }
+    submission
+}
+
+fn submit_startup_control(
+    app: &mut ShellApp,
+    platform: &mut PlatformClient,
+    request: &StartupControlRequest,
+    now_ms: u64,
+) -> Result<RequestId, SubmissionError> {
+    if app.data.startup_control_requests.pending() == Some(request.request_id) {
+        app.set_startup_control_feedback(None);
+    }
+    let submission = platform.submit_startup_control(request.clone(), now_ms);
+    if let Err(error) = &submission
+        && let Some(outcome) = app
+            .data
+            .apply_startup_control_outcome(StartupControlOutcome {
+                request_id: request.request_id,
+                target_id: request.entry.id.clone(),
+                target_name: request.entry.name.clone(),
+                enabled: request.enabled,
+                result: Err(request_submission_failure(error.kind)),
+            })
+    {
+        app.set_startup_control_feedback(Some(outcome));
+    }
+    submission
 }
 
 /// Submit one platform effect through the frontend's [`PlatformClient`],
@@ -78,6 +173,26 @@ pub fn queue_effect_result(
     app: &mut ShellApp,
     platform: &mut PlatformClient,
     effect: PlatformEffect,
+) -> Result<Vec<RequestId>, SubmissionErrorKind> {
+    dispatch_effect(app, platform, effect, true)
+}
+
+impl ShellApp {
+    /// Dispatch a drained control-related refresh through the same queue.
+    /// A successfully queued background read must not replace the receipt
+    /// that triggered it; submission errors still take the normal path.
+    pub fn queue_control_refresh(&mut self, platform: &mut PlatformClient, effect: PlatformEffect) {
+        if matches!(effect, PlatformEffect::Refresh(_)) {
+            let _ = dispatch_effect(self, platform, effect, false);
+        }
+    }
+}
+
+fn dispatch_effect(
+    app: &mut ShellApp,
+    platform: &mut PlatformClient,
+    effect: PlatformEffect,
+    announce_success: bool,
 ) -> Result<Vec<RequestId>, SubmissionErrorKind> {
     let now_ms = unix_millis(SystemTime::now());
     let results = match &effect {
@@ -138,55 +253,14 @@ pub fn queue_effect_result(
             }
             vec![submission]
         }
-        // The ControlRequestId is caller-supplied payload: submit_service_control
-        // allocates only the envelope request id, and the native adapter echoes
-        // this id back in the ServiceControlOutcome. Generate it through the
-        // latest-wins tracker so a superseded completion can never be accepted.
         PlatformEffect::ServiceControl(target) => {
-            let request_id = app
-                .data
-                .service_control_requests
-                .begin(target.service_id.clone(), target.action);
-            let submission = platform.submit_service_control(
-                ServiceControlRequest {
-                    request_id,
-                    service_id: target.service_id.clone(),
-                    action: target.action,
-                },
-                now_ms,
-            );
-            if submission.is_err() {
-                // A rejected submission never produces an outcome; drop the
-                // pending tracker entry so a later action cannot correlate
-                // against it.
-                app.data.service_control_requests.accept(
-                    request_id,
-                    &target.service_id,
-                    target.action,
-                );
-            }
-            vec![submission]
+            vec![submit_service_control(app, platform, target, now_ms)]
         }
         PlatformEffect::SessionControl(target) => {
-            let identity = target.identity.clone();
-            let action = target.action;
-            let submission = platform.submit_session_control(
-                SessionControlRequest {
-                    request_id: target.request_id,
-                    identity: identity.clone(),
-                    action,
-                },
-                now_ms,
-            );
-            if submission.is_err() {
-                app.data
-                    .session_control_requests
-                    .accept(target.request_id, &identity, action);
-            }
-            vec![submission]
+            vec![submit_session_control(app, platform, target, now_ms)]
         }
         PlatformEffect::StartupControl(request) => {
-            vec![platform.submit_startup_control(request.clone(), now_ms)]
+            vec![submit_startup_control(app, platform, request, now_ms)]
         }
         PlatformEffect::RevealResource(request) => {
             let attempt = app.begin_shell_ui_action(ShellUiActionIntent::Reveal(request.clone()));
@@ -469,7 +543,7 @@ pub fn queue_effect_result(
         .fold(SubmissionState::NoSubmission, |state, result| {
             state.record(app, result, &mut accepted)
         })
-        .finish(app, &effect, accepted)
+        .finish(app, &effect, accepted, announce_success)
 }
 
 /// Bounded notification queue so a pathological evaluation burst cannot grow

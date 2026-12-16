@@ -4,6 +4,7 @@
 use taskmanager_application::{AppAction, AppPage, FocusDirection, SelectionDirection};
 
 use super::{GlobalAction, PageKind, Session};
+use crate::bridge::SavedViewsAction;
 
 #[test]
 fn inspector_blocks_direct_page_navigation_without_changing_remembered_page() {
@@ -159,12 +160,14 @@ fn saved_view_apply_explicitly_returns_from_its_inspector_to_applications() {
         .view_model()
         .saved_views
         .expect("saved views are open")
-        .into_iter()
+        .rows
+        .iter()
         .find(|view| view.built_in)
-        .expect("built-in preset");
+        .expect("built-in preset")
+        .id;
     assert_eq!(session.view_model().page, PageKind::Services);
 
-    session.apply_saved_view(preset.id);
+    session.saved_views_action(SavedViewsAction::Apply(preset));
     let result = session.view_model();
     assert_eq!(result.page, PageKind::Applications);
     assert!(!result.has_panel());

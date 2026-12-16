@@ -4,6 +4,7 @@
 mod chrome;
 mod controls;
 mod menu;
+mod saved_views;
 
 use std::future::Future;
 use std::hash::{Hash, Hasher};
@@ -89,6 +90,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
         .flex_1()
         .child(controls.navigation_bindings())
+        .child(controls.saved_views_bindings())
         .child(controls.search_character_bindings())
         .child(chrome::tabs(controls.clone(), row_height))
         .child(chrome::search(controls.clone(), row_height))
@@ -400,7 +402,15 @@ fn panel_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
         move || model.with(|vm| vm.global_panel().is_some()),
         move || global_document(global.clone(), row_height),
     )
-    .otherwise(move || optional_inspectors(controls.clone(), row_height))
+    .otherwise(move || {
+        let saved = controls.clone();
+        let fallback = controls.clone();
+        when(
+            move || model.with(|vm| vm.saved_views.is_some()),
+            move || saved_views::inspector(saved.clone(), row_height),
+        )
+        .otherwise(move || optional_inspectors(fallback.clone(), row_height))
+    })
 }
 
 fn optional_inspectors(controls: Controls, row_height: Points) -> impl IntoElement {

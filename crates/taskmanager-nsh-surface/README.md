@@ -17,7 +17,7 @@ shell fixture and does not start a platform client.
 - `ui` is the shared NSH component set, not a collection of screenshot
   strings. Both products mount its navigation, search, status, confirmation,
   process-command and tree, performance-card, System, settings,
-  application-history and affinity components. Startup/users share the
+  application-history, affinity and Saved Views components. Startup/users share the
   inventory columns and target/action vocabulary. The scene owner exposes
   the confirmation, inspection or page slot, never multiple live bodies.
   NSH drives one session tick and binds the same owner palette. The desktop
@@ -57,7 +57,7 @@ src/bridge/overlay.rs  pending-confirmation copy projection
 src/bridge/perf.rs     performance detail projections (perf/ per device)
 src/bridge/projections.rs history/alerts/disk/list row builders, sparkline
 src/bridge/properties.rs process-properties details folding
-src/bridge/saved_views.rs saved process-view presets + transfer feedback
+src/bridge/saved_views.rs saved process-view review, config edits and transfer leases
 src/bridge/series.rs   chart series folds (GPU engines, histories)
 src/bridge/service_details.rs service filter/details/log copy+export folds
 src/bridge/settings_axes.rs settings axes (mode/contrast/units/graphs/privileges)

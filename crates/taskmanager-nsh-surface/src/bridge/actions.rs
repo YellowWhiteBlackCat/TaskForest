@@ -25,8 +25,8 @@ use taskmanager_application::i18n::{
 };
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
-    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ShellUiActionIntent,
-    TelemetryInterval, request_submission_failure,
+    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ConfigSubmitError,
+    ShellUiActionIntent, TelemetryInterval, request_submission_failure,
 };
 use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
@@ -347,11 +347,18 @@ impl Session {
             return;
         };
         if let Some(latest) = client.drain().latest().cloned() {
-            self.apply_config_snapshot(latest.snapshot().clone());
-            if let ConfigPublicationOutcome::SaveFailed { error, .. } = latest.outcome() {
-                self.report_config_edit_error(
+            let error = match latest.outcome() {
+                ConfigPublicationOutcome::SaveFailed { error, .. } => Some(
                     t("settings.config_not_saved").replace("{kind}", error.kind().stable_code()),
-                );
+                ),
+                _ => None,
+            };
+            if let Some(text) = &error {
+                self.note_saved_views_rollback(latest.snapshot(), text);
+            }
+            self.apply_config_snapshot(latest.snapshot().clone());
+            if let Some(error) = error {
+                self.report_config_edit_error(error);
             }
         }
     }
@@ -387,10 +394,18 @@ impl Session {
         }
         self.restore_saved_views_from(&snapshot);
         self.restore_process_sort(&snapshot);
+        self.discard_replaced_column_drag(&snapshot);
         self.config_snapshot = snapshot;
     }
 
     pub(super) fn mutate_config(&mut self, mutate: impl FnOnce(&mut Config)) {
+        let _ = self.try_mutate_config(mutate);
+    }
+
+    pub(super) fn try_mutate_config(
+        &mut self,
+        mutate: impl FnOnce(&mut Config),
+    ) -> Result<(), ConfigSubmitError> {
         let previous = self.config_snapshot.clone();
         let mut next = (*previous).clone();
         mutate(&mut next);
@@ -400,13 +415,14 @@ impl Session {
             self.report_config_edit_error(
                 t("settings.config_not_queued").replace("{error}", &error.to_string()),
             );
-            return;
+            return Err(error);
         }
         if next.graph_data_points != previous.graph_data_points {
             self.shell
                 .set_history_capacity(next.graph_data_points as usize);
         }
         self.config_snapshot = Arc::new(next);
+        Ok(())
     }
 
     fn report_config_edit_error(&mut self, text: String) {

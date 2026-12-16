@@ -10,7 +10,7 @@ use taskmanager_application::i18n::{
 use taskmanager_application::merge_source_lines;
 use taskmanager_shell::{InventoryRowId, ShellApp};
 
-use super::{InventoryFacts, ListRow, MAX_ROWS};
+use super::{InventoryControls, InventoryFacts, ListRow, MAX_ROWS};
 use crate::text::one_line;
 
 /// Bound session rows in shared sort order (GPUI row census).
@@ -64,12 +64,20 @@ pub(super) fn unique_session_at(shell: &ShellApp, cursor: usize) -> Option<Sessi
 
 /// Users action-bar status line: typed outcome feedback takes the line
 /// over; otherwise the selection hint (GPUI `feedback_status_line`).
-pub(super) fn session_status_line(shell: &ShellApp, cursor: usize) -> String {
-    if let Some(outcome) = shell.projection().session_control_feedback.as_ref() {
-        return session_feedback_text(outcome);
+pub(super) fn session_status_line(
+    shell: &ShellApp,
+    cursor: usize,
+    controls: &InventoryControls,
+) -> String {
+    if let Some(feedback) = &controls.feedback {
+        return feedback.clone();
     }
     match unique_session_at(shell, cursor) {
-        Some(session) => format!("{} {}", t("hint.selected_session"), session.id.as_str()),
+        Some(session) => format!(
+            "{} {}",
+            t("hint.selected_session"),
+            one_line(session.id.as_str())
+        ),
         None => t("hint.select_session").to_owned(),
     }
 }
@@ -81,7 +89,7 @@ pub(super) fn session_feedback_text(outcome: &SessionControlOutcome) -> String {
     let target = format!(
         "{} {}",
         t("users.session_word"),
-        outcome.identity.session_id.as_str()
+        one_line(outcome.identity.session_id.as_str())
     );
     control_outcome_text(
         session_control_action_label(outcome.action),

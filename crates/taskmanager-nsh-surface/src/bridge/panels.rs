@@ -55,6 +55,7 @@ impl Session {
         if self.local_bar != bar {
             self.dismiss_panel();
             self.finish_search();
+            self.cancel_col_drag();
             self.local_bar = bar;
         }
         true

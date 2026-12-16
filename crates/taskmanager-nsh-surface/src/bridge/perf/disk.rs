@@ -2,7 +2,7 @@
 
 use super::*;
 
-use taskforest_core::core::metrics::{DiskPartition, ScalarAvailability};
+use taskforest_core::core::metrics::ScalarAvailability;
 use taskforest_core::core::{DirectoryScanStatus, DirectoryUsageEntry, DirectoryUsageSnapshot};
 
 pub(crate) fn disk_detail(
@@ -239,113 +239,10 @@ fn temperature_trend_stat_row(samples: &[f32]) -> Option<StatRow> {
     ))
 }
 
-/// Mounted partitions receiving a full usage row (GPUI bound).
-const MAX_VISIBLE_MOUNTED_PARTITIONS: usize = 4;
 /// Entry rows painted in the directory-usage panel (GPUI bound).
 const MAX_VISIBLE_USAGE_ENTRIES: usize = 4;
 /// Mount pills painted in the directory-usage panel (GPUI bound).
 const MAX_VISIBLE_USAGE_MOUNTS: usize = 4;
-
-/// Partition panel body lines replicating GPUI `partition_panel`:
-/// label and usage rows for mounted partitions (bounded), a
-/// more-count line past the bound, and one dim summary line for
-/// unmounted partitions.
-pub(crate) fn partition_lines(disk: &DiskMetrics, units: UnitPreferences) -> Vec<String> {
-    if disk.partitions.is_empty() {
-        return vec![t("disk.no_partitions").to_owned()];
-    }
-    let mounted: Vec<&DiskPartition> = disk
-        .partitions
-        .iter()
-        .filter(|partition| !partition.mount_point.trim().is_empty())
-        .collect();
-    let unmounted: Vec<&DiskPartition> = disk
-        .partitions
-        .iter()
-        .filter(|partition| partition.mount_point.trim().is_empty())
-        .collect();
-    let mut lines = Vec::new();
-    for partition in mounted.iter().take(MAX_VISIBLE_MOUNTED_PARTITIONS) {
-        lines.push(partition_label(partition));
-        lines.push(partition_usage_text(partition, units));
-    }
-    if mounted.len() > MAX_VISIBLE_MOUNTED_PARTITIONS {
-        lines.push(t("disk.partitions_more").replace(
-            "{count}",
-            &(mounted.len() - MAX_VISIBLE_MOUNTED_PARTITIONS).to_string(),
-        ));
-    }
-    if !unmounted.is_empty() {
-        let names = unmounted
-            .iter()
-            .map(|partition| partition.name.trim_start_matches("/dev/"))
-            .filter(|name| !name.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
-        lines.push(t("disk.unmounted_summary").replace("{names}", &names));
-    }
-    lines
-}
-
-fn partition_usage_text(partition: &DiskPartition, units: UnitPreferences) -> String {
-    match (
-        partition.current_used_bytes(),
-        partition.current_free_bytes(),
-        partition.current_capacity_bytes(),
-    ) {
-        (Some(used), Some(free), Some(total)) if total > 0 => {
-            let used = used.min(total);
-            let percent = (used as f64 / total as f64).clamp(0.0, 1.0) * 100.0;
-            format!(
-                "{} · {} {} · {}",
-                units.format_quantity_pair(used, total, QuantityFamily::Drive, false),
-                units.format_quantity(free, QuantityFamily::Drive, false),
-                t("disk.free"),
-                percent_text(percent)
-            )
-        }
-        _ => {
-            if partition.device_state.status
-                == taskforest_core::core::device_state::DeviceStatus::Healthy
-            {
-                t("disk.usage_unavailable").to_owned()
-            } else {
-                t(device_status_i18n_key(partition.device_state.status)).to_owned()
-            }
-        }
-    }
-}
-
-fn partition_label(partition: &DiskPartition) -> String {
-    let raw_name = partition.name.trim();
-    let raw_mount = partition.mount_point.trim();
-    let is_windows_path = raw_name.contains(':')
-        || raw_name.starts_with('\\')
-        || raw_mount.contains(':')
-        || raw_mount.starts_with('\\')
-        || cfg!(target_os = "windows");
-    let name = raw_name.trim_start_matches("/dev/");
-    let mount = raw_mount.trim_start_matches("/dev/");
-    let prefix = if !is_windows_path && !name.starts_with('/') && !name.is_empty() {
-        "/dev/"
-    } else {
-        ""
-    };
-    if mount.is_empty() {
-        format!("{prefix}{name} · {}", t("disk.unmounted"))
-    } else if partition.fs_type.is_empty() {
-        if name.eq_ignore_ascii_case(mount) || name.is_empty() {
-            mount.to_string()
-        } else {
-            format!("{prefix}{name} · {mount}")
-        }
-    } else if name.eq_ignore_ascii_case(mount) || name.is_empty() {
-        format!("{mount} · {}", partition.fs_type)
-    } else {
-        format!("{prefix}{name} · {mount} · {}", partition.fs_type)
-    }
-}
-
 /// Directory-usage panel body lines replicating GPUI
 /// `directory_usage_panel`: mount targets, typed scan status, honest
 /// totals row, and the bounded entry list. The interactive scan/drill
@@ -527,3 +424,7 @@ fn usage_totals_text(snapshot: &DirectoryUsageSnapshot, units: UnitPreferences) 
     }
     text
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/bridge_partition_projection_tests.rs"]
+mod partition_tests;

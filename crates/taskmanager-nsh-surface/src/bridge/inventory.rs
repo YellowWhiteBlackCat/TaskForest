@@ -74,18 +74,22 @@ impl Order<'_> {
 }
 
 impl Session {
-    /// Same app-host queue as manual refresh. Coalesced one-shot effects
-    /// originate in the Shell's already correlated successful outcomes.
+    /// The shared Shell coalesces one follow-up per inventory after a
+    /// correlated completion, even while periodic telemetry is paused.
     pub(super) fn drain_inventory_refreshes(&mut self) {
-        if self.demo || self.platform.is_none() {
+        let Some(platform) = self.platform.as_mut().filter(|_| !self.demo) else {
             return;
-        }
+        };
         for effect in [
+            self.shell.take_process_refresh_request(),
             self.shell.take_service_refresh_request(),
             self.shell.take_startup_refresh_request(),
             self.shell.take_session_refresh_request(),
-        ] {
-            self.queue(effect);
+        ]
+        .into_iter()
+        .flatten()
+        {
+            self.shell.queue_control_refresh(platform, effect);
         }
     }
 
@@ -418,3 +422,7 @@ mod table_tests;
 #[cfg(test)]
 #[path = "../../tests/headless/bridge_service_delivery_tests.rs"]
 mod service_delivery_tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_inventory_receipts_tests.rs"]
+mod receipts_tests;

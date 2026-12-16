@@ -15,6 +15,7 @@ pub mod process_menu;
 pub mod process_properties;
 pub mod process_tree;
 pub mod review;
+pub mod saved_views;
 pub mod scene;
 pub mod search;
 pub mod service_inspector;

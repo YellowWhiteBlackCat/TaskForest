@@ -5,9 +5,12 @@ use std::rc::Rc;
 
 use nsh_base::theme;
 use nsh_core::geometry::Axis;
+use nsh_core::keymap::{Key, Keystroke, Modifiers};
 use nsh_core::prelude::*;
+use nsh_core::{KeyCapture, KeyEvent};
 use taskmanager_application::i18n::t;
 
+use crate::bridge::columns::ColumnMove;
 use crate::bridge::{ColumnPickerAction, ColumnToggleView};
 
 #[derive(Clone, Copy)]
@@ -44,9 +47,10 @@ fn panel(
         |row: &ColumnToggleView| row.token,
         move |row: ReadSignal<ColumnToggleView>, _: ReadSignal<usize>| {
             let action = list_action.clone();
-            let id = format!("nsh-column-{}", row.get_untracked().token);
+            let shift = list_action.clone();
+            let token = row.get_untracked().token;
             let button = nsh_base::button()
-                .test_id(&id)
+                .test_id(&format!("nsh-column-{token}"))
                 .selected(move || row.with(|item| !item.hidden))
                 .disabled(move || row.with(|item| item.disabled))
                 .on_press(move || {
@@ -74,21 +78,36 @@ fn panel(
                         }
                     }),
                 );
-            match layout {
+            // The focused button's raw transition bubbles to this row;
+            // the vertical terminal toolbar still owns Up/Down focus.
+            let keys = view()
+                .test_id(&format!("nsh-column-keys-{token}"))
+                .capture_keys(move || row.with(move_capture))
+                .on_key_down(move |event: &KeyEvent| {
+                    if let Some(intent) = row.with_untracked(|item| move_intent(item, event)) {
+                        shift(intent);
+                    }
+                });
+            keys.child(match layout {
                 ColumnPickerLayout::Cells { height } => button.h(height).flex_shrink_0(),
                 ColumnPickerLayout::Points => button,
-            }
+            })
         },
     );
     let surface = view().test_id("nsh-column-picker").flex_col().min_w_0();
+    let hint = text(t("proc.reorder_columns_hint"))
+        .number_of_lines(1)
+        .text_color(move || theme().muted_foreground);
     match layout {
         ColumnPickerLayout::Points => surface
             .gap_2()
             .child(heading)
+            .child(hint)
             .child(view().flex_row().flex_wrap().gap_2().child(choices))
             .child(close),
         ColumnPickerLayout::Cells { height } => surface
             .child(heading.h(height).number_of_lines(1))
+            .child(hint.h(height))
             .child(
                 nsh_base::toolbar()
                     .axis(Axis::Vertical)
@@ -97,4 +116,36 @@ fn panel(
             )
             .child(close.h(height).flex_shrink_0()),
     }
+}
+
+fn move_capture(row: &ColumnToggleView) -> KeyCapture {
+    if row.disabled {
+        return KeyCapture::None;
+    }
+    KeyCapture::keys(
+        [(row.earlier, Key::Left), (row.later, Key::Right)]
+            .into_iter()
+            .filter_map(|(neighbor, key)| {
+                neighbor.map(|_| Keystroke {
+                    modifiers: Modifiers::default(),
+                    key,
+                })
+            }),
+    )
+}
+
+fn move_intent(row: &ColumnToggleView, event: &KeyEvent) -> Option<ColumnPickerAction> {
+    if row.disabled || event.repeat || event.modifiers != Modifiers::default() {
+        return None;
+    }
+    let (direction, neighbor) = match event.key.as_ref() {
+        "ArrowLeft" => (ColumnMove::Earlier, row.earlier?),
+        "ArrowRight" => (ColumnMove::Later, row.later?),
+        _ => return None,
+    };
+    Some(ColumnPickerAction::Move {
+        token: row.token,
+        direction,
+        neighbor,
+    })
 }

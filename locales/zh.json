@@ -1059,6 +1059,7 @@
   "proc.expand_all": "展开全部",
   "proc.collapse_all": "折叠全部",
   "proc.choose_columns": "选择列",
+  "proc.reorder_columns_hint": "聚焦列后按 ← / → 调整顺序",
   "proc.batch_actions": "批量操作",
   "proc.marked_count": "已标记 {} 个进程",
   "proc.clear_selection": "清除选择",

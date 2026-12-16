@@ -55,6 +55,7 @@ fn custom_config_round_trips_through_json() {
         process_sort_asc: true,
         process_hidden_columns: vec!["PID".into(), "User".into()],
         process_hidden_columns_configured: true,
+        process_column_order: vec!["Memory".into(), "StartTime".into(), "User".into()],
         process_col_widths: vec![
             ColumnWidthConfig {
                 column: "Memory".into(),
@@ -117,6 +118,7 @@ fn old_config_missing_new_fields_uses_the_default_matrix() {
     assert_eq!(c.mode, "Dark");
     assert_eq!(c.refresh_ms, 2500);
     assert_eq!(c.last_page, "apps");
+    assert!(c.process_column_order.is_empty());
     // Network-category fields added after the original master toggle use
     // true serde defaults, preserving the old all-network-visible view.
     assert!(c.show_network_wired);

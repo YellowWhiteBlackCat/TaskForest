@@ -17,8 +17,7 @@ use taskmanager_application::{
 };
 use taskmanager_shell::presentation::{MISSING_VALUE, startup_impact_text};
 use taskmanager_shell::{
-    FeedbackSource, InventoryRowId, ShellApp, StartupStatusFilter, matches_startup_status,
-    matches_startup_text,
+    InventoryRowId, ShellApp, StartupStatusFilter, matches_startup_status, matches_startup_text,
 };
 
 use super::{InventoryControls, InventoryFacts, ListRow, LocalBar, MAX_ROWS, Session, ViewModel};
@@ -271,13 +270,7 @@ pub(super) fn startup_status_line(
     if shell.page() != AppPage::Startup {
         return String::new();
     }
-    if let Some(notice) = shell
-        .feedback_notice()
-        .filter(|notice| notice.source() == FeedbackSource::Control)
-    {
-        return one_line(notice.text()).into_owned();
-    }
-    controls.notice().map_or_else(
+    controls.receipt_or_notice().map_or_else(
         || {
             row.map_or_else(
                 || t("hint.select_startup").to_owned(),

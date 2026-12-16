@@ -48,10 +48,11 @@ interactive tab and command bars.
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
 | s / Shift+S | Cycle or reverse sort on Apps, Services, Startup and Users. |
 | t on Apps | Switch between the default category tree and the flat table. ← / → or Enter browse a branch; Tab still switches page. A category is never a process action target. |
-| C (Shift+C) on Apps | Choose visible columns. Use Tab/Enter or click; Esc returns to the table. |
+| C (Shift+C) on Apps | Choose visible columns with Tab/Enter or click. Left/Right moves the focused movable column; hiding a column does not discard its position. Esc returns to the table. |
 | b on Startup | Open the shared boot report when evidence exists. Scroll to inspect elapsed timing, missing measurements and any comparable baseline. |
 | F1 or ? | Open the shared Help and About. Use Tab/Enter or click to open an item; use ↑/↓ or PgUp/PgDn to scroll the document. F1 preserves a search; ? types into an active search. |
 | F2 | Open the shared Settings panel. Tab moves focus, Enter selects, and Esc returns to the page. |
+| F4 in Settings or Apps | Open Saved Views. Use ↑/↓ and Enter to restore a preset, F2 to save, and Delete to remove your own presets. F5 requests a clipboard write; F6 arms one JSON paste. Esc cancels before you paste. |
 | f | Cycle the status filter on Apps, Services or Startup. |
 | m, Shift+↑ / Shift+↓ | Toggle the focused mark or extend the process selection by keyboard. Ctrl/Cmd-click or Shift-click does the same with the mouse. |
 | Enter | Open process properties or service details; on Performance or System advance to the next device or section. In properties, Left/Right or Tab/Shift+Tab choose Overview, Performance, Command or Insights. |
@@ -85,6 +86,8 @@ Explicit Copy requests use the terminal emulator's write-only OSC52
 clipboard. Not all terminals and multiplexers accept it; a completed
 write reports **requested**, never verified success. TaskForest does not
 read back the clipboard, and demo mode never writes to the real one.
+To import saved-view JSON, paste it into the focused field yourself.
+Opening the import field does not request clipboard access.
 
 While the first complete telemetry frame is pending, the title explains
 a delay after five seconds. After fifteen seconds, F5 on Performance
@@ -114,4 +117,5 @@ compositor nor a controlling terminal.
 - `src/root.rs`: session, signals, viewport budgeting and stable row hit keys.
 - `src/root/chrome.rs`: localized route tabs, controlled search input, hints and confirmation key.
 - `src/root/controls.rs`, `src/root/menu.rs`: page navigation, detail scrolling and action review.
+- `src/root/saved_views.rs`: cell layout, key bindings and explicit write-only transfer for shared Saved Views.
 - `tests/gui/terminal_tests.rs`: real NSH terminal interaction tests on an in-memory backend.

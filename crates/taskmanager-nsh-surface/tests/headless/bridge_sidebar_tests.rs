@@ -467,10 +467,10 @@ fn dynamic_series_stay_absent_until_their_device_is_selected() {
 const GIB: u64 = 1024 * 1024 * 1024;
 
 fn seed_demo_disk_partitions(session: &mut Session) {
-    use taskforest_core::core::DeviceState;
     use taskforest_core::core::metrics::{
         DiskPartition, DiskPartitionScalarObservations, ScalarObservation,
     };
+    use taskforest_core::core::{DeviceState, FailureKind};
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
     let mut snap = (*session
         .shell
@@ -495,6 +495,9 @@ fn seed_demo_disk_partitions(session: &mut Session) {
     boot.device_state = DeviceState::healthy(ts);
     let mut spare = DiskPartition::new("nvme0n1p3");
     spare.device_state = DeviceState::healthy(ts);
+    spare.apply_scalar_observations(DiskPartitionScalarObservations::unavailable(
+        FailureKind::Unsupported,
+    ));
     snap.disks[0].partitions = vec![root, boot, spare];
     seed_projection_fact(
         &mut session.shell,

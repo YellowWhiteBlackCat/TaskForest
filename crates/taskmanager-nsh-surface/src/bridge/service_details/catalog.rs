@@ -5,11 +5,13 @@ use taskforest_contract::CapabilityId;
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::source::SourceStatus;
-use taskmanager_application::i18n::{control_error_detail, t};
+use taskmanager_application::i18n::{
+    control_error_detail, control_outcome_text, service_action_label, t,
+};
 use taskmanager_application::{AppPage, SourceStateKind, merge_source_lines, source_line};
 
 use taskmanager_shell::{
-    FeedbackSource, InfoSortCol, InfoTable, InventoryRowAnchor, InventoryRowId, SortDir,
+    InfoSortCol, InfoTable, InventoryRowAnchor, InventoryRowId, SortDir,
     presentation::MISSING_VALUE,
 };
 
@@ -156,11 +158,22 @@ impl Session {
         } else {
             &[]
         };
-        let feedback = self
-            .shell
-            .feedback_notice()
-            .filter(|notice| notice.source() == FeedbackSource::Control)
-            .map(|notice| one_line(notice.text()).into_owned());
+        let feedback = self.shell.service_control_feedback().map(|outcome| {
+            let name = self
+                .shell
+                .projection()
+                .services
+                .as_deref()
+                .and_then(|rows| rows.iter().find(|row| row.id == outcome.service_id))
+                .map_or_else(|| outcome.service_id.as_str(), |row| row.name.as_str());
+            let text = control_outcome_text(
+                service_action_label(outcome.action),
+                name,
+                false,
+                outcome.result,
+            );
+            one_line(&text).into_owned()
+        });
         ServiceControls {
             target,
             actions,

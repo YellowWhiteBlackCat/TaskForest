@@ -26,6 +26,10 @@ use taskmanager_ui_contract::{ColumnResizePolicy, PROCESS_COLUMNS};
 use super::LocalBar;
 use super::{ColView, Session};
 
+mod order;
+
+use order::{neighbor, ordered_columns, swap_neighbor};
+
 /// The resizable Applications columns keep stable persisted tokens for
 /// the drag handle call sites; every non-Name spec token is resizable.
 pub const CPU_TOKEN: &str = "CPU";
@@ -83,12 +87,28 @@ pub struct ColumnToggleView {
     pub label: String,
     pub hidden: bool,
     pub disabled: bool,
+    pub earlier: Option<&'static str>,
+    pub later: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnMove {
+    Earlier,
+    Later,
 }
 
 /// The same desired-state action is emitted by both NSH pickers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnPickerAction {
-    SetVisible { token: &'static str, visible: bool },
+    SetVisible {
+        token: &'static str,
+        visible: bool,
+    },
+    Move {
+        token: &'static str,
+        direction: ColumnMove,
+        neighbor: &'static str,
+    },
     Close,
 }
 
@@ -101,12 +121,13 @@ pub(crate) fn column_toggles_for(
     column_toggles(config, !swap_column_visible(snapshot))
 }
 
-/// Every contract column in canonical order with its toggle state.
+/// Every contract column in the stored band order with its toggle state.
 /// `swap_auto_hidden` is the caller's policy fold (GPUI page metrics).
 #[must_use]
 pub(crate) fn column_toggles(config: &Config, swap_auto_hidden: bool) -> Vec<ColumnToggleView> {
     let hidden = hidden_columns(config);
-    PROCESS_COLUMNS
+    let columns = ordered_columns(&config.process_column_order);
+    columns
         .iter()
         .map(|spec| {
             let column = sort_from_token(spec.id);
@@ -116,6 +137,8 @@ pub(crate) fn column_toggles(config: &Config, swap_auto_hidden: bool) -> Vec<Col
                 label: t(label_key(spec.id)).to_owned(),
                 hidden: auto_hidden || column.is_some_and(|col| hidden.contains(&col)),
                 disabled: !spec.hideable || auto_hidden,
+                earlier: neighbor(&columns, spec.id, ColumnMove::Earlier),
+                later: neighbor(&columns, spec.id, ColumnMove::Later),
             }
         })
         .collect()
@@ -156,6 +179,22 @@ fn hidden_columns(config: &Config) -> HashSet<SortCol> {
     }
 }
 
+/// A hidden field can stay the saved preference, but cannot order the
+/// live table or leave it without a visible sort indicator.
+pub(super) fn effective_sort_column(
+    config: &Config,
+    snapshot: Option<&SystemSnapshot>,
+    preferred: SortCol,
+) -> SortCol {
+    if hidden_columns(config).contains(&preferred)
+        || preferred == SortCol::Swap && !swap_column_visible(snapshot)
+    {
+        SortCol::Name
+    } else {
+        preferred
+    }
+}
+
 pub(super) fn sort_text((column, direction): (SortCol, SortDir)) -> String {
     let label = t(label_key(sort_token(column)));
     let arrow = match direction {
@@ -165,7 +204,7 @@ pub(super) fn sort_text((column, direction): (SortCol, SortDir)) -> String {
     format!("{label} {arrow}")
 }
 
-/// Visible columns in canonical contract order with resolved widths:
+/// Visible columns in the persisted band order with resolved widths:
 /// drag preview > persisted override > contract default.
 #[must_use]
 pub(crate) fn visible_columns(
@@ -178,8 +217,8 @@ pub(crate) fn visible_columns(
     if !swap_column_visible(snapshot) {
         hidden.insert(SortCol::Swap);
     }
-    PROCESS_COLUMNS
-        .iter()
+    ordered_columns(&config.process_column_order)
+        .into_iter()
         .filter(|spec| {
             spec.id == NAME_TOKEN
                 || sort_from_token(spec.id).is_none_or(|col| !hidden.contains(&col))
@@ -252,7 +291,27 @@ impl Session {
             ColumnPickerAction::SetVisible { token, visible } => {
                 self.change_column_hidden(token, Some(!visible));
             }
+            ColumnPickerAction::Move {
+                token,
+                direction,
+                neighbor,
+            } => self.move_column(token, direction, neighbor),
             ColumnPickerAction::Close => self.close_columns(),
+        }
+    }
+
+    fn move_column(&mut self, token: &str, direction: ColumnMove, neighbor: &str) {
+        if token == "Swap" && !swap_column_visible(self.shell.projection().snapshot.as_ref()) {
+            return;
+        }
+        if let Some(order) = swap_neighbor(
+            &self.config_snapshot.process_column_order,
+            token,
+            neighbor,
+            direction,
+        ) {
+            self.cancel_col_drag();
+            self.mutate_config(|config| config.process_column_order = order);
         }
     }
 
@@ -297,6 +356,18 @@ impl Session {
             config.process_hidden_columns = tokens;
             config.process_hidden_columns_configured = true;
         });
+        let config = self.config_snapshot.clone();
+        self.restore_process_sort(&config);
+    }
+
+    pub(super) fn discard_replaced_column_drag(&mut self, published: &Config) {
+        if self.col_drag.as_ref().is_some_and(|drag| {
+            drag.start_width != resolved(published, drag.token)
+                || published.process_column_order != self.config_snapshot.process_column_order
+                || published.process_hidden_columns != self.config_snapshot.process_hidden_columns
+        }) {
+            self.cancel_col_drag();
+        }
     }
 
     /// Resolved width of one column token (preview-aware).
@@ -366,11 +437,14 @@ impl Session {
     /// configuration client (upsert by token, sorted like GPUI's
     /// save-side map). A press without movement writes nothing.
     pub fn end_col_drag(&mut self) {
-        self.col_drag = None;
-        let Some((token, width)) = self.col_preview.take() else {
+        let drag = self.col_drag.take();
+        let preview = self.col_preview.take();
+        let (Some(drag), Some((token, width))) = (drag, preview) else {
             return;
         };
         if !self.process_table_active()
+            || drag.token != token
+            || drag.start_width != resolved(&self.config_snapshot, token)
             || !self.columns().iter().any(|column| column.token == token)
         {
             return;

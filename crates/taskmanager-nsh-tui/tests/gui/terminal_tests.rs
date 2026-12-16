@@ -650,3 +650,6 @@ mod inspector_routes;
 
 #[path = "columns_routes_tests.rs"]
 mod columns_routes;
+
+#[path = "saved_views_routes_tests.rs"]
+mod saved_views_routes;

@@ -534,3 +534,6 @@ mod columns_picker;
 
 #[path = "event_center_mounted_tests.rs"]
 mod event_center_mounted;
+
+#[path = "saved_views_mounted_tests.rs"]
+mod saved_views_mounted;

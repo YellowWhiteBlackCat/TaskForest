@@ -160,6 +160,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         add("Enter", t("common.close"));
     } else if model.has_panel() {
         add("Esc", t("common.close"));
+        if model.settings.is_some() {
+            add("F4", t("saved_views.title"));
+        }
         if let Some(properties) = &model.properties {
             add("←→/Tab", "");
             if properties.section_selected == ProcessDetailsSection::Insights {
@@ -174,6 +177,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
             || model.global_panel().is_some()
             || model.event_center.is_some()
             || model.column_toggles.is_some()
+            || model.saved_views.is_some()
             || model.service_details.is_some()
             || model.smart_details.is_some()
         {
@@ -204,6 +208,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         if model.page == PageKind::Applications {
             add("t", view_toggle_label(model.process_view));
             add("C", t("proc.choose_columns"));
+            add("F4", t("saved_views.title"));
         }
         if model.page == PageKind::Startup && model.startup_evidence.is_some() {
             add("b", t("startup.timeline"));

@@ -33,6 +33,8 @@ impl Controls {
         }
         for key in [
             "escape",
+            "f4",
+            "f6",
             "f9",
             "delete",
             "f",
@@ -97,7 +99,7 @@ impl Controls {
             options.when = When::Always;
         }
         on_key_with(binding.stroke, options, move |_| {
-            controls.global_key(binding.action, binding.while_editing);
+            controls.global_key(binding)
         });
     }
 
@@ -112,6 +114,7 @@ impl Controls {
                         && vm.global_panel().is_none()
                         && vm.event_center.is_none()
                         && vm.column_toggles.is_none()
+                        && vm.saved_views.is_none()
                 })
             },
             move || {
@@ -143,13 +146,15 @@ impl Controls {
         }
     }
 
-    fn global_key(&self, action: GlobalAction, while_editing: bool) {
+    fn global_key(&self, binding: Shortcut) {
         if self.menu.get_untracked().is_some()
             || self.model.with_untracked(|vm| vm.overlay.is_some())
-            || self.editing.get_untracked() && !while_editing
+            || self.editing.get_untracked() && !binding.while_editing
+            || self.saved_views_key(binding.stroke)
         {
             return;
         }
+        let action = binding.action;
         match action {
             GlobalAction::Page(page) => self.goto(page),
             GlobalAction::Search => self.begin_search(),
@@ -300,12 +305,15 @@ impl Controls {
             }
             return;
         }
-        if key == "q" {
+        if key == "q" && !super::saved_views::accepts_text(&model) {
             desktop::quit();
             return;
         }
         if let Some(menu) = self.menu.get_untracked() {
             menu.handle(self, key);
+            return;
+        }
+        if self.route_saved_views(&model, key) {
             return;
         }
         if model.has_panel() {

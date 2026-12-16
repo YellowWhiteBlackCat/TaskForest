@@ -51,3 +51,32 @@ fn native_columns_picker_uses_same_slot_and_does_not_steal_search_letters() {
     let page = screen.showing(t("tab.apps"));
     assert!(!page.starts_with(caption));
 }
+
+#[test]
+fn native_column_pick_reorder_keeps_keyboard_focus_and_updates_the_cells() {
+    let mut screen = Screen::demo(180, 24);
+    screen.showing(t("tab.apps"));
+    screen.chord(KeyCode::Char('C'), KeyModifiers::SHIFT);
+    let title = t("proc.choose_columns");
+    let user = format!("▸ {}", t("common.user"));
+    let threads = format!("▸ {}", t("common.threads"));
+    let start = format!("▸ {}", t("proc.start"));
+    let before = |frame: &str, a: &str, b: &str| {
+        frame.find(a).zip(frame.find(b)).is_some_and(|(a, b)| a < b)
+    };
+    screen.until(title, |frame, _| before(frame, &user, &threads));
+    screen.key(KeyCode::Tab);
+    screen.key(KeyCode::Right);
+    screen.until(title, |frame, _| before(frame, &threads, &user));
+    // The same focused User control survives the keyed layout movement.
+    screen.key(KeyCode::Right);
+    screen.until(title, |frame, _| before(frame, &start, &user));
+
+    screen.key(KeyCode::Esc);
+    screen.until(t("tab.apps"), |frame, _| {
+        frame.lines().any(|line| {
+            before(line, t("common.threads"), t("common.user"))
+                && before(line, t("proc.start"), t("common.user"))
+        })
+    });
+}

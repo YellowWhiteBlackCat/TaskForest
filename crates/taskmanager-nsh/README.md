@@ -32,6 +32,9 @@ commands require a Wayland session.
   process action inventory as right-click. The grouped view uses the
   same expandable application, container and process tree as the terminal;
   selecting a group never substitutes its first child for an action target.
+  Its shared column chooser preserves order across hide/show and restart.
+  Saved Views uses the same review, filtering, ordering and V1 transfer
+  document as the terminal, with desktop clipboard access only on request.
   Desktop navigation defaults to
   the reference product's horizontal bar; it can switch to a sidebar.
 - Performance binds the selected device, chart history, gaps and units to

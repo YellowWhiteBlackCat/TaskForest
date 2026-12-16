@@ -369,6 +369,11 @@ pub struct Config {
     /// conversion.
     #[serde(default)]
     pub process_col_widths: Vec<ColumnWidthConfig>,
+    /// NSH movable process-column tokens in display order. An absent
+    /// field leaves the contract's default band untouched. Writers which
+    /// do not own this axis and emit no value may not erase a stored order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub process_column_order: Vec<String>,
     /// User-resized devices-sidebar width in device pixels. The serde default
     /// is the pre-persistence 260px so a first launch and an old config file
     /// behave exactly as before; the GPUI load path clamps to `[200, 460]`.
@@ -461,6 +466,7 @@ impl Default for Config {
             // Empty = no resized columns → every column at its built-in default
             // width (the pre-persistence layout).
             process_col_widths: Vec::new(),
+            process_column_order: Vec::new(),
             // Pre-persistence sidebar width (260px) — byte-identical layout
             // before the user drags the edge.
             sidebar_width: default_sidebar_width(),

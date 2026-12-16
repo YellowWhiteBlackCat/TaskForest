@@ -326,8 +326,6 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         event_center: None,
         alert_events_unread: 0,
         saved_views: None,
-        saved_view_transfer_feedback: None,
-        saved_view_notice: None,
         disk_rows: Vec::new(),
         device_rows: Vec::new(),
         sort_text: String::new(),

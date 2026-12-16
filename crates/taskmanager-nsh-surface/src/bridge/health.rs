@@ -8,7 +8,7 @@
 use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability};
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::storage_health::{FilesystemHealth, FilesystemHealthStatus};
-use taskforest_core::core::units::{QuantityFamily, UnitPreferences, bytes_percent};
+use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
 use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
@@ -16,9 +16,13 @@ use taskmanager_shell::presentation::{
     device_status_i18n_key, filesystem_backing_label, missing_value, use_bottleneck_summary,
 };
 
+use super::perf::filesystem_space_text;
 use super::{MAX_ROWS, SystemGroup, SystemRow, SystemTone};
 use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::health_review::{sensor_groups, storage_groups};
+use taskmanager_shell::presentation::storage_health::{
+    PartitionHealthFact, partition_health_facts,
+};
 
 fn runtime_label(kind: &IsolationKind) -> &'static str {
     match kind {
@@ -40,20 +44,6 @@ fn filesystem_status_label(status: FilesystemHealthStatus) -> &'static str {
         FilesystemHealthStatus::ReadOnly => "health.read_only",
         FilesystemHealthStatus::ErrorsReported => "health.errors_reported",
     }
-}
-
-fn filesystem_capacity(filesystem: &FilesystemHealth, disks: &[DiskMetrics]) -> Option<(f64, u64)> {
-    let disk = disks.iter().find(|disk| {
-        !disk.mount_point.is_empty()
-            && std::path::Path::new(&disk.mount_point) == filesystem.mount_point
-    })?;
-    let total = disk.current_capacity_bytes()?;
-    let available = disk.current_available_bytes()?;
-    if total == 0 {
-        return None;
-    }
-    let used = total.saturating_sub(available);
-    Some((bytes_percent(used, total)?, available))
 }
 
 /// Containers surface text mirroring GPUI's containers page states
@@ -144,12 +134,13 @@ pub(super) fn health_groups(shell: &ShellApp, units: UnitPreferences) -> Vec<Sys
             ));
         }
         groups.push(SystemGroup::report(t("health.storage"), status));
+        let partitions = partition_health_facts(disks, Some(filesystems));
         groups.extend(
             filesystems
                 .filesystems
                 .iter()
                 .take(MAX_ROWS)
-                .map(|fs| filesystem_group(fs, disks, units)),
+                .map(|fs| filesystem_group(fs, &partitions, disks, units)),
         );
     } else {
         groups.push(SystemGroup::report(t("health.storage"), vec![waiting()]));
@@ -225,6 +216,7 @@ fn status_row(status: DeviceStatus) -> SystemRow {
 
 fn filesystem_group(
     fs: &FilesystemHealth,
+    partitions: &[PartitionHealthFact<'_>],
     disks: &[DiskMetrics],
     units: UnitPreferences,
 ) -> SystemGroup {
@@ -243,14 +235,7 @@ fn filesystem_group(
             FilesystemHealthStatus::ErrorsReported => SystemTone::Danger,
         },
     };
-    let space = filesystem_capacity(fs, disks).map_or_else(missing_value, |(used, bytes)| {
-        format!(
-            "{} · {} {}",
-            percent_text(used),
-            units.format_quantity(bytes, QuantityFamily::Drive, false),
-            t("health.free")
-        )
-    });
+    let space = filesystem_space_text(fs, partitions, disks, units);
     let inodes = fs
         .inode_usage_percent
         .filter(|v| v.is_finite())

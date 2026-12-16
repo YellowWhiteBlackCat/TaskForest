@@ -1059,6 +1059,7 @@
   "proc.expand_all": "Expand All",
   "proc.collapse_all": "Collapse All",
   "proc.choose_columns": "Choose columns",
+  "proc.reorder_columns_hint": "Focus a column and use ← / → to reorder",
   "proc.batch_actions": "Batch actions",
   "proc.marked_count": "{} processes marked",
   "proc.clear_selection": "Clear selection",

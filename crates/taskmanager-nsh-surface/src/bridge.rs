@@ -85,7 +85,11 @@ pub use properties::{
     InsightDirection, InsightPage, InsightState, ProcessInsightView, ProcessProperties,
     PropertiesAction, PropertiesLease,
 };
-pub use saved_views::SavedViewRowView;
+use saved_views::SavedViewsState;
+pub use saved_views::{
+    SavedViewRowView, SavedViewsAction, SavedViewsCopyOutcome, SavedViewsDocument,
+    SavedViewsHostIntent, SavedViewsLease, SavedViewsMove,
+};
 pub use series::GpuEngineLaneView;
 pub use service_details::{
     ServiceColumn, ServiceControlBlock, ServiceControls, ServiceDetailSection, ServiceDetailsLease,
@@ -115,9 +119,6 @@ use taskforest_core::core::services::ServiceStatus;
 use taskforest_core::core::startup::BootTimeline;
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_shell::presentation::gpu_chart_metric::GpuChartMetricProjection;
-use taskmanager_shell::saved_views::{
-    SavedViewPreset, SavedViewTransferFeedback, default_built_in_presets,
-};
 use taskmanager_shell::{InfoSortCol, InventoryRowAnchor, SortDir};
 
 /// Which selected-process field a Copy action writes (GPUI Win11-TM
@@ -328,8 +329,8 @@ pub struct ViewModel {
     pub motion_token: String,
     /// Persisted text-rendering token (owner config vocabulary).
     pub text_rendering: String,
-    /// Visible process-table columns in canonical order (hidden-column
-    /// config applied, drag preview widths resolved).
+    /// Visible process-table columns in the shared band order (hidden
+    /// columns removed and current drag previews resolved).
     pub columns: Vec<ColView>,
     /// Column-visibility toggles while the columns bar is open
     /// (`None` closed; GPUI columns-dropdown parity).
@@ -381,12 +382,8 @@ pub struct ViewModel {
     pub event_center: Option<Arc<EventCenterDocument>>,
     /// Unread alert transitions, even while the inspector is closed.
     pub alert_events_unread: usize,
-    /// Saved-view rows while its bar is open (`None` closed), the
-    /// transfer feedback line, and the save-error notice (GPUI
-    /// SavedViews panel parity).
-    pub saved_views: Option<Vec<SavedViewRowView>>,
-    pub saved_view_transfer_feedback: Option<String>,
-    pub saved_view_notice: Option<String>,
+    /// The shared Saved Views review only while its panel owns input.
+    pub saved_views: Option<Arc<SavedViewsDocument>>,
     /// Disk inventory rows for the Performance page (SMART targets).
     pub disk_rows: Vec<ListRow>,
     /// GPU and network device rows for the Performance page.
@@ -502,6 +499,7 @@ pub struct Session {
     platform: Option<PlatformClient>,
     demo: bool,
     warmup_started: Instant,
+    feedback_tick: Instant,
     failed: Option<String>,
     list_selection: ListSelection,
     appearance: DesktopAppearance,
@@ -530,10 +528,7 @@ pub struct Session {
     last_recorded_batch_request: Option<RequestId>,
     alert_transfer_feedback: Option<String>,
     events: EventCenterState,
-    saved_views: Vec<SavedViewPreset>,
-    next_saved_view_id: u64,
-    saved_view_transfer_feedback: Option<SavedViewTransferFeedback>,
-    saved_view_notice: Option<String>,
+    saved_views: SavedViewsState,
     chart: Option<chart::ChartTarget>,
     col_drag: Option<columns::ColDrag>,
     col_preview: Option<(&'static str, f32)>,
@@ -572,6 +567,7 @@ impl Session {
             platform,
             demo,
             warmup_started: Instant::now(),
+            feedback_tick: Instant::now(),
             failed,
             list_selection: ListSelection::Position(0),
             appearance: DesktopAppearance::default(),
@@ -600,10 +596,7 @@ impl Session {
             last_recorded_batch_request: None,
             alert_transfer_feedback: None,
             events: EventCenterState::default(),
-            saved_views: default_built_in_presets(),
-            next_saved_view_id: 4,
-            saved_view_transfer_feedback: None,
-            saved_view_notice: None,
+            saved_views: SavedViewsState::default(),
             chart: None,
             col_drag: None,
             col_preview: None,
@@ -634,9 +627,18 @@ impl Session {
         !self.demo && self.failed.is_none()
     }
 
+    fn advance_process_receipt_tick(&mut self, now: Instant) {
+        let elapsed = now.saturating_duration_since(self.feedback_tick);
+        self.feedback_tick = now;
+        if self.shell.process_control_notice().is_some() {
+            self.shell.advance_feedback_time(elapsed);
+        }
+    }
+
     /// Fold every pending platform batch into the shell. Live mode only;
     /// bounded and non-blocking by construction (`try_drain`).
     pub fn drain(&mut self) {
+        self.advance_process_receipt_tick(Instant::now());
         if let Some(result) = self
             .diag_session
             .as_mut()
