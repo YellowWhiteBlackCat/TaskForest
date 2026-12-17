@@ -16,7 +16,8 @@ use taskmanager_nsh_surface::bridge::chart_cards::{
     ChartId, ChartTier, PerformanceCharts, selected_family,
 };
 use taskmanager_nsh_surface::bridge::{
-    ChartKind, PerfDetailView, ProcRow, SharedSession, ViewModel, borrow_session,
+    ChartKind, GpuEngineRowsAction, PerfDetailView, ProcRow, SharedSession, ViewModel,
+    borrow_session,
 };
 use taskmanager_shell::presentation::gpu_chart_metric::{
     GpuChartMetricChoice, GpuChartMetricChoiceState,
@@ -43,6 +44,7 @@ pub(super) use window::chart_window;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::{
     gpu_vram_composition, has_gpu_vram_composition,
 };
+use taskmanager_nsh_surface::ui::performance::gpu_engine_action_label;
 use taskmanager_nsh_surface::ui::performance::memory_composition::{
     has_memory_composition, memory_composition,
 };
@@ -192,6 +194,12 @@ fn main_view(
                             .text_color(move || theme().foreground),
                         )
                 }))
+                .child(gpu_engine_toggle(
+                    session.clone(),
+                    model,
+                    rows,
+                    search,
+                ))
                 .child(detach_button(session, model, rows, search)),
         )
         .child(
@@ -336,6 +344,43 @@ fn chart_group(
                             }))
                     },
                 )))
+        },
+    )
+}
+
+fn gpu_engine_toggle(
+    session: SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+) -> impl IntoElement {
+    when(
+        move || model.with(|vm| vm.gpu_engine_rows_action().is_some()),
+        move || {
+            let press_session = session.clone();
+            nsh_base::button()
+                .test_id("nsh-gpu-engine-toggle")
+                .selected(move || {
+                    model.with(|vm| {
+                        vm.gpu_engine_rows_action() == Some(GpuEngineRowsAction::Disable)
+                    })
+                })
+                .on_press(move || {
+                    let changed = borrow_session(&press_session).toggle_gpu_engine_rows();
+                    if changed {
+                        publish(&press_session, model, rows, search);
+                    }
+                })
+                .child(
+                    text(move || {
+                        model.with(|vm| {
+                            vm.gpu_engine_rows_action()
+                                .and_then(gpu_engine_action_label)
+                                .map_or_else(String::new, |key| t(key).to_owned())
+                        })
+                    })
+                    .text_color(move || theme().foreground),
+                )
         },
     )
 }

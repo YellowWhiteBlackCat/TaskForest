@@ -9,6 +9,7 @@ use taskmanager_application::{
     AppAction, AppPage, ConfirmationKind, KeyCode, Modifiers, RefreshRequest,
 };
 use taskmanager_shell::app::search_input::SEARCH_QUERY_MAX;
+use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
 use taskmanager_shell::{SearchSlot, ShellKeyEvent, queue_effect};
 
 use super::app_history::HistoryAction;
@@ -292,6 +293,17 @@ impl Session {
                     if self.focused_process().is_some() {
                         self.open_properties();
                     }
+                    return;
+                }
+                "e" if content
+                    && old_page == AppPage::Performance
+                    && self
+                        .selected_device
+                        .as_deref()
+                        .is_some_and(|key| key.starts_with("gpu:"))
+                    && self.gpu_engine_rows_action() != GpuEngineRowsAction::None =>
+                {
+                    let _ = self.toggle_gpu_engine_rows();
                     return;
                 }
                 "g" if content

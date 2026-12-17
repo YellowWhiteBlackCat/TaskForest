@@ -9,6 +9,7 @@ use taskmanager_nsh_surface::bridge::{
     section_token, EventCenterIntent, PageKind, ProcessAction, Session, ViewModel,
 };
 use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
+use taskmanager_nsh_surface::ui::performance::gpu_engine_action_label;
 use taskmanager_nsh_surface::ui::{
     navigation::{NavigationLayout, active_page, navigation},
     review::{self, ReviewLayout},
@@ -195,6 +196,13 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         add("PgUp/PgDn", "");
     } else {
         add("q", t("tray.quit"));
+        if model.page == PageKind::Performance
+            && let Some(action) = model.gpu_engine_rows_action()
+            && let Some(label) = gpu_engine_action_label(action)
+        {
+            add("e", t(label));
+        }
+
         if model.page == PageKind::AppHistory {
             add("1/2/3", "");
             add("w", t("history.application.loaded_window"));

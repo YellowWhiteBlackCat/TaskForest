@@ -12,7 +12,19 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use crate::bridge::chart_cards::{ChartCard, ChartCursor, ChartRow};
-use crate::bridge::{ChartKind, ViewModel};
+use crate::bridge::{ChartKind, GpuEngineRowsAction, ViewModel};
+
+/// Label the action offered by the shared GPU request presentation.
+#[must_use]
+pub fn gpu_engine_action_label(action: GpuEngineRowsAction) -> Option<&'static str> {
+    match action {
+        GpuEngineRowsAction::Enable => Some("gpu.enable_per_engine"),
+        GpuEngineRowsAction::Disable => Some("common.disable"),
+        GpuEngineRowsAction::Reauthorize => Some("gpu.engines_reauthorize"),
+        GpuEngineRowsAction::Recheck => Some("gpu.engines_recheck"),
+        GpuEngineRowsAction::None => None,
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChartCaption {

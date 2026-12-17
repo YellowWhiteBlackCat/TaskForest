@@ -68,7 +68,7 @@ pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
 pub use columns::{ColumnPickerAction, ColumnToggleView};
 pub use hardware_view::HardwareView;
 use overlay::OverlayInfo;
-pub use perf::PerfDetailView;
+pub use perf::{GpuEngineRowsAction, PerfDetailView};
 pub use perf::UsageEntryView;
 use perf::smart::SmartInspectTarget;
 pub use perf::smart::{

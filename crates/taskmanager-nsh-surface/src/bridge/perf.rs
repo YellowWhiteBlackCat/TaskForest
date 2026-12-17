@@ -63,12 +63,15 @@ pub struct PerfDetailView {
     pub(crate) gpu_vram: Option<GpuVramComposition>,
     /// Typed memory-composition segments for the selected Memory page.
     pub(crate) memory_composition: Option<MemoryCompositionView>,
+    /// Safe action for the selected GPU's on-demand per-engine request lane.
+    pub gpu_engine_action: Option<GpuEngineRowsAction>,
 }
 
 mod cpu;
 mod disk;
 pub(crate) mod dynamic;
 mod gpu_engine_rows;
+pub use self::gpu_engine_rows::GpuEngineRowsAction;
 mod gpu;
 pub(crate) mod memory;
 mod network;
@@ -149,6 +152,8 @@ pub(super) fn perf_detail(
                 &snap.gpu_links,
             );
             gpu_engine_rows::append_for_gpu(shell, &mut detail.stats, &gpu.device_id);
+            detail.gpu_engine_action =
+                Some(gpu_engine_rows::action_for_gpu(shell, &gpu.device_id));
             Some(detail)
         }
         "battery" => {
@@ -211,6 +216,7 @@ pub(super) fn detail(
         core_labels: Vec::new(),
         gpu_vram: None,
         memory_composition: None,
+        gpu_engine_action: None,
     }
 }
 

@@ -1,4 +1,4 @@
-use super::append;
+use super::{action_for, append};
 use taskforest_contract::{CapabilityStatus, RequestId};
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::identity::DeviceId;
@@ -53,6 +53,48 @@ fn request_rows_replace_snapshot_engine_values_and_keep_missing_empty_typed() {
 }
 
 #[test]
+#[test]
+fn engine_action_tracks_authorization_lifecycle_without_provider_access() {
+    let device = id("gpu:test");
+    let closed = GpuEngineRowsState::Closed;
+    assert_eq!(
+        action_for(
+            &closed,
+            &device,
+            Some(CapabilityStatus::RequiresEscalation),
+        ),
+        super::GpuEngineRowsAction::Enable
+    );
+
+    let ready = GpuEngineRowsState::Ready(GpuEngineRowsReady {
+        request_id: RequestId::MIN,
+        snapshot: GpuEngineRowsSnapshot::success(device.clone(), Vec::new()),
+    });
+    assert_eq!(
+        action_for(&ready, &device, Some(CapabilityStatus::Available)),
+        super::GpuEngineRowsAction::Disable
+    );
+
+    let denied = GpuEngineRowsState::Failed(GpuEngineRowsFailed {
+        correlation: RequestCorrelation::Request(RequestId::MIN),
+        device_id: device.clone(),
+        failure: GpuEngineRowsRequestFailure::Provider(GpuEngineRowsFailure {
+            kind: FailureKind::PermissionDenied,
+            detail: "denied".to_owned(),
+        }),
+        last_good: None,
+    });
+    assert_eq!(
+        action_for(&denied, &device, Some(CapabilityStatus::Available)),
+        super::GpuEngineRowsAction::Reauthorize
+    );
+
+    assert_eq!(
+        action_for(&closed, &device, Some(CapabilityStatus::Unsupported)),
+        super::GpuEngineRowsAction::None
+    );
+}
+
 fn request_rows_keep_loading_failure_stale_and_capability_statuses_typed() {
     let device = id("gpu:test");
     let loading = GpuEngineRowsState::Loading {
