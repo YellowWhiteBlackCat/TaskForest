@@ -4,10 +4,16 @@
 //! All samples come from generation-scoped correlated rings — gaps
 //! stay `NaN`, never fabricated zeros.
 
+use std::collections::BTreeSet;
+
+use taskforest_contract::CapabilityId;
 use taskforest_core::core::identity::DeviceId;
-use taskforest_core::core::metrics::{GpuMetrics, SystemSnapshot};
+use taskforest_core::core::metrics::{GpuEngine, GpuEngineMetric, GpuMetrics, SystemSnapshot};
 use taskmanager_shell::presentation::gpu_chart_metric::{
     GpuChartMetric, GpuChartMetricAvailability, GpuChartMetricProjection, gpu_chart_metric_history,
+};
+use taskmanager_shell::presentation::gpu_engine_rows::{
+    GpuEngineRowsPresentation, present_gpu_engine_rows,
 };
 use taskmanager_shell::presentation::trend::{self, TrendSeries};
 use taskmanager_shell::{ShellApp, gpu_chart_metric_gate};
@@ -109,9 +115,50 @@ pub struct GpuEngineLaneView {
     pub series: Vec<f32>,
 }
 
+/// Keep the GPU engine card inventory stable across a transient refresh. The
+/// old GPUI engine grid uses the union of the visible snapshot, the
+/// generation-scoped history and an accepted request payload; sorting the
+/// identity set makes both hosts deterministic when a provider adds a lane.
+fn merge_engine_names(
+    snapshot: &[String],
+    history: &[String],
+    active: &[String],
+) -> Vec<String> {
+    snapshot
+        .iter()
+        .chain(history)
+        .chain(active)
+        .filter(|name| !name.trim().is_empty())
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// An accepted request payload is the freshest current readout for the same
+/// engine name; when the lane is not active, the snapshot value remains the
+/// honest fallback. A non-finite accepted value stays missing rather than
+/// silently borrowing an older snapshot value.
+fn current_engine_value(
+    name: &str,
+    snapshot: &[GpuEngine],
+    active: &[GpuEngineMetric],
+) -> Option<f32> {
+    active
+        .iter()
+        .find(|engine| engine.name == name)
+        .map(|engine| engine.utilization_pct)
+        .or_else(|| {
+            snapshot
+                .iter()
+                .find(|engine| engine.name == name)
+                .map(|engine| engine.usage_pct)
+        })
+}
+
 /// Per-engine lanes for the selected GPU (GPUI's engine mini-grid
-/// source): engine inventory from the snapshot metrics, samples from
-/// the generation-scoped engine-metric ring matched by engine name.
+/// source): the union of snapshot, generation-scoped history and accepted
+/// request identities, with the request payload winning the current value.
 pub(super) fn gpu_engine_series(
     shell: &ShellApp,
     selected: Option<&str>,
@@ -137,9 +184,37 @@ pub(super) fn gpu_engine_series(
             .gpu_engine_metrics(&device),
         generation,
     );
-    gpu.engines
+    let capability = shell
+        .projection()
+        .capability_status(&CapabilityId::TELEMETRY_GPU_ENGINES);
+    let active_engines: &[GpuEngineMetric] = match present_gpu_engine_rows(
+        shell.gpu_engine_rows_state(),
+        &device,
+        capability,
+    ) {
+        GpuEngineRowsPresentation::Active(engines) => engines,
+        _ => &[],
+    };
+    let snapshot_names = gpu.engines.iter().map(|engine| engine.name.clone()).collect::<Vec<_>>();
+    let history_names = points.as_ref().map_or_else(Vec::new, |points| {
+        points
+            .iter()
+            .flat_map(|sample| {
+                sample
+                    .value
+                    .as_ref()
+                    .into_iter()
+                    .flat_map(|point| point.engines.iter().map(|engine| engine.name.clone()))
+            })
+            .collect::<Vec<_>>()
+    });
+    let active_names = active_engines
         .iter()
-        .map(|engine| {
+        .map(|engine| engine.name.clone())
+        .collect::<Vec<_>>();
+    merge_engine_names(&snapshot_names, &history_names, &active_names)
+        .into_iter()
+        .map(|name| {
             let series = points.as_ref().map_or_else(Vec::new, |points| {
                 points
                     .iter()
@@ -156,8 +231,12 @@ pub(super) fn gpu_engine_series(
                     .collect()
             });
             GpuEngineLaneView {
-                name: engine.name.clone(),
-                current: observed_percentage(Some(engine.usage_pct)),
+                current: observed_percentage(current_engine_value(
+                    &name,
+                    &gpu.engines,
+                    active_engines,
+                )),
+                name,
                 series,
             }
         })
@@ -262,3 +341,7 @@ impl Session {
         (Some(selector), headline, memory)
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_series_tests.rs"]
+mod tests;
