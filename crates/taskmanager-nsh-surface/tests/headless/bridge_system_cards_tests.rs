@@ -164,6 +164,13 @@ fn health_smart_choices_freeze_one_disk_lease_for_short_and_extended_tests() {
                     if label == t("common.status") && value == t("health.unavailable"))
             })
     }));
+    assert!(SystemPlan::build(&model).groups.iter().any(|group| {
+        group.title.as_deref() == Some(t("health.smart_self_test"))
+            && group.rows.iter().any(|row| {
+                matches!(row, SystemRow::Note { text, .. }
+                    if text == t("health.confirmation_required"))
+            })
+    }));
     let choices = SystemPlan::build(&model)
         .groups
         .into_iter()

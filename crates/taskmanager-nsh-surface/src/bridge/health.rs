@@ -263,7 +263,7 @@ fn smart_self_test_group(
     if choices.is_empty() {
         return None;
     }
-    let mut rows = Vec::with_capacity(usize::from(!has_report) + 1);
+    let mut rows = Vec::with_capacity(usize::from(!has_report) + 2);
     if !has_report {
         rows.push(SystemRow::Fact {
             label: t("common.status").to_owned(),
@@ -271,6 +271,10 @@ fn smart_self_test_group(
             tone: SystemTone::Quiet,
         });
     }
+    rows.push(SystemRow::note(
+        t("health.confirmation_required"),
+        SystemTone::Quiet,
+    ));
     rows.push(SystemRow::Choices(choices));
     Some(SystemGroup::report(t("health.smart_self_test"), rows))
 }
