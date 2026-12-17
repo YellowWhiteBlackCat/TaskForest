@@ -723,14 +723,10 @@ impl Session {
         if self.shell.page() != AppPage::Performance || !self.base_page_owns_input() {
             return;
         }
-        let Some(disk) = self
-            .shell
-            .projection()
-            .snapshot
-            .as_ref()
-            .and_then(|snapshot| snapshot.disks.get(self.list_cursor()))
-            .cloned()
-        else {
+        // The Performance sidebar is keyed by stable device identity, not
+        // the inventory cursor. Using list_cursor here could arm a test for
+        // a different disk after a sidebar selection or persisted reorder.
+        let Some(disk) = self.selected_storage_disk().cloned() else {
             return;
         };
         if let Some(intent) = self_test_intent(&disk, SmartSelfTestKind::Short) {

@@ -62,7 +62,8 @@ interactive tab and command bars.
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
 | e on a GPU Performance page | Enable, disable, reauthorize or recheck the typed per-engine GPU lane. |
-| i on a disk with SMART evidence | Open the current disk's read-only SMART report. It does not start a self-test or scan. |
+| i on a disk with SMART evidence | Open the current disk's read-only SMART report. |
+| t on a disk with SMART evidence | Arm the shared short SMART self-test confirmation; no provider command is submitted until you explicitly confirm it. |
 | 1–4 / w on System Dashboard | Select the shared 1m/5m/15m/60m chart window directly, or cycle it. |
 | c on System Hardware | Copy the complete shared Hardware report through the terminal's write-only OSC52 clipboard port. |
 | r on Performance | Enter read-only replay when continuous history is connected. Use 1/2/3 or w to switch windows, f/F5 to reread persisted data, or Esc/r to return to the same live device. |

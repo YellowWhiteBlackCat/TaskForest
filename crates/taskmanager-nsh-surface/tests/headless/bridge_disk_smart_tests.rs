@@ -193,6 +193,30 @@ fn covered_smart_command_can_only_arm_a_review_on_the_active_performance_page() 
 }
 
 #[test]
+fn smart_test_uses_selected_sidebar_identity_not_inventory_cursor() {
+    let (mut session, _) = fixture(|disk| {
+        report(disk);
+    });
+    let mut snapshot = current_snapshot(&session);
+    let mut second = snapshot.disks[0].clone();
+    second.device_id = format!("{}-secondary", second.device_id);
+    second.name = "/dev/smart-secondary".to_owned();
+    second.device_generation = DeviceGeneration::INITIAL;
+    second.smart_self_test_capabilities.short = SmartSelfTestSupport::Supported;
+    snapshot.disks.push(second.clone());
+    publish(&mut session, snapshot);
+    // fixture() leaves the list cursor at the first disk; selecting a
+    // sidebar device must nevertheless arm the selected disk's identity.
+    session.select_device(format!("disk:{}", second.device_id));
+    session.request_smart_test();
+    let pending = session
+        .shell
+        .pending_smart_self_test()
+        .expect("selected disk self-test review");
+    assert_eq!(pending.device_id.as_str(), second.device_id);
+}
+
+#[test]
 fn smart_background_test_cannot_cross_an_event_clear_review() {
     let (mut session, _) = fixture(|disk| {
         report(disk);

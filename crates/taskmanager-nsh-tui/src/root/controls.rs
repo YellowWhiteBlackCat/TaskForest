@@ -352,6 +352,16 @@ impl Controls {
         {
             return;
         }
+        // Match the desktop Performance action bar's short SMART test.
+        // The shared session revalidates the selected disk and only arms a
+        // generation-bound confirmation; the provider is never called here.
+        if key == "t"
+            && model.page == PageKind::Performance
+            && model.smart_entry.is_some()
+        {
+            self.apply(Session::request_smart_test);
+            return;
+        }
         if model.page == PageKind::AppHistory {
             let action = match key {
                 "w" => Some(HistoryAction::CycleWindow),
