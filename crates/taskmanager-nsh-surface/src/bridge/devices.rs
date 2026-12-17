@@ -6,6 +6,7 @@
 use taskmanager_ui_contract::presentation::vocabulary::PERFORMANCE_SIDEBAR_MAX_WIDTH;
 
 use taskforest_core::core::config::Config;
+use taskforest_core::core::config::sidebar::{move_sidebar_order, set_sidebar_override};
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::NetworkAdapterType;
 use taskforest_core::core::metrics::SystemSnapshot;
@@ -44,43 +45,36 @@ impl Session {
     /// Flip one device's effective visibility through a concrete
     /// override (the edit-mode Show/Hide affordance).
     pub fn toggle_device_override(&mut self, key: &str) {
-        let currently_visible = self
+        let Some(row) = self
             .sidebar_devices_including_hidden()
-            .iter()
+            .into_iter()
             .find(|row| row.key == key)
-            .is_some_and(|row| row.visible);
-        let next = !currently_visible;
+        else {
+            return;
+        };
+        let next = !row.visible;
         self.mutate_config(|config| {
-            config
-                .sidebar_device_overrides
-                .retain(|entry| entry.device != key);
-            config.sidebar_device_overrides.push(
-                taskforest_core::config::SidebarDeviceOverrideConfig {
-                    device: key.to_owned(),
-                    visible: next,
-                },
-            );
+            set_sidebar_override(&mut config.sidebar_device_overrides, key, next);
         });
     }
 
     /// Move one device up/down in the persisted sidebar order.
     pub fn move_device(&mut self, key: &str, up: bool) {
-        let mut keys: Vec<String> = self
+        let live: Vec<String> = self
             .sidebar_devices_including_hidden()
             .into_iter()
             .map(|row| row.key)
             .collect();
-        let Some(index) = keys.iter().position(|candidate| candidate == key) else {
+        let delta = if up { -1 } else { 1 };
+        let Some(order) = move_sidebar_order(
+            &live,
+            &self.config_snapshot.sidebar_order,
+            key,
+            delta,
+        ) else {
             return;
         };
-        let other = if up {
-            index.checked_sub(1)
-        } else {
-            (index + 1 < keys.len()).then_some(index + 1)
-        };
-        let Some(other) = other else { return };
-        keys.swap(index, other);
-        self.mutate_config(|config| config.sidebar_order = keys);
+        self.mutate_config(|config| config.sidebar_order = order);
     }
 
     fn sidebar_devices_including_hidden(&self) -> Vec<SidebarDeviceView> {
