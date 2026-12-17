@@ -121,11 +121,8 @@ pub(super) fn accepted_dmi_identity(
         SmbiosMemoryState::Loading {
             last_good: None, ..
         }
+        | SmbiosMemoryState::Failed(_)
         | SmbiosMemoryState::Closed => None,
-        SmbiosMemoryState::Failed(failed) => failed
-            .last_good
-            .as_ref()
-            .and_then(|ready| ready.snapshot.identity.as_ref()),
     }
 }
 
