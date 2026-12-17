@@ -35,6 +35,19 @@ enum Readout {
     Filesystem,
 }
 
+const MAX_VISIBLE_MOUNTED_PARTITIONS: usize = 4;
+const PARTITION_BAR_WIDTH: usize = 12;
+
+fn usage_bar(percent: f64) -> String {
+    let fraction = (percent / 100.0).clamp(0.0, 1.0);
+    let filled = (fraction * PARTITION_BAR_WIDTH as f64).round() as usize;
+    format!(
+        "[{}{}]",
+        "█".repeat(filled),
+        "░".repeat(PARTITION_BAR_WIDTH - filled),
+    )
+}
+
 impl Space {
     fn project(
         measurements: [Option<u64>; 3],
@@ -130,10 +143,11 @@ impl Space {
             }
         };
         let free = units.format_quantity(free, QuantityFamily::Drive, false);
+        let bar = usage_bar(percent);
         let percent = percent_text(percent);
         let mut text = match readout {
             Readout::Partition => format!(
-                "{} · {free} {} · {percent}",
+                "{} · {free} {} · {percent} · {bar}",
                 units.format_quantity_pair(used, total, QuantityFamily::Drive, false),
                 t("disk.free"),
             ),
@@ -200,9 +214,11 @@ fn label(partition: &DiskPartition) -> String {
     }
 }
 
-/// Every owner row is reachable through the existing scroll documents. Keep
-/// the provider's order within the detailed rows and the compact unmounted
-/// summary; never claim unmounted merely because a mount read failed.
+/// Keep the shared projection bounded like the 0.6.x GPUI panel: at most
+/// four detailed mounted/unknown rows get a label, measured readout and
+/// fill-bar text. Remaining detailed rows are counted, while proved
+/// unmounted children stay in one compact summary. Unknown/denied rows with
+/// no mount path are never reclassified as unmounted.
 pub(in crate::bridge) fn partition_lines(
     disk: &DiskMetrics,
     units: UnitPreferences,
@@ -212,6 +228,8 @@ pub(in crate::bridge) fn partition_lines(
     }
     let mut lines = Vec::new();
     let mut unmounted = Vec::new();
+    let mut detailed = 0;
+    let mut omitted = 0;
     for partition in &disk.partitions {
         if confirmed_unmounted(partition) {
             let name = one_line(partition.name.trim_start_matches("/dev/"));
@@ -220,8 +238,16 @@ pub(in crate::bridge) fn partition_lines(
             }
             continue;
         }
+        if detailed >= MAX_VISIBLE_MOUNTED_PARTITIONS {
+            omitted += 1;
+            continue;
+        }
         lines.push(label(partition));
         lines.push(Space::partition(partition).text(units, Readout::Partition));
+        detailed += 1;
+    }
+    if omitted > 0 {
+        lines.push(t("disk.partitions_more").replace("{count}", &omitted.to_string()));
     }
     if !unmounted.is_empty() {
         lines.push(t("disk.unmounted_summary").replace("{names}", &unmounted.join(" · ")));

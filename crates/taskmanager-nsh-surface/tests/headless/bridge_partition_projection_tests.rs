@@ -138,6 +138,13 @@ fn partition_space_agrees_between_performance_and_system_health() {
             .iter()
             .any(|row| row.contains("90.0 GiB") && row.contains("25%"))
     );
+    assert!(
+        performance
+            .disk_partition_lines
+            .iter()
+            .any(|row| row.contains("[█████░░░░░░░]")),
+        "measured usage keeps its shared fill-bar projection",
+    );
     session.act(AppAction::SelectPage(AppPage::System));
     session.set_system_section(SystemPageSection::Health);
     let health = session.view_model();
@@ -189,7 +196,7 @@ fn partition_permission_failure_is_not_reported_as_unmounted_or_fabricated_usage
 }
 
 #[test]
-fn partition_document_reaches_all_mounts_and_stays_with_the_selected_device() {
+fn partition_document_bounds_mounts_and_stays_with_the_selected_device() {
     let mut session = Session::demo();
     let mut first = Vec::new();
     for index in 1..=7 {
@@ -213,7 +220,7 @@ fn partition_document_reaches_all_mounts_and_stays_with_the_selected_device() {
     publish(&mut session, vec![a, b]);
     let view = selected_page(&mut session, "first");
     let lines = &view.disk_partition_lines;
-    let order: Vec<_> = (1..=7)
+    let order: Vec<_> = (1..=4)
         .map(|index| {
             let mount = format!("/mnt/volume-{index}");
             lines
@@ -223,15 +230,21 @@ fn partition_document_reaches_all_mounts_and_stays_with_the_selected_device() {
         })
         .collect();
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
-    let end = (0..64).any(|offset| {
+    let more = t("disk.partitions_more").replace("{count}", "3");
+    assert!(lines.contains(&more));
+    assert!(
+        !lines.join("\n").contains("/mnt/volume-5"),
+        "the bounded panel must not paint an unbounded partition table"
+    );
+    let summary_reachable = (0..64).any(|offset| {
         body_rows_at(&view, 80, 22, offset)
             .0
             .iter()
-            .any(|row| row.text.contains("/mnt/volume-7"))
+            .any(|row| row.text.contains(&more))
     });
     assert!(
-        end,
-        "the seventh mount must be reachable in the shared cell document"
+        summary_reachable,
+        "the bounded partition summary must remain reachable in the shared document"
     );
     let other = selected_page(&mut session, "second");
     assert!(
@@ -327,6 +340,7 @@ fn partition_usage_preserves_a_measured_zero_but_not_a_zero_denominator() {
     );
     let view = selected_page(&mut session, "fixture");
     assert_eq!(view.disk_partition_lines.len(), 4);
-    assert!(view.disk_partition_lines[1].ends_with(" · 0%"));
+    assert!(view.disk_partition_lines[1].contains(" · 0% · ["));
+    assert!(view.disk_partition_lines[1].ends_with("░]"));
     assert_eq!(view.disk_partition_lines[3], t("disk.usage_unavailable"));
 }
