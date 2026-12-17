@@ -32,3 +32,12 @@ fn desktop_saved_views_real_toolbar_reviews_saves_removes_and_applies() {
     assert!(app.selected("command.show_applications.label"));
     assert!(!app.has("nsh-confirmation"));
 }
+
+#[test]
+fn desktop_saved_views_opens_from_the_direct_f4_shortcut() {
+    let mut app = Desktop::new(960.0, 680.0);
+    app.shortcut("f4", false);
+    app.visible("nsh-saved-views-save", 960.0, 680.0);
+    assert!(app.has("nsh-saved-views-import"));
+    assert!(app.has("nsh-saved-views-export"));
+}

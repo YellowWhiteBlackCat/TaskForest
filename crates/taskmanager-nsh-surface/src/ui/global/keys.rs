@@ -75,6 +75,13 @@ pub(super) fn key_rows(host: GlobalHost) -> Vec<KeyRow> {
     ];
     if host == GlobalHost::Desktop {
         rows.push(KeyRow {
+            keys: "F4",
+            label: "saved_views.title",
+            description: Some("saved_views.help"),
+            on: GlobalAction::SavedViews,
+            bind: &[("f4", false)],
+        });
+        rows.push(KeyRow {
             keys: "Alt+8",
             label: "tab.alerts",
             description: None,

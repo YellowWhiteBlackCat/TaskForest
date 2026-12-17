@@ -36,6 +36,7 @@ fn global_documents_keep_the_single_owner_and_respect_confirmation() {
         GlobalAction::About,
         GlobalAction::SystemInformation,
         GlobalAction::Page(AppPage::Users),
+        GlobalAction::SavedViews,
         GlobalAction::Close,
     ] {
         assert!(!session.view_model().shortcut_allowed(action));
@@ -44,6 +45,26 @@ fn global_documents_keep_the_single_owner_and_respect_confirmation() {
     assert_eq!(session.shell.pending_end(), Some(&pending));
     assert_eq!(session.view_model().page, PageKind::Applications);
     assert!(session.view_model().global_panel().is_none());
+}
+
+#[test]
+fn saved_views_has_a_direct_desktop_route_on_process_and_system_pages() {
+    let mut session = Session::demo();
+    assert_eq!(session.view_model().page, PageKind::Applications);
+    assert!(session.view_model().shortcut_allowed(GlobalAction::SavedViews));
+    session.global_action(GlobalAction::SavedViews);
+    assert!(session.view_model().saved_views.is_some());
+
+    session.close_saved_views();
+    session.global_action(GlobalAction::Page(AppPage::Services));
+    assert!(!session.view_model().shortcut_allowed(GlobalAction::SavedViews));
+    session.global_action(GlobalAction::SavedViews);
+    assert!(session.view_model().saved_views.is_none());
+
+    session.global_action(GlobalAction::Page(AppPage::System));
+    assert!(session.view_model().shortcut_allowed(GlobalAction::SavedViews));
+    session.global_action(GlobalAction::SavedViews);
+    assert!(session.view_model().saved_views.is_some());
 }
 
 #[test]

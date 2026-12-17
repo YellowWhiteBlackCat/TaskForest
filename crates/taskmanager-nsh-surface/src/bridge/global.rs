@@ -28,6 +28,7 @@ pub enum GlobalAction {
     Refresh,
     Search,
     Columns,
+    SavedViews,
     About,
     SystemInformation,
     RunTask,
@@ -85,6 +86,7 @@ impl Region {
             | GlobalAction::Settings
             | GlobalAction::About
             | GlobalAction::RunTask => matches!(self, Self::Page | Self::Help),
+            GlobalAction::SavedViews => matches!(self, Self::Page | Self::Settings),
             GlobalAction::SystemInformation => matches!(self, Self::Page | Self::About),
             GlobalAction::Repository => matches!(self, Self::About),
             GlobalAction::Close => matches!(self, Self::Help | Self::About),
@@ -113,6 +115,8 @@ impl ViewModel {
         self.overlay.is_none()
             && self.status != SessionStatus::Failed
             && (action != GlobalAction::Columns || self.page == PageKind::Applications)
+            && (action != GlobalAction::SavedViews
+                || matches!(self.page, PageKind::Applications | PageKind::System))
             && Region::current(self.local_bar, self.properties.is_some()).allows(action)
     }
 }
@@ -143,6 +147,12 @@ impl Session {
             GlobalAction::Alerts => self.open_alerts(),
             GlobalAction::Columns if self.local_bar == LocalBar::Columns => self.close_columns(),
             GlobalAction::Columns => self.open_columns(),
+            GlobalAction::SavedViews
+                if matches!(self.shell.page(), AppPage::Applications | AppPage::System) =>
+            {
+                self.open_saved_views()
+            }
+            GlobalAction::SavedViews => {}
             GlobalAction::SystemInformation => {
                 self.dismiss_panel();
                 self.act(AppAction::SelectPage(AppPage::System));
