@@ -16,8 +16,8 @@ use taskmanager_shell::presentation::system_information::groups;
 
 use super::hardware_tiles::tile_rows;
 use super::system::{
-    cpu_section_rows, device_extra_rows, graphics_section_rows, joined_optional,
-    memory_inventory_rows, memory_section_rows, storage_section_rows,
+    accepted_dmi_identity, cpu_section_rows, device_extra_rows, graphics_section_rows,
+    joined_optional, memory_inventory_rows, memory_section_rows, storage_section_rows,
 };
 
 /// One titled Hardware section group (GPUI section card mirror):
@@ -110,7 +110,7 @@ pub(super) fn build_hardware_view(
     push_group(
         &mut section_groups,
         t("system.section.device"),
-        device_extra_rows(hardware, snapshot),
+        device_extra_rows(hardware, snapshot, accepted_dmi_identity(smbios_state)),
     );
     push_group(
         &mut section_groups,

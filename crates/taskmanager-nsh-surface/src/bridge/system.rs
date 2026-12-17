@@ -25,7 +25,7 @@ use taskmanager_application::snapshot_export::{
 };
 
 use taskforest_core::core::hardware::HardwareInfo;
-use taskforest_core::core::metrics::{SmbiosMemorySnapshot, SystemSnapshot};
+use taskforest_core::core::metrics::{DmiIdentityFacts, SmbiosMemorySnapshot, SystemSnapshot};
 use taskforest_core::core::npu::{NpuDevice, NpuInventorySnapshot};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::SmbiosMemoryState;
@@ -102,6 +102,58 @@ pub(super) fn memory_inventory_rows(
         ),
         _ => Vec::new(),
     }
+}
+
+/// Return the last accepted DMI identity from the SMBIOS request lane.
+///
+/// The System Hardware card follows the GPUI rule: an accepted payload stays
+/// visible while a replacement is loading, while a first load or a failed
+/// request contributes no identity rows.
+pub(super) fn accepted_dmi_identity(
+    state: &SmbiosMemoryState,
+) -> Option<&DmiIdentityFacts> {
+    match state {
+        SmbiosMemoryState::Ready(ready) => ready.snapshot.identity.as_ref(),
+        SmbiosMemoryState::Loading {
+            last_good: Some(ready),
+            ..
+        } => ready.snapshot.identity.as_ref(),
+        SmbiosMemoryState::Loading {
+            last_good: None, ..
+        }
+        | SmbiosMemoryState::Failed(_)
+        | SmbiosMemoryState::Closed => None,
+    }
+}
+
+/// Identity rows owned by the GPUI System Device card. Only facts present in
+/// the accepted privileged payload render; absence never becomes a dash.
+pub(super) fn dmi_identity_rows(
+    identity: Option<&DmiIdentityFacts>,
+) -> Vec<(String, String)> {
+    let Some(identity) = identity else {
+        return Vec::new();
+    };
+    [
+        (
+            "system.field.system_serial",
+            identity.system_serial.as_deref(),
+        ),
+        (
+            "system.field.product_uuid",
+            identity.system_uuid.as_deref(),
+        ),
+        ("system.field.asset_tag", identity.board_asset_tag.as_deref()),
+        ("system.field.system_sku", identity.system_sku.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| {
+        value
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| (t(key).to_owned(), value.to_owned()))
+    })
+    .collect()
 }
 
 /// Multi-channel population verdict folded from the same SMBIOS
@@ -217,6 +269,7 @@ fn npu_device_rows(device: &NpuDevice, units: UnitPreferences) -> Vec<(String, S
 pub(super) fn device_extra_rows(
     hardware: &HardwareInfo,
     snapshot: Option<&SystemSnapshot>,
+    identity: Option<&DmiIdentityFacts>,
 ) -> Vec<(String, String)> {
     let mut rows = Vec::new();
     if let Some(count) = hardware.kernel_modules_count {
@@ -248,6 +301,7 @@ pub(super) fn device_extra_rows(
     {
         rows.push((t("system.field.chipset").to_owned(), chipset.to_owned()));
     }
+    rows.extend(dmi_identity_rows(identity));
     rows.push((
         t("system.firmware").to_owned(),
         joined_optional(

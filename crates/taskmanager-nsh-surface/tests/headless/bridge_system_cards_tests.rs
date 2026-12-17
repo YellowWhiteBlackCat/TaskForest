@@ -1,5 +1,6 @@
 use super::{
-    DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent, SystemPlan, SystemRow,
+    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent,
+    SystemPlan, SystemRow,
 };
 use crate::bridge::PageKind;
 use taskmanager_application::i18n::t;
@@ -15,6 +16,41 @@ fn system() -> Session {
     let mut session = Session::demo();
     session.act(AppAction::SelectPage(AppPage::System));
     session
+}
+
+#[test]
+fn system_device_rows_keep_only_present_accepted_dmi_identity() {
+    use taskforest_core::core::metrics::DmiIdentityFacts;
+
+    let identity = DmiIdentityFacts {
+        system_serial: Some("SYS-42".to_owned()),
+        system_uuid: Some("00112233-4455-6677-8899-aabbccddeeff".to_owned()),
+        board_asset_tag: Some("BOARD-7".to_owned()),
+        system_sku: Some("SKU-9".to_owned()),
+        ..DmiIdentityFacts::default()
+    };
+    let rows = dmi_identity_rows(Some(&identity));
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().any(|(label, value)| {
+        label == t("system.field.system_serial") && value == "SYS-42"
+    }));
+    assert!(rows.iter().any(|(label, value)| {
+        label == t("system.field.product_uuid")
+            && value == "00112233-4455-6677-8899-aabbccddeeff"
+    }));
+    assert!(rows.iter().any(|(label, value)| {
+        label == t("system.field.asset_tag") && value == "BOARD-7"
+    }));
+    assert!(rows.iter().any(|(label, value)| {
+        label == t("system.field.system_sku") && value == "SKU-9"
+    }));
+
+    let blank = DmiIdentityFacts {
+        system_serial: Some("  ".to_owned()),
+        ..DmiIdentityFacts::default()
+    };
+    assert!(dmi_identity_rows(Some(&blank)).is_empty());
+    assert!(dmi_identity_rows(None).is_empty());
 }
 
 #[test]
