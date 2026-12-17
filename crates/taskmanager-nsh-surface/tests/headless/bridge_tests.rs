@@ -973,6 +973,8 @@ mod settings_tests;
 #[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;
+#[path = "bridge_sidebar_edit_tests.rs"]
+mod sidebar_edit_tests;
 
 #[cfg(test)]
 #[path = "bridge_detail_tests.rs"]
