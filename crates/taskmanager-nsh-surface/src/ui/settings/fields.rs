@@ -390,8 +390,23 @@ impl Settings {
                 "settings.network_dynamic_scaling",
                 |s| s.network_dynamic_scaling,
                 Session::toggle_network_dynamic_scaling,
-            ))
-            .child(self.unavailable("settings.sliding_graphs", "settings.host_unavailable"));
+            ));
+        if self.layout.desktop() {
+            // GPUI's graph settings expose sliding transitions as a live,
+            // persisted preference.  The owner axis already exists in the
+            // shared bridge, so desktop must not report it as unavailable.
+            system = system.child(self.switch(
+                "settings.sliding_graphs",
+                |s| s.sliding_graphs,
+                Session::toggle_sliding_graphs,
+            ));
+        } else {
+            // The terminal host does not own animation timing. Keep the
+            // explicit unavailable state rather than implying that a cell
+            // toggle changes the renderer.
+            system = system
+                .child(self.unavailable("settings.sliding_graphs", "settings.host_unavailable"));
+        }
         if self.layout.desktop() {
             system = system
                 .child(self.switch(

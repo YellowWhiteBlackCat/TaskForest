@@ -16,7 +16,6 @@ use taskmanager_nsh_surface::bridge::{
     section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
-use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::search::search_label;
 use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
 
@@ -25,6 +24,7 @@ use taskmanager_nsh_surface::bridge::app_history::HistoryAction;
 use super::menu::Menu;
 use super::history::history_window_for_key;
 use super::{Controls, Hit, active_device, inventory};
+use super::navigation::{adjacent_page, step};
 
 impl Controls {
     pub(super) fn bind(&self) {
@@ -341,6 +341,9 @@ impl Controls {
                 .set(cursor.step(model.cpu_series.len(), key == "left"));
             return;
         }
+        if super::performance::select_digit(self, &model, key) {
+            return;
+        }
         if model.page == PageKind::AppHistory {
             let action = match key {
                 "w" => Some(HistoryAction::CycleWindow),
@@ -635,33 +638,6 @@ fn shell_motion(key: &str) -> Option<&'static str> {
         "pagedown" => "PageDown",
         _ => return None,
     })
-}
-
-fn step(at: usize, key: &str, page: usize, len: usize) -> usize {
-    let last = len.saturating_sub(1);
-    if at >= len {
-        return if key == "end" { last } else { 0 };
-    }
-    match key {
-        "up" => at.saturating_sub(1),
-        "down" => at.saturating_add(1),
-        "home" => 0,
-        "end" => last,
-        "pageup" => at.saturating_sub(page),
-        "pagedown" => at.saturating_add(page),
-        _ => at,
-    }
-    .min(last)
-}
-
-fn adjacent_page(page: PageKind, next: bool) -> AppPage {
-    let pages = AppPage::ALL;
-    let current = pages
-        .iter()
-        .position(|p| Some(*p) == active_page(page))
-        .unwrap_or_default();
-    let delta = if next { 1 } else { pages.len() - 1 };
-    pages[(current + delta) % pages.len()]
 }
 
 fn filter(session: &mut Session, model: &ViewModel) {

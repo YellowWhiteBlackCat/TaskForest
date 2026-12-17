@@ -650,6 +650,25 @@ fn narrow_performance_keeps_device_selection_and_switches_the_shared_gpu_chart()
     assert!(!updated.contains(&utilization));
 }
 
+#[test]
+fn performance_resource_digits_select_the_shared_sidebar_rows() {
+    let mut screen = Screen::demo(120, 24);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('1'), KeyModifiers::ALT);
+    screen.showing(t("tab.performance"));
+    screen.key(KeyCode::Char('2'));
+    let memory = screen.until("second Performance resource", |frame, _| {
+        frame.lines().any(|line| {
+            line.starts_with('▸') && line.contains(t("common.memory"))
+        })
+    });
+    assert!(memory.contains(t("common.memory")));
+    screen.key(KeyCode::Char('1'));
+    assert!(screen.until("first Performance resource", |frame, _| {
+        frame.lines().any(|line| line.starts_with('▸') && line.contains(t("common.cpu")))
+    }).contains(t("common.cpu")));
+}
+
 #[path = "terminal_r3_tests.rs"]
 mod shared_routes;
 

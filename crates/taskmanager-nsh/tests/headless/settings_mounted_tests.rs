@@ -62,6 +62,20 @@ fn desktop_settings_apply_real_controls_and_keep_the_inspector_scrollable() {
         toggle,
         "changing a preference did not remount its focus target"
     );
+
+    // GPUI's desktop Settings exposes the persisted graph-motion preference as
+    // a real control.  The terminal keeps the same row honest as unavailable,
+    // but the point host must not regress to that placeholder.
+    reveal(&mut app, "settings.sliding_graphs");
+    let sliding = app.id("settings.sliding_graphs");
+    let sliding_before = app.mount.checked[&sliding];
+    app.click("settings.sliding_graphs");
+    assert_ne!(
+        app.mount.checked[&sliding],
+        sliding_before,
+        "desktop Settings must bind the shared sliding-graphs owner axis"
+    );
+
     let current_lang = Language::ALL
         .into_iter()
         .find(|lang| app.selected(&format!("settings.language.{}", lang.code())))

@@ -5,6 +5,8 @@ mod chrome;
 mod controls;
 mod history;
 mod menu;
+mod navigation;
+mod performance;
 mod saved_views;
 mod special_line;
 mod system;

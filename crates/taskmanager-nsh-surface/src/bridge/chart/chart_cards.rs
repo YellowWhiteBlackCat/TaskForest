@@ -289,8 +289,7 @@ impl<'a> ChartCard<'a> {
 
     #[must_use]
     pub fn readout(&self, hover: Option<usize>) -> String {
-        let [first, second, aggregate] = self.traces.at(hover.unwrap_or(0));
-        let text = if self.is_dual() {
+        let dual_readout = |[first, second, aggregate]: [Option<f32>; 3]| {
             format!(
                 "{} {} {}   {} {} {}   {} ∑ {}",
                 Lane::Primary.mark(),
@@ -302,14 +301,29 @@ impl<'a> ChartCard<'a> {
                 Lane::Aggregate.mark(),
                 self.format_value(aggregate)
             )
-        } else if hover.is_some() {
-            self.format_value(first)
+        };
+        let text = if self.is_dual() && hover.is_none() {
+            graph_summary(self.traces.aggregate).map_or_else(
+                || dual_readout(self.traces.at(0)),
+                |summary| {
+                    graph_summary_text(&summary, None, "  ·  ", |value| {
+                        self.format_value(Some(value))
+                    })
+                },
+            )
         } else {
-            graph_summary(self.traces.primary).map_or_else(missing_value, |summary| {
-                graph_summary_text(&summary, None, "  ·  ", |value| {
-                    self.format_value(Some(value))
+            let [first, second, aggregate] = self.traces.at(hover.unwrap_or(0));
+            if self.is_dual() {
+                dual_readout([first, second, aggregate])
+            } else if hover.is_some() {
+                self.format_value(first)
+            } else {
+                graph_summary(self.traces.primary).map_or_else(missing_value, |summary| {
+                    graph_summary_text(&summary, None, "  ·  ", |value| {
+                        self.format_value(Some(value))
+                    })
                 })
-            })
+            }
         };
         match hover {
             None => {
@@ -317,7 +331,13 @@ impl<'a> ChartCard<'a> {
                     return format!("{text}  ·  {span}");
                 }
             }
-            Some(offset) if first.or(second).or(aggregate).is_some() => {
+            Some(offset)
+                if self
+                    .traces
+                    .at(offset)
+                    .into_iter()
+                    .any(|value| value.is_some()) =>
+            {
                 if let Some(instant) = self.clock.and_then(|clock| clock.offset_time(offset)) {
                     return format!("{instant}  ·  {text}");
                 }

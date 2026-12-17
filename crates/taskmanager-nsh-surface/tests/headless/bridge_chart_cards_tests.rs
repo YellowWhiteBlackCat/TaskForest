@@ -21,12 +21,18 @@ fn viewed(prefix: &str) -> Session {
 
 #[test]
 fn desktop_and_cell_cards_share_disk_lanes_units_and_page_order() {
+    use taskmanager_application::i18n::t;
+
     let vm = viewed("disk:").view_model();
     let charts = PerformanceCharts::new(&vm);
     assert_eq!(charts.ids(), [ChartId::Headline, ChartId::DiskActivity]);
     let main = charts.card(ChartId::Headline).expect("disk throughput");
     let companion = charts.card(ChartId::DiskActivity).expect("disk activity");
     assert!(main.peak >= main.traces.aggregate.last().copied().expect("total"));
+    let summary = main.readout(None);
+    assert!(summary.contains(t("common.latest")));
+    assert!(summary.contains(t("common.avg")));
+    assert!(summary.contains(t("common.peak")));
     assert_eq!(companion.unit, ChartUnit::Percent);
     let desktop = main.readout(Some(0));
     let rows = crate::snapshot::frame_rows(&vm, 104, 32);
@@ -170,6 +176,21 @@ fn actual_window_never_uses_completion_time_or_labels_a_gap() {
             .heading
             .contains("17s")
     );
+}
+
+#[test]
+fn wide_cpu_cell_row_reuses_the_shared_graph_summary() {
+    use taskmanager_application::i18n::t;
+
+    let session = viewed("cpu");
+    let mut vm = session.view_model();
+    vm.cpu_series = vec![10.0, 20.0, 30.0];
+    let heading = ChartRow::main(ChartId::Headline)
+        .resolve(&vm, 100)
+        .heading;
+    assert!(heading.contains(t("common.latest")));
+    assert!(heading.contains(t("common.avg")));
+    assert!(heading.contains(t("common.peak")));
 }
 
 #[test]

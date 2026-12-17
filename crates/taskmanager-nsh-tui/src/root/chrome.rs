@@ -268,6 +268,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         if matches!(model.page, PageKind::Performance | PageKind::System) {
             add("↑↓", "");
             add("PgUp/PgDn", "");
+            if model.page == PageKind::Performance {
+                add("1–8", t("help.binding.perf_resource"));
+            }
             if model.page == PageKind::Performance && model.performance_replay.can_open() {
                 add("r", t("perf.replay.toggle"));
             }

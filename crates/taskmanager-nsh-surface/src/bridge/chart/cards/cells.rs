@@ -122,7 +122,29 @@ impl ChartRow {
                 value.push_str(&measured_at);
             }
         }
-        if hover.is_none()
+        let summary_ready = if card.is_dual() {
+            card.traces
+                .aggregate
+                .iter()
+                .filter(|sample| sample.is_finite())
+                .take(2)
+                .count()
+                == 2
+        } else {
+            card.traces.status_key().is_none()
+        };
+        let show_summary = hover.is_none()
+            && columns >= 64
+            && self.card == ChartId::Headline
+            && self.lane.is_none()
+            && summary_ready;
+        if show_summary {
+            // The graphical card already paints this owner readout in its
+            // footer. Keep the terminal headline on the same Latest / Avg /
+            // Peak vocabulary instead of reducing the chart to its newest
+            // point and a window duration.
+            value = card.readout(None);
+        } else if hover.is_none()
             && columns >= 64
             && self.lane.is_none()
             && let Some(span) = card.measured_span()
