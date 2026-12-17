@@ -1,6 +1,6 @@
 use super::{
-    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent,
-    SystemPlan, SystemRow,
+    accepted_dmi_identity, dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging,
+    Session, SystemIntent, SystemPlan, SystemRow,
 };
 use crate::bridge::PageKind;
 use taskmanager_application::i18n::t;
@@ -8,7 +8,7 @@ use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineSeries,
     TimelineStatistic,
 };
-use taskmanager_application::{AppAction, AppPage};
+use taskmanager_application::{AppAction, AppPage, SmbiosMemorySession};
 use taskmanager_ui_contract::presentation::dashboard::DashboardMetricWindow;
 use unicode_width::UnicodeWidthStr;
 
@@ -51,6 +51,33 @@ fn system_device_rows_keep_only_present_accepted_dmi_identity() {
     };
     assert!(dmi_identity_rows(Some(&blank)).is_empty());
     assert!(dmi_identity_rows(None).is_empty());
+}
+
+#[test]
+fn system_device_rows_retain_last_good_dmi_identity_after_failed_refresh() {
+    use taskforest_contract::RequestId;
+    use taskforest_core::core::failure::FailureKind;
+    use taskforest_core::core::metrics::{DmiIdentityFacts, SmbiosMemorySnapshot};
+
+    let identity = DmiIdentityFacts {
+        system_serial: Some("SYS-42".to_owned()),
+        system_uuid: Some("00112233-4455-6677-8899-aabbccddeeff".to_owned()),
+        ..DmiIdentityFacts::default()
+    };
+    let mut session = SmbiosMemorySession::default();
+    let attempt = session.begin_attempt();
+    assert!(session.accept_attempt(attempt, RequestId::MIN));
+    assert!(session.complete(
+        RequestId::MIN,
+        SmbiosMemorySnapshot::success(0, 0, Vec::new(), Some(identity.clone())),
+    ));
+    let retry = session.begin_attempt();
+    assert!(session.reject_attempt(retry, FailureKind::TemporarilyUnavailable));
+    assert_eq!(
+        accepted_dmi_identity(session.state()),
+        Some(&identity),
+        "a failed refresh must retain the last accepted DMI identity",
+    );
 }
 
 #[test]
