@@ -158,6 +158,19 @@ fn hardware_view_structures_hero_tiles_and_groups_for_cards() {
         titles.contains(&t("system.section.graphics")),
         "graphics card group present: {titles:?}"
     );
+    let memory = view
+        .groups
+        .iter()
+        .find(|group| group.title == t("system.section.memory"))
+        .expect("memory group");
+    assert!(
+        memory
+            .rows
+            .iter()
+            .any(|(label, _)| label == t("common.memory")),
+        "memory card carries installed capacity: {:?}",
+        memory.rows
+    );
     let cpu = view
         .groups
         .iter()

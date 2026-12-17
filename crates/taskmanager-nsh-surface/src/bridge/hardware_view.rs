@@ -7,7 +7,7 @@ use taskforest_core::core::appearance::DesktopAppearance;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::npu::NpuInventorySnapshot;
-use taskforest_core::core::units::UnitPreferences;
+use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::SmbiosMemoryState;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::ShellApp;
@@ -120,10 +120,18 @@ pub(super) fn build_hardware_view(
     let mut tiles = Vec::new();
     if let Some(snapshot) = snapshot {
         tiles = tile_rows(hardware, snapshot, units);
+        let mut memory_rows = memory_section_rows(snapshot, units);
+        let installed = hardware
+            .total_memory_mb
+            .and_then(|mb| mb.checked_mul(1024 * 1024))
+            .map_or_else(missing_value, |bytes| {
+                units.format_quantity(bytes, QuantityFamily::Memory, false)
+            });
+        memory_rows.insert(0, (t("common.memory").to_owned(), installed));
         push_group(
             &mut section_groups,
             t("system.section.memory"),
-            memory_section_rows(snapshot, units),
+            memory_rows,
         );
         push_group(
             &mut section_groups,
