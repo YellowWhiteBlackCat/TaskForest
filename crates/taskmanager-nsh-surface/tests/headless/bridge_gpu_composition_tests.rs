@@ -97,7 +97,19 @@ fn gpu_composition_is_consumed_by_the_shared_terminal_document() {
     let rows = cell_gpu_vram_rows(&view, 48);
     assert!(rows.iter().any(|row| row.text().contains("VRAM")));
     assert!(rows.iter().any(|row| row.text().contains("Other")));
+    let bar = rows
+        .iter()
+        .find(|row| row.text().chars().any(|cell| matches!(cell, '█' | '░')))
+        .expect("shared cell document exposes the composition bar");
+    assert_eq!(bar.text().chars().count(), 48);
+    assert!(bar.text().contains('█'));
+    assert!(bar.text().contains('░'));
     let body = body_rows_at(&view, 48, 12, 0).0;
     assert!(body.iter().any(|row| row.gpu_vram.is_some()));
+    assert!(body.iter().any(|row| {
+        row.gpu_vram
+            .as_ref()
+            .is_some_and(|gpu| gpu.text().contains('█'))
+    }));
     assert!(body.iter().all(|row| row.text.chars().count() <= 48));
 }

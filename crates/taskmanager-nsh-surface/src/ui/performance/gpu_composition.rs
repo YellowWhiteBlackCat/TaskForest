@@ -107,6 +107,57 @@ impl GpuVramRow {
     }
 }
 
+/// A deterministic cell fallback for the graphical composition bar. The
+/// interactive hosts paint the same `bands` with proportional flex growth;
+/// snapshot/text mode must still expose a real bar rather than an empty row.
+/// Largest-remainder allocation keeps every byte-bearing segment represented
+/// whenever the requested width can afford it and always fits the cell budget.
+fn bar_cells(bands: &[Band], columns: usize) -> String {
+    if bands.is_empty() || columns == 0 {
+        return String::new();
+    }
+    let total = bands
+        .iter()
+        .map(|band| u128::from(band.bytes))
+        .sum::<u128>();
+    if total == 0 {
+        return String::new();
+    }
+    let mut widths = Vec::with_capacity(bands.len());
+    let mut remainders = Vec::with_capacity(bands.len());
+    let mut allocated = 0_usize;
+    for (index, band) in bands.iter().enumerate() {
+        let scaled = u128::from(band.bytes) * columns as u128;
+        let width = (scaled / total) as usize;
+        widths.push(width);
+        remainders.push((scaled % total, index));
+        allocated = allocated.saturating_add(width);
+    }
+    remainders.sort_by(|left, right| {
+        right
+            .0
+            .cmp(&left.0)
+            .then_with(|| left.1.cmp(&right.1))
+    });
+    let mut remaining = columns.saturating_sub(allocated);
+    for (_, index) in remainders {
+        if remaining == 0 {
+            break;
+        }
+        widths[index] = widths[index].saturating_add(1);
+        remaining -= 1;
+    }
+    let mut text = String::with_capacity(columns);
+    for (band, width) in bands.iter().zip(widths) {
+        let glyph = match band.ink {
+            Ink::DedicatedUsed | Ink::SharedUsed | Ink::OtherUsed => '█',
+            Ink::DedicatedFree | Ink::SharedFree | Ink::OtherFree => '░',
+        };
+        text.extend(std::iter::repeat(glyph).take(width));
+    }
+    text
+}
+
 fn display_totals(composition: &GpuVramComposition) -> (u64, u64, u64) {
     let other = composition.other.unwrap_or(GpuVramOther {
         used: 0,
@@ -248,6 +299,8 @@ pub(crate) fn cell_gpu_vram_rows(model: &ViewModel, columns: usize) -> Vec<GpuVr
                     })
                     .collect()
             } else {
+                let mut row = row;
+                row.text = bar_cells(&row.bands, columns);
                 vec![row]
             }
         })

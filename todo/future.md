@@ -59,7 +59,12 @@
   SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与 GPUI 一致）。
   Stage 2e 已补 CPU 详情的包功率与 MSR 子区投影（只读，Ready 才有行）
   及 MSR 热状态 spec 行。
-  尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互，
+  Stage 2f 已完成 GPU 内存构成条：共享 `GpuVramComposition`/`GpuVramRow`
+  保留专用、共享、Other 的实测 used/free 分段；桌面绘制按实测比例分配条带，
+  终端与 snapshot 使用同一行投影的比例 cell bar，缺少任一内存 pair 时继续诚实
+  隐藏卡片；离线回归覆盖完整 pair、零值、缺失 pair、Other 残差与 bar 宽度。
+  实机视觉验收仍归 `RECV-0703`，不阻塞本条。目录扫描触发与钻取交互后来由
+  Stage 7a 独立完成；
   Stage 3a 已完成 Services 页第一遍对齐（类型化状态行/周期成员标记、
   状态过滤器、详情行序与诊断行/依赖截断）。
   Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
