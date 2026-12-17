@@ -1,4 +1,6 @@
-use super::{ChartCursor, ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts};
+use super::{
+    ChartCursor, ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts, render_trace,
+};
 use crate::bridge::Session;
 use taskmanager_application::{AppAction, AppPage};
 use unicode_width::UnicodeWidthStr;
@@ -211,4 +213,19 @@ fn shared_cursor_steps_from_live_and_stays_bounded() {
     );
     assert_eq!(ChartCursor::Sample(1).offset(3), Some(1));
     assert_eq!(ChartCursor::Sample(4).offset(3), None);
+}
+
+#[test]
+fn terminal_trace_does_not_connect_finite_samples_across_a_gap() {
+    let trace = render_trace(&[10.0, f32::NAN, 30.0], 3, 3, 30.0, 2);
+    let mut cells = trace.chars();
+    assert!(cells.next().is_some_and(|cell| cell != ' '));
+    assert_eq!(cells.next(), Some(' '));
+}
+
+#[test]
+fn terminal_trace_keeps_compressed_continuous_samples_visible() {
+    let trace = render_trace(&[10.0, 20.0, 30.0], 3, 3, 30.0, 2);
+    assert_eq!(trace.chars().count(), 2);
+    assert!(trace.chars().all(|cell| cell != ' '));
 }

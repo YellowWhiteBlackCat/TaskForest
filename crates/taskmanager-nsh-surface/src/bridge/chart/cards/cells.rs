@@ -186,6 +186,7 @@ pub(crate) fn render_trace(
     let width = cols.saturating_sub(1) as f32;
     let slots = ChartSlots::new(samples.len(), capacity.max(span), width);
     let oldest = slots.x(0);
+    let mut previous_index = None;
     (0..cols)
         .map(|column| {
             let x = column as f32;
@@ -197,9 +198,25 @@ pub(crate) fn render_trace(
             } else {
                 slots.index_at(x)
             };
-            let Some(value) = index.and_then(|i| samples.get(i)).filter(|v| v.is_finite()) else {
+            let Some(index) = index else {
                 return ' ';
             };
+            let Some(value) = samples.get(index).filter(|v| v.is_finite()) else {
+                return ' ';
+            };
+            // A cell may stand for more than one source sample. If any
+            // skipped sample is a gap, keep the cell blank rather than
+            // drawing a false continuous line across an outage. This mirrors
+            // `render_replay_trace` and the desktop canvas' pen-down rule.
+            let start = previous_index.unwrap_or_default().min(index);
+            let end = previous_index.unwrap_or(index).max(index);
+            let has_gap = samples[start..=end]
+                .iter()
+                .any(|sample| !sample.is_finite());
+            previous_index = Some(index);
+            if has_gap {
+                return ' ';
+            }
             cell_glyph(*value, [0.0, peak])
         })
         .collect()
