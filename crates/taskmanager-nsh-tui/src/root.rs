@@ -37,6 +37,7 @@ use taskmanager_nsh_surface::ui::lifecycle::{
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
+use taskmanager_nsh_surface::ui::performance::directory_usage::DirectoryUsageRow;
 use taskmanager_nsh_surface::ui::performance::replay::ReplayCell;
 use taskmanager_nsh_surface::ui::performance::smart::SmartRow;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
@@ -300,6 +301,7 @@ impl Frame {
                     service,
                     smart,
                     gpu_vram,
+                    directory,
                     ..
                 } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
@@ -315,6 +317,7 @@ impl Frame {
                     service,
                     smart,
                     gpu_vram,
+                    directory,
                     selected,
                 }
             })
@@ -404,6 +407,7 @@ pub(super) struct Line {
     pub(super) service: Option<ServiceInspectorRow>,
     pub(super) smart: Option<SmartRow>,
     pub(super) gpu_vram: Option<GpuVramRow>,
+    pub(super) directory: Option<DirectoryUsageRow>,
     pub(super) selected: bool,
 }
 
@@ -622,6 +626,7 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     line.service.as_ref().map(ServiceInspectorRow::key),
                     line.smart.as_ref().map(SmartRow::key),
                     line.gpu_vram.as_ref().map(GpuVramRow::key),
+                    line.directory.as_ref().map(DirectoryUsageRow::key),
                 )
             },
             move |line: ReadSignal<Line>, _| {

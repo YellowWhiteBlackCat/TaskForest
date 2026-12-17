@@ -2,6 +2,7 @@
 
 use nsh_core::prelude::*;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::terminal_gpu_vram_row;
+use taskmanager_nsh_surface::ui::performance::directory_usage::DirectoryUsageRow;
 use taskmanager_nsh_surface::ui::performance::replay::terminal_replay_row;
 use taskmanager_nsh_surface::ui::performance::smart::terminal_smart_row;
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row_with_cursor;
@@ -82,6 +83,32 @@ pub(super) fn special_line(
                 row_height,
             )
             .into_element(),
+        );
+    }
+
+    if line.with_untracked(|row| row.directory.is_some()) {
+        let actions = controls.clone();
+        return Some(
+            view()
+                .h(row_height)
+                .on_press(move || {
+                    if let Some(action) = line.with_untracked(|row| {
+                        row.directory.as_ref().map(DirectoryUsageRow::action)
+                    }) {
+                        actions.directory_choice(action);
+                    }
+                })
+                .child(
+                    text(move || {
+                        line.with(|row| {
+                            row.directory
+                                .as_ref()
+                                .map_or_else(String::new, DirectoryUsageRow::text)
+                        })
+                    })
+                    .number_of_lines(1),
+                )
+                .into_element(),
         );
     }
     line.with_untracked(|row| row.chart).map(|chart| {

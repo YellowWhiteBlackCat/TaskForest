@@ -16,6 +16,9 @@ use taskmanager_nsh_surface::bridge::{
     section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
+use taskmanager_nsh_surface::ui::performance::directory_usage::{
+    directory_usage_rows, DirectoryUsageAction,
+};
 use taskmanager_nsh_surface::ui::sidebar_editor::SidebarEditorAction;
 use taskmanager_nsh_surface::ui::search::search_label;
 use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
@@ -515,6 +518,27 @@ impl Controls {
                 controls.apply(|session| session.finish_service_log_copy(&lease, feedback));
             });
         }
+    }
+
+    pub(super) fn directory_choice(&self, action: DirectoryUsageAction) {
+        let valid = self.model.with_untracked(|model| {
+            model.page == PageKind::Performance
+                && !model.performance_replay.is_replay()
+                && !self.pick_blocked(model)
+                && directory_usage_rows(model)
+                    .into_iter()
+                    .any(|row| row.action() == action)
+        });
+        if !valid {
+            return;
+        }
+        self.offset.set(0);
+        self.apply(move |session| match action {
+            DirectoryUsageAction::Scan(root) | DirectoryUsageAction::Drill(root) => {
+                session.start_directory_scan(root);
+            }
+            DirectoryUsageAction::Cancel => session.cancel_directory_scan(),
+        });
     }
 
     pub(super) fn smart_choice(&self, action: SmartAction) {

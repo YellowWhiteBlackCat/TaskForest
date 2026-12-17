@@ -288,6 +288,14 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 add("i", t("dialog.smart_health"));
                 add("t", t("health.short_test"));
             }
+            if model.page == PageKind::Performance
+                && !taskmanager_nsh_surface::ui::performance::directory_usage::directory_usage_rows(
+                    model,
+                )
+                .is_empty()
+            {
+                add("Enter", t("disk.usage_scan"));
+            }
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {
                 add("g", t("help.binding.gpu_chart_metric"));
             }
