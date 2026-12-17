@@ -2,7 +2,7 @@ use super::*;
 use crate::fixture::health::seed_shell_health;
 use crate::fixture::{ProjectionSeedFact, demo_app, seed_projection_fact};
 use taskforest_core::core::identity::{DeviceGeneration, DeviceId};
-use taskforest_core::core::smart::{SmartSelfTestFailure, SmartSelfTestPhase, SmartSelfTestReport};
+use taskforest_core::core::smart::{SmartSelfTestFailure, SmartSelfTestKind, SmartSelfTestPhase, SmartSelfTestReport};
 use taskforest_core::core::system_health::SmartSelfTestObservation;
 use taskforest_core::core::target::StorageDeviceKey;
 use taskmanager_application::i18n::{Language, set_language};
@@ -79,16 +79,18 @@ fn smart_self_test_failures_are_shared_health_rows_for_every_frontend() {
         display_name: "Fixture NVMe".into(),
         report: SmartSelfTestReport {
             phase: SmartSelfTestPhase::Failed,
+            kind: Some(SmartSelfTestKind::Extended),
             failure: Some(SmartSelfTestFailure::AuthorizationUnavailable),
             ..Default::default()
         },
     };
 
     let groups = storage_groups(None, &[disk], &[report]);
-    assert!(
-        groups
-            .iter()
-            .flat_map(|group| &group.rows)
-            .any(|row| { row.label == "Errors" && row.value == "Authorization did not complete" })
-    );
+    let rows = groups.iter().flat_map(|group| &group.rows).collect::<Vec<_>>();
+    assert!(rows.iter().any(|row| {
+        row.label == "SMART self-test" && row.value == "Extended"
+    }));
+    assert!(rows.iter().any(|row| {
+        row.label == "Errors" && row.value == "Authorization did not complete"
+    }));
 }

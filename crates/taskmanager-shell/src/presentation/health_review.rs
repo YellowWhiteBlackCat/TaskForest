@@ -6,6 +6,7 @@ use taskforest_core::core::metrics::DiskMetrics;
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::sensors::{SensorCenterSnapshot, SensorQuantity};
 use taskforest_core::core::storage_health::{FilesystemHealthSnapshot, FilesystemHealthStatus};
+use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::system_health::SmartSelfTestObservation;
 use taskmanager_application::i18n::t;
 
@@ -174,6 +175,14 @@ pub fn storage_groups(
                 "health.errors",
                 t(smart_self_test_failure_i18n_key(failure)),
             ));
+        }
+        if let Some(kind) = report.report.kind {
+            let kind_key = match kind {
+                SmartSelfTestKind::Short => "health.kind_short",
+                SmartSelfTestKind::Extended => "health.kind_extended",
+                SmartSelfTestKind::Conveyance => "health.kind_conveyance",
+            };
+            rows.push(row("health.smart_self_test", t(kind_key)));
         }
         groups.push(HealthReviewGroup {
             title: format!("{} · {}", t("health.smart_self_test"), report.display_name),
