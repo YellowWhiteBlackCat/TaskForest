@@ -6,7 +6,7 @@ use taskforest_core::core::metrics::DiskMetrics;
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::sensors::{SensorCenterSnapshot, SensorQuantity};
 use taskforest_core::core::storage_health::{FilesystemHealthSnapshot, FilesystemHealthStatus};
-use taskforest_core::core::smart::SmartSelfTestKind;
+use taskforest_core::core::smart::{SmartSelfTestKind, SmartSelfTestPhase};
 use taskforest_core::core::system_health::SmartSelfTestObservation;
 use taskmanager_application::i18n::t;
 
@@ -39,6 +39,16 @@ fn row(label: &'static str, value: impl Into<String>) -> HealthReviewRow {
 }
 fn missing() -> String {
     t("health.unavailable").into()
+}
+fn smart_self_test_phase_i18n_key(phase: SmartSelfTestPhase) -> &'static str {
+    match phase {
+        SmartSelfTestPhase::Idle => "health.phase_idle",
+        SmartSelfTestPhase::Running => "health.phase_running",
+        SmartSelfTestPhase::Completed => "health.phase_completed",
+        SmartSelfTestPhase::Aborted => "health.phase_aborted",
+        SmartSelfTestPhase::Failed => "health.phase_failed",
+        SmartSelfTestPhase::Unknown => "health.phase_unknown",
+    }
 }
 
 pub fn storage_groups(
@@ -140,8 +150,8 @@ pub fn storage_groups(
             row(
                 "common.status",
                 format!(
-                    "{:?} · {}",
-                    report.report.phase,
+                    "{} · {}",
+                    t(smart_self_test_phase_i18n_key(report.report.phase)),
                     t(device_status_i18n_key(report.report.state.status))
                 ),
             ),

@@ -94,3 +94,26 @@ fn smart_self_test_failures_are_shared_health_rows_for_every_frontend() {
         row.label == "Errors" && row.value == "Authorization did not complete"
     }));
 }
+
+#[test]
+fn smart_self_test_phase_uses_the_localized_catalog() {
+    set_language(Language::Zh);
+    let mut disk = DiskMetrics::new("nvme0n1");
+    disk.device_id = "disk:wwid:fixture".into();
+    disk.device_generation = DeviceGeneration::new(4);
+    let report = SmartSelfTestObservation {
+        device_id: DeviceId::new("disk:wwid:fixture"),
+        device_generation: DeviceGeneration::new(4),
+        device_key: StorageDeviceKey::new("nvme0n1"),
+        display_name: "Fixture NVMe".into(),
+        report: SmartSelfTestReport {
+            phase: SmartSelfTestPhase::Failed,
+            ..Default::default()
+        },
+    };
+    let groups = storage_groups(None, &[disk], &[report]);
+    assert!(groups.iter().flat_map(|group| &group.rows).any(|row| {
+        row.label == "状态" && row.value.starts_with("失败 · ")
+    }));
+    set_language(Language::En);
+}
