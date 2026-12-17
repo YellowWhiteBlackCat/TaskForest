@@ -20,15 +20,21 @@ use taskmanager_ui_contract::COLUMN_WIDTH_KEYBOARD_STEP;
 
 use super::publish;
 
-fn device_icon(key: &str) -> AnyElement {
-    let path = match key.split_once(':').map(|(prefix, _)| prefix).unwrap_or(key) {
+fn device_icon_path(key: &str) -> &'static str {
+    match key.split_once(':').map(|(prefix, _)| prefix).unwrap_or(key) {
         "cpu" => icon_path::CPU,
         "memory" => icon_path::MEMORY,
         "disk" => icon_path::DISK,
         "network" => icon_path::NETWORK,
         "gpu" => icon_path::GPU,
+        // GPUI uses the Health glyph for both dynamic health channels.
+        "battery" | "fan" => icon_path::HEALTH,
         _ => icon_path::PROCESS,
-    };
+    }
+}
+
+fn device_icon(key: &str) -> AnyElement {
+    let path = device_icon_path(key);
     match asset_bytes(path).and_then(|bytes| std::str::from_utf8(bytes).ok()) {
         Some(markup) => image(ImageSrc::svg_markup(markup))
             .w(px(18.0))
@@ -384,4 +390,22 @@ fn edit_controls(
         )
         .child(reorder(true))
         .child(reorder(false))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::device_icon_path;
+    use taskmanager_assets::icon_path;
+
+    #[test]
+    fn dynamic_health_rows_use_the_gpui_health_glyph() {
+        assert_eq!(device_icon_path("battery:BAT0"), icon_path::HEALTH);
+        assert_eq!(device_icon_path("fan:cpu_fan"), icon_path::HEALTH);
+    }
+
+    #[test]
+    fn unknown_sidebar_rows_keep_the_process_fallback() {
+        assert_eq!(device_icon_path("other:unknown"), icon_path::PROCESS);
+    }
 }
