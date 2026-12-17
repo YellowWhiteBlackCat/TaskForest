@@ -42,7 +42,8 @@ interactive tab and command bars.
 
 | Input | Behavior |
 | --- | --- |
-| Alt+1…7, Tab / Shift+Tab, ← / → | Performance, Apps, Services, System, Startup, Users, History. Click a tab to select it. |
+| Alt+1…7, Tab / Shift+Tab | Performance, Apps, Services, System, Startup, Users, History. Click a tab to select it. |
+| ← / → on Performance · CPU | Move the shared chart cursor across measured CPU samples; the selected value, sample position and measured timestamp appear in the chart row. A gap remains a dash. |
 | ↑ / ↓, wheel, Home / End | Select a row, device or System section. Click a listed item to select it. |
 | PgUp / PgDn | Page through a list or scroll the details document. Device and System headings stay fixed. |
 | / or Ctrl+F | Search Apps, Services or Startup. Enter keeps the query, Esc clears it. Bracketed paste inserts text, not commands. |
