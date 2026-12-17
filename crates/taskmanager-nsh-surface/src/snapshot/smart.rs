@@ -17,6 +17,7 @@ fn visual(row: SmartRow, document: bool) -> FrameRow {
         boot: None,
         smart: Some(row),
         service: None,
+        gpu_vram: None,
     }
 }
 

@@ -8,6 +8,7 @@ use super::cells::{one_line, padded, wrap};
 use super::{Frame, FrameRow, viewport};
 use crate::bridge::chart_cards::{ChartId, ChartRow, Lane, PerformanceCharts};
 use crate::bridge::{SystemPlan, SystemRow, SystemTone, ViewModel};
+use crate::ui::performance::gpu_composition::cell_gpu_vram_rows;
 use crate::ui::system::{cell_rows, screen_text};
 
 impl Frame {
@@ -24,6 +25,7 @@ impl Frame {
             boot: None,
             service: None,
             smart: None,
+            gpu_vram: None,
         };
         // Preserve one report row at minimum height. Ordinary section
         // controls remain key-accessible when their cell row is omitted.
@@ -143,15 +145,47 @@ impl Frame {
             .map(ChartRow::main);
         let chart_lines = directions
             .chain(supporting)
-            .map(|row| (row.resolve(model, width).text(), Some(row)));
-        self.document_lines(
-            chart_lines.chain(
-                facts
-                    .lines()
-                    .flat_map(|line| wrap(line, width))
-                    .map(|line| (line, None)),
-            ),
-            offset,
-        );
+            .map(|row| FrameRow {
+                text: row.resolve(model, width).text().trim_end().to_owned(),
+                target: None,
+                document: true,
+                chart: Some(row),
+                system: None,
+                replay: None,
+                boot: None,
+                service: None,
+                smart: None,
+                gpu_vram: None,
+            });
+        let vram_rows = cell_gpu_vram_rows(model, width)
+            .into_iter()
+            .map(|row| FrameRow {
+                text: row.text().to_owned(),
+                target: None,
+                document: true,
+                chart: None,
+                system: None,
+                replay: None,
+                boot: None,
+                service: None,
+                smart: None,
+                gpu_vram: Some(row),
+            });
+        let fact_rows = facts
+            .lines()
+            .flat_map(|line| wrap(line, width))
+            .map(|line| FrameRow {
+                text: line,
+                target: None,
+                document: true,
+                chart: None,
+                system: None,
+                replay: None,
+                boot: None,
+                service: None,
+                smart: None,
+                gpu_vram: None,
+            });
+        self.document_rows(chart_lines.chain(vram_rows).chain(fact_rows), offset);
     }
 }

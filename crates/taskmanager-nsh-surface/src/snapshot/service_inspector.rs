@@ -29,6 +29,7 @@ impl Frame {
                                 replay: None,
                                 boot: None,
                                 smart: None,
+                                gpu_vram: None,
                             }
                         })
                         .collect::<Vec<_>>()

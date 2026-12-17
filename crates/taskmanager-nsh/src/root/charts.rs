@@ -40,6 +40,9 @@ use mini_grid::{directory_usage_panel, partition_panel};
 use plot::plot_view;
 pub(super) use replay::replay_plot;
 pub(super) use window::chart_window;
+use taskmanager_nsh_surface::ui::performance::gpu_composition::{
+    gpu_vram_composition, has_gpu_vram_composition,
+};
 
 fn detachable(model: &ViewModel) -> Option<ChartKind> {
     PerformanceCharts::new(model).detach_kind()
@@ -240,7 +243,9 @@ fn main_view(
 }
 
 fn has_supplement(vm: &ViewModel) -> bool {
-    selected_family(vm) == "disk" || PerformanceCharts::new(vm).ids().len() > 1
+    selected_family(vm) == "disk"
+        || has_gpu_vram_composition(vm)
+        || PerformanceCharts::new(vm).ids().len() > 1
 }
 
 fn supplement(
@@ -257,6 +262,7 @@ fn supplement(
         .gap_2()
         .child(chart_group(model, budget, true))
         .child(chart_group(model, budget, false))
+        .child(gpu_vram_composition(model))
         .child(partition_panel(model))
         .child(directory_usage_panel(session, model, rows, search))
 }

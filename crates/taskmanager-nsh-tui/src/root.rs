@@ -6,6 +6,7 @@ mod controls;
 mod history;
 mod menu;
 mod saved_views;
+mod special_line;
 mod system;
 
 use std::future::Future;
@@ -33,6 +34,7 @@ use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
+use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
 use taskmanager_nsh_surface::ui::performance::replay::{ReplayCell, terminal_replay_row};
 use taskmanager_nsh_surface::ui::performance::smart::{SmartRow, terminal_smart_row};
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
@@ -215,8 +217,8 @@ impl Grid {
 struct Controls {
     session: SharedSession,
     owner: Owner,
-    model: Signal<Rc<ViewModel>>,
-    grid: Memo<Grid>,
+    pub(super) model: Signal<Rc<ViewModel>>,
+    pub(super) grid: Memo<Grid>,
     frame: Memo<Frame>,
     editing: Signal<bool>,
     menu: Signal<Option<menu::Menu>>,
@@ -278,6 +280,7 @@ impl Frame {
                     boot,
                     service,
                     smart,
+                    gpu_vram,
                     ..
                 } = row;
                 let hit = target.and_then(|at| Hit::at(model, at));
@@ -292,6 +295,7 @@ impl Frame {
                     boot,
                     service,
                     smart,
+                    gpu_vram,
                     selected,
                 }
             })
@@ -370,17 +374,18 @@ fn active_device(model: &ViewModel) -> Option<&str> {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct Line {
-    index: usize,
-    text: String,
-    hit: Option<Hit>,
-    chart: Option<ChartRow>,
-    system: Option<SystemRow>,
-    replay: Option<ReplayCell>,
-    boot: Option<BootRow>,
-    service: Option<ServiceInspectorRow>,
-    smart: Option<SmartRow>,
-    selected: bool,
+pub(super) struct Line {
+    pub(super) index: usize,
+    pub(super) text: String,
+    pub(super) hit: Option<Hit>,
+    pub(super) chart: Option<ChartRow>,
+    pub(super) system: Option<SystemRow>,
+    pub(super) replay: Option<ReplayCell>,
+    pub(super) boot: Option<BootRow>,
+    pub(super) service: Option<ServiceInspectorRow>,
+    pub(super) smart: Option<SmartRow>,
+    pub(super) gpu_vram: Option<GpuVramRow>,
+    pub(super) selected: bool,
 }
 
 fn workspace(controls: Controls, row_height: Points) -> impl IntoElement {
@@ -583,10 +588,11 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     line.boot.as_ref().map(BootRow::key),
                     line.service.as_ref().map(ServiceInspectorRow::key),
                     line.smart.as_ref().map(SmartRow::key),
+                    line.gpu_vram.as_ref().map(GpuVramRow::key),
                 )
             },
             move |line: ReadSignal<Line>, _| {
-                if let Some(row) = special_line(&controls, line, row_height) {
+                if let Some(row) = special_line::special_line(&controls, line, row_height) {
                     return row;
                 }
                 let row = text(move || line.with(|line| line.text.clone()))
@@ -619,73 +625,6 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     .into_element()
             },
         ))
-}
-
-// These positions are still planned by the shared bounded document.
-fn special_line(
-    controls: &Controls,
-    line: ReadSignal<Line>,
-    row_height: Points,
-) -> Option<AnyElement> {
-    let model = controls.model;
-    let grid = controls.grid;
-    let columns = move || grid.get().width.into();
-    let actions = controls.clone();
-    if line.with_untracked(|row| row.service.is_some()) {
-        return Some(
-            terminal_service_row(
-                computed(move || line.with(|row| row.service.clone().unwrap_or_default())),
-                row_height,
-            )
-            .into_element(),
-        );
-    }
-    if line.with_untracked(|row| row.smart.is_some()) {
-        return Some(
-            terminal_smart_row(
-                computed(move || line.with(|row| row.smart.clone().unwrap_or_default())),
-                row_height,
-                move |intent| actions.smart_choice(intent),
-            )
-            .into_element(),
-        );
-    }
-    if line.with_untracked(|row| row.replay.is_some()) {
-        return Some(
-            terminal_replay_row(
-                model,
-                computed(move || line.with(|row| row.replay.clone().unwrap_or_default())),
-                columns,
-                row_height,
-                move |action| actions.replay_choice(action),
-            )
-            .into_element(),
-        );
-    }
-    if line.with_untracked(|row| row.boot.is_some()) {
-        return Some(
-            terminal_boot_row(
-                computed(move || line.with(|row| row.boot.clone().unwrap_or_default())),
-                columns,
-                row_height,
-            )
-            .into_element(),
-        );
-    }
-    if line.with_untracked(|row| row.system.is_some()) {
-        return Some(
-            terminal_system_row(
-                model,
-                computed(move || line.with(|row| row.system.clone().unwrap_or_default())),
-                columns,
-                row_height,
-                move |intent| actions.system_choice(intent),
-            )
-            .into_element(),
-        );
-    }
-    line.with_untracked(|row| row.chart)
-        .map(|chart| terminal_chart_row(model, chart, columns, row_height).into_element())
 }
 
 // Callers may inspect the projected row, but only Session validates it at

@@ -58,6 +58,9 @@ pub struct PerfDetailView {
     pub footer: Option<String>,
     /// Per-core cell labels (CPU detail only; empty elsewhere).
     pub core_labels: Vec<String>,
+    /// Complete dedicated/shared GPU memory composition, when the provider
+    /// supplied both pairs. A missing family never becomes a fabricated zero.
+    pub(crate) gpu_vram: Option<GpuVramComposition>,
 }
 
 mod cpu;
@@ -74,7 +77,7 @@ pub use self::disk::UsageEntryView;
 pub(super) use self::disk::disk_detail;
 pub(super) use self::disk::{directory_usage_controls, directory_usage_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
-pub(super) use self::gpu::gpu_detail;
+pub(crate) use self::gpu::{GpuVramComposition, gpu_detail};
 pub(super) use self::memory::memory_detail;
 pub(super) use self::network::network_detail;
 pub(super) use self::network::network_link_speed_graph_max;
@@ -200,6 +203,7 @@ pub(super) fn detail(
         stats,
         footer,
         core_labels: Vec::new(),
+        gpu_vram: None,
     }
 }
 

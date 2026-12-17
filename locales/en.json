@@ -674,6 +674,7 @@
   "trace.exited": "exited",
   "trace.exec": "exec",
   "gpu.vram": "VRAM",
+  "gpu.vram_composition": "VRAM composition",
   "gpu.marketing_name": "Product name",
   "gpu.opengl_version": "OpenGL version",
   "gpu.vulkan_version": "Vulkan version",

@@ -674,6 +674,7 @@
   "trace.exited": "已退出",
   "trace.exec": "已执行",
   "gpu.vram": "显存",
+  "gpu.vram_composition": "显存构成",
   "gpu.marketing_name": "产品名称",
   "gpu.opengl_version": "OpenGL 版本",
   "gpu.vulkan_version": "Vulkan 版本",

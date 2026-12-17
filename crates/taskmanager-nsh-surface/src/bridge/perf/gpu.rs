@@ -2,6 +2,92 @@
 
 use super::*;
 
+/// The complete VRAM composition accepted by the old GPUI GPU page.
+///
+/// Dedicated and shared pairs are independent owner facts. The compact
+/// composition is admitted only when both pairs are current; an absent pair
+/// is not interpreted as an empty memory family. Other is the optional
+/// residual exposed by a separate aggregate memory pair, never a guessed
+/// system-RAM bucket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GpuVramOther {
+    pub(crate) used: u64,
+    pub(crate) total: u64,
+    pub(crate) free: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GpuVramComposition {
+    pub(crate) dedicated_used: u64,
+    pub(crate) dedicated_total: u64,
+    pub(crate) dedicated_free: u64,
+    pub(crate) shared_used: u64,
+    pub(crate) shared_total: u64,
+    pub(crate) shared_free: u64,
+    pub(crate) total_used: u64,
+    pub(crate) total_capacity: u64,
+    pub(crate) total_free: u64,
+    pub(crate) other: Option<GpuVramOther>,
+}
+
+pub(crate) fn gpu_vram_composition(g: &GpuMetrics) -> Option<GpuVramComposition> {
+    let (Some(dedicated_used), Some(dedicated_total)) = (
+        g.current_dedicated_vram_used_bytes(),
+        g.current_dedicated_vram_total_bytes(),
+    ) else {
+        return None;
+    };
+    let (Some(shared_used), Some(shared_total)) = (
+        g.current_shared_vram_used_bytes(),
+        g.current_shared_vram_total_bytes(),
+    ) else {
+        return None;
+    };
+    if dedicated_total == 0 && shared_total == 0 {
+        return None;
+    }
+    let dedicated_used = dedicated_used.min(dedicated_total);
+    let shared_used = shared_used.min(shared_total);
+    let dedicated_free = dedicated_total.saturating_sub(dedicated_used);
+    let shared_free = shared_total.saturating_sub(shared_used);
+    let total_capacity = dedicated_total.saturating_add(shared_total);
+    let total_used = dedicated_used
+        .saturating_add(shared_used)
+        .min(total_capacity);
+    let total_free = total_capacity.saturating_sub(total_used);
+    let other = match (
+        g.current_memory_used_bytes(),
+        g.current_memory_total_bytes(),
+    ) {
+        (Some(aggregate_used), Some(aggregate_total))
+            if aggregate_total >= total_capacity && aggregate_used >= total_used =>
+        {
+            let total = aggregate_total.saturating_sub(total_capacity);
+            let used = aggregate_used
+                .saturating_sub(total_used)
+                .min(total);
+            Some(GpuVramOther {
+                used,
+                total,
+                free: total.saturating_sub(used),
+            })
+        }
+        _ => None,
+    };
+    Some(GpuVramComposition {
+        dedicated_used,
+        dedicated_total,
+        dedicated_free,
+        shared_used,
+        shared_total,
+        shared_free,
+        total_used,
+        total_capacity,
+        total_free,
+        other,
+    })
+}
+
 /// Leading numeric rate of a verbatim kernel speed string
 /// (`16.0 GT/s PCIe` -> 16.0); placeholders such as `Unknown`
 /// have no numeric rate and never compare.
@@ -59,6 +145,7 @@ pub(crate) fn gpu_detail(
         .headline
         .map_or_else(|| format!("{} {index}", t("common.gpu")), str::to_owned);
     let subtitle = identity.qualifier.unwrap_or_default().to_owned();
+    let vram = gpu_vram_composition(g);
     let pair = |used: Option<u64>, total: Option<u64>| match (used, total) {
         (Some(used), Some(total)) if total > 0 => {
             Some(units.format_quantity_pair(used, total, QuantityFamily::Memory, false))
@@ -307,41 +394,39 @@ pub(crate) fn gpu_detail(
             }
         }
     }
-    detail(
-        &format!("gpu:{}", g.device_id),
-        title,
-        subtitle,
-        gpu_vram_vital_line(g, units),
-        stats,
-        status_footer(g.device_state.status),
-    )
+    PerfDetailView {
+        gpu_vram: vram,
+        ..detail(
+            &format!("gpu:{}", g.device_id),
+            title,
+            subtitle,
+            gpu_vram_vital_line(vram.as_ref(), units),
+            stats,
+            status_footer(g.device_state.status),
+        )
+    }
 }
 
-fn gpu_vram_vital_line(g: &GpuMetrics, units: UnitPreferences) -> Option<String> {
-    let (dedicated_used, dedicated_total) = (
-        g.current_dedicated_vram_used_bytes()?,
-        g.current_dedicated_vram_total_bytes()?,
-    );
-    let (shared_used, shared_total) = (
-        g.current_shared_vram_used_bytes()?,
-        g.current_shared_vram_total_bytes()?,
-    );
-    if dedicated_total == 0 && shared_total == 0 {
-        return None;
-    }
-    let dedicated_used = dedicated_used.min(dedicated_total);
-    let shared_used = shared_used.min(shared_total);
+fn gpu_vram_vital_line(
+    vram: Option<&GpuVramComposition>,
+    units: UnitPreferences,
+) -> Option<String> {
+    let vram = vram?;
     let mut segments = vec![format!(
         "{} / {}",
-        units.format_quantity(dedicated_used, QuantityFamily::Memory, false),
-        units.format_quantity(dedicated_total, QuantityFamily::Memory, false)
+        units.format_quantity(vram.dedicated_used, QuantityFamily::Memory, false),
+        units.format_quantity(vram.dedicated_total, QuantityFamily::Memory, false)
     )];
-    if shared_total > 0 {
+    if vram.shared_total > 0 {
         segments.push(format!(
             "{} / {}",
-            units.format_quantity(shared_used, QuantityFamily::Memory, false),
-            units.format_quantity(shared_total, QuantityFamily::Memory, false)
+            units.format_quantity(vram.shared_used, QuantityFamily::Memory, false),
+            units.format_quantity(vram.shared_total, QuantityFamily::Memory, false)
         ));
     }
     Some(segments.join(" · "))
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/bridge_gpu_composition_tests.rs"]
+mod tests;
