@@ -35,18 +35,16 @@ use taskmanager_nsh_surface::ui::lifecycle::{
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
-use taskmanager_nsh_surface::ui::performance::replay::{ReplayCell, terminal_replay_row};
-use taskmanager_nsh_surface::ui::performance::smart::{SmartRow, terminal_smart_row};
-use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
+use taskmanager_nsh_surface::ui::performance::replay::ReplayCell;
+use taskmanager_nsh_surface::ui::performance::smart::SmartRow;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
 use taskmanager_nsh_surface::ui::service_inspector::{
-    ServiceInspectorRow, ServiceLogLayout, service_log_controls, terminal_service_row,
+    ServiceInspectorRow, ServiceLogLayout, service_log_controls,
 };
 use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
-use taskmanager_nsh_surface::ui::startup_boot::{BootRow, terminal_boot_row};
-use taskmanager_nsh_surface::ui::system::terminal_system_row;
+use taskmanager_nsh_surface::ui::startup_boot::BootRow;
 use taskmanager_shell::InventoryRowAnchor;
 
 pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
