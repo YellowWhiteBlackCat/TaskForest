@@ -483,9 +483,6 @@ impl Controls {
                 self.offset.set(0);
                 self.apply(move |session| {
                     session.close_settings();
-                    if !session.sidebar_edit {
-                        session.toggle_sidebar_edit();
-                    }
                     session.act(AppAction::SelectPage(AppPage::Performance));
                     session.select_device(&key);
                     session.toggle_sidebar_edit();
