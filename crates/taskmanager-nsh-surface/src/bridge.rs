@@ -51,6 +51,7 @@ pub mod settings_axes;
 mod signal_review;
 mod startup;
 mod system;
+mod system_copy;
 mod users;
 mod viewmodel;
 mod warmup;

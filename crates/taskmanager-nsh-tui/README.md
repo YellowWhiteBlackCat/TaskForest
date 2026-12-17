@@ -61,8 +61,9 @@ interactive tab and command bars.
 | g | Cycle available chart metrics on a selected GPU. |
 | i on a disk with SMART evidence | Open the current disk's read-only SMART report. It does not start a self-test or scan. |
 | w on System Dashboard | Cycle the shared chart time window. |
-| r on Performance | Enter read-only replay when continuous history is connected. Use w to switch windows, F5 to reread persisted data, or Esc/r to return to the same live device. |
-| w, F5, PgUp / PgDn in History | Choose a replay window, refresh the selected window, or page through accepted rows when history is enabled. |
+| c on System Hardware | Copy the complete shared Hardware report through the terminal's write-only OSC52 clipboard port. |
+| r on Performance | Enter read-only replay when continuous history is connected. Use 1/2/3 or w to switch windows, f/F5 to reread persisted data, or Esc/r to return to the same live device. |
+| 1/2/3, w, f/F5, PgUp / PgDn in History | Select the 1h/24h/7d range, cycle or refresh it, or page through accepted rows when history is enabled. |
 | F5 | Request a refresh. In service details, Tab/Enter, click, or a visible shortcut activates the corresponding shared log control. |
 | Event center | Open from the System Dashboard's alert summary. Filter or mark events read; clearing in-memory events requires a separate review. |
 | F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
@@ -118,4 +119,5 @@ compositor nor a controlling terminal.
 - `src/root/chrome.rs`: localized route tabs, controlled search input, hints and confirmation key.
 - `src/root/controls.rs`, `src/root/menu.rs`: page navigation, detail scrolling and action review.
 - `src/root/saved_views.rs`: cell layout, key bindings and explicit write-only transfer for shared Saved Views.
+- `src/root/system.rs`: the write-only System Hardware copy action over the shared owner projection.
 - `tests/gui/terminal_tests.rs`: real NSH terminal interaction tests on an in-memory backend.

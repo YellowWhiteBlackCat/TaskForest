@@ -53,7 +53,9 @@ pub(crate) fn hardware_actions_bar(
                                     .on_press({
                                         let press_session = press_session_outer.clone();
                                         move || {
-                                            let body = press_model.get().system_body;
+                                            let body = borrow_session(&press_session)
+                                                .copyable_system_body();
+                                            let Some(body) = body else { return };
                                             let done_session = press_session.clone();
                                             spawn(async move {
                                                 let _ = set_clipboard_text(body).await;

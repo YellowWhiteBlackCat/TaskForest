@@ -187,12 +187,19 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         add("q", t("tray.quit"));
     } else if model.page == PageKind::Performance && model.performance_replay.is_replay() {
         add("Esc/r", t("perf.replay.back_to_live"));
+        add("1/2/3", "");
         add("w", t("history.application.loaded_window"));
-        add("F5", t("common.refresh"));
+        add("f/F5", t("common.refresh"));
         add("Tab/Enter", "");
         add("PgUp/PgDn", "");
     } else {
         add("q", t("tray.quit"));
+        if model.page == PageKind::AppHistory {
+            add("1/2/3", "");
+            add("w", t("history.application.loaded_window"));
+            add("f", t("perf.replay.refresh"));
+            add("PgUp/PgDn", "");
+        }
         add(
             "F1/?",
             if width >= 60 {
@@ -273,6 +280,12 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
         }
         if model.page == PageKind::System && model.dashboard.is_some() {
             add("w", t("history.application.loaded_window"));
+        }
+        if model.page == PageKind::System
+            && model.system_section == "hardware"
+            && !model.system_body.is_empty()
+        {
+            add("c", t("common.copy"));
         }
         add("F5", t("common.refresh"));
     }

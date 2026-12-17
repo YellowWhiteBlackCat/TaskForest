@@ -3,8 +3,10 @@
 
 mod chrome;
 mod controls;
+mod history;
 mod menu;
 mod saved_views;
+mod system;
 
 use std::future::Future;
 use std::hash::{Hash, Hasher};

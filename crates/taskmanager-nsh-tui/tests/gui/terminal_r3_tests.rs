@@ -153,6 +153,20 @@ fn the_initial_tree_has_a_disclosure_but_no_implicit_pid_target() {
 }
 
 #[test]
+fn system_hardware_copy_uses_the_write_only_clipboard_port() {
+    let mut screen = Screen::demo_with_clipboard(120, 24, true);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('4'), KeyModifiers::ALT);
+    screen.showing(&format!("▸ {}", t(section_label_key(SystemPageSection::Dashboard))));
+    screen.key(KeyCode::Down);
+    screen.showing(&format!("▸ {}", t(section_label_key(SystemPageSection::Hardware))));
+    screen.key(KeyCode::Char('c'));
+    screen.until("hardware copy", |frame, _| frame.contains(t("dashboard.hardware")));
+    assert!(screen.osc52.starts_with(b"\x1b]52;c;"));
+    assert!(screen.osc52.ends_with(b"\x1b\\"));
+}
+
+#[test]
 fn system_shares_section_controls_and_the_dashboard_window() {
     let mut screen = Screen::demo(80, 18);
     screen.showing("4201");

@@ -13,7 +13,9 @@
 
 use std::sync::Arc;
 
+use taskforest_contract::{CapabilityId, CapabilityStatus};
 use taskforest_core::config::Config;
+use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::process::{FrozenProcessIdentity, ProcessItem, ProcessLiveKey};
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::{process_details_section_label, t};
@@ -21,11 +23,13 @@ use taskmanager_application::process_details_vm::{
     DetailValue, ProcessDetailsField, detail_value, process_details_rows_with_local_time,
 };
 use taskmanager_application::{
-    ProcessDetailsSection, ProcessInsightFacet, ProjectedProcessInsights,
+    NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet,
+    ProcessInsightFacetState, ProcessInsightUnavailable, ProjectedProcessInsights,
 };
 use taskmanager_shell::presentation::{
     command_identity_summary, handle_leak_trend_summary, memory_leak_trend_summary, missing_value,
 };
+use taskmanager_shell::ShellApp;
 
 use super::Session;
 use super::projections::sparkline;
@@ -105,6 +109,7 @@ pub enum PropertiesAction {
         number: usize,
         direction: InsightDirection,
     },
+    AuthorizeNetwork,
     Refresh,
     Close,
 }
@@ -148,6 +153,8 @@ pub struct ProcessProperties {
     pub title: String,
     pub section_selected: ProcessDetailsSection,
     pub insight: ProcessInsightView,
+    network_requires_escalation: bool,
+    network_escalation: Option<NetworkEscalationState>,
     overview: String,
     performance: String,
     command: String,
@@ -155,6 +162,28 @@ pub struct ProcessProperties {
 }
 
 impl ProcessProperties {
+    /// The existing owner request state, scoped to this exact Network facet.
+    /// No second frontend lifecycle is introduced here.
+    #[must_use]
+    pub fn network_escalation_status(&self) -> Option<NetworkEscalationState> {
+        (self.section_selected == ProcessDetailsSection::Insights
+            && self.insight.facet == ProcessInsightFacet::Network
+            && self.network_requires_escalation)
+            .then_some(self.network_escalation)
+            .flatten()
+    }
+
+    /// Return the one explicit authorization action when the owner is idle or
+    /// has a retryable failure. Loading and Ready are rendered as status only.
+    #[must_use]
+    pub fn network_escalation_action(&self) -> Option<PropertiesAction> {
+        matches!(
+            self.network_escalation_status(),
+            Some(NetworkEscalationState::Closed | NetworkEscalationState::Failed(_))
+        )
+        .then_some(PropertiesAction::AuthorizeNetwork)
+    }
+
     #[must_use]
     pub fn section(&self, section: ProcessDetailsSection) -> &str {
         match section {
@@ -243,11 +272,31 @@ impl Session {
                 };
                 self.details.page = next;
             }
+            PropertiesAction::AuthorizeNetwork
+                if self.network_escalation_action_allowed(target) =>
+            {
+                self.queue(Some(ShellApp::request_process_network_escalation()));
+            }
             PropertiesAction::Refresh => self.refresh_process_properties(),
             PropertiesAction::Close => self.close_properties(),
-            PropertiesAction::Facet(_) | PropertiesAction::Page { .. } => return false,
+            PropertiesAction::Facet(_)
+            | PropertiesAction::Page { .. }
+            | PropertiesAction::AuthorizeNetwork => return false,
         }
         true
+    }
+
+    fn network_escalation_action_allowed(&self, target: &FrozenProcessIdentity) -> bool {
+        if self.details.section != ProcessDetailsSection::Insights
+            || self.details.facet != ProcessInsightFacet::Network
+            || !self.network_target_requires_escalation(target)
+        {
+            return false;
+        }
+        matches!(
+            self.network_escalation_owner_state(),
+            Some(NetworkEscalationState::Closed | NetworkEscalationState::Failed(_))
+        )
     }
 
     /// Reuse the owner request and its in-flight deduplication. No
@@ -279,6 +328,43 @@ impl Session {
             .process_insights
             .as_ref()
             .filter(|projection| projection.target == *target)
+    }
+
+    fn network_target_requires_escalation(
+        &self,
+        target: &FrozenProcessIdentity,
+    ) -> bool {
+        let Some(projection) = self.insights_for(target) else {
+            return false;
+        };
+        match &projection.network {
+            ProcessInsightFacetState::Current(snapshot) => {
+                snapshot.traffic_failure == Some(FailureKind::RequiresEscalation)
+            }
+            ProcessInsightFacetState::Unavailable(ProcessInsightUnavailable::Provider(
+                FailureKind::RequiresEscalation,
+            )) => true,
+            _ => false,
+        }
+    }
+
+    fn network_escalation_owner_state(&self) -> Option<NetworkEscalationState> {
+        let platform = self.platform.as_ref()?;
+        let capabilities = platform.capabilities().snapshot();
+        let descriptor = capabilities.get(&CapabilityId::PROCESS_NETWORK_ESCALATION)?;
+        if descriptor.providers.is_empty()
+            || !matches!(
+                descriptor.status,
+                CapabilityStatus::Available
+                    | CapabilityStatus::Degraded(_)
+                    | CapabilityStatus::RequiresEscalation
+                    | CapabilityStatus::TemporarilyUnavailable
+                    | CapabilityStatus::Stale
+            )
+        {
+            return None;
+        }
+        Some(*self.shell.network_escalation_state())
     }
 
     /// A vanished target must release the shell's modal input lease.
@@ -349,6 +435,18 @@ impl Session {
         let projection = self.insights_for(target);
         let insight = insights::project(projection, self.details.facet, self.details.page, prefs);
         let snapshot_insights = insights::summary(projection, &insight, prefs);
+        let network_requires_escalation = projection.is_some_and(|projection| {
+            match &projection.network {
+                ProcessInsightFacetState::Current(snapshot) => {
+                    snapshot.traffic_failure == Some(FailureKind::RequiresEscalation)
+                }
+                ProcessInsightFacetState::Unavailable(ProcessInsightUnavailable::Provider(
+                    FailureKind::RequiresEscalation,
+                )) => true,
+                _ => false,
+            }
+        });
+        let network_escalation = self.network_escalation_owner_state();
         Some(Arc::new(ProcessProperties {
             lease: PropertiesLease {
                 target: target.live_key()?,
@@ -357,6 +455,8 @@ impl Session {
             title: one_line(&target.name).into_owned(),
             section_selected: self.details.section,
             insight,
+            network_requires_escalation,
+            network_escalation,
             overview: rows(&OVERVIEW_FIELDS),
             performance,
             command,
@@ -368,3 +468,7 @@ impl Session {
 #[cfg(test)]
 #[path = "../../tests/headless/bridge_process_insights_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/bridge_process_network_tests.rs"]
+mod network_tests;

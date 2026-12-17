@@ -589,7 +589,15 @@ fn app_history_shows_shared_windows_and_cannot_refresh_disabled_replay() {
     for window in HistoryWindow::ALL {
         assert!(frame.contains(history_window_label(window)), "{frame}");
     }
-    for key in [KeyCode::Char('w'), KeyCode::F(5), KeyCode::PageDown] {
+    for key in [
+        KeyCode::Char('1'),
+        KeyCode::Char('2'),
+        KeyCode::Char('3'),
+        KeyCode::Char('w'),
+        KeyCode::Char('f'),
+        KeyCode::F(5),
+        KeyCode::PageDown,
+    ] {
         screen.key(key);
     }
     // A real route transition serializes all preceding key events. Return

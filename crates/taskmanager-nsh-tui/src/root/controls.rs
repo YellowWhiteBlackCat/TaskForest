@@ -22,6 +22,7 @@ use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
 use taskmanager_nsh_surface::bridge::app_history::HistoryAction;
 
 use super::menu::Menu;
+use super::history::history_window_for_key;
 use super::{Controls, Hit, active_device, inventory};
 
 impl Controls {
@@ -329,10 +330,10 @@ impl Controls {
         if model.page == PageKind::AppHistory {
             let action = match key {
                 "w" => Some(HistoryAction::CycleWindow),
-                "f5" => Some(HistoryAction::Refresh),
+                "f" | "f5" => Some(HistoryAction::Refresh),
                 "pageup" => Some(HistoryAction::PreviousPage),
                 "pagedown" => Some(HistoryAction::NextPage),
-                _ => None,
+                _ => history_window_for_key(key).map(HistoryAction::SelectWindow),
             };
             if let Some(action) = action {
                 self.apply(|session| session.history_action(action));
@@ -343,6 +344,11 @@ impl Controls {
             "b" if model.page == PageKind::Startup && model.startup_evidence.is_some() => {
                 self.offset.set(0);
                 self.apply(Session::open_startup_boot);
+            }
+
+            "c" if model.page == PageKind::System
+                && model.system_section == section_token(SystemPageSection::Hardware) => {
+                self.copy_system_body();
             }
 
             "w" if model.page == PageKind::System
@@ -467,6 +473,11 @@ impl Controls {
             "right" | "tab" => Some(PropertiesAction::Section(section.next())),
             "f5" | "r" => Some(PropertiesAction::Refresh),
             _ if section != ProcessDetailsSection::Insights => None,
+            "e"
+                if properties.insight.facet == ProcessInsightFacet::Network =>
+            {
+                properties.network_escalation_action()
+            }
             "[" => properties.insight.page_action(InsightDirection::Previous),
             "]" => properties.insight.page_action(InsightDirection::Next),
             _ => key
@@ -493,9 +504,12 @@ impl Controls {
         let action = match key {
             "r" | "escape" => PerformanceReplayAction::Toggle,
             "w" => PerformanceReplayAction::CycleWindow,
-            "f5" => PerformanceReplayAction::Refresh,
+            "f" | "f5" => PerformanceReplayAction::Refresh,
             "up" | "down" | "home" | "end" | "pageup" | "pagedown" => return self.scroll(key),
-            _ => return,
+            _ => match history_window_for_key(key) {
+                Some(window) => PerformanceReplayAction::SelectWindow(window),
+                None => return,
+            },
         };
         self.replay_choice(action);
     }

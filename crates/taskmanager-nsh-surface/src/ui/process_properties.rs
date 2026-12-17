@@ -7,7 +7,9 @@ use std::sync::Arc;
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_application::{ProcessDetailsSection, ProcessInsightFacet};
+use taskmanager_application::{
+    NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet,
+};
 use taskmanager_shell::presentation::process_insight_facet_label;
 
 use crate::bridge::{InsightDirection, ProcessProperties, PropertiesAction, PropertiesLease};
@@ -107,6 +109,7 @@ fn named(model: Model, lease: PropertiesLease, run: Action) -> impl IntoElement 
         .min_w_0()
         .gap_1()
         .child(facets)
+        .child(network_control(model, None, lease, run.clone()))
         .child(pager(model, None, lease, run))
 }
 
@@ -170,7 +173,70 @@ fn compact(model: Model, height: Points, lease: PropertiesLease, run: Action) ->
             .text_color(move || theme().foreground),
         )
         .child(step(true))
+        .child(network_control(model, Some(height), lease, run.clone()))
         .child(pager(model, Some(height), lease, run))
+}
+
+/// The Network facet's one explicit owner action. Its status is the existing
+/// NetworkEscalationState; NSH does not maintain a second lifecycle.
+fn network_control(
+    model: Model,
+    height: Option<Points>,
+    lease: PropertiesLease,
+    run: Action,
+) -> impl IntoElement {
+    when(
+        move || network_status(model, lease).is_some(),
+        move || {
+            let run = run.clone();
+            let label = move || match network_status(model, lease) {
+                Some(NetworkEscalationState::Closed) => {
+                    t("proc_insights.enable_network_capture").to_owned()
+                }
+                Some(NetworkEscalationState::Loading(_)) => {
+                    t("settings.privileges_authorizing").to_owned()
+                }
+                Some(NetworkEscalationState::Ready(_)) => {
+                    t("settings.privileges_enabled").to_owned()
+                }
+                Some(NetworkEscalationState::Failed(_)) => {
+                    t("settings.privileges_authorize").to_owned()
+                }
+                None => String::new(),
+            };
+            control(height)
+                .test_id("nsh-properties-authorize-network")
+                .disabled(move || network_action(model, lease).is_none())
+                .on_press(move || {
+                    if let Some(action) = network_action(model, lease) {
+                        run(lease, action);
+                    }
+                })
+                .child(
+                    text(move || label())
+                        .min_w_0()
+                        .number_of_lines(1)
+                        .truncate()
+                        .text_color(move || theme().foreground),
+                )
+        },
+    )
+}
+
+fn network_status(model: Model, lease: PropertiesLease) -> Option<NetworkEscalationState> {
+    model.with(|doc| {
+        doc.as_ref()
+            .filter(|doc| doc.lease == lease)
+            .and_then(|doc| doc.network_escalation_status())
+    })
+}
+
+fn network_action(model: Model, lease: PropertiesLease) -> Option<PropertiesAction> {
+    model.with(|doc| {
+        doc.as_ref()
+            .filter(|doc| doc.lease == lease)
+            .and_then(|doc| doc.network_escalation_action())
+    })
 }
 
 /// Keyed by the displayed facet and ordinal so an old Next press cannot

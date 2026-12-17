@@ -178,3 +178,15 @@ fn late_dashboard_choices_cannot_change_a_device_or_range_behind_an_inspector() 
     assert_eq!(accepted.page, PageKind::Performance);
     assert_eq!(accepted.selected_device.as_deref(), Some("memory"));
 }
+
+#[test]
+fn hardware_copy_uses_the_shared_body_and_is_scoped_to_the_hardware_section() {
+    let mut session = system();
+    assert!(session.copyable_system_body().is_none());
+    session.set_system_section(SystemPageSection::Hardware);
+    let body = session.copyable_system_body().expect("hardware body");
+    assert!(!body.is_empty());
+    assert!(body.contains(t("system.title")));
+    session.set_system_section(SystemPageSection::Health);
+    assert!(session.copyable_system_body().is_none());
+}
