@@ -145,7 +145,7 @@ pub(super) fn perf_detail(
                 &snap.gpu_resets,
                 &snap.gpu_links,
             );
-            gpu_engine_rows::append_for_gpu(&self.shell, &mut detail.stats, &gpu.device_id);
+            gpu_engine_rows::append_for_gpu(shell, &mut detail.stats, &gpu.device_id);
             Some(detail)
         }
         "battery" => {
