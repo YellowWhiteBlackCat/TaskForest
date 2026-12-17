@@ -24,7 +24,7 @@ fn stale_service_choices_cannot_operate_or_inspect_after_order_changes() {
     assert!(
         inventory_choices(&session.view_model())
             .iter()
-            .all(|item| item.id() != "svc.reload_daemon")
+            .any(|item| item.id() == "svc.reload_daemon")
     );
     session.sort_services(ServiceColumn::Name);
     start.invoke(&mut session);

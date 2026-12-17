@@ -108,7 +108,7 @@ impl Session {
         let health_active = self.system_section == SystemPageSection::Health
             || self.local_bar == LocalBar::SystemHealth;
         let system_health = if health_active {
-            health::health_groups(&self.shell, units)
+            health::health_groups(&self.shell, units, self.selected_device.as_deref())
         } else {
             Vec::new()
         };

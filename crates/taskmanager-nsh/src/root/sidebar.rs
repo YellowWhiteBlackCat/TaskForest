@@ -4,15 +4,19 @@
 use nsh_base::theme;
 use nsh_core::element::ImageSrc;
 use nsh_core::geometry::px;
+use nsh_core::keymap::{Key, Keystroke, Modifiers};
 use nsh_core::prelude::*;
+use nsh_core::{AccessibilityActionDef, AccessibilityRole, AccessibilityValue, KeyCapture, KeyEvent};
 use taskmanager_application::i18n::t;
 use taskmanager_assets::{asset_bytes, icon_path};
 use taskmanager_nsh_surface::bridge::{
-    ProcRow, SharedSession, SidebarDeviceView, ViewModel, borrow_session,
+    ProcRow, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SharedSession, SidebarDeviceView, ViewModel,
+    borrow_session,
 };
 use taskmanager_ui_contract::presentation::{
     budget::PerformancePageBudget, vocabulary::PERFORMANCE_SLOT_GAP,
 };
+use taskmanager_ui_contract::COLUMN_WIDTH_KEYBOARD_STEP;
 
 use super::publish;
 
@@ -45,6 +49,8 @@ pub(super) fn device_sidebar(
     let drag = session.clone();
     let release = session.clone();
     let cancel = session.clone();
+    let key_session = session.clone();
+    let accessibility_session = session.clone();
     view()
         .test_id("nsh-device-sidebar")
         .flex_row()
@@ -85,6 +91,68 @@ pub(super) fn device_sidebar(
                 .w(px(PERFORMANCE_SLOT_GAP))
                 .flex_shrink_0()
                 .items_center()
+                .focusable(true)
+                .role(AccessibilityRole::Adjustable)
+                .accessibility_label(Some(SharedString::from(t("sidebar.resize"))))
+                .accessibility_value(move || {
+                    let now = model.with(|vm| {
+                        vm.sidebar_width
+                            .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+                    });
+                    Some(AccessibilityValue {
+                        min: Some(SIDEBAR_MIN_WIDTH),
+                        max: Some(SIDEBAR_MAX_WIDTH),
+                        now: Some(now),
+                        text: Some(format!("{now:.0} px").into()),
+                    })
+                })
+                .accessibility_actions(vec![
+                    AccessibilityActionDef {
+                        name: "increment".into(),
+                        label: None,
+                    },
+                    AccessibilityActionDef {
+                        name: "decrement".into(),
+                        label: None,
+                    },
+                ])
+                .on_accessibility_action(move |name: &str| {
+                    let delta = match name {
+                        "increment" => COLUMN_WIDTH_KEYBOARD_STEP,
+                        "decrement" => -COLUMN_WIDTH_KEYBOARD_STEP,
+                        _ => return,
+                    };
+                    resize_sidebar_by(
+                        &accessibility_session,
+                        model,
+                        rows,
+                        search,
+                        delta,
+                    );
+                })
+                .capture_keys(move || {
+                    KeyCapture::keys([
+                        Keystroke {
+                            modifiers: Modifiers::default(),
+                            key: Key::Left,
+                        },
+                        Keystroke {
+                            modifiers: Modifiers::default(),
+                            key: Key::Right,
+                        },
+                    ])
+                })
+                .on_key_down(move |event: &KeyEvent| {
+                    if event.modifiers != Modifiers::default() {
+                        return;
+                    }
+                    let delta = match event.key.as_ref() {
+                        "ArrowLeft" => -COLUMN_WIDTH_KEYBOARD_STEP,
+                        "ArrowRight" => COLUMN_WIDTH_KEYBOARD_STEP,
+                        _ => return,
+                    };
+                    resize_sidebar_by(&key_session, model, rows, search, delta);
+                })
                 .cursor(Cursor::ColResize)
                 .claim_touches(TouchClaim::on_start())
                 .keep_touches(true)
@@ -108,6 +176,17 @@ pub(super) fn device_sidebar(
                 })
                 .child(view().w(px(1.0)).h_full().bg(move || theme().muted)),
         )
+}
+
+fn resize_sidebar_by(
+    session: &SharedSession,
+    model: Signal<ViewModel>,
+    rows: Signal<Vec<ProcRow>>,
+    search: Signal<String>,
+    delta: f32,
+) {
+    borrow_session(session).resize_sidebar_by(delta);
+    publish(session, model, rows, search);
 }
 
 pub(super) fn device_strip(

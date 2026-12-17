@@ -9,6 +9,7 @@ use super::{Frame, FrameRow, viewport};
 use crate::bridge::chart_cards::{ChartId, ChartRow, Lane, PerformanceCharts};
 use crate::bridge::{SystemPlan, SystemRow, SystemTone, ViewModel};
 use crate::ui::performance::gpu_composition::cell_gpu_vram_rows;
+use crate::ui::performance::memory_composition::cell_memory_composition_rows;
 use crate::ui::system::{cell_rows, screen_text};
 
 impl Frame {
@@ -171,6 +172,20 @@ impl Frame {
                 smart: None,
                 gpu_vram: Some(row),
             });
+        let memory_rows = cell_memory_composition_rows(model, width)
+            .into_iter()
+            .map(|row| FrameRow {
+                text: row.text().to_owned(),
+                target: None,
+                document: true,
+                chart: None,
+                system: None,
+                replay: None,
+                boot: None,
+                service: None,
+                smart: None,
+                gpu_vram: None,
+            });
         let fact_rows = facts
             .lines()
             .flat_map(|line| wrap(line, width))
@@ -186,6 +201,12 @@ impl Frame {
                 smart: None,
                 gpu_vram: None,
             });
-        self.document_rows(chart_lines.chain(vram_rows).chain(fact_rows), offset);
+        self.document_rows(
+            chart_lines
+                .chain(memory_rows)
+                .chain(vram_rows)
+                .chain(fact_rows),
+            offset,
+        );
     }
 }

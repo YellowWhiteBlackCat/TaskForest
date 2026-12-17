@@ -3,9 +3,10 @@
 
 use nsh_core::prelude::*;
 use taskmanager_application::ProcessDetailsSection;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    EventCenterIntent, PageKind, ProcessAction, Session, ViewModel,
+    section_token, EventCenterIntent, PageKind, ProcessAction, Session, ViewModel,
 };
 use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
 use taskmanager_nsh_surface::ui::{
@@ -281,7 +282,11 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 add("g", t("help.binding.gpu_chart_metric"));
             }
         }
-        if model.page == PageKind::System && model.dashboard.is_some() {
+        if model.page == PageKind::System
+            && model.system_section == section_token(SystemPageSection::Dashboard)
+            && model.dashboard.is_some()
+        {
+            add("1–4", t("dashboard.history"));
             add("w", t("history.application.loaded_window"));
         }
         if model.page == PageKind::System

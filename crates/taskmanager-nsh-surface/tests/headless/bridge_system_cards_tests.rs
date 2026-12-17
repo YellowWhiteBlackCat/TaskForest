@@ -104,7 +104,9 @@ fn an_empty_card_keeps_its_labels_but_never_paints_a_zero_measurement() {
         .iter()
         .filter(|row| {
             matches!(row.system.as_ref(), Some(SystemRow::Choices(pills))
-        if pills.iter().any(|p| matches!(p.intent, SystemIntent::Readout(_))))
+        if pills
+            .iter()
+            .any(|p| matches!(&p.intent, SystemIntent::Readout(_))))
         })
         .collect::<Vec<_>>();
     assert!(!readouts.is_empty());
@@ -144,6 +146,139 @@ fn hardware_tiles_and_health_states_are_readable_documents_without_repeat() {
     assert!(body.contains("/srv/archive"));
     assert!(!body.contains(t("dashboard.active_alerts")));
     assert!(crate::snapshot::frame_rows_at(&model, 40, 8, usize::MAX).1 > 0);
+}
+
+#[test]
+fn health_smart_choices_freeze_one_disk_lease_for_short_and_extended_tests() {
+    use taskforest_core::core::smart::SmartSelfTestKind;
+    use taskmanager_shell::fixture::health::seed_smart_self_test_capabilities;
+
+    let mut session = system();
+    seed_smart_self_test_capabilities(&mut session.shell);
+    session.system_intent(SystemIntent::Section(SystemPageSection::Health));
+    let model = session.view_model();
+    let choices = SystemPlan::build(&model)
+        .groups
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .find_map(|row| match row {
+            SystemRow::Choices(choices)
+                if choices
+                    .iter()
+                    .any(|choice| choice.id == "health-short-test") =>
+            {
+                Some(choices)
+            }
+            _ => None,
+        })
+        .expect("health SMART choices");
+    assert!(choices.iter().any(|choice| {
+        matches!(
+            &choice.intent,
+            SystemIntent::SmartSelfTest {
+                kind: SmartSelfTestKind::Short,
+                ..
+            }
+        )
+    }));
+    let extended = choices
+        .iter()
+        .find(|choice| choice.id == "health-extended-test")
+        .expect("extended support choice");
+    assert!(matches!(
+        &extended.intent,
+        SystemIntent::SmartSelfTest {
+            kind: SmartSelfTestKind::Extended,
+            ..
+        }
+    ));
+    session.system_intent(extended.intent.clone());
+    assert_eq!(
+        session.view_model().overlay.map(|overlay| overlay.title),
+        Some(t("health.confirm_title").to_owned())
+    );
+    session.dismiss_overlay();
+    assert!(session.view_model().overlay.is_none());
+}
+
+
+#[test]
+fn health_smart_tests_expose_typed_kinds_and_reject_stale_generation() {
+    use taskforest_core::core::smart::SmartSelfTestSupport;
+    use taskmanager_shell::fixture::{seed_projection_fact, ProjectionSeedFact};
+
+    let mut session = system();
+    let mut snapshot = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("demo snapshot")
+        .clone();
+    let disk = &mut snapshot.disks[0];
+    disk.smart_self_test_capabilities.short = SmartSelfTestSupport::Supported;
+    disk.smart_self_test_capabilities.extended = SmartSelfTestSupport::Supported;
+    let device_key = format!("disk:{}", disk.device_id);
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(snapshot))),
+    );
+    session.select_device(&device_key);
+    session.system_intent(SystemIntent::Section(SystemPageSection::Health));
+    let choices = SystemPlan::build(&session.view_model())
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find_map(|row| {
+            let SystemRow::Choices(choices) = row else {
+                return None;
+            };
+            choices
+                .iter()
+                .any(|choice| choice.id == "health-short-test")
+                .then(|| choices.clone())
+        })
+        .expect("SMART choices");
+    assert!(choices.iter().any(|choice| {
+        matches!(
+            &choice.intent,
+            SystemIntent::SmartSelfTest {
+                kind: taskforest_core::core::smart::SmartSelfTestKind::Short,
+                ..
+            }
+        )
+    }));
+    assert!(choices.iter().any(|choice| {
+        matches!(
+            &choice.intent,
+            SystemIntent::SmartSelfTest {
+                kind: taskforest_core::core::smart::SmartSelfTestKind::Extended,
+                ..
+            }
+        )
+    }));
+
+    let stale = choices
+        .iter()
+        .find(|choice| choice.id == "health-short-test")
+        .expect("short choice")
+        .intent
+        .clone();
+    let mut replaced = session
+        .shell
+        .projection()
+        .snapshot
+        .as_ref()
+        .expect("snapshot")
+        .clone();
+    let disk = &mut replaced.disks[0];
+    disk.device_generation = disk.device_generation.next();
+    seed_projection_fact(
+        &mut session.shell,
+        ProjectionSeedFact::Snapshot(Box::new(Some(replaced))),
+    );
+    session.system_intent(stale);
+    assert!(session.shell.pending_smart_self_test().is_none());
 }
 
 #[test]

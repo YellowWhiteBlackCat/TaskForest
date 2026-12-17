@@ -62,7 +62,7 @@ interactive tab and command bars.
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
 | i on a disk with SMART evidence | Open the current disk's read-only SMART report. It does not start a self-test or scan. |
-| w on System Dashboard | Cycle the shared chart time window. |
+| 1–4 / w on System Dashboard | Select the shared 1m/5m/15m/60m chart window directly, or cycle it. |
 | c on System Hardware | Copy the complete shared Hardware report through the terminal's write-only OSC52 clipboard port. |
 | r on Performance | Enter read-only replay when continuous history is connected. Use 1/2/3 or w to switch windows, f/F5 to reread persisted data, or Esc/r to return to the same live device. |
 | 1/2/3, w, f/F5, PgUp / PgDn in History | Select the 1h/24h/7d range, cycle or refresh it, or page through accepted rows when history is enabled. |

@@ -1,6 +1,68 @@
 //! Memory detail-page projection: ordered stat rows and total readout mirroring GPUI `memory_page_stats`.
 
 use super::*;
+use taskmanager_shell::memory::{memory_segments, swap_breakdown, MemSegmentKind};
+
+/// Colorless memory-composition facts shared by the desktop card and the
+/// terminal cell rows. Segment math stays in `taskmanager-shell::memory`;
+/// this bridge only freezes the owner result for the selected device.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MemoryCompositionView {
+    pub(crate) total_bytes: u64,
+    pub(crate) used_bytes: Option<u64>,
+    pub(crate) segments: Vec<MemorySegmentView>,
+    pub(crate) swap: Option<MemorySwapView>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MemorySegmentView {
+    pub(crate) kind: MemSegmentKind,
+    pub(crate) bytes: u64,
+    pub(crate) label: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MemorySwapView {
+    pub(crate) used_bytes: u64,
+    pub(crate) total_bytes: u64,
+    pub(crate) zram_bytes: Option<u64>,
+    pub(crate) zswap_on: bool,
+    pub(crate) zram_original_bytes: Option<u64>,
+    pub(crate) zram_compressed_bytes: Option<u64>,
+    pub(crate) zram_memory_used_bytes: Option<u64>,
+    pub(crate) zram_compression_ratio: Option<f32>,
+}
+
+pub(crate) fn memory_composition(memory: &MemoryMetrics) -> Option<MemoryCompositionView> {
+    let total_bytes = memory.current_total_bytes()?;
+    let segments = memory_segments(memory)
+        .into_iter()
+        .map(|segment| MemorySegmentView {
+            kind: segment.kind,
+            bytes: segment.bytes,
+            label: segment.label,
+        })
+        .collect::<Vec<_>>();
+    if segments.is_empty() {
+        return None;
+    }
+    let swap = swap_breakdown(memory).map(|swap| MemorySwapView {
+        used_bytes: swap.used_bytes,
+        total_bytes: swap.total_bytes,
+        zram_bytes: swap.zram_bytes,
+        zswap_on: swap.zswap_on,
+        zram_original_bytes: swap.zram_original_bytes,
+        zram_compressed_bytes: swap.zram_compressed_bytes,
+        zram_memory_used_bytes: swap.zram_memory_used_bytes,
+        zram_compression_ratio: swap.zram_compression_ratio,
+    });
+    Some(MemoryCompositionView {
+        total_bytes,
+        used_bytes: memory.current_used_bytes(),
+        segments,
+        swap,
+    })
+}
 
 pub(crate) fn memory_detail(
     memory: &MemoryMetrics,
@@ -283,14 +345,16 @@ pub(crate) fn memory_detail(
         .map_or_else(missing_value, |value| {
             units.format_quantity(value, QuantityFamily::Memory, false)
         });
-    detail(
+    let mut detail = detail(
         "memory",
         t("common.memory").to_owned(),
         format!("{} {}", t("mem.total"), total_readout),
         None,
         rows,
         None,
-    )
+    );
+    detail.memory_composition = memory_composition(memory);
+    detail
 }
 
 fn signed_memory_rate_text(units: UnitPreferences, rate_mib_per_second: f32) -> String {
@@ -307,3 +371,7 @@ fn signed_memory_rate_text(units: UnitPreferences, rate_mib_per_second: f32) -> 
     );
     format!("{sign}{magnitude}")
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/bridge_memory_composition_tests.rs"]
+mod tests;

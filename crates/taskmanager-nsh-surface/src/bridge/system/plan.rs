@@ -5,6 +5,7 @@ use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineStatistic,
 };
+use taskforest_core::core::smart::SmartSelfTestKind;
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 
@@ -14,13 +15,17 @@ use super::{
 use crate::bridge::alert_events::unread_text;
 use crate::bridge::{Session, SessionStatus, ViewModel};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SystemIntent {
     Section(SystemPageSection),
     Window(SystemHistoryWindow),
     Readout(TimelineSelection),
     MetricPage(MetricPaging),
     DashboardDestination(DashboardDestination),
+    SmartSelfTest {
+        lease: crate::bridge::SmartLease,
+        kind: SmartSelfTestKind,
+    },
 }
 
 impl Session {
@@ -33,6 +38,11 @@ impl Session {
         }
         match intent {
             SystemIntent::Section(section) => self.set_system_section(section),
+            SystemIntent::SmartSelfTest { lease, kind } => {
+                if self.system_section == SystemPageSection::Health {
+                    self.arm_system_smart_test(lease, kind);
+                }
+            }
             _ if self.system_section != SystemPageSection::Dashboard => {}
             SystemIntent::Window(window) => self.set_dashboard_window(window),
             SystemIntent::Readout(selection) => {

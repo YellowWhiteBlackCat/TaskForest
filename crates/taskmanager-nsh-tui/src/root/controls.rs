@@ -209,7 +209,7 @@ impl Controls {
             return;
         }
         if matches!(
-            intent,
+            &intent,
             SystemIntent::Section(_)
                 | SystemIntent::Window(_)
                 | SystemIntent::DashboardDestination(_)
@@ -341,7 +341,9 @@ impl Controls {
                 .set(cursor.step(model.cpu_series.len(), key == "left"));
             return;
         }
-        if super::performance::select_digit(self, &model, key) {
+        if super::performance::select_digit(self, &model, key)
+            || super::system::select_history_digit(self, &model, key)
+        {
             return;
         }
         if model.page == PageKind::AppHistory {

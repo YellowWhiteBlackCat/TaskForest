@@ -61,6 +61,8 @@ pub struct PerfDetailView {
     /// Complete dedicated/shared GPU memory composition, when the provider
     /// supplied both pairs. A missing family never becomes a fabricated zero.
     pub(crate) gpu_vram: Option<GpuVramComposition>,
+    /// Typed memory-composition segments for the selected Memory page.
+    pub(crate) memory_composition: Option<MemoryCompositionView>,
 }
 
 mod cpu;
@@ -80,6 +82,7 @@ pub(super) use self::disk::{directory_usage_controls, directory_usage_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
 pub(crate) use self::gpu::{GpuVramComposition, gpu_detail};
 pub(super) use self::memory::memory_detail;
+pub(crate) use self::memory::{MemoryCompositionView, MemorySegmentView, MemorySwapView};
 pub(super) use self::network::network_detail;
 pub(super) use self::network::network_link_speed_graph_max;
 pub(super) use self::partition::{filesystem_space_text, partition_lines};
@@ -207,6 +210,7 @@ pub(super) fn detail(
         footer,
         core_labels: Vec::new(),
         gpu_vram: None,
+        memory_composition: None,
     }
 }
 

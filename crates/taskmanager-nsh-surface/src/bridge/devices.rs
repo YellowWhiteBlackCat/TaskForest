@@ -32,9 +32,9 @@ use super::cells::SidebarDeviceView;
 use super::event_fixture::seed_event_history;
 
 /// Sidebar width floor mirroring GPUI's load clamp.
-pub(super) const SIDEBAR_MIN_WIDTH: f32 = 200.0;
+pub const SIDEBAR_MIN_WIDTH: f32 = 200.0;
 /// Sidebar width ceiling (ui-contract presentation vocabulary).
-pub(super) const SIDEBAR_MAX_WIDTH: f32 = PERFORMANCE_SIDEBAR_MAX_WIDTH;
+pub const SIDEBAR_MAX_WIDTH: f32 = PERFORMANCE_SIDEBAR_MAX_WIDTH;
 
 impl Session {
     /// Toggle sidebar edit mode (transient frontend-local state).
@@ -99,6 +99,18 @@ impl Session {
     pub fn select_device(&mut self, key: &str) {
         self.selected_device = Some(key.to_owned());
         self.reconcile_gpu_metric();
+    }
+
+    /// Nudge the persisted sidebar width by one host-defined step. This is
+    /// the keyboard/accessibility counterpart to the pointer drag and shares
+    /// the same 0.6.x clamp and config owner.
+    pub fn resize_sidebar_by(&mut self, delta: f32) {
+        if !delta.is_finite() {
+            return;
+        }
+        self.cancel_sidebar_drag();
+        let next = (self.sidebar_width() + delta).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+        self.mutate_config(|config| config.sidebar_width = next);
     }
 
     /// Live session over the app-host composition seam. On failure the

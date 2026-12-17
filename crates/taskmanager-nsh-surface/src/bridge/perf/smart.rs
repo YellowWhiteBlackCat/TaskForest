@@ -3,11 +3,14 @@
 use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::core::identity::{DeviceGeneration, DeviceId};
 use taskforest_core::core::metrics::{DiskMetrics, SmartAvailability, SystemSnapshot};
+use taskforest_core::core::smart::SmartSelfTestKind;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskforest_core::core::storage_health::is_nvme_wear_critical;
 use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::presentation::smart::{
-    endurance_used_readout, smart_section_visible, smart_temperature_label, spare_pool_readout,
+    endurance_used_readout, self_test_intent, smart_section_visible, smart_temperature_label,
+    spare_pool_readout,
 };
 use taskmanager_shell::presentation::{
     device_status_i18n_key, effective_smart_status, smart_availability_i18n_key, temperature_c,
@@ -253,6 +256,35 @@ impl Session {
             .disks
             .iter()
             .find(|disk| disk.device_id == id)
+    }
+
+    /// Arm the shared SMART-test confirmation from System > Health.
+    /// The lease is checked against the current device generation before the
+    /// owner creates any pending provider effect.
+    pub(in crate::bridge) fn arm_system_smart_test(
+        &mut self,
+        lease: SmartLease,
+        kind: SmartSelfTestKind,
+    ) {
+        if self.shell.page() != AppPage::System
+            || self.system_section != SystemPageSection::Health
+            || !self.base_page_owns_input()
+        {
+            return;
+        }
+        let Some(disk) = self
+            .shell
+            .projection()
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.disks.iter().find(|disk| lease.matches(disk)))
+        else {
+            return;
+        };
+        let Some(intent) = self_test_intent(disk, kind) else {
+            return;
+        };
+        let _ = self.shell.arm_smart_self_test(intent);
     }
 
     /// The command carried by an existing Performance control. Recheck

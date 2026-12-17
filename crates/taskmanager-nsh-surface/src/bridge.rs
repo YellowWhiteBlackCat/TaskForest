@@ -159,7 +159,7 @@ use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter};
 /// Maximum process rows the root surface binds per tick.
 pub const MAX_ROWS: usize = 60;
 
-pub use devices::SessionStatus;
+pub use devices::{SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SessionStatus};
 pub use global::{GlobalAction, GlobalPanel, RunTaskAvailability};
 
 /// Shared shell pages presented by the NSH hosts.

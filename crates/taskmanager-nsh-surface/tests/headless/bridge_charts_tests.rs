@@ -121,3 +121,25 @@ fn resize_starts_at_rendered_width_and_interruption_reverts_preview() {
     assert_eq!(session.sidebar_width(), original);
     assert_eq!(session.config_snapshot.sidebar_width, original);
 }
+
+#[test]
+fn keyboard_sidebar_nudge_uses_the_same_clamp_and_persisted_owner() {
+    let mut session = Session::demo();
+    let original = session.sidebar_width();
+
+    session.resize_sidebar_by(10.0);
+    assert_eq!(session.sidebar_width(), original + 10.0);
+    assert_eq!(session.config_snapshot.sidebar_width, original + 10.0);
+
+    session.resize_sidebar_by(f32::NEG_INFINITY);
+    assert_eq!(session.sidebar_width(), original + 10.0);
+    session.resize_sidebar_by(f32::NAN);
+    assert_eq!(session.sidebar_width(), original + 10.0);
+
+    session.resize_sidebar_by(-10_000.0);
+    assert_eq!(session.sidebar_width(), 200.0);
+    assert_eq!(session.config_snapshot.sidebar_width, 200.0);
+    session.resize_sidebar_by(10_000.0);
+    assert_eq!(session.sidebar_width(), 460.0);
+    assert_eq!(session.config_snapshot.sidebar_width, 460.0);
+}

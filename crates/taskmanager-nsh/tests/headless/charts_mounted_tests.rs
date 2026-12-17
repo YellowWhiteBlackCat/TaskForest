@@ -1,6 +1,6 @@
 //! The native NSH tree: switch device, change the graph, hover and
 //! reattach the native window, not a second synthetic presentation.
-use super::{AppPage, Desktop, EventKind, EventPayload, page_descriptors, px, size, t};
+use super::{AppPage, Desktop, EventKind, EventPayload, KeyEvent, page_descriptors, px, size, t};
 use nsh_core::MouseEvent;
 use taskmanager_nsh_surface::bridge::Session;
 use taskmanager_shell::presentation::temperature_c;
@@ -94,6 +94,32 @@ fn gpu_choice_hover_and_detach_work_across_sidebar_and_strip() {
     assert!(!app.has("nsh-chart-headline"));
     app.click("nsh-performance-detail-toggle");
     app.visible("nsh-chart-headline", 720.0, 480.0);
+}
+
+#[test]
+fn sidebar_resize_gutter_accepts_arrow_keys_and_updates_the_real_width() {
+    let mut app = enter_performance();
+    app.event("nsh-device-resize", EventKind::Focus, EventPayload::None);
+    let initial = app.measure("nsh-device-sidebar").frame.size.width.0;
+
+    let mut right = KeyEvent::default();
+    right.key = "ArrowRight".into();
+    app.event(
+        "nsh-device-resize",
+        EventKind::KeyDown,
+        EventPayload::Key(right),
+    );
+    let wider = app.measure("nsh-device-sidebar").frame.size.width.0;
+    assert_eq!(wider, initial + 10.0);
+
+    let mut left = KeyEvent::default();
+    left.key = "ArrowLeft".into();
+    app.event(
+        "nsh-device-resize",
+        EventKind::KeyDown,
+        EventPayload::Key(left),
+    );
+    assert_eq!(app.measure("nsh-device-sidebar").frame.size.width.0, initial);
 }
 
 #[test]

@@ -7,19 +7,22 @@
 
 use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability};
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
+use taskforest_core::core::smart::{SmartSelfTestKind, SmartSelfTestPhase};
 use taskforest_core::core::storage_health::{FilesystemHealth, FilesystemHealthStatus};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
 use taskmanager_application::i18n::{more_rows_label, t};
+use taskmanager_application::SmartObservationProjection;
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
 use taskmanager_shell::presentation::{
     device_status_i18n_key, filesystem_backing_label, missing_value, use_bottleneck_summary,
 };
 
 use super::perf::filesystem_space_text;
-use super::{MAX_ROWS, SystemGroup, SystemRow, SystemTone};
+use super::{MAX_ROWS, SmartLease, SystemGroup, SystemIntent, SystemRow, SystemTone};
 use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::health_review::{sensor_groups, storage_groups};
+use taskmanager_shell::presentation::smart::self_test_supported;
 use taskmanager_shell::presentation::storage_health::{
     PartitionHealthFact, partition_health_facts,
 };
@@ -119,7 +122,11 @@ pub(super) fn containers_text(rollup: Option<&ContainerRollup>, units: UnitPrefe
 /// Same storage/sensor facts for the main System tab and the local
 /// Health panel. Missing inventory, known empty inventory and stale
 /// rows are different observations.
-pub(super) fn health_groups(shell: &ShellApp, units: UnitPreferences) -> Vec<SystemGroup> {
+pub(super) fn health_groups(
+    shell: &ShellApp,
+    units: UnitPreferences,
+    selected_device: Option<&str>,
+) -> Vec<SystemGroup> {
     let store = shell.projection();
     let snapshot = store.snapshot.as_ref();
     let disks = snapshot.map_or(&[][..], |snap| snap.disks.as_slice());
@@ -146,6 +153,9 @@ pub(super) fn health_groups(shell: &ShellApp, units: UnitPreferences) -> Vec<Sys
         groups.push(SystemGroup::report(t("health.storage"), vec![waiting()]));
     }
     let (smart, _) = store.smart_projection();
+    if let Some(group) = smart_self_test_group(selected_device, smart, disks) {
+        groups.push(group);
+    }
     // The shared owner attaches SMART reports only to an exact current
     // generation. The first entry is the storage empty-state placeholder
     // for this report-only read, already painted above.
@@ -198,6 +208,61 @@ pub(super) fn health_groups(shell: &ShellApp, units: UnitPreferences) -> Vec<Sys
         });
     }
     groups
+}
+
+/// Offer SMART tests only when the selected disk carries explicit
+/// support evidence. The lease freezes identity and generation; the owner
+/// revalidates it before submitting the confirmed provider effect.
+fn smart_self_test_group(
+    selected_device: Option<&str>,
+    smart: &SmartObservationProjection,
+    disks: &[DiskMetrics],
+) -> Option<SystemGroup> {
+    let selected_id = selected_device.and_then(|key| key.strip_prefix("disk:"));
+    let disk = selected_id
+        .and_then(|id| disks.iter().find(|disk| disk.device_id == id))
+        .or_else(|| disks.first())?;
+    let lease = SmartLease::admit(disk)?;
+    let running = smart.observations().iter().any(|observation| {
+        observation.device_id.as_str() == disk.device_id
+            && observation.device_generation == disk.device_generation
+            && observation.report.phase == SmartSelfTestPhase::Running
+    });
+    let choices = [
+        (SmartSelfTestKind::Short, "health-short-test", "health.short_test"),
+        (
+            SmartSelfTestKind::Extended,
+            "health-extended-test",
+            "health.extended_test",
+        ),
+    ]
+    .into_iter()
+    .filter(|(kind, _, _)| self_test_supported(disk, *kind))
+    .map(|(kind, id, label)| {
+        let mut choice = super::SystemChoice::new(
+            id,
+            t(label),
+            SystemIntent::SmartSelfTest {
+                lease: lease.clone(),
+                kind,
+            },
+        );
+        choice.enabled = !running;
+        choice.tone = if running {
+            SystemTone::Quiet
+        } else {
+            SystemTone::Normal
+        };
+        choice
+    })
+    .collect::<Vec<_>>();
+    if choices.is_empty() {
+        return None;
+    }
+    Some(SystemGroup::report(
+        t("health.smart_self_test"),
+        vec![SystemRow::Choices(choices)],
+    ))
 }
 
 fn status_row(status: DeviceStatus) -> SystemRow {

@@ -168,12 +168,26 @@ fn system_hardware_copy_uses_the_write_only_clipboard_port() {
 
 #[test]
 fn system_shares_section_controls_and_the_dashboard_window() {
-    let mut screen = Screen::demo(80, 18);
+    let mut screen = Screen::demo(120, 18);
     screen.showing("4201");
     screen.chord(KeyCode::Char('4'), KeyModifiers::ALT);
     let dashboard = format!("▸ {}", t(section_label_key(SystemPageSection::Dashboard)));
     let initial = screen.showing(&dashboard);
     assert!(initial.contains("▸ 15m"));
+    assert!(initial.contains("1–4"));
+    screen.key(KeyCode::Char('2'));
+    let five_minutes = screen.until("selected five-minute dashboard window", |frame, _| {
+        frame.contains("▸ 5m")
+    });
+    assert!(five_minutes.contains("▸ 5m"));
+    screen.key(KeyCode::Char('4'));
+    assert!(screen
+        .until("selected sixty-minute dashboard window", |frame, _| {
+            frame.contains("▸ 60m")
+        })
+        .contains("▸ 60m"));
+    screen.key(KeyCode::Char('3'));
+    screen.showing("▸ 15m");
     screen.key(KeyCode::Char('w'));
     screen.showing("▸ 60m");
     screen.key(KeyCode::Char('w'));

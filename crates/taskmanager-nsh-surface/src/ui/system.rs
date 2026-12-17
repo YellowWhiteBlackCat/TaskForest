@@ -57,7 +57,7 @@ fn choice(item: ReadSignal<SystemChoice>, space: RowSpace, apply: Apply) -> impl
         .on_press(move || {
             item.with_untracked(|choice| {
                 if choice.enabled {
-                    apply(choice.intent);
+                    apply(choice.intent.clone());
                 }
             });
         });

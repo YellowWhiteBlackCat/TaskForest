@@ -179,7 +179,7 @@ fn stale_action_controls_cannot_arm_a_neighbor_and_permission_is_checked_again_o
     let first = session.view_model().service_controls;
     let target = first.target.expect("service anchor");
     assert!(first.actions.contains(&ServiceAction::Restart));
-    assert!(!first.actions.contains(&ServiceAction::ReloadDaemon));
+    assert!(first.actions.contains(&ServiceAction::ReloadDaemon));
     session.select_list_row(1);
     session.request_service_control_for(&target, ServiceAction::Restart);
     assert!(session.shell.pending_confirmation().is_none());

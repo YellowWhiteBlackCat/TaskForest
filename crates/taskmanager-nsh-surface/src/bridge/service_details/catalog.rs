@@ -114,8 +114,9 @@ impl ServiceControlBlock {
     }
 }
 
-/// Menu order and target, shared across hosts. Manager-wide daemon reload
-/// is not a per-row action. Details can still open when control is denied.
+/// Menu order and target, shared across hosts. The daemon reload uses the
+/// selected service anchor but keeps the existing shared confirmation/receipt
+/// owner; both hosts therefore expose the same action vocabulary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServiceControls {
     pub target: Option<InventoryRowAnchor>,
@@ -131,6 +132,7 @@ impl ServiceControls {
         ServiceAction::Restart,
         ServiceAction::Enable,
         ServiceAction::Disable,
+        ServiceAction::ReloadDaemon,
     ];
 
     #[must_use]
