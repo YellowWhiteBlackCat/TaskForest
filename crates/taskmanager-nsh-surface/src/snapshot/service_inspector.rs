@@ -30,6 +30,7 @@ impl Frame {
                                 boot: None,
                                 smart: None,
                                 gpu_vram: None,
+                                directory: None,
                             }
                         })
                         .collect::<Vec<_>>()

@@ -21,6 +21,7 @@ impl Frame {
             service: None,
             smart: None,
             gpu_vram: None,
+            directory: None,
             replay: Some(row),
         };
         let controls = cell_controls(model, width);

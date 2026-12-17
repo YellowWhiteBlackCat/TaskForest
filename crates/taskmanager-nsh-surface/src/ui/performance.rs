@@ -1,5 +1,6 @@
 //! One NSH visual card around host-provided plot primitives. A terminal
 //! line and a graphical canvas take different space, not different metrics.
+pub mod directory_usage;
 pub mod gpu_composition;
 pub mod memory_composition;
 pub mod replay;

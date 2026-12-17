@@ -23,6 +23,7 @@ use crate::bridge::{
 use crate::ui::app_history::record_text;
 use crate::ui::performance::replay::ReplayCell;
 use crate::ui::performance::smart::SmartRow;
+use crate::ui::performance::directory_usage::DirectoryUsageRow;
 use crate::ui::performance::gpu_composition::GpuVramRow;
 use crate::ui::service_inspector::ServiceInspectorRow;
 use crate::ui::startup_boot::{BootRow, cell_boot_rows};
@@ -54,6 +55,8 @@ pub struct FrameRow {
     pub smart: Option<SmartRow>,
     /// A row of the shared GPU VRAM composition card.
     pub gpu_vram: Option<GpuVramRow>,
+    /// One actionable shared directory-usage control row.
+    pub directory: Option<DirectoryUsageRow>,
 }
 
 /// Headless CLI renderer. A fresh fixture prevents navigation or live
@@ -136,6 +139,7 @@ fn confirmation(model: &ViewModel, width: usize, height: usize) -> Option<Vec<Fr
                 service: None,
                 smart: None,
                 gpu_vram: None,
+                directory: None,
             })
             .collect(),
     )
@@ -282,6 +286,7 @@ impl Frame {
                 service: None,
                 smart: None,
                 gpu_vram: None,
+                directory: None,
             });
         }
     }
@@ -328,6 +333,7 @@ impl Frame {
                 service: None,
                 smart: None,
                 gpu_vram: None,
+                directory: None,
             });
         }
     }
@@ -349,6 +355,7 @@ impl Frame {
                 service: None,
                 smart: None,
                 gpu_vram: None,
+                directory: None,
             }),
             offset,
         );
@@ -370,6 +377,7 @@ impl Frame {
                     service: None,
                     smart: None,
                     gpu_vram: None,
+                    directory: None,
                 }),
             offset,
         );
