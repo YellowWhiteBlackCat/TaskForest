@@ -163,6 +163,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
     } else if model.has_panel() {
         add("Esc", t("common.close"));
         if model.settings.is_some() {
+            add("F3", t("sidebar.edit_devices"));
             add("F4", t("saved_views.title"));
         }
         if let Some(properties) = &model.properties {

@@ -19,6 +19,7 @@ pub mod saved_views;
 pub mod scene;
 pub mod search;
 pub mod service_inspector;
+pub mod sidebar_editor;
 pub mod settings;
 pub mod startup_boot;
 pub mod status;

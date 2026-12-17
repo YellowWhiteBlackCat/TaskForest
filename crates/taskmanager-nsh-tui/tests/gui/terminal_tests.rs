@@ -669,6 +669,45 @@ fn performance_resource_digits_select_the_shared_sidebar_rows() {
     }).contains(t("common.cpu")));
 }
 
+#[test]
+fn settings_f3_editor_uses_shared_device_identity_actions() {
+    let mut screen = Screen::demo(100, 20);
+    screen.showing("4201");
+    screen.key(KeyCode::F(2));
+    screen.showing(t("tab.settings"));
+    screen.key(KeyCode::F(3));
+    let editor = screen.showing(t("sidebar.edit_devices"));
+    assert!(editor.contains(t("common.cpu")));
+    assert!(editor.contains(t("common.memory")));
+    screen.key(KeyCode::Down);
+    screen.key(KeyCode::Char(' '));
+    let hidden = screen.until("memory visibility toggled", |frame, _| {
+        frame.contains(&format!("[ ] {}", t("common.memory")))
+    });
+    assert!(hidden.contains(t("sidebar.edit_devices")));
+    screen.key(KeyCode::Enter);
+    assert!(screen.showing(t("sidebar.edit_devices")).contains(t("common.memory")));
+    screen.key(KeyCode::Char(' '));
+    let shown = screen.until("memory visibility restored", |frame, _| {
+        frame.contains(&format!("[x] {}", t("common.memory")))
+    });
+    assert!(shown.contains(t("common.memory")));
+    screen.key(KeyCode::Left);
+    let reordered = screen.showing(t("sidebar.edit_devices"));
+    let cpu = reordered.find(t("common.cpu")).expect("CPU row");
+    let memory = reordered.find(t("common.memory")).expect("memory row");
+    assert!(memory < cpu, "left moves the focused row upward");
+    screen.key(KeyCode::Enter);
+    let performance = screen.showing(t("tab.performance"));
+    assert!(performance.contains(t("common.memory")));
+    screen.key(KeyCode::F(2));
+    screen.showing(t("tab.settings"));
+    screen.key(KeyCode::F(3));
+    screen.showing(t("sidebar.edit_devices"));
+    screen.key(KeyCode::Esc);
+    assert!(screen.showing(t("tab.settings")).contains(t("sidebar.edit_devices")));
+}
+
 #[path = "terminal_r3_tests.rs"]
 mod shared_routes;
 

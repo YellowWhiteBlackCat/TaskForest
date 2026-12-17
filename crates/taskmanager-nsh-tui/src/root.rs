@@ -42,6 +42,9 @@ use taskmanager_nsh_surface::ui::performance::smart::SmartRow;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
+use taskmanager_nsh_surface::ui::sidebar_editor::{
+    editor as sidebar_editor, SidebarEditorLayout,
+};
 use taskmanager_nsh_surface::ui::service_inspector::{
     ServiceInspectorRow, ServiceLogLayout, service_log_controls,
 };
@@ -504,37 +507,51 @@ fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
     let model = controls.model;
     let grid = controls.grid;
     let preferences = controls.clone();
+    let sidebar = controls.clone();
     let cpus = controls.clone();
     when(
-        move || model.with(|vm| vm.settings.is_some()),
+        move || model.with(|vm| vm.settings.is_some() && vm.sidebar_edit),
         move || {
-            let controls = preferences.clone();
-            scroll().min_h_0().flex_1().child(settings(
-                computed(move || model.with(|vm| vm.settings.clone())),
-                SettingsLayout::Cells {
-                    columns: computed(move || grid.get().width),
-                    height: row_height,
-                },
-                move |action| controls.apply(|session| action.apply(session)),
+            let controls = sidebar.clone();
+            scroll().min_h_0().flex_1().child(sidebar_editor(
+                computed(move || model.with(|vm| vm.sidebar_devices.clone())),
+                SidebarEditorLayout::Cells { height: row_height },
+                move |action| controls.sidebar_editor_action(action),
             ))
         },
     )
     .otherwise(move || {
-        let cpus = cpus.clone();
-        let controls = controls.clone();
+        let controls = preferences.clone();
         when(
-            move || model.with(|vm| vm.affinity.is_some()),
+            move || model.with(|vm| vm.settings.is_some()),
             move || {
-                let controls = cpus.clone();
-                scroll().min_h_0().flex_1().child(affinity::editor(
-                    computed(move || model.with(|vm| vm.affinity.clone())),
-                    Some(row_height),
-                    move |action| controls.apply(|session| session.affinity_action(action)),
-                    |_| {},
+                scroll().min_h_0().flex_1().child(settings(
+                    computed(move || model.with(|vm| vm.settings.clone())),
+                    SettingsLayout::Cells {
+                        columns: computed(move || grid.get().width),
+                        height: row_height,
+                    },
+                    move |action| controls.apply(|session| action.apply(session)),
                 ))
             },
         )
-        .otherwise(move || inspector_body(controls.clone(), row_height))
+        .otherwise(move || {
+            let cpus = cpus.clone();
+            let controls = controls.clone();
+            when(
+                move || model.with(|vm| vm.affinity.is_some()),
+                move || {
+                    let controls = cpus.clone();
+                    scroll().min_h_0().flex_1().child(affinity::editor(
+                        computed(move || model.with(|vm| vm.affinity.clone())),
+                        Some(row_height),
+                        move |action| controls.apply(|session| session.affinity_action(action)),
+                        |_| {},
+                    ))
+                },
+            )
+            .otherwise(move || inspector_body(controls.clone(), row_height))
+        })
     })
 }
 

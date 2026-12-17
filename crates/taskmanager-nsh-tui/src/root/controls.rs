@@ -6,7 +6,7 @@ use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
 use nsh_core::keymap::{OverFocused, When};
 use nsh_core::prelude::{IntoElement, when};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
-use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
+use taskmanager_application::{AppAction, AppPage, ProcessDetailsSection, ProcessInsightFacet};
 use taskmanager_nsh_surface::bridge::chart_cards::ChartCursor;
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
@@ -16,6 +16,7 @@ use taskmanager_nsh_surface::bridge::{
     section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
+use taskmanager_nsh_surface::ui::sidebar_editor::SidebarEditorAction;
 use taskmanager_nsh_surface::ui::search::search_label;
 use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
 
@@ -36,6 +37,7 @@ impl Controls {
         for key in [
             "escape",
             "f4",
+            "f3",
             "f6",
             "f9",
             "delete",
@@ -318,6 +320,10 @@ impl Controls {
         if self.route_saved_views(&model, key) {
             return;
         }
+        if key == "f3" && model.settings.is_some() {
+            self.apply(Session::toggle_sidebar_edit);
+            return;
+        }
         if model.has_panel() {
             self.panel(&model, key);
             return;
@@ -433,6 +439,10 @@ impl Controls {
 
     fn panel(&self, model: &ViewModel, key: &str) {
         match key {
+            "escape" if model.sidebar_edit => {
+                self.offset.set(0);
+                self.apply(Session::toggle_sidebar_edit);
+            }
             "escape" if let Some(properties) = &model.properties => {
                 self.properties_choice(properties.lease, PropertiesAction::Close);
             }
@@ -448,6 +458,39 @@ impl Controls {
                 }
             }
             _ => {}
+        }
+    }
+
+    pub(super) fn sidebar_editor_action(&self, action: SidebarEditorAction) {
+        match action {
+            SidebarEditorAction::Close => self.apply(Session::toggle_sidebar_edit),
+            SidebarEditorAction::ToggleVisibility(key) => {
+                self.apply(move |session| session.toggle_device_override(&key));
+            }
+            SidebarEditorAction::Move { key, up } => {
+                self.apply(move |session| session.move_device(&key, up));
+            }
+            SidebarEditorAction::Select(key) => {
+                let visible = self.model.with_untracked(|vm| {
+                    vm.sidebar_devices
+                        .iter()
+                        .find(|device| device.key == key)
+                        .is_some_and(|device| device.visible)
+                });
+                if !visible {
+                    return;
+                }
+                self.offset.set(0);
+                self.apply(move |session| {
+                    session.close_settings();
+                    if !session.sidebar_edit {
+                        session.toggle_sidebar_edit();
+                    }
+                    session.act(AppAction::SelectPage(AppPage::Performance));
+                    session.select_device(&key);
+                    session.toggle_sidebar_edit();
+                });
+            }
         }
     }
 
