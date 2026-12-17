@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use taskforest_contract::{
     CapabilityCatalog, CapabilityDescriptor, CapabilityId, CapabilitySnapshot, CapabilityStatus,
-    EventEnvelope, EventPort, EventPortError, EventSequence, OperationFailure, RequestEnvelope,
-    RequestId, RequestPort, SubmissionError,
+    EventEnvelope, EventPort, EventPortError, EventSequence, OperationFailure, ProviderFailure,
+    RequestEnvelope, RequestId, RequestPort, SubmissionError,
 };
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::identity::ProviderId;
@@ -139,7 +139,7 @@ impl Harness {
                     capability: CapabilityId::PROCESS_NETWORK_ESCALATION,
                     sequence: EventSequence::new(1),
                     kind: failure,
-                    retry: failure.retry(),
+                    retry: ProviderFailure::from_kind(failure).retry(),
                     provider: Some(ProviderId::borrowed(PROVIDER)),
                     observed_at_ms: 2,
                 }),
