@@ -228,6 +228,10 @@ fn smart_self_test_group(
             && observation.device_generation == disk.device_generation
             && observation.report.phase == SmartSelfTestPhase::Running
     });
+    let has_report = smart.observations().iter().any(|observation| {
+        observation.device_id.as_str() == disk.device_id
+            && observation.device_generation == disk.device_generation
+    });
     let choices = [
         (SmartSelfTestKind::Short, "health-short-test", "health.short_test"),
         (
@@ -259,10 +263,16 @@ fn smart_self_test_group(
     if choices.is_empty() {
         return None;
     }
-    Some(SystemGroup::report(
-        t("health.smart_self_test"),
-        vec![SystemRow::Choices(choices)],
-    ))
+    let mut rows = Vec::with_capacity(usize::from(!has_report) + 1);
+    if !has_report {
+        rows.push(SystemRow::Fact {
+            label: t("common.status").to_owned(),
+            value: t("health.unavailable").to_owned(),
+            tone: SystemTone::Quiet,
+        });
+    }
+    rows.push(SystemRow::Choices(choices));
+    Some(SystemGroup::report(t("health.smart_self_test"), rows))
 }
 
 fn status_row(status: DeviceStatus) -> SystemRow {
