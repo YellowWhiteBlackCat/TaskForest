@@ -66,6 +66,7 @@ pub struct PerfDetailView {
 mod cpu;
 mod disk;
 pub(crate) mod dynamic;
+mod gpu_engine_rows;
 mod gpu;
 pub(crate) mod memory;
 mod network;
@@ -136,14 +137,16 @@ pub(super) fn perf_detail(
                 .iter()
                 .enumerate()
                 .find(|(_, gpu)| format!("gpu:{}", gpu.device_id) == key)?;
-            Some(gpu_detail(
+            let mut detail = gpu_detail(
                 gpu,
                 index,
                 units,
                 &snap.gpu_clients,
                 &snap.gpu_resets,
                 &snap.gpu_links,
-            ))
+            );
+            gpu_engine_rows::append_for_gpu(&self.shell, &mut detail.stats, &gpu.device_id);
+            Some(detail)
         }
         "battery" => {
             let powers = store.power_supplies.as_ref()?;
