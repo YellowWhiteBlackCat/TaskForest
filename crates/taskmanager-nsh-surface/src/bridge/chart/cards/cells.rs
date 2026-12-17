@@ -4,7 +4,7 @@ use taskmanager_shell::presentation::ChartSlots;
 use unicode_width::UnicodeWidthStr;
 use zhuge_ui_core::value::interval_fraction;
 
-use super::{ChartId, Lane, PerformanceCharts};
+use super::{ChartCursor, ChartId, Lane, PerformanceCharts};
 use crate::bridge::ViewModel;
 use crate::snapshot::cells::clip;
 
@@ -16,9 +16,25 @@ pub struct ChartRow {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChartSample {
+    /// Absolute position from the oldest sample in the current window.
+    pub index: usize,
+    /// Number of samples in the lane that supplied this value.
+    pub total: usize,
+    /// Provider-measured timestamp, when the owner had one for this sample.
+    pub measured_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChartRowText {
     pub heading: String,
     pub trace: String,
+    /// The shared per-sample readout. A host may place this in a footer or
+    /// inline cell; it is never recomputed by a host renderer.
+    pub readout: String,
+    /// The selected sample's typed index/label, if a cursor is active on a
+    /// finite observation. Gaps intentionally carry no sample metadata.
+    pub sample: Option<ChartSample>,
 }
 
 impl ChartRowText {
@@ -30,6 +46,15 @@ impl ChartRowText {
             format!("{}  {}", self.heading, self.trace)
         }
     }
+
+    /// Bounded cell text for an active cursor. `resolve_at` has already
+    /// folded the index and measured timestamp into the heading before the
+    /// width budget is applied; this method keeps that resolved label intact
+    /// without duplicating it.
+    #[must_use]
+    pub fn cursor_text(&self, columns: usize) -> String {
+        clip(&self.text(), columns).into_owned()
+    }
 }
 
 impl ChartRow {
@@ -40,6 +65,19 @@ impl ChartRow {
 
     #[must_use]
     pub fn resolve(self, vm: &ViewModel, columns: usize) -> ChartRowText {
+        self.resolve_at(vm, columns, ChartCursor::Live)
+    }
+
+    /// Resolve one cell row with the shared keyboard/pointer cursor. The
+    /// cursor is converted through `Traces::at`, so shorter lanes and gaps
+    /// remain absent instead of borrowing the newest value.
+    #[must_use]
+    pub fn resolve_at(
+        self,
+        vm: &ViewModel,
+        columns: usize,
+        cursor: ChartCursor,
+    ) -> ChartRowText {
         let Some(card) = PerformanceCharts::new(vm).card(self.card) else {
             return ChartRowText::default();
         };
@@ -53,13 +91,39 @@ impl ChartRow {
         });
         let name = card.lane_label(lane);
         let samples = card.traces.lane(lane);
-        let mut value = if samples.iter().any(|sample| sample.is_finite()) {
-            card.format_value(samples.last().copied())
-        } else {
-            card.status_key()
-                .map_or_else(|| card.format_value(None), |key| t(key).to_owned())
+        let hover = cursor.offset(card.traces.span());
+        let sample_index = hover.and_then(|offset| {
+            samples
+                .len()
+                .checked_sub(offset.saturating_add(1))
+        });
+        let selected = sample_index
+            .and_then(|index| samples.get(index))
+            .copied()
+            .filter(|sample| sample.is_finite());
+        let mut value = match (hover, selected) {
+            (Some(_), Some(sample)) => card.format_value(Some(sample)),
+            (Some(_), None) => card.format_value(None),
+            (None, _) if samples.iter().any(|sample| sample.is_finite()) => {
+                card.format_value(samples.last().copied())
+            }
+            (None, _) => card
+                .status_key()
+                .map_or_else(|| card.format_value(None), |key| t(key).to_owned()),
         };
-        if columns >= 64
+        if let (Some(index), Some(offset)) = (sample_index, hover)
+            && selected.is_some()
+        {
+            let position = format!("{}/{}", index + 1, samples.len());
+            value.push_str(" · ");
+            value.push_str(&position);
+            if let Some(measured_at) = card.sample_label(offset) {
+                value.push_str(" · ");
+                value.push_str(&measured_at);
+            }
+        }
+        if hover.is_none()
+            && columns >= 64
             && self.lane.is_none()
             && let Some(span) = card.measured_span()
         {
@@ -92,7 +156,20 @@ impl ChartRow {
             card.peak,
             trace_columns,
         );
-        ChartRowText { heading, trace }
+        let sample = selected.map(|_| {
+            let index = sample_index.expect("selected sample has an index");
+            ChartSample {
+                index,
+                total: samples.len(),
+                measured_at: hover.and_then(|offset| card.sample_label(offset)),
+            }
+        });
+        ChartRowText {
+            heading,
+            trace,
+            readout: card.readout(hover),
+            sample,
+        }
     }
 }
 

@@ -10,7 +10,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
-use crate::bridge::chart_cards::{ChartCard, ChartRow};
+use crate::bridge::chart_cards::{ChartCard, ChartCursor, ChartRow};
 use crate::bridge::{ChartKind, ViewModel};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -136,7 +136,28 @@ pub fn terminal_chart_row(
     available_columns: impl Fn() -> usize + 'static,
     row_height: Points,
 ) -> impl IntoElement {
-    let parts = computed(move || model.with(|vm| row.resolve(vm, available_columns())));
+    terminal_chart_row_with_cursor(
+        model,
+        row,
+        || ChartCursor::Live,
+        available_columns,
+        row_height,
+    )
+}
+
+/// One terminal chart row with the shared sample cursor. The host only owns
+/// cursor state and cell geometry; sample bounds, gaps and measured labels are
+/// resolved by the shared chart owner used by both NSH backends.
+pub fn terminal_chart_row_with_cursor(
+    model: Signal<Rc<ViewModel>>,
+    row: ChartRow,
+    cursor: impl Fn() -> ChartCursor + 'static,
+    available_columns: impl Fn() -> usize + 'static,
+    row_height: Points,
+) -> impl IntoElement {
+    let parts = computed(move || {
+        model.with(|vm| row.resolve_at(vm, available_columns(), cursor()))
+    });
     let caption = computed(move || ChartCaption {
         title: parts.with(|p| p.heading.clone()),
         ..ChartCaption::default()

@@ -15,7 +15,7 @@ use crate::bridge::{SessionStatus, ViewModel};
 
 #[path = "cards/cells.rs"]
 mod cells;
-pub use cells::{ChartRow, ChartRowText};
+pub use cells::{ChartRow, ChartRowText, ChartSample};
 pub(crate) use cells::{render_replay_trace, render_trace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,6 +68,70 @@ impl Lane {
             Self::Secondary => "┄",
             Self::Aggregate => "···",
         }
+    }
+}
+
+/// A bounded cursor over the actual samples in a chart. `Live` follows the
+/// newest observation; a sample index counts from the oldest point, matching
+/// the graph's x-axis and the historical TUI cursor contract. Hosts may keep
+/// this transient state locally, but the bounds and stepping rules stay in the
+/// shared chart owner rather than in a terminal keymap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartCursor {
+    #[default]
+    Live,
+    Sample(usize),
+}
+
+impl ChartCursor {
+    /// Resolve a cursor against the current series span. A stale index is
+    /// deliberately dropped to live mode instead of being remapped to a new
+    /// sample after a refresh or device switch.
+    #[must_use]
+    pub const fn sample_index(self, span: usize) -> Option<usize> {
+        match self {
+            Self::Live => None,
+            Self::Sample(index) if index < span => Some(index),
+            Self::Sample(_) => None,
+        }
+    }
+
+    /// Resolve a sample index to the backwards offset used by [`Traces`].
+    #[must_use]
+    pub const fn offset(self, span: usize) -> Option<usize> {
+        let Some(index) = self.sample_index(span) else {
+            return None;
+        };
+        Some(span - 1 - index)
+    }
+
+    /// Move one measured sample older (`older = true`) or newer. The first
+    /// move opens the cursor at the corresponding edge; moving past either
+    /// edge clamps rather than wrapping.
+    #[must_use]
+    pub const fn step(self, span: usize, older: bool) -> Self {
+        if span <= 1 {
+            return Self::Live;
+        }
+        let last = span - 1;
+        let index = match self {
+            Self::Live => {
+                if older {
+                    last.saturating_sub(1)
+                } else {
+                    last
+                }
+            }
+            Self::Sample(index) => {
+                let index = index.min(last);
+                if older {
+                    index.saturating_sub(1)
+                } else {
+                    index.saturating_add(1).min(last)
+                }
+            }
+        };
+        Self::Sample(index)
     }
 }
 
@@ -212,6 +276,15 @@ impl<'a> ChartCard<'a> {
     #[must_use]
     pub fn measured_span(&self) -> Option<String> {
         self.clock.and_then(ChartClock::measured_span)
+    }
+
+    /// Label an actual sample for a shared cursor/readout. The label comes
+    /// only from the provider's measured timestamp; gaps and estimated
+    /// completion times stay unlabeled.
+    #[must_use]
+    pub fn sample_label(&self, offset: usize) -> Option<String> {
+        self.clock
+            .and_then(|clock| clock.offset_time(offset))
     }
 
     #[must_use]

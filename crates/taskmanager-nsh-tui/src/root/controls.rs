@@ -7,6 +7,7 @@ use nsh_core::keymap::{OverFocused, When};
 use nsh_core::prelude::{IntoElement, when};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
 use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
+use taskmanager_nsh_surface::bridge::chart_cards::ChartCursor;
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
     GlobalAction, InsightDirection, PageKind, ProcRow, ProcessPick, ProcessProperties, ProcessView,
@@ -325,6 +326,19 @@ impl Controls {
             && (key == "r" || model.performance_replay.is_replay())
         {
             self.replay_key(key);
+            return;
+        }
+        // The terminal has no pointer hover. On the CPU headline, the bare
+        // horizontal keys therefore move the shared sample cursor instead of
+        // changing the selected sidebar device. Other devices keep the
+        // existing left/right page navigation semantics.
+        if model.page == PageKind::Performance
+            && active_device(&model) == Some("cpu")
+            && matches!(key, "left" | "right")
+        {
+            let cursor = self.chart_cursor.get_untracked();
+            self.chart_cursor
+                .set(cursor.step(model.cpu_series.len(), key == "left"));
             return;
         }
         if model.page == PageKind::AppHistory {

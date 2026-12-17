@@ -1,4 +1,4 @@
-use super::{ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts};
+use super::{ChartCursor, ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts};
 use crate::bridge::Session;
 use taskmanager_application::{AppAction, AppPage};
 use unicode_width::UnicodeWidthStr;
@@ -168,4 +168,47 @@ fn actual_window_never_uses_completion_time_or_labels_a_gap() {
             .heading
             .contains("17s")
     );
+}
+
+#[test]
+fn shared_cpu_cursor_keeps_sample_index_label_and_gap_absence() {
+    let session = viewed("cpu");
+    let mut vm = session.view_model();
+    vm.cpu_series = vec![10.0, 20.0, f32::NAN];
+    let row = ChartRow::main(ChartId::Headline);
+
+    let selected = row.resolve_at(&vm, 100, ChartCursor::Sample(1));
+    let sample = selected.sample.as_ref().expect("finite selected sample");
+    assert_eq!(sample.index, 1);
+    assert_eq!(sample.total, 3);
+    assert!(selected.heading.contains("2/3"));
+    assert!(selected.heading.contains("20.0%"));
+    assert!(selected.readout.contains("20.0%"));
+    assert!(selected.cursor_text(24).chars().count() <= 24);
+
+    let gap = row.resolve_at(&vm, 100, ChartCursor::Sample(2));
+    assert!(gap.sample.is_none(), "a gap has no sample label");
+    assert!(gap.readout.contains('—'));
+
+    let stale = row.resolve_at(&vm, 100, ChartCursor::Sample(99));
+    let live = row.resolve(&vm, 100);
+    assert_eq!(stale.sample, None);
+    assert_eq!(stale.heading, live.heading);
+}
+
+#[test]
+fn shared_cursor_steps_from_live_and_stays_bounded() {
+    assert_eq!(ChartCursor::Live.step(1, true), ChartCursor::Live);
+    assert_eq!(ChartCursor::Live.step(3, true), ChartCursor::Sample(1));
+    assert_eq!(ChartCursor::Live.step(3, false), ChartCursor::Sample(2));
+    assert_eq!(
+        ChartCursor::Sample(0).step(3, true),
+        ChartCursor::Sample(0)
+    );
+    assert_eq!(
+        ChartCursor::Sample(2).step(3, false),
+        ChartCursor::Sample(2)
+    );
+    assert_eq!(ChartCursor::Sample(1).offset(3), Some(1));
+    assert_eq!(ChartCursor::Sample(4).offset(3), None);
 }

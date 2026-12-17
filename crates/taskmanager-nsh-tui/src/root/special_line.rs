@@ -4,7 +4,7 @@ use nsh_core::prelude::*;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::terminal_gpu_vram_row;
 use taskmanager_nsh_surface::ui::performance::replay::terminal_replay_row;
 use taskmanager_nsh_surface::ui::performance::smart::terminal_smart_row;
-use taskmanager_nsh_surface::ui::performance::terminal_chart_row;
+use taskmanager_nsh_surface::ui::performance::terminal_chart_row_with_cursor;
 use taskmanager_nsh_surface::ui::service_inspector::terminal_service_row;
 use taskmanager_nsh_surface::ui::startup_boot::terminal_boot_row;
 use taskmanager_nsh_surface::ui::system::terminal_system_row;
@@ -19,6 +19,7 @@ pub(super) fn special_line(
 ) -> Option<AnyElement> {
     let model = controls.model;
     let grid = controls.grid;
+    let chart_cursor = controls.chart_cursor;
     let columns = move || grid.get().width.into();
     let actions = controls.clone();
     if line.with_untracked(|row| row.service.is_some()) {
@@ -83,6 +84,14 @@ pub(super) fn special_line(
             .into_element(),
         );
     }
-    line.with_untracked(|row| row.chart)
-        .map(|chart| terminal_chart_row(model, chart, columns, row_height).into_element())
+    line.with_untracked(|row| row.chart).map(|chart| {
+        terminal_chart_row_with_cursor(
+            model,
+            chart,
+            move || chart_cursor.get(),
+            columns,
+            row_height,
+        )
+        .into_element()
+    })
 }

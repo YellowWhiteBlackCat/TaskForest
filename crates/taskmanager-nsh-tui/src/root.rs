@@ -18,7 +18,7 @@ use nsh_core::prelude::*;
 use nsh_platform_tui::{App, CellSize, Root};
 use taskmanager_application::{AppPage, ProcessDetailsSection};
 use taskmanager_assets::product::NSH_APP_ID;
-use taskmanager_nsh_surface::bridge::chart_cards::ChartRow;
+use taskmanager_nsh_surface::bridge::chart_cards::{ChartCursor, ChartRow};
 use taskmanager_nsh_surface::bridge::{
     ListRow, PageKind, ProcRow, ProcessRowTarget, ProcessView, Session, SharedSession, SystemRow,
     ViewModel,
@@ -73,6 +73,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     );
     let editing = signal(false);
     let offset = signal(0);
+    let chart_cursor = signal(ChartCursor::Live);
     let grid = computed(move || Grid::measure(&model.get(), editing.get()));
     let frame = computed(move || Frame::plan(&model.get(), grid.get(), offset.get()));
     let controls = Controls {
@@ -84,6 +85,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         editing,
         menu: signal(None),
         offset,
+        chart_cursor,
     };
     let live = controls.clone();
     drive_session(&session, move |fresh| live.publish(fresh));
@@ -221,6 +223,7 @@ struct Controls {
     editing: Signal<bool>,
     menu: Signal<Option<menu::Menu>>,
     offset: Signal<usize>,
+    chart_cursor: Signal<ChartCursor>,
 }
 
 impl Controls {
@@ -237,6 +240,19 @@ impl Controls {
     }
 
     fn publish(&self, fresh: ViewModel) {
+        let reset_cursor = self.model.with_untracked(|current| {
+            current.page != fresh.page
+                || current.selected_device != fresh.selected_device
+                || current.performance_replay.is_replay()
+                    != fresh.performance_replay.is_replay()
+                || current.cpu_series.len() > fresh.cpu_series.len()
+        }) || matches!(
+            self.chart_cursor.get_untracked(),
+            ChartCursor::Sample(index) if index >= fresh.cpu_series.len()
+        );
+        if reset_cursor {
+            self.chart_cursor.set(ChartCursor::Live);
+        }
         if self
             .menu
             .with_untracked(|menu| menu.as_ref().is_some_and(|m| !m.current(&fresh)))
