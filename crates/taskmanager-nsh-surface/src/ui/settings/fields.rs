@@ -1,5 +1,9 @@
 //! The original Settings sections over the shared owner axes.
 
+#[cfg(test)]
+#[path = "../../../tests/headless/settings_fields_tests.rs"]
+mod tests;
+
 use nsh_base::{SelectItem, SelectValue, theme};
 use nsh_core::prelude::*;
 use taskforest_core::core::config::{
@@ -9,7 +13,7 @@ use taskmanager_application::i18n::{Language, t};
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_theme::tokens::{RowDensity, UiSize};
 use taskmanager_theme::{
-    resolve_fonts, FontChoice, FontPreference, FontRole, LightDark, ModePreference, Skin,
+    FontChoice, FontPreference, FontRole, LightDark, ModePreference, Skin, resolve_fonts,
 };
 use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
 
@@ -100,14 +104,9 @@ fn font_key(role: FontRole) -> &'static str {
 /// Resolve the same concrete families that the configured NSH theme binds.
 /// The settings row reports the owner-resolved family, not the persisted
 /// system/bundled token, matching the GPUI effective-font summary.
-fn effective_font_summary_tokens(
-    ui_token: &str,
-    mono_token: &str,
-    skin_token: &str,
-) -> String {
+fn effective_font_summary_tokens(ui_token: &str, mono_token: &str, skin_token: &str) -> String {
     let availability = font_availability();
-    let preference =
-        FontPreference::from_config_tokens(ui_token, mono_token, availability);
+    let preference = FontPreference::from_config_tokens(ui_token, mono_token, availability);
     let skin = Skin::from_config_token(skin_token).unwrap_or(Skin::Gnome);
     let resolved = resolve_fonts(preference, skin, availability);
     t("settings.font_effective")
@@ -456,9 +455,8 @@ impl Settings {
             // The terminal host does not own animation timing. Keep the
             // explicit unavailable state rather than implying that a cell
             // toggle changes the renderer.
-            graph_settings = graph_settings.child(
-                self.unavailable("settings.sliding_graphs", "settings.host_unavailable"),
-            );
+            graph_settings = graph_settings
+                .child(self.unavailable("settings.sliding_graphs", "settings.host_unavailable"));
         }
 
         let mut apps = self
@@ -472,9 +470,8 @@ impl Settings {
                 Session::toggle_gray_zero_values,
             ));
         } else {
-            apps = apps.child(
-                self.unavailable("settings.gray_zero_values", "settings.host_unavailable"),
-            );
+            apps = apps
+                .child(self.unavailable("settings.gray_zero_values", "settings.host_unavailable"));
         }
 
         let history = self
@@ -495,10 +492,8 @@ impl Settings {
             let setup = self.clone();
             system = system.child(when(
                 move || {
-                    setup_visible.with(|m| {
-                        m.as_ref()
-                            .is_some_and(|settings| settings.setup_available)
-                    })
+                    setup_visible
+                        .with(|m| m.as_ref().is_some_and(|settings| settings.setup_available))
                 },
                 move || {
                     setup
@@ -659,59 +654,6 @@ fn unit(bytes: bool) -> String {
     .to_owned()
 }
 
-#[cfg(test)]
-mod system_order_tests {
-    use super::{
-        SETTINGS_SECTION_ADDITIONAL_SETUP, SETTINGS_SECTION_APPS, SETTINGS_SECTION_DEVICES,
-        SETTINGS_SECTION_GRAPH_SETTINGS, SETTINGS_SECTION_HISTORY, SETTINGS_SECTION_PERFORMANCE,
-        SETTINGS_SECTION_PRIVILEGES,
-    };
-
-    #[test]
-    fn legacy_system_order_keeps_setup_optional() {
-        let without_setup = [
-            SETTINGS_SECTION_DEVICES,
-            SETTINGS_SECTION_PRIVILEGES,
-            SETTINGS_SECTION_PERFORMANCE,
-            SETTINGS_SECTION_GRAPH_SETTINGS,
-            SETTINGS_SECTION_APPS,
-            SETTINGS_SECTION_HISTORY,
-        ];
-        let with_setup = [
-            SETTINGS_SECTION_DEVICES,
-            SETTINGS_SECTION_ADDITIONAL_SETUP,
-            SETTINGS_SECTION_PRIVILEGES,
-            SETTINGS_SECTION_PERFORMANCE,
-            SETTINGS_SECTION_GRAPH_SETTINGS,
-            SETTINGS_SECTION_APPS,
-            SETTINGS_SECTION_HISTORY,
-        ];
-        assert_eq!(
-            without_setup,
-            [
-                "settings.section.devices",
-                "settings.section.privileges",
-                "settings.section.performance",
-                "settings.section.graph_settings",
-                "settings.section.apps",
-                "settings.section.history_persistence",
-            ]
-        );
-        assert_eq!(
-            with_setup,
-            [
-                "settings.section.devices",
-                "settings.section.additional_setup",
-                "settings.section.privileges",
-                "settings.section.performance",
-                "settings.section.graph_settings",
-                "settings.section.apps",
-                "settings.section.history_persistence",
-            ]
-        );
-    }
-}
-
 fn base(binary: bool) -> String {
     t(if binary {
         "settings.base_2"
@@ -719,22 +661,4 @@ fn base(binary: bool) -> String {
         "settings.base_10"
     })
     .to_owned()
-}
-
-#[cfg(test)]
-mod effective_font_summary_tests {
-    use super::{effective_font_summary_tokens, FontRole};
-
-    #[test]
-    fn resolves_bundled_roles_into_the_localized_summary() {
-        let summary = effective_font_summary_tokens(
-            FontRole::Ui.bundled_family(),
-            FontRole::Mono.bundled_family(),
-            "GNOME",
-        );
-        assert!(summary.contains(FontRole::Ui.bundled_family()));
-        assert!(summary.contains(FontRole::Mono.bundled_family()));
-        assert!(!summary.contains("{ui}"));
-        assert!(!summary.contains("{mono}"));
-    }
 }

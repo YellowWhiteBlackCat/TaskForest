@@ -1,8 +1,8 @@
 # 弹性布局设计与收口协议
 
 本协议是所有可见布局改动的执行流程。它把“窗口变小仍然可读、最后一行不被吃掉、信息不越界”
-变成设计前置条件，而不是截图发现问题后的局部补丁。适用于 GPUI，也作为 Iced、TUI、Bevy
-页面适配时的 toolkit-neutral 检查表。
+变成设计前置条件，而不是截图发现问题后的局部补丁。适用于 NSH 桌面（经 GPUI 宿主）
+与 TUI 终端，是两端页面适配共用的 toolkit-neutral 检查表。
 
 ## 硬合同
 
@@ -10,8 +10,9 @@
   CPU 统计外壳内部的完整详情投影可以挂载独立滚动句柄，以保证拓扑/策略行在小窗口仍可达。
   该嵌套 viewport 不得改变图表、统计外壳或右边缘的 bounds。其他页面若允许滚动，必须在
   页面合同中明确声明边界。
-- 根布局一次生成 `FrameBudget` / `ContentBudget`；页面消费 typed slot，不重新读取外层窗口像素，
-  不在每个页面复制 breakpoint 和 shell chrome 计算。
+- 根布局一次生成 `FrameBudget` / `ContentBudget`：NSH 由 GPUI 宿主报告窗口 rem，TUI
+  由 cell-grid scaffold 报告行/列；页面消费 typed slot，不重新读取外层尺寸，也不在每个
+  页面复制 breakpoint 和 shell chrome 计算。
 - 每个区域先标记为 mandatory、elastic 或 optional。mandatory 有最小可读尺寸；optional 只能
   整组显示、摘要或隐藏，不能显示半组。
 - 底部安全带属于预算公式，不是渲染后的补救：最后一个 row/card 必须在 viewport 内留下明确
@@ -22,9 +23,10 @@
   判成空，也不能用零值伪造可用性。
 - 布局词汇、band 登记、slot 预算折、控件尺寸/字号阶梯和动效类的唯一权威是
   `taskmanager-ui-contract::presentation`（ADR-064，见
-  [PRESENTATION](../crates/taskmanager-ui-contract/docs/PRESENTATION.md)）；四端只在
-  `presentation_binding.rs` 注入 theme 数值并承担单位换算，不在页面重写折或阶梯。
-  跨端差异必须登记为 `presentation::thresholds` 的理由行，并由 parity 探头复核。
+  [PRESENTATION](../crates/taskmanager-ui-contract/docs/PRESENTATION.md)）；NSH 与 TUI
+  各自只在 `presentation_binding.rs` 注入 theme 数值并承担单位换算，不在页面重写折或
+  阶梯。两端差异必须登记为 `presentation::thresholds` 的理由行，并由 presentation 门禁
+  复核。
 
 ## 设计顺序
 
@@ -51,8 +53,10 @@
   scroll owner 和 typed unavailable 分支。
 - 至少覆盖最小窗口、正常 1280×720、参考窗口、tall、wide-short、窄宽，以及长文本/多设备
   数量；测试输入必须触发真正的边界，而不是只复读实现常量。
-- 再运行当前构建的真实 capture 流程。PNG、marker、window identity、source provenance 和
-  独立 validator 全部通过后，才算运行证据；编译成功、fixture 成功或单张截图存在都不算。
+- 再运行当前构建的真实 capture 流程。有 capture 管线的表面才可声称像素证据：TUI 走
+  终端矩阵，NSH 在 parity capture 落地前只能报 `SKIP`。PNG、marker、window identity、
+  source provenance 和独立 validator 全部通过后，才算运行证据；编译成功、fixture 成功
+  或单张截图存在都不算。
 - 对真实截图逐页目检：信息层级、大小变化、间距、对齐、右侧截断、底部安全带、空/加载/错误
   状态。发现问题后，把原因提升为共享预算/组件合同和回归断言，不只改当前页面。
 

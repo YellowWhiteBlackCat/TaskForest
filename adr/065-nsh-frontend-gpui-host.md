@@ -1,7 +1,7 @@
-# ADR-065: NSH desktop and terminal hosts
+# ADR-065: NSH fifth frontend, GPUI hosts NSH
 
-Status: accepted (amends ADR-051's four-product enumeration; freezes the
-GPUI product pending the parity hard cutover)
+Status: accepted, amended by ADR-066 (NSH is the only desktop product;
+the GPUI product is removed and GPUI remains the NSH host)
 
 ## Context
 
@@ -17,31 +17,33 @@ GPUI product pending the parity hard cutover)
   floor would enter the packaging matrix. The GPUI backend is the
   documented embedding shape and reuses the tri-platform GPU host the
   shipped GPUI product already packages.
-- The original product used GPUI Kit on gpui-pre at the time of this
-  decision. It now uses official `gpui` 0.3.0; `nsh-platform-gpui` uses
-  `gpui-fast`. They remain separate binaries. Window and element types
-  must not cross the backend boundary.
+- Two GPUI lineages exist in-tree: the shipped product compiles against
+  gpui-pre through GPUI Kit, while `nsh-platform-gpui` compiles against
+  gpui-fast. Types do not cross lineages, so NSH cannot embed into the
+  current gpui-pre window. GPUI Kit 0.13.0 pins gpui-pre 0.3.16 — the
+  same snapshot family gpui-fast 0.1.22 pins
+  (`gpui-pre-shared-string =0.3.16`) — so one lockfile resolves both
+  lineages after the upgrade.
 
 ## Decision
 
 1. **Fifth product, ADR-051 additive path.** `taskmanager-nsh` /
    `taskforest-n` / `TaskForestN` is a product crate with its own binary
    over the shared `taskmanager-cli` harness: `publish = false`,
-   workspace lints, `#![forbid(unsafe_code)]`. The second NSH product,
-   `taskmanager-nsh-tui` / `taskforest-nt`, follows that same contract.
-   Both provide `snapshot_text` on the shared demo data; neither offers
-   native `capture_window`.
+   workspace lints, `#![forbid(unsafe_code)]`, `run_gui` only
+   (`snapshot_text`/`capture_window` absent, honestly unsupported).
 2. **GPUI serves NSH.** The host backend is `nsh-platform-gpui` pinned
    exactly (`=0.9.0`, same-day-release pin precedent of Iced's 0.14.0)
    with `default-features = false`: no JS engine, webview, dev server,
    updater, sound, or video feature compiles in — the root is a
    pure-Rust NSH component. The gpui-fast application owns window and
    lifecycle; NSH core owns components, layout, and reactivity.
-3. **Keep the reference product available.** The historical GPUI Kit
-   upgrade (0.12.0 to 0.13.0) migrated the three `open_window` sites to
-   spawned tasks. The subsequent move to official GPUI did not make the
-   two window APIs interchangeable. Preserve the existing product as the
-   comparison surface until NSH passes parity and release acceptance.
+3. **Workspace GPUI stack aligns.** `gpui-kit` 0.12.0 → 0.13.0
+   (gpui-pre 0.3.16) lands in the same change; its three `open_window`
+   call sites migrate to spawned tasks. The gpui-pre product is frozen
+   (no new surface work) and is deleted by hard cutover once NSH passes
+   the parity audit and release-matrix acceptance — no dual-stack
+   maintenance meanwhile.
 4. **Tier-1 succession, honest current state.** NSH is the Tier-1
    successor and first in development order. GPUI remains the shipped
    release surface until acceptance; NSH stays out of the release
@@ -60,39 +62,15 @@ GPUI product pending the parity hard cutover)
    No X11 session support is claimed; Wayland remains the supported
    Linux session.
 7. **Data firewall unchanged.** The root binds only app-host/application
-   projections; collection stays behind the app-host client;
+   projections; blocking collection runs on NSH blocking threads;
    unavailable data is never fabricated as zero.
-8. **One surface, two hosts.** `taskmanager-nsh-surface` owns the NSH
-   session, view model, theme binding and cell-frame projection. It links
-   neither backend. The desktop keeps `nsh-platform-gpui`; the terminal
-   selects `nsh-platform-tui =0.9.0` with `run-app` only. Ratatui supplies
-   its cell grid and Crossterm transport. Neither product depends on a
-   sibling product. The CLI uses the injected host type to check Wayland
-   and route tracing, independently of headless text support.
-9. **One component set.** The shared `ui` module defines the NSH navigation,
-   search, status, confirmation, process-command and tree, performance
-   cards and durable replay, System, settings, Help/About, process
-   insights, application history, and affinity components mounted by
-   both products. Applications opens on the canonical category tree;
-   the same column selector serves both layouts. The inventories consume
-   the same columns and anchored controls. Services uses a shared log
-   inspector; the shell retains request correlation, availability and
-   inventory refresh. Events and the read-only SMART inspector are also
-   shared. Boot bands preserve observed offsets and distinguish
-   unknown duration from zero. Hosts supply
-   layout metrics and capability adapters (for example Canvas vs cell
-   plots); they do not create separate action inventories or copy. The
-   baseline for matching behavior and the visual hierarchy is the actual
-   0.6.2 product source, not the headless frame. Deferred native checks
-   live together under [RECV-0703](../todo/manual.md).
 
 ## Consequences
 
-- Dependency gates check the shared, desktop and terminal closures
-  independently. Only the desktop reaches GPUI Fast; the terminal has no
-  GPUI or X11 edge. A text frame checks the shared projection, not desktop
-  pixel parity. Desktop feature coverage does not certify the terminal.
-- Release packaging is unchanged until acceptance; desktop/MSI/bundle
+- The closure gate gains a gpui-fast category: the NSH closure must
+  carry the gpui-fast/nsh chain and must not reach the gpui-pre
+  lineage, sibling products, or JS/webview runtime parts.
+- Release packaging is unchanged until acceptance; desktop/MSi/bundle
   conventions of the GPUI host carry over at cutover.
 - Parity ledgers extend to NSH at acceptance. Until then its surface is
   exactly what its README declares: no parity claim is made for it.

@@ -38,7 +38,7 @@ perf-ioctl 的 `#[repr(C)]` 布局）无攻击者可控输入，豁免 fuzz、�
 `runas` 传输已在代码层接线（ADR-035 stage 2：`taskmanager-windows-api` 的
 `ShellExecuteExW("runas")` + 有界等待 call group，`taskmanager-platform-windows` 的
 driver 加一次性随机命名回传文件），并已通过 `x86_64-pc-windows-msvc` 交叉编译验证，
-固定 helper 已纳入 Windows MSI 并安装在 GPUI 同目录，但尚无目标机成功/拒绝 receipt——
+固定 helper 已纳入 Windows MSI 并安装在 NSH 同目录，但尚无目标机成功/拒绝 receipt——
 开发或损坏安装仍以 typed `HelperUnavailable` 诚实失败，不伪造提权。macOS native authorization 的 typed 词汇与纯映射已落地
 （`taskmanager-escalation::authorization`），Security-framework 跨界保持未接线
 （typed `Unsupported`），等待 signed privileged-helper 的 ADR。不得把普通同 token
@@ -136,7 +136,7 @@ udisks2/system bus）、`Unsupported`（非 removable）。
 2. provider：D-Bus 错误名到 typed outcome 的穷举映射、bounded 超时、取消、不在 UI lane
    阻塞；
 3. 权限面：无新 helper/policy；udisks 错误不得折叠成 `PermissionDenied`；
-4. UI：四前端同一投影——仅 removable 可见、Busy 展示挂载分区、无阻断确认也必须有 typed
+4. UI：NSH 与 TUI 消费同一投影——仅 removable 可见、Busy 展示挂载分区、无阻断确认也必须有 typed
    反馈与恢复路径；
 5. 行为测试与七层证据齐备后才允许接通 control 通道；产品账本只随 receipt 变化。
 

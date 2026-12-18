@@ -33,7 +33,11 @@ fn startup_and_users_render_their_real_table_cells_and_owner_actions() {
     app.click("nsh-cancel");
     assert!(app.selected("nsh-item-0"));
     app.click("nsh-startup-filter-disabled");
-    assert!(!app.has("nsh-startup-disable"));
+    // The demo fixture has no disabled startup entry, so the filtered list is
+    // empty: the action bar keeps its slots mounted (GPUI parity) but every
+    // one of them is inert because no row is painted to act on.
+    assert!(app.has("nsh-startup-disable"));
+    assert!(app.disabled("nsh-startup-disable"));
 
     app.click("command.show_users.label");
     app.visible("nsh-inventory-header", 1020.0, 700.0);

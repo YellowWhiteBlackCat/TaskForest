@@ -27,11 +27,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const THEME_MANIFEST: &str = "crates/taskmanager-theme/Cargo.toml";
-const TUI_MANIFEST: &str = "crates/taskmanager-tui/Cargo.toml";
-const ICED_MANIFEST: &str = "crates/taskmanager-iced/Cargo.toml";
-const UI_MANIFEST: &str = "crates/taskmanager-ui/Cargo.toml";
-const GPUI_MANIFEST: &str = "crates/taskmanager-gpui/Cargo.toml";
-const BEVY_MANIFEST: &str = "crates/taskmanager-bevy-ui/Cargo.toml";
+const NSH_MANIFEST: &str = "crates/taskmanager-nsh/Cargo.toml";
+const NSH_SURFACE_MANIFEST: &str = "crates/taskmanager-nsh-surface/Cargo.toml";
 const NEUTRAL_MODULES: &[&str] = &[
     "crates/taskmanager-theme/src/color.rs",
     "crates/taskmanager-theme/src/skins.rs",
@@ -124,11 +121,8 @@ fn neutral_theme_modules_never_name_a_toolkit() {
 #[test]
 fn no_frontend_routes_a_toolkit_through_the_theme() {
     for (manifest_name, crate_name) in [
-        (TUI_MANIFEST, "taskmanager-tui"),
-        (ICED_MANIFEST, "taskmanager-iced"),
-        (UI_MANIFEST, "taskmanager-ui"),
-        (GPUI_MANIFEST, "taskmanager-gpui"),
-        (BEVY_MANIFEST, "taskmanager-bevy-ui"),
+        (NSH_MANIFEST, "taskmanager-nsh"),
+        (NSH_SURFACE_MANIFEST, "taskmanager-nsh-surface"),
     ] {
         let line = theme_dependency(&manifest(manifest_name), crate_name);
         assert!(

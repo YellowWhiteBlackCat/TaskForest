@@ -2,15 +2,16 @@
 
 ## Role
 
-Renderer-neutral state machine shared by GPUI, Iced, TUI, and Bevy (ADR-027): page,
-selection, filtering, sorting, effects and `SystemProjectionStore`. Shell is the
-composition owner that folds correlated telemetry into the single bounded
-`taskmanager-telemetry-store` live graph authority.
+Renderer-neutral state machine shared by NSH (GPUI host) and TUI (ADR-027,
+ADR-066): page, selection, filtering, sorting, effects and
+`SystemProjectionStore`. Shell is the composition owner that folds correlated
+telemetry into the single bounded `taskmanager-telemetry-store` live graph
+authority.
 
 ## Boundary
 
 Shell folds `PlatformEventBatch` into shared projections but owns no OS I/O,
-GPUI Entity, Ratatui widget, Iced widget or native provider selection.
+NSH host Entity, Ratatui widget or native provider selection.
 `src/app.rs` owns the per-track `SystemProjectionStore`; `src/app/batch_fold/`
 folds platform batches through typed phases into shared projections.
 
@@ -38,7 +39,7 @@ group rows.
 src/app.rs                          SystemProjectionStore: one instance per frontend track
 src/app/batch_fold/                 event folding: failure seed → domain systems → revision
 │                                   → alert watermark → feedback
-src/app/direct_track/               process inventory, sorting, selection (GPUI track)
+src/app/direct_track/               process inventory, sorting, selection (NSH host track)
 src/app/process_rows/               cacheable category/tree structure and row identity
 src/app/device_rows.rs              family-qualified device identities and row revisions
 src/app/inventory_rows.rs           typed service/startup/session row identity and anchors
@@ -65,7 +66,7 @@ src/presentation/history_replay.rs  shared metric/device/core replay headings
 ├── gpu_chart_metric.rs  gpu_engine_rows.rs  service_exit.rs
 │                     constants.rs → MISSING_VALUE + ALERT_MARKER（告警标记的文本形式，唯一拼写）
 │                     constants.rs → SUCCESS_MARKER（成功标记的文本形式，唯一拼写）
-│                     smart.rs → SMART 读数装配（耐久 / 备用块 / 温度标签，四端共用，前端只调不写）
+│                     smart.rs → SMART 读数装配（耐久 / 备用块 / 温度标签，两端共用，前端只调不写）
 ├── feedback.rs        shared transient-status text markers for projected StatusKind values
 ├── percent.rs           the absence-aware percent readouts (the shared dash)
 ├── memory.rs            the shared used-rate visibility floor

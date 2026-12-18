@@ -12,15 +12,14 @@
 | cargo-deny | 拒绝已知漏洞、不允许的许可证和依赖策略违规 |
 | Python/Shell 政策门 | 检查安装清单、自动化安全、模块边界和测试布局 |
 | rustfmt / clippy / production-config | 格式、warning-free 编译与不带 test-support 的生产配置 |
-| Bevy 光学能力声明门 | 把 `COMPLETE` 声明绑定到实时 `RenderAdapterInfo`、生产 WESL 证明与新鲜 receipt，禁止 palette 常量冒充证据 |
-| 公共资源单源门（ADR-063） | standard `nextest-logic` 与 CI `test` job 阻塞：文案侧 `only_the_owner_holds_the_message_layer` 零容忍第二字典/`Language`/语言字面表，`no_frontend_paints_chinese_copy_the_catalog_does_not_own` 零容忍未入库中文，`t` 字面量/动态键/键对称门零容忍悬空 key，`hard_copied_widget_copy_stays_within_its_audited_census` 五端全 0；主题与字型侧（`typography_authority_gate_test`）`no_frontend_spells_a_font_family_name`/`no_frontend_spells_a_hardcoded_type_size`/`no_frontend_spells_a_hardcoded_font_weight`/`no_frontend_reimplements_a_theme_axis_codec` 四门零容忍，`the_bundled_font_collection_is_the_asset_table` 与 `the_public_axis_codecs_round_trip_and_match_the_wire_tokens` 焊死字节表与 token 词汇；每个扫描门都配阴性对照自证非空，新增绘制/字号入口须同变更登记 |
-| release build | 验证四端独立前端产品发布形态（PR 用无 LTO 冒烟 profile，main 与 tag 用完整发布 profile） |
+| 公共资源单源门（ADR-063） | standard `nextest-logic` 与 CI `test` job 阻塞：文案侧 `only_the_owner_holds_the_message_layer` 零容忍第二字典/`Language`/语言字面表，`no_frontend_paints_chinese_copy_the_catalog_does_not_own` 零容忍未入库中文，`t` 字面量/动态键/键对称门零容忍悬空 key，`hard_copied_widget_copy_stays_within_its_audited_census` 两端全 0；主题与字型侧（`typography_authority_gate_test`）`no_frontend_spells_a_font_family_name`/`no_frontend_spells_a_hardcoded_type_size`/`no_frontend_spells_a_hardcoded_font_weight`/`no_frontend_reimplements_a_theme_axis_codec` 四门零容忍，`the_bundled_font_collection_is_the_asset_table` 与 `the_public_axis_codecs_round_trip_and_match_the_wire_tokens` 焊死字节表与 token 词汇；每个扫描门都配阴性对照自证非空，新增绘制/字号入口须同变更登记 |
+| release build | 验证 NSH 与 TUI 两个产品面的发布形态（PR 用无 LTO 冒烟 profile，main 与 tag 用完整发布 profile） |
 | package stage simulation | 验证 Linux 安装树、权限和 polkit 路径 |
 | workspace nextest | 行为和平台无关契约 |
 | public API semver gate | 拒绝相对基线的 Rust 签名级破坏；未发布的 `taskforest-*` crate 以 git rev 为基线，首次发布后改用已发布版本 |
 | doctests / rustdoc | 文档代码和公开 API 链接 |
 | fallback feature matrix | 验证可选 provider 不产生产品 SKU 分叉 |
-| CORE-04 functional matrix | 验证每个产品意图在 GPUI/Iced/TUI/Bevy 都有显式 surface decision |
+| CORE-04 functional matrix | 验证每个产品意图在 NSH/TUI 都有显式 surface decision |
 | capability delivery registry | 拒绝参考层把语义合同能力声明为已挂载组件（`Reference`）；语义合同须声明 `Ported`，集合只按挂载证据增长 |
 
 CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.100.0；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
@@ -46,17 +45,16 @@ bash scripts/quality/local-gates.sh standard
 bash scripts/quality/local-gates.sh extended
 ```
 
-- `quick`：公开边界、文档、格式、依赖版本底线、模块、安装清单、自动化、测试执行器、测试布局政策门，以及 `release-pin-parity`（四个共享 crate 锁定 crates.io 精确版本，锁文件带 registry source/checksum，绝不接受本机 `[patch]` 或 Git rev 源）、`clippy-parity`、`production-config-wiring`、`clippy-ratchet`、`allow-ceiling`、`semver-checks`、`inline-path`、`flatpak-manifest`、`linux-sandbox-packaging`、`soak-stability`、根浸泡套件 `tests/soak.rs`、五份共享律法门、四类 owner 门、`wired-tests`、`chart-slot-owner`、`input-modality-owner` 和 `capture-isolation`。每道门的规则正文与自测归各自 owner；`scripts/quality/local-gates.sh` 是唯一阶段编排。私有补充层按能力探测运行：`frontend-duplicate-adjudication` 读取本仓四前端的实时漏斗并逐族裁决；`background-compositor-guard` 用 AST 拒绝裸 Wayland socket、宿主 display 或错误 `start_host` 元组；缺材料时显式 SKIP，强制开启但缺能力则真 FAIL。跨出两仓范围的旧 `funnel-adjudication-self`、`numeric-fact-census`、`owner-import-shape`、`owner-family-call-sites` 已退役：前两类由 kit 的 TF+kit CI 普查替代，后两类由公共 `inline-path` 与共享 owner 门替代。
+- `quick`：公开边界、文档、格式、依赖版本底线、模块、安装清单、自动化、测试执行器、测试布局政策门，以及 `release-pin-parity`（两个共享 crate 锁定 crates.io 精确版本，锁文件带 registry source/checksum，绝不接受本机 `[patch]` 或 Git rev 源）、`release-version-boundary`（全仓工作区包版本统一为 0.7.0）、`clippy-parity`、`production-config-wiring`、`clippy-ratchet`、`allow-ceiling`、`semver-checks`、`inline-path`、`flatpak-manifest`、`linux-sandbox-packaging`、`soak-stability`、根浸泡套件 `tests/soak.rs`、四份共享律法门、四类 owner 门、`wired-tests`、`chart-slot-owner`、`input-modality-owner` 和 `capture-isolation`。每道门的规则正文与自测归各自 owner；`scripts/quality/local-gates.sh` 是唯一阶段编排。私有补充层按能力探测运行：`background-compositor-guard` 用 AST 拒绝裸 Wayland socket、宿主 display 或错误 `start_host` 元组；缺材料时显式 SKIP，强制开启但缺能力则真 FAIL。跨出两仓范围的旧 `funnel-adjudication-self`、`numeric-fact-census`、`owner-import-shape`、`owner-family-call-sites` 已退役：前两类由 kit 的 TF+kit CI 普查替代，后两类由公共 `inline-path` 与共享 owner 门替代。
 - `standard`：quick + dependency audit、clippy、production-config、nextest、doctest、rustdoc、release build、平台无关形态矩阵，以及 Linux release/package smoke；
 - `extended`：standard + coverage、mutation、Miri、fuzz 和性能/体积回归。
 
-**范围隔离**：并行前端线共用一个工作区时，追加 `--scope <core|bevy|gpui|iced|tui>`
-把 cargo 阶段（fmt/clippy/nextest/doctests/rustdoc）和源码面政策门限制在该前端的
+**范围隔离**：并行产品线共用一个工作区时，追加 `--scope <core|nsh|tui>`
+把 cargo 阶段（fmt/clippy/nextest/doctests/rustdoc）和源码面政策门限制在该产品面的
 "core + 依赖闭包 + 自身 crate"（闭包由 `cargo tree` 从锁文件推导，不是手工清单）；
 跨前端的根验收层、形态矩阵和 release smoke 记为 SKIP，由主线/合并负责人在 `all`
-（默认）下承担。例：Bevy 线的日常门禁是
-`bash scripts/quality/local-gates.sh standard --scope bevy`（Bevy 交互矩阵为 headless，
-scoped 下随 standard 直接运行）。
+（默认）下承担。例：TUI 线的日常门禁是
+`bash scripts/quality/local-gates.sh standard --scope tui`。
 
 **共享锁降级**：开发阶段若另一条线正持续改写共享 Cargo.lock，`lock-consistency` 探针等不到稳定窗口时，本次运行
 显式降级为不带 `--locked`（summary 记 FALLBACK，子脚本经 `TM_CARGO_LOCK` 同步），而不是各阶段以晦涩的锁错误
@@ -67,9 +65,6 @@ scoped 下随 standard 直接运行）。
 
 Windows 开发机使用 `scripts/windows/local-gates.sh`，通过 Git Bash 调用同一组可移植门禁；
 Windows telemetry、测试和 helper 不使用 PowerShell 或其他命令解释器采集系统事实。
-
-Bevy UI 资源访问由 `scripts/quality/bevy_world_access_guard.py` 在 quick 与 CI 中检查：
-生产源码不得接收整世界或通过 App、hook、排队闭包绕过显式参数；范围见 [Bevy 章程](../crates/taskmanager-bevy-ui/docs/BEVY_UI_FRONTEND.md)。
 
 ### 依赖解析与 API 兼容门禁
 
@@ -104,11 +99,12 @@ Bevy UI 资源访问由 `scripts/quality/bevy_world_access_guard.py` 在 quick �
 
 ## 5. 发布物门禁
 
-tag 发布必须同时构建并验证全量 32 项产物（四端各 x64/arm64 DEB、RPM 与 MSI，加 Common 数据包与可选 Daemon 服务包）：
+tag 发布必须同时构建并验证全量 20 项产物（NSH/TUI 各 x64/arm64 DEB、RPM 与 MSI，
+加 Common 数据包与可选 Daemon 服务包）：
 
-- 四端（G/I/T/B）与 Common、Daemon 的 DEB 包：`dpkg-deb --info` 和 `--contents` 完整校验；
-- 四端（G/I/T/B）与 Common、Daemon 的 RPM 包：`rpm -qp --info`、`--list` 和 `--requires` 完整校验；
-- 四端（G/I/T/B）Windows MSI 安装包：WiX 构建、MSI 数据库反编译和 payload 引用检查；
+- NSH/TUI 与 Common、Daemon 的 DEB 包：`dpkg-deb --info` 和 `--contents` 完整校验；
+- NSH/TUI 与 Common、Daemon 的 RPM 包：`rpm -qp --info`、`--list` 和 `--requires` 完整校验；
+- NSH/TUI Windows MSI 安装包：WiX 构建、MSI 数据库反编译和 payload 引用检查；
 - 每个架构独立的 Linux/Windows SHA-256 清单（共 4 份清单）。
 
 Windows 或 Linux 任一打包 job 失败，整个发布失败。所有必需文件验证完成后，单一 publish
@@ -132,20 +128,18 @@ job 才能创建或更新 GitHub Release，避免半成品发布。
 
 每个前端由同一套合同约束，证据通道按 toolkit 能力选择，全部 fail-closed：
 
-| 前端 | headless 交互矩阵 | 真实像素证据 |
+| 产品面 | headless 交互矩阵 | 真实像素证据 |
 |---|---|---|
-| GPUI | `scripts/parity/accept-frontend-interactions.sh gpui --scope linux`（standard `--with-gui`；内部仍调用 `scripts/accept-gpui-interactions.sh` 作为权威 runner 与回执作者） | `scripts/capture-niri.sh` / `capture-windows.sh` |
-| Iced | `scripts/parity/accept-frontend-interactions.sh iced`（standard `--with-gui` / scoped `iced` 线） | `scripts/capture-iced.sh` |
-| TUI | `scripts/parity/accept-frontend-interactions.sh tui`（standard `--with-gui` / scoped `tui` 线） | `scripts/capture-tui-matrix.sh`（矩阵）/ `scripts/capture-tui.sh`（单帧） |
-| Bevy | `scripts/parity/accept-frontend-interactions.sh bevy`（standard `--with-gui`，Bevy 线 scoped standard 同样运行；内部仍调用 `scripts/accept-bevy-interactions.sh` 作为权威 runner 与回执作者） | `scripts/capture-bevy.sh`（Wayland-only） |
+| NSH | `cargo nextest run --locked -p taskmanager-nsh --all-targets -j 4`（bridge/page 语义套件） | NSH capture 随 parity 收口接线；未取得真实回执时只能报 `SKIP`，不得用 fixture 冒充 |
+| TUI | `cargo nextest run --locked -p taskmanager-nsh-tui --all-targets -j 4`（lib 挂载的终端交互套件） | `scripts/capture-tui-matrix.sh`（矩阵）/ `scripts/capture-tui.sh`（单帧） |
 
-四个前端的画面证据统一默认 `TM_CAPTURE_NIRI_BACKGROUND=1`：由私有
+TUI 的画面证据默认 `TM_CAPTURE_NIRI_BACKGROUND=1`：由私有
 `dbus-run-session`（无 service activation）和 `kwin_wayland --virtual` 承载 nested Niri，
 按真实 PID/app-id/window-id 绑定窗口，使用
 Niri `screenshot-window` 写出 PNG；验收脚本拒绝 `TM_CAPTURE_NIRI_BACKGROUND=0`，避免调试
 参数意外触碰宿主桌面。需要研究可见 compositor 行为时，必须使用独立的手工调试环境，
 不得把结果写入验收 receipt。
-画面外观是可记录维度：scenario 表新增 `skin` 列（复用 `TM_SKIN` 词表），capture 把请求值传给应用并从 PNG 均值亮度回读 `appearance_rendered`，再按请求模式与回读结果比对得出 `appearance_control`：全部场景一致记 `honored`，任一场景不一致记 `ignored`，其余（含无法量测或不可判定项）记 `unknown`，不伪装成可控；Bevy/Iced/TUI 在 Performance/CPU 页各有 light/dark 成对场景（Bevy `performance`/`performance-dark`、Iced `cpu`/`cpu-light`、TUI 同页切换 `TM_TUI_CAPTURE_SKIN=gnome-light|gnome-dark`），保证同页可比。
+画面外观是可记录维度：scenario 表新增 `skin` 列（复用 `TM_SKIN` 词表），capture 把请求值传给应用并从 PNG 均值亮度回读 `appearance_rendered`，再按请求模式与回读结果比对得出 `appearance_control`：全部场景一致记 `honored`，任一场景不一致记 `ignored`，其余（含无法量测或不可判定项）记 `unknown`，不伪装成可控；TUI 在 Performance/CPU 页切换 `TM_TUI_CAPTURE_SKIN=gnome-light|gnome-dark`，保证同页可比。`scripts/quality/visual_capture_coverage.py` 只验证 TUI 矩阵与 runner 消费关系。
 
 每个后台 capture 必须经 `scripts/capture_supervisor.py` 获得随机 Run UUID，并将应用 binary、KWin 的
 runtime/config/data/cache/state、Niri socket、D-Bus session 与 receipt 绑定到该 UUID；supervisor 使用用户 cgroup v2
@@ -157,22 +151,14 @@ runtime 残留。每次正式发布本地收口必须以 `TM_CAPTURE_ISOLATION_G
 不能把它记为隔离 PASS。
 
 发布指针除 `latest` 软链与 UUID 外还写结构化 `latest.json`，绑定 run、采集时刻与该 run 的
-`source_manifest_sha256`；`scripts/evidence_status.py` 对当前树重算同一份前端作用域清单并比对，给出
+`source_manifest_sha256`；`scripts/evidence_status.py` 对当前树重算同一份产品面作用域清单并比对，给出
 `CURRENT`/`STALE`/`UNANCHORED` 的机械判定与差异文件清单，`--require-fresh` 可作门禁。参考态与候选态分离：
 `scripts/evidence_promote.py` 把指定帧显式提升进 `target/<root>/reference/` 并拒绝静默覆盖。live 主机与编译
-fixture 是两种数据制度，各占独立证据根（`screenshot-evidence` / `screenshot-evidence-demo`），跨前端对比必须在同一制度内进行。
-
-Bevy 交互矩阵（统一矩阵 `scripts/parity/cross_frontend_matrix.tsv` 的 bevy 投影）由机械发现驱动：脚本先对 lib 目标做 nextest discovery，矩阵中的每个命名测试必须真实存在，然后完整运行 lib 目标；矩阵之外不存在"已登记但未运行"的用例。真实像素走嵌套 Niri，validator 对 app_id、PID/窗口身份、PNG、marker、source provenance 和当前 worktree fail-closed；无 compositor 时只报告 SKIP。
-
-### 7.2 Bevy 光学玻璃证明
-
-Bevy 生产材质桥在 `src/glass/optical/capability.rs` 声明能力上限；实际 capability 只由实时 `RenderAdapterInfo` 推导，无 adapter 时报告 `UNSUPPORTED`，主题立即返回 typed `Painted` 回退。quick 的 `bevy-optical-capability` 静态核对声明、门禁接线和 receipt 新鲜度；standard 的 `bevy-optical-gpu` 用 nextest discovery 确认被忽略的 `production_shader_renders_optical_effects_and_tracks_the_backdrop` 仍存在，再强制运行它，把 blur、refraction、dispersion、specular、grain、opacity、rounded clipping 和 lower-scene tracking 的通过结果写入 `target/optical-gpu-evidence/receipt.json`；`bevy-optical-capability-receipt` 复核同一源码摘要。测试打印 adapter 身份和操作清单，receipt 区分 `PROVEN`、`SOFTWARE_ADAPTER`、`NO_ADAPTER`、`SKIPPED`、`REGRESSION`；无 adapter 或软件 adapter 明确记录 `PAINTED`，不标记为光学证明，`TM_OPTICAL_GPU_GATE=1` 在二者下 fail-closed。receipt 的 `max_nested_layers=2` 与 `nesting_layers_proven=true` 是硬事实：离屏 chain camera 把第一层的真实光学像素重新发布，第二层因此采样到下层的成像结果；GPU proof 以「chain target 与 painted lower composite 的像素差」断言这条链，而 `bevy-optical-capability` 守卫核对回执天花板与 `capability.rs` 声明一致、未被证明的天花板高于一层即 fail-closed。超过两层仍由主题 typed fallback 拒绝，不得重新贴标签。
-
-UI 边界改动由 `scripts/quality/ui-evidence-route.sh` 按真实渲染消费面路由：合同测试树、声明模块与 dev-only 前端测试树只要求 headless 交互矩阵，不索取像素回执；被真实渲染消费的合同输入模块与产品前端才在 `--require-capture` 下按消费端要求新鲜回执，未列出的 `ui-contract` 路径保持四端 fail-closed。`locales/*` 不再只按路径粗判：`scripts/quality/locale_keyset_classifier.py` 读取目录**内容**——仅当整键增删、无存活键值变更、目录文件集与跨目录键关系不变时才判为 key-set-only（只走 headless）；任一已存键值改变、形状/对称变化、目录不可解析、缺失一侧，或改动集含非目录路径，都 fail-closed 到四端。路径分类表与内容分类器均由 `scripts/quality/ui_evidence_route_guard.py` 机械钉住（quick）。
+fixture 是两种数据制度，各占独立证据根（`screenshot-evidence` / `screenshot-evidence-demo`），跨产品面对比必须在同一制度内进行。
 
 真实捕获的 provenance 与当前工作树绑定：validator 比较 git head、rustc 版本与 worktree clean/dirty 三元组；捕获期间工作树由 clean 变 dirty 会让校验失败且该次捕获不发布，dirty 状态下三元组不变即通过：捕获必须单跑并等待安静的稳定窗口，失败后在同一稳定状态重跑，不修改 validator。
 
-### 7.3 弹性布局收口协议
+### 7.2 弹性布局收口协议
 
 所有响应式、密集详情、图表分组或固定 viewport 改动必须先遵循 [ELASTIC_LAYOUT_PLAYBOOK.md](ELASTIC_LAYOUT_PLAYBOOK.md)：由根预算推导完整 slot footprint 与 mandatory/elastic/optional 分配，lower band 只能整组准入、摘要或隐藏，底部安全带与右侧 label/value bounds 必须有 headless 断言；随后运行当前构建的真实 capture 并通过独立 validator，逐页覆盖最小、正常、tall、wide-short、窄宽与长文本状态。单张截图、fixture 或编译通过不得替代这套证据；推导步骤与状态矩阵以 playbook 为唯一权威，本节只规定收口必须留下的证据。
 
@@ -194,6 +180,6 @@ worktree 内执行 fmt/clippy/nextest/capture，主 checkout 永不被验证流�
 空值 = 解锁，未设 = `--locked`）。
 
 **视觉对等目检**（渲染行收口门禁）：绿色门禁只证明行为与来源，不证明观感。渲染行每轮收口必须把本行捕获与参考行捕获
-逐页并排目检，差距逐条记账——修掉的进提交，暂缓的写入该行公开文档的"已知边界/存异"清单（如
-`crates/taskmanager-bevy-ui/docs/BEVY_UI_FRONTEND.md`）。装饰禁止用文本字形冒充（嵌入字体无该字形即渲染 tofu）；图标走
+逐页并排目检，差距逐条记账——修掉的进提交，暂缓的写入该产品公开文档的"已知边界/存异"清单（如
+`crates/taskmanager-nsh-tui/README.md` 或 NSH README）。装饰禁止用文本字形冒充（嵌入字体无该字形即渲染 tofu）；图标走
 语义注册表（`IconId` → 共享 SVG → 各 toolkit 材质化），行门禁须含机械反字形扫描与有界行单行契约测试。

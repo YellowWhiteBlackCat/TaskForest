@@ -19,10 +19,11 @@ fn rust_code_without_line_comments(root: &std::path::Path) -> String {
         .join("\n")
 }
 
-fn frontend_sources(repository: &std::path::Path) -> (String, String) {
+fn frontend_sources(repository: &std::path::Path) -> (String, String, String) {
     (
-        rust_code_without_line_comments(&repository.join("crates/taskmanager-gpui/src/gpui_app")),
-        rust_code_without_line_comments(&repository.join("crates/taskmanager-tui/src")),
+        rust_code_without_line_comments(&repository.join("crates/taskmanager-nsh/src")),
+        rust_code_without_line_comments(&repository.join("crates/taskmanager-nsh-tui/src")),
+        rust_code_without_line_comments(&repository.join("crates/taskmanager-nsh-surface/src")),
     )
 }
 
@@ -544,82 +545,45 @@ fn workspace_dependency_dag_matches_the_inward_firewall() {
             ][..],
         ),
         (
-            "taskmanager-tui",
+            "taskmanager-nsh",
             &[
-                // ADR-051: the product bin hands its capabilities to the
-                // shared CLI harness.
                 "taskmanager-cli",
                 "taskmanager-app-host",
                 "taskmanager-application",
                 "taskmanager-assets",
                 "taskforest-core",
-                "taskforest-ipc",
                 "taskforest-contract",
-                "taskmanager-shell",
-                // The neutral design system (ADR-026): the TUI takes the theme
-                // with default features, so this edge links zero toolkit.
-                "taskmanager-theme",
-                "taskmanager-ui-contract",
-            ][..],
-        ),
-        (
-            "taskmanager-iced",
-            &[
-                "taskmanager-accessibility-linux",
-                // ADR-051: the product bin hands its capabilities to the
-                // shared CLI harness.
-                "taskmanager-cli",
-                "taskmanager-app-host",
-                "taskmanager-application",
-                // ADR-026 fonts policy: run.rs registers the bundled font bytes
-                // into iced's font database — the same pure leaf GPUI embeds.
-                "taskmanager-assets",
-                "taskforest-core",
-                "taskforest-ipc",
-                "taskforest-contract",
-                // ADR-051: taskmanager-icons is neutral on every target; the
-                // iced frontend resolves its own bytes for rendering.
                 "taskmanager-icons",
+                "taskmanager-nsh-surface",
                 "taskmanager-shell",
                 "taskmanager-theme",
                 "taskmanager-ui-contract",
             ][..],
         ),
         (
-            "taskmanager-gpui",
+            "taskmanager-nsh-tui",
             &[
-                "taskmanager-accessibility-linux",
-                // ADR-051: the product bin hands its capabilities to the
-                // shared CLI harness.
                 "taskmanager-cli",
                 "taskmanager-app-host",
                 "taskmanager-application",
                 "taskmanager-assets",
                 "taskforest-core",
-                "taskmanager-icons",
-                "taskforest-ipc",
+                "taskmanager-nsh-surface",
+                "taskmanager-shell",
+                "taskmanager-ui-contract",
+            ][..],
+        ),
+        (
+            "taskmanager-nsh-surface",
+            &[
+                "taskmanager-app-host",
+                "taskmanager-application",
+                "taskmanager-assets",
+                "taskforest-core",
                 "taskforest-contract",
+                "taskmanager-icons",
                 "taskmanager-shell",
                 "taskmanager-telemetry-store",
-                "taskmanager-theme",
-                "taskmanager-ui",
-                "taskmanager-ui-contract",
-            ][..],
-        ),
-        (
-            "taskmanager-bevy-ui",
-            &[
-                // ADR-051: the product bin hands its capabilities to the
-                // shared CLI harness.
-                "taskmanager-cli",
-                "taskmanager-app-host",
-                "taskmanager-application",
-                "taskmanager-assets",
-                "taskforest-core",
-                "taskmanager-icons",
-                "taskforest-ipc",
-                "taskforest-contract",
-                "taskmanager-shell",
                 "taskmanager-theme",
                 "taskmanager-ui-contract",
             ][..],
@@ -643,18 +607,6 @@ fn workspace_dependency_dag_matches_the_inward_firewall() {
                 "taskmanager-assets",
                 "taskforest-core",
                 "taskmanager-escalation",
-            ][..],
-        ),
-        // ADR-051: the theme binding and icons adapter are frontend-owned in
-        // the GPUI component layer; the neutral theme/icons crates carry no
-        // toolkit code.
-        (
-            "taskmanager-ui",
-            &[
-                "taskmanager-assets",
-                "taskmanager-icons",
-                "taskmanager-theme",
-                "taskmanager-ui-contract",
             ][..],
         ),
         (
@@ -732,16 +684,18 @@ fn shared_layers_cannot_select_linux_io_or_hardware_vendor_binaries() {
 }
 
 #[test]
-fn gpui_frontend_never_reaches_platform_adapter_crates() {
-    // ADR-005: frontends consume application/ui-contract, never platform
-    // adapters. The root Cargo.toml is the only place wired to
-    // taskmanager-app-host is the shared composition edge and is the only
-    // crate that names taskmanager-platform-native. Every UI source must
-    // route platform behavior through taskmanager_application /
-    // taskmanager_ui_contract / taskforest_core.
+fn nsh_frontends_never_reach_platform_adapter_crates() {
+    // ADR-005: frontends consume application/ui-contract/shell, never platform
+    // adapters. taskmanager-app-host is the shared composition edge and is the only
+    // crate that names taskmanager-platform-native.
     let repository = repository();
-    let mut code =
-        rust_code_without_line_comments(&repository.join("crates/taskmanager-gpui/src/gpui_app"));
+    let mut code = rust_code_without_line_comments(&repository.join("crates/taskmanager-nsh/src"));
+    code.push_str(&rust_code_without_line_comments(
+        &repository.join("crates/taskmanager-nsh-tui/src"),
+    ));
+    code.push_str(&rust_code_without_line_comments(
+        &repository.join("crates/taskmanager-nsh-surface/src"),
+    ));
     for entry in
         fs::read_dir(repository.join("src")).expect("top-level src directory should be readable")
     {
@@ -764,9 +718,8 @@ fn gpui_frontend_never_reaches_platform_adapter_crates() {
     ] {
         assert!(
             !code.contains(forbidden),
-            "GPUI frontend reached a platform-adapter crate ({forbidden}); UI sources must cross \
-             taskmanager_application / taskmanager_ui_contract / taskforest_core, and only \
-             src/main.rs may wire the native adapter"
+            "NSH frontend reached a platform-adapter crate ({forbidden}); UI sources must cross \
+             taskmanager_application / taskmanager_ui_contract / taskforest_core"
         );
     }
 }
@@ -782,10 +735,8 @@ fn standard_artifacts_enable_hardware_all_without_vendor_skus() {
         "crates/taskmanager-platform-windows/Cargo.toml",
     );
     for product in [
-        "crates/taskmanager-gpui/Cargo.toml",
-        "crates/taskmanager-iced/Cargo.toml",
-        "crates/taskmanager-tui/Cargo.toml",
-        "crates/taskmanager-bevy-ui/Cargo.toml",
+        "crates/taskmanager-nsh/Cargo.toml",
+        "crates/taskmanager-nsh-tui/Cargo.toml",
     ] {
         let product_manifest = read_source(&repository, product);
         assert!(

@@ -119,7 +119,10 @@ fn sidebar_resize_gutter_accepts_arrow_keys_and_updates_the_real_width() {
         EventKind::KeyDown,
         EventPayload::Key(left),
     );
-    assert_eq!(app.measure("nsh-device-sidebar").frame.size.width.0, initial);
+    assert_eq!(
+        app.measure("nsh-device-sidebar").frame.size.width.0,
+        initial
+    );
 }
 
 #[test]

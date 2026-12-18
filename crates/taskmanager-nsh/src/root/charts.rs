@@ -16,12 +16,12 @@ use taskmanager_nsh_surface::bridge::chart_cards::{
     ChartId, ChartTier, PerformanceCharts, selected_family,
 };
 use taskmanager_nsh_surface::bridge::{
-    ChartKind, GpuEngineRowsAction, PerfDetailView, ProcRow, SharedSession, ViewModel,
-    borrow_session,
+    ChartKind, PerfDetailView, ProcRow, SharedSession, ViewModel, borrow_session,
 };
 use taskmanager_shell::presentation::gpu_chart_metric::{
     GpuChartMetricChoice, GpuChartMetricChoiceState,
 };
+use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_ui_contract::FrontendShape;
 use taskmanager_ui_contract::presentation::{
@@ -40,7 +40,6 @@ pub(super) use dashboard::dashboard_plot;
 use mini_grid::{directory_usage_panel, partition_panel};
 use plot::plot_view;
 pub(super) use replay::replay_plot;
-pub(super) use window::chart_window;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::{
     gpu_vram_composition, has_gpu_vram_composition,
 };
@@ -48,6 +47,7 @@ use taskmanager_nsh_surface::ui::performance::gpu_engine_action_label;
 use taskmanager_nsh_surface::ui::performance::memory_composition::{
     has_memory_composition, memory_composition,
 };
+pub(super) use window::chart_window;
 
 fn detachable(model: &ViewModel) -> Option<ChartKind> {
     PerformanceCharts::new(model).detach_kind()
@@ -194,12 +194,7 @@ fn main_view(
                             .text_color(move || theme().foreground),
                         )
                 }))
-                .child(gpu_engine_toggle(
-                    session.clone(),
-                    model,
-                    rows,
-                    search,
-                ))
+                .child(gpu_engine_toggle(session.clone(), model, rows, search))
                 .child(detach_button(session, model, rows, search)),
         )
         .child(

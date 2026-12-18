@@ -4,10 +4,10 @@ use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::core::identity::{DeviceGeneration, DeviceId};
 use taskforest_core::core::metrics::{DiskMetrics, SmartAvailability, SystemSnapshot};
 use taskforest_core::core::smart::SmartSelfTestKind;
-use taskmanager_application::system_timeline::SystemPageSection;
 use taskforest_core::core::storage_health::is_nvme_wear_critical;
 use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_shell::presentation::smart::{
     endurance_used_readout, self_test_intent, smart_section_visible, smart_temperature_label,
     spare_pool_readout,

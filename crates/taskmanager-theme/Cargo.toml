@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-theme"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -10,11 +10,10 @@ publish = false
 
 # Toolkit-NEUTRAL unconditionally (ADR-026, ADR-051): every module compiles
 # zero toolkit code on every target and this dependency table names no
-# toolkit at all — the table below IS the neutrality proof. Each frontend
-# owns its token→toolkit binding inside its own dependency closure
-# (`taskmanager-ui::theme_binding` for GPUI, `taskmanager-iced::theme_binding`
-# for iced); the TUI keeps its lossy terminal color quantization locally
-# (ADR-026).
+# toolkit at all — the table below IS the neutrality proof. The shared NSH
+# surface owns the token→NSH binding (`taskmanager-nsh-surface::theme_binding`)
+# consumed by both the desktop (`taskforest-n`) and terminal (`taskforest-nt`)
+# hosts (ADR-026, ADR-066).
 
 [dependencies]
 zhuge-ui-tokens.workspace = true

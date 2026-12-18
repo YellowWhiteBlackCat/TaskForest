@@ -5,19 +5,15 @@
 | 表面 | 名称 | 标识 |
 |---|---|---|
 | 共享品牌 | TaskForest / 任务森林 | Eye-friendly native system monitor |
-| GPUI | TaskForestG | `io.github.YellowWhiteBlackCat.TaskForestG` |
-| Iced | TaskForestI | `io.github.YellowWhiteBlackCat.TaskForestI` |
-| Bevy | TaskForestB | `io.github.YellowWhiteBlackCat.TaskForestB` |
-| NSH + GPUI | TaskForestN | `io.github.YellowWhiteBlackCat.TaskForestN` |
-| NSH + TUI | TaskForest | `taskforest-nt`，不注册桌面应用 |
+| NSH 桌面 | TaskForestN | `io.github.YellowWhiteBlackCat.TaskForestN` |
 | TUI | TaskForest | 终端进程，无桌面 app id |
 
-GPUI、Iced、TUI 与 Bevy 四大前端均已全部纳入官方发行包矩阵，享有平等的安装包分发地位
-（提供 DEB、RPM、MSI 官方安装包）。NSH（`TaskForestN`）为 ADR-065 指定的 Tier-1 后继产品。
-NSH 桌面版和终端版各自通过平权审计与发行验收后才进入官方安装包矩阵。各端独立二进制分别为
-`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`、`taskforest-n`、`taskforest-nt`。
+NSH（`TaskForestN`）与 TUI 是 ADR-066 规定的两个产品面，均纳入官方发行包矩阵并享有
+平等的安装包分发地位（提供 DEB、RPM、MSI 官方安装包）。两个独立二进制分别为
+`taskforest-n` 与 `taskforest-nt`。GPUI 只作为 NSH 的宿主，不再有独立 GPUI 产品；
+v0.6.1 是 TaskForestG / TaskForestI / TaskForestB 的最后一个发行版。
 
-"已发行四端平权"仅指已发行四端发行物与前端语义同权，不含"跨平台功能对等"，也不表示三个平台具备
+"两端平权"仅指 NSH/TUI 发行物与产品语义同权，不含"跨平台功能对等"，也不表示三个平台具备
 相同的系统级能力。平台能力一律以 typed 结果呈现——要么是可用值，要么是 typed 不可用
 （五种 `CapabilityStatus` 变体与两轴规则见 [GLOSSARY](GLOSSARY.md)）；未注册的期望身份以
 typed 缺席作答（`CapabilityId::EXPECTED_SURFACE`，机制见
@@ -29,7 +25,8 @@ typed 缺席作答（`CapabilityId::EXPECTED_SURFACE`，机制见
 ## 程序与兼容名称
 
 仓库和 crate 仍使用 `taskmanager` / `taskmanager-*` 内部名称，以保持配置、包和升级兼容。
-Linux 发行包安装已发行各前端对应的可执行文件（`taskforest-g`、`taskforest-i`、`taskforest-t`、`taskforest-b`；`taskforest-n` 和 `taskforest-nt` 在验收前只以开发构建存在）；兼容 CLI 名称为 `taskmanager`。
+Linux 发行包安装 `taskforest-n` 与 `taskforest-nt`；TUI 包保留内部 `taskmanager-nsh-tui`
+作为产出该二进制的 crate 名。
 
 公开安装与产品说明只使用上表中的 TaskForest 标识；兼容名称只保留在必要的内部实现边界。
 
@@ -41,7 +38,7 @@ Linux 发行包安装已发行各前端对应的可执行文件（`taskforest-g`
 TaskForest-<UI>-<版本>-<平台>.<格式>
 ```
 
-- `<UI>`：发行包前端的单字母后缀（GPUI 为 `G`；Iced 为 `I`；TUI 为 `T`；Bevy 为 `B`；NSH 为 `N`，验收后适用）；
+- `<UI>`：产品面的单字母后缀（NSH 为 `N`；TUI 为 `T`）；
   共享数据包为 `Common`，可选守护进程服务包为 `Daemon`；
 - `<版本>`：完整 Cargo 版本；预发布后缀统一连写为 `rcN`（如 `0.1.0-rc5`，不带点），
   与 git tag（`v0.1.0-rc5`）逐字一致；
@@ -49,7 +46,7 @@ TaskForest-<UI>-<版本>-<平台>.<格式>
   RPM arch（`x86_64`/`aarch64`）一一对应，包内元数据不改；
 - `<格式>`：`deb` / `rpm` / `msi`（AppImage 若发布为 `AppImage`）。
 
-示例：`TaskForest-G-0.1.0-rc5-x64.deb`。产物矩阵的权威表在
+示例：`TaskForest-N-0.1.0-rc5-x64.deb`。产物矩阵的权威表在
 [RELEASE.md](RELEASE.md)。
 
 ## 特权 helper 与 polkit 命名空间

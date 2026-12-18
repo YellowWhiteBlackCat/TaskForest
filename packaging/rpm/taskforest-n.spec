@@ -34,6 +34,23 @@ tar -xf %{SOURCE0} -C %{buildroot}
 
 %files
 /usr/bin/taskforest-n
+/usr/libexec/taskforest-setup-helper
+/usr/libexec/taskforest-privilege-helper
+/usr/libexec/taskforest-smart-self-test-helper
+/usr/libexec/taskforest-net-launcher
+/usr/libexec/taskforest-process-control-helper
+/usr/libexec/taskforest-smbios-helper
+/usr/libexec/taskforest-rapl-helper
+/usr/libexec/taskforest-msr-helper
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.perf-helper.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.net-launcher.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.smbios-helper.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.rapl-helper.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.msr-helper.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.smart-self-test.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.setup.policy
+/usr/share/taskforest/setup/99-taskforest.rules
 /usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop
 /usr/share/metainfo/io.github.YellowWhiteBlackCat.TaskForestN.metainfo.xml
 %dir /usr/share/licenses/taskforest-n

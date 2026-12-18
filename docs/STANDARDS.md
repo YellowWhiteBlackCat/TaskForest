@@ -63,8 +63,9 @@
 
 1. **逻辑测试 (`tests/logic/`)**：独立于 UI/GPU，涵盖数据采集、环形缓冲、进程筛选排序等。
    含 live smoke（经 `platform-native` 跑 1 tick，只断言宿主无关性质）。
-2. **GUI 测试 (`tests/gui/`)**：GPUI `TestAppContext` headless 窗口，覆盖页面/皮肤/窗口状态/
-   设置/键盘。不依赖真实 compositor 或 GPU；真实像素见 [`screenshots/README.md`](screenshots/README.md)。
+2. **前端交互测试 (`tests/gui/`)**：TUI 以 `TestBackend` 覆盖终端页面、皮肤、键盘和
+   cell-grid 状态；NSH 的 bridge/page 语义落在 `tests/headless/`。两者都不依赖真实
+   compositor；真实像素证据见 [`screenshots/README.md`](screenshots/README.md)。
 3. **统一执行器**：unit/integration 用 `cargo nextest run --locked --workspace --all-targets -j 4`；
    standard 门禁按 core/logic/gui/perf 四层拆分，`--only nextest-core` 可单独复跑。
    Doctest 用 `cargo test --locked --doc --workspace -j 4`；`live-smoke` 为独立 stage。
@@ -103,7 +104,7 @@
 9. **平台契约套件**：`platform-conformance` 承载宿主无关断言（capability 表面、process 行、
    live drain 归属），不含 OS I/O 与 `cfg(target_os)` 分支。三平台 adapter 各以
    `conformance.rs` 真机运行同一场景；`live_smoke_test.rs` 经组合边消费同一契约。
-   UI 变更的 `--with-gui`/capture 路由见 QUALITY_GATES.md §2.2。
+   UI 变更的 capture 路由见 QUALITY_GATES.md §7。
 10. **零系统副作用红线**——测试不得弹窗/通知/托盘/打开 URL/调用 `pkexec`/`sudo`/`xdg-open`
     等交互或特权二进制；不得调用 `NativeAppHost::production()` 读真实用户配置；Windows
     子进程须带 `CREATE_NO_WINDOW`（`0x08000000`）；GUI 证据只经显式 capture 流程产生，
@@ -123,11 +124,11 @@
 3. **真实像素截图**：按前端 capture 脚本运行，须来自本次构建和真实渲染帧；旧图/mock 图/仅构造 Scene 不能替代。
 4. **截图审查记录**：逐项检查信息层级/密度/间距/对齐/截断/对比度/空白利用/加载&空&错误状态；按风险覆盖亮暗主题/最小窗口/缩放/键盘路径。
 
-回执新鲜度只属 capture/`--with-gui` 证据流程，默认 nextest 不得对已提交回执做哈希比对。
+回执新鲜度只属 capture 证据流程，默认 nextest 不得对已提交回执做哈希比对。
 每次截图运行应保存 git commit/工作树标识/Rust 版本/场景参数/埋点日志/PNG 尺寸哈希
 及成功失败清单；未生成这些记录的运行只算人工预览，不能作为验收证据。
 
-### 4.1 跨前端 UI 交互模态平权与反降级红线
+### 4.1 NSH/TUI UI 交互模态与反降级红线
 
 前端平权要求交互模态等价，不得降级为静默动作：
 1. **模态与交互等价**：若基准端拥有独立弹出模态、全屏预览、多 Tab 检查抽屉或时间轴滑块，对等端必须实现等价的可视化交互表面；严禁以静默写剪贴板、写磁盘文件或轻量 Toast 替代交互面板。
@@ -183,7 +184,6 @@ Rust 类型/内存安全不证明任务一定结束；Python/Shell/Rust 子进�
    - `taskforest-telemetry`：时序存储与度量计算；
    - `taskforest-daemon`：后台系统守护进程服务。
 5. **CI 强制三平台交叉门禁**：所有发布级底层库在本地与 CI 中必须强制运行 Linux (`x86_64-unknown-linux-gnu`)、Windows (`x86_64-pc-windows-gnu`)、macOS (`aarch64-apple-darwin` / `x86_64-apple-darwin`) 的交叉编译与无警告检查，任何单一平台 warning/error 直接判定门禁失败。
-
 ---
 
 ## 8. 收口八问（发布与交付自检铁律）
@@ -193,8 +193,8 @@ Rust 类型/内存安全不证明任务一定结束；Python/Shell/Rust 子进�
 1. **一问架构覆盖**：`x86_64` 与 `aarch64` 架构是不是都完整支持了？（端序定长无隐患、无平台架构分支死穴、各架构交叉编译 100% 洁净通过）。
 2. **二问平台平权**：Windows、Linux、macOS 三大操作系统是不是都支持了？（物理拆分且三平台全部编译绿灯，系统级服务管理与生命周期脚手架全覆盖）。
 3. **三问 Trait 化求同存异**：跨平台是否严格做到了 Trait 化抽象？（公共接口 Trait 化，各平台独立真实适配，严禁在未支持平台上以硬编码假数据或无脑降级蒙混过关）。
-4. **四问前端全接入**：GPUI、Iced、TUI、Bevy 四大前端是不是都对等接入了？（全部建立底层能力探测与推流消费，不在任何一端留死角）。
+4. **四问产品面全接入**：NSH 与 TUI 两个产品面是不是都接入了？（两端共享底层能力探测、命令与投影消费，不在任何一端留死角）。
 5. **五问架构零冗余**：UI 该复用的是不是彻底复用了？（单向数据流严密执行，统一经由 `app-host` / `application` / `shell` 驱动；文案/主题设定与字型/字号/字重/图标各只有一个 owner，按 ADR-063 与公共资源单源门验证——前端只绑定 token，不另造私货轮子、第二字典、第二字号阶梯或私有主题 token 解析器）。
 6. **六问功能全真闭环**：各处界面接入的功能是不是全真、无假数据？（系统时钟真实、IPC 广播真实全双工推流、时序历史按范围磁盘真查询，无死常数 `1000` 或空数组 `[]` 占位）。
 7. **七问代码模块化**：各处界面与模块是不是都严格模块化了？（文件规模与职责严格受限，unsafe 绝对收敛于 4 个审计边界，全仓零非法 inline 跨 crate 路径）。
-8. **八问门禁与 CI 最高效**：全量门禁与 CI 打包是不是都做到最高效且全绿了？（本地 53/53 stages 快速门禁全绿，交叉编译无告警，单元与集成测试端到端通过）。
+8. **八问门禁与 CI 最高效**：全量门禁与 CI 打包是不是都做到最高效且全绿了？（本地 quick gate 全绿，交叉编译无告警，单元与集成测试端到端通过）。

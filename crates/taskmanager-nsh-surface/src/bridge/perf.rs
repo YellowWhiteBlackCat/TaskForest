@@ -12,6 +12,7 @@
 //! specification rows, and the per-core cell labels.
 
 use taskforest_core::core::hardware::HardwareInfo;
+use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::{
     CpuFrequencySource, CpuMetrics, DiskDiscardReadout, DiskMetrics, FdPoolReadout,
     FileLockReadout, GpuClientProcess, GpuLinkReadout, GpuMetrics, GpuResetReadout,
@@ -71,7 +72,7 @@ mod cpu;
 mod disk;
 pub(crate) mod dynamic;
 mod gpu_engine_rows;
-pub use self::gpu_engine_rows::GpuEngineRowsAction;
+use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
 mod gpu;
 pub(crate) mod memory;
 mod network;
@@ -83,7 +84,7 @@ pub use self::disk::UsageEntryView;
 pub(super) use self::disk::disk_detail;
 pub(super) use self::disk::{directory_usage_controls, directory_usage_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
-pub(crate) use self::gpu::{GpuVramComposition, gpu_detail};
+pub(crate) use self::gpu::{GpuVramComposition, GpuVramOther, gpu_detail};
 pub(super) use self::memory::memory_detail;
 pub(crate) use self::memory::{MemoryCompositionView, MemorySegmentView, MemorySwapView};
 pub(super) use self::network::network_detail;
@@ -151,9 +152,9 @@ pub(super) fn perf_detail(
                 &snap.gpu_resets,
                 &snap.gpu_links,
             );
-            gpu_engine_rows::append_for_gpu(shell, &mut detail.stats, &gpu.device_id);
-            detail.gpu_engine_action =
-                Some(gpu_engine_rows::action_for_gpu(shell, &gpu.device_id));
+            let gpu_device_id = DeviceId::new(gpu.device_id.clone());
+            gpu_engine_rows::append_for_gpu(shell, &mut detail.stats, &gpu_device_id);
+            detail.gpu_engine_action = Some(gpu_engine_rows::action_for_gpu(shell, &gpu.device_id));
             Some(detail)
         }
         "battery" => {

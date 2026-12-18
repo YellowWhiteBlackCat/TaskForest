@@ -336,7 +336,7 @@ if maybe rustdoc; then
 fi
 if maybe shape-tui; then
     # ADR-051: per-product compile checks, mirroring the portability job.
-    run_stage shape-tui standard cargo check --locked -p taskmanager-tui --all-targets -j 4 $exclude_platform_adapters
+    run_stage shape-tui standard cargo check --locked -p taskmanager-nsh-tui --all-targets -j 4 $exclude_platform_adapters
 fi
 if maybe shape-iced; then
     run_stage shape-iced standard cargo check --locked -p taskmanager-iced --all-targets -j 4 $exclude_platform_adapters

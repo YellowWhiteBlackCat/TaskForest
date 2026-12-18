@@ -14,32 +14,25 @@
 
 | 项目 | 许可证 | 在本项目中的角色 |
 |---|---|---|
-| [GPUI](https://github.com/zed-industries/zed) 0.3.0 官方发布（crates.io） | Apache-2.0 | GPUI 桌面主前端底层；TaskForest 保留自有组件、主题和页面 |
-| [Iced](https://github.com/iced-rs/iced) | MIT | 响应式独立桌面前端 |
+| [GPUI](https://github.com/zed-industries/zed) 0.3.0 官方发布（crates.io） | Apache-2.0 | NSH 桌面宿主底层（经 `nsh-platform-gpui` / `gpui-fast`）；TaskForest 保留自有页面、主题和语义 |
 | [Ratatui](https://github.com/ratatui/ratatui) | MIT | 终端前端 |
-| bevy / bevy_app / bevy_ecs | Apache-2.0 OR MIT | Bevy 门面与应用骨架/ECS：独立 Bevy 前端及平台运行时复用 |
-| naga | MIT OR Apache-2.0 | 着色器翻译；iced 渲染链的 feature pin |
+| bevy_app / bevy_ecs | Apache-2.0 OR MIT | `taskmanager-platform-runtime` 内部 ECS 调度内核；不再有 Bevy 前端产品 |
+| naga | MIT OR Apache-2.0 | GPUI/wgpu 上游传递的着色器翻译 |
 | fontdb | MIT | 系统字体枚举 |
 | raw-window-handle | MIT OR Apache-2.0 OR Zlib | 窗口句柄抽象 |
 
-## 本地补丁依赖
+## 宿主与依赖边界
 
-`[patch]` 覆盖的上游 crate 以补丁副本参与构建，源码保留各自原始许可证：
-
-- **cryoglyph**（MIT OR Apache-2.0 OR Zlib，`patches/cryoglyph`）：上游 0.1.0 固定
-  `lru` 0.16；补丁副本只把依赖下限提到 0.18.2，API 不变（ADR-045）。
-- **bevy_clipboard**（MIT OR Apache-2.0，`patches/bevy_clipboard`）：Linux 文本剪贴板
-  使用 `wl-clipboard-rs`，没有 X11 依赖或本地成功回退；Windows/macOS 保留原生后端。
-
-官方 `gpui` 0.3.0 把 X11 降为显式 opt-in feature，workspace 以
-`default-features = false` + `wayland` 消费，因此不再需要本地副本。
+NSH 通过 `nsh-platform-gpui` / `gpui-fast` 消费 GPUI；GPUI 是 NSH 的宿主，不是独立
+产品面。当前 workspace 不再消费 `iced`、`bevy` 门面或 `zhuge-ui-kit-iced/bevy`。
+`taskmanager-platform-runtime` 仅复用 `bevy_app` / `bevy_ecs` 的调度内核。
 
 依赖升级遵循“配套最新版”而非逐 crate 追最高版本：TaskForest 的 Windows API 直接依赖
-`windows` 为 0.101.0，`windows-registry` 直接依赖也为 0.101.0；`taskmanager-iced`
-另保留 Windows-only `windows` 0.58.0 作为 wgpu 27 的解析约束。`windows` 0.62.2
-不是 TaskForest 的直接依赖；它来自 `windows-capture 2.0.1`、`sysinfo 0.40.5`
-与 `notify-rust` 的 `tauri-winrt-notification` 传递边。`zbus` 5.19 是 `accesskit_unix` 的硬约束，
-`accesskit` 0.24 是 Bevy 0.20 的传递约束；这些上游边界不通过本地 fork 绕过。
+`windows` 与 `windows-registry` 均为 0.101.0。其他 `windows` 版本来自
+`windows-capture`、`sysinfo` 与 `notify-rust` 的传递边，不是 TaskForest 直接依赖。
+`zbus` 与 `accesskit` 的版本边界由 GPUI/无障碍上游约束决定；这些边界不通过本地 fork
+绕过。`gpui-fast` 在 Linux 上携带的 X11 传递依赖是 ADR-065 记录的宿主偏差，NSH 不
+宣称 X11 会话支持。
 
 ## 平台采集与系统集成
 
@@ -55,7 +48,7 @@
 | rustix | Apache-2.0 OR MIT | safe Unix 系统调用 |
 | wayland-client / wayland-backend / wayland-scanner | MIT | Wayland 协议绑定 |
 | zbus | MIT | D-Bus（systemd/会话/通知） |
-| windows / windows-registry / windows-service | Apache-2.0 OR MIT | Windows API、注册表与服务绑定；Windows API 与 registry 的直接依赖均为 0.101.0（Iced 的 `windows 0.58.0` 是 wgpu 27 的 Windows-only 解析约束） |
+| windows / windows-registry / windows-service | Apache-2.0 OR MIT | Windows API、注册表与服务绑定；Windows API 与 registry 的直接依赖均为 0.101.0 |
 | windows-capture | MIT | Windows.Graphics.Capture 视觉证据采集；`windows 0.62.2` 另由 `sysinfo` / `notify-rust` 上游边传递，均不是 TaskForest 直接依赖 |
 | plist | MIT | macOS 属性表解析 |
 
@@ -74,7 +67,7 @@
 | 依赖 | 许可证 | 用途 |
 |---|---|---|
 | serde / serde_json | Apache-2.0 OR MIT | 序列化 |
-| chrono | MIT OR Apache-2.0 | `gpui` 上游内部时间依赖（传递） |
+| chrono | MIT OR Apache-2.0 | GPUI 宿主的上游时间依赖（传递） |
 | time | MIT OR Apache-2.0 | GPUI 捕获时间戳格式化 |
 | tracing / tracing-subscriber | MIT | 结构化日志 |
 | crossbeam-channel | Apache-2.0 OR MIT | 采集线程与 UI 的消息通道 |

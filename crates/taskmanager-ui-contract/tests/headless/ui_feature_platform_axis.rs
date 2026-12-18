@@ -122,7 +122,7 @@ fn missing_and_unsupported_are_produced_by_different_axes() {
     let sources = surface_with_all_required_present();
 
     // (1) Frontend omits the feature although every platform declares a source.
-    let mut omitted = all_ported(FrontendShape::Gpui);
+    let mut omitted = all_ported(FrontendShape::Nsh);
     omitted
         .entries
         .retain(|entry| entry.feature != FeatureId::NpuTelemetry);
@@ -137,7 +137,7 @@ fn missing_and_unsupported_are_produced_by_different_axes() {
     );
 
     // (2) Frontend declares `Unsupported` - still a frontend-axis gap.
-    let unsupported = declaration(FrontendShape::Gpui, |feature| {
+    let unsupported = declaration(FrontendShape::Nsh, |feature| {
         if feature == FeatureId::NpuTelemetry {
             CapabilitySupport::Unsupported {
                 reason: "no NPU readout in this shape",
@@ -159,7 +159,7 @@ fn missing_and_unsupported_are_produced_by_different_axes() {
     // (3) Frontend declares an entry but the platform registers nothing.
     let empty = PlatformCapabilitySurface::new();
     let status = classify(
-        &all_ported(FrontendShape::Gpui),
+        &all_ported(FrontendShape::Nsh),
         FeatureId::NpuTelemetry,
         PlatformAxis::Macos,
         &empty,
@@ -177,7 +177,7 @@ fn missing_and_unsupported_are_produced_by_different_axes() {
     // `tracing.cpu-flame-graph` is the remaining `NotInVocabulary` feature: the
     // declared `profiling.*` identities do not cover sampled call stacks.
     let status = classify(
-        &all_ported(FrontendShape::Gpui),
+        &all_ported(FrontendShape::Nsh),
         FeatureId::CpuFlameGraph,
         PlatformAxis::Linux,
         &sources,
@@ -210,7 +210,7 @@ fn missing_and_unsupported_are_produced_by_different_axes() {
 #[test]
 fn not_applicable_requires_the_binding_criterion() {
     let empty = PlatformCapabilitySurface::new();
-    let declared = all_ported(FrontendShape::Gpui);
+    let declared = all_ported(FrontendShape::Nsh);
     let binding = FeatureId::MultiFormatExport.platform_binding();
     let PlatformBinding::NotApplicable(note) = binding else {
         panic!("MultiFormatExport must be a shared-derivation NotApplicable binding");
@@ -243,7 +243,7 @@ fn not_applicable_requires_the_binding_criterion() {
         );
     }
 
-    let mut omitted = all_ported(FrontendShape::Gpui);
+    let mut omitted = all_ported(FrontendShape::Nsh);
     omitted
         .entries
         .retain(|entry| entry.feature != FeatureId::MultiFormatExport);
@@ -262,7 +262,7 @@ fn not_applicable_requires_the_binding_criterion() {
 /// escalation affordance survives as its own state.
 #[test]
 fn partial_and_gated_follow_the_source_combinations() {
-    let declared = all_ported(FrontendShape::Gpui);
+    let declared = all_ported(FrontendShape::Nsh);
 
     let mut surface = PlatformCapabilitySurface::new();
     surface.declare(
@@ -305,7 +305,7 @@ fn partial_and_gated_follow_the_source_combinations() {
     );
 
     let sources = surface_with_all_required_present();
-    let divergent = declaration(FrontendShape::Gpui, |feature| {
+    let divergent = declaration(FrontendShape::Nsh, |feature| {
         if feature == FeatureId::GpuAdapterEnumeration {
             CapabilitySupport::Divergent {
                 reason: "renders adapters without per-adapter driver text",
@@ -338,7 +338,7 @@ fn partial_and_gated_follow_the_source_combinations() {
         CapabilityId::SERVICE_LOG_STREAM,
         PlatformSource::Absent(CapabilityStatus::Unsupported),
     );
-    let divergent = declaration(FrontendShape::Gpui, |feature| {
+    let divergent = declaration(FrontendShape::Nsh, |feature| {
         if feature == FeatureId::ServiceLogStream {
             CapabilitySupport::Divergent {
                 reason: "streams without level filtering",
@@ -366,7 +366,7 @@ fn partial_and_gated_follow_the_source_combinations() {
 /// source stays visible, and the typed constructor rejects it.
 #[test]
 fn inconsistent_surface_declarations_are_reported_never_silently_ready() {
-    let declared = all_ported(FrontendShape::Gpui);
+    let declared = all_ported(FrontendShape::Nsh);
 
     // (1) A required capability declared on another platform only.
     let mut surface = PlatformCapabilitySurface::new();
@@ -427,7 +427,7 @@ fn inconsistent_surface_declarations_are_reported_never_silently_ready() {
 /// assumed present.
 #[test]
 fn an_empty_surface_yields_no_ready_cells() {
-    let declared = all_ported(FrontendShape::Gpui);
+    let declared = all_ported(FrontendShape::Nsh);
     let report = feature_platform_report(&declared, &PlatformCapabilitySurface::new());
     assert_eq!(report.len(), FeatureId::ALL.len() * PlatformAxis::ALL.len());
     let mut ready = 0usize;
@@ -459,7 +459,7 @@ fn an_empty_surface_yields_no_ready_cells() {
 #[test]
 fn ready_is_a_static_commitment_with_the_stable_report_id() {
     let sources = surface_with_all_required_present();
-    let declared = all_ported(FrontendShape::Gpui);
+    let declared = all_ported(FrontendShape::Nsh);
     assert_eq!(
         classify(
             &declared,
@@ -473,7 +473,7 @@ fn ready_is_a_static_commitment_with_the_stable_report_id() {
     let cell = report
         .cell(
             FeatureId::GpuAdapterEnumeration,
-            FrontendShape::Gpui,
+            FrontendShape::Nsh,
             PlatformAxis::Windows,
         )
         .expect("folded cell");

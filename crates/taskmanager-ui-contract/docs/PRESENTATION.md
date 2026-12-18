@@ -41,13 +41,13 @@ by a second count.
 
 ## Card flow is one admission rule
 
-`card_flow` owns the arithmetic every graphical shape needs when a page
+`card_flow` owns the arithmetic the NSH desktop surface needs when a page
 paints cards instead of rows: how many COMPLETE groups fit in a measured
 slot, and the minimum height one card keeps inside it. A group is admitted
 only when the whole group fits; an admitted group's height is the leftover
 space shared out and clamped into the card's own floor and ceiling. The
-resulting `card_height` is a FLOOR, not an exact admitted height: GPUI and
-Iced give each admitted group an elastic line and spend `card_height` as the
+resulting `card_height` is a FLOOR, not an exact admitted height: the NSH host
+gives each admitted group an elastic line and spends `card_height` as the
 card's minimum, so the card grows into the remaining slot instead of leaving
 an unpainted band below the last row. Shapes with a compact focus
 presentation use `admit_card_flow`: after whole groups stop fitting, it
@@ -89,8 +89,8 @@ shadow quad folds the two layers into one alpha-weighted quad). No frontend
 owns a second shadow ladder.
 
 Intent, metric and classification are shared ("求同"). Units, chrome deduction
-and realization belong to the shape ("存异"): GPUI window rem, Iced scaled
-pixels, Bevy scene rem, TUI terminal cells. A frontend consumes the verdict;
+and realization belong to the surface ("存异"): NSH window rem through its GPUI
+host, TUI terminal cells. A product surface consumes the verdict;
 it never re-derives a bucket, padding, rung, control measurement or motion class.
 
 ## Numbers have one owner; roles have another
@@ -108,33 +108,24 @@ lift to the real ladder on every frontend.
 
 A deliberate per-shape difference is an explicit row in `thresholds` with an
 architecture driver, or an `unrecorded:` debt cell in the census. The probe
-grid computes `unexplained_differences(left, right)`; "(GPUI parity)" prose is
+grid computes `unexplained_differences(left, right)`; "(NSH parity)" prose is
 not evidence (ARCH § 8.3).
-`load_tiers` applies the same discipline to the per-core load band: Iced, the
-TUI and Bevy all paint the reference edges, and GPUI declares the axis absent
-because its matrix tints by CPU type. The ink each tier wears and the
+`load_tiers` applies the same discipline to the per-core load band: TUI paints
+the reference edges, and NSH declares the axis absent because its host matrix
+tints by CPU type. The ink each tier wears and the
 missing-sample convention stay per-shape bindings with one settled rule: the
 calm tier binds the theme's success ink and an unobserved reading binds the
 dim missing ink, because the theme reserves the accent for interactive states
 and a positive state never borrows it.
 
-The census is answered cell by cell, never shape by shape. A cell closes when
-the declaration says what the shape really spends: the number it subtracts is
-bound from the registry into its own `const`, the mechanism that replaces a
-band is named, or the row stays `unrecorded:` debt. Bevy now spends its rail
-width (`HorizontalChromeReserve`, which its own `RAIL_WIDTH` binds) and
-charges no rail inset (`NavigationHorizontalInset = 0.0`, because the
-scaffold's page padding already separates rail from body), and names what
-stands in for the three bands it does not spend: the flex-composed chrome row
-behind a declared scroll owner, the pinned scroll-owned statistics rail with
-no stacked form, and the layout engine's own chrome spending instead of a
-subtracted reserve.
-Bevy now resolves the same measured page slot through `ContentSlot` /
-`PageLayoutBudget` / `PerformancePageBudget`: the shared
-Constrained/Generous buckets decide its vertical whole-group admission and the
-Charts rung decides the extended chart inventory, so those three axes are
-`Shared` instead of `unrecorded:`. The frame's typed verdict is the only input
-the page markers consume; the raw window height no longer decides a group.
+The census is answered cell by cell, never surface by surface. A cell closes
+when the declaration says what the surface really spends: the number it
+subtracts is bound from the registry into its own `const`, the mechanism that
+replaces a band is named, or the row stays `unrecorded:` debt. NSH spends the
+shared desktop baselines and declares measured-chrome axes absent; TUI
+declares every desktop-only band absent with its terminal-row mechanism. The
+frame's typed verdict is the only input page markers consume; the raw window
+height never decides a group.
 
 ## Evidence
 
@@ -150,9 +141,9 @@ verifies real receipts when `target/capture-receipts` exists.
 - `cargo nextest run -p taskmanager-ui-contract -j 4` — the in-crate vocabulary,
   threshold, budget and parity folds.
 - `cargo nextest run -p taskmanager-gates --test logic -j 4 presentation` —
-  the cross-crate theme weld, four-shape resolution, and capture records.
+  the cross-crate theme weld, two-surface resolution, and capture records.
 - `scripts/quality/presentation_resolution_guard.py --self-test` — receipt
-  shape, digest and four-frontend coverage.
+  shape, digest and two-surface coverage.
 - `scripts/capture_publish.py --self-test` — the capture provenance block.
 
 Shell-facing layout work also follows

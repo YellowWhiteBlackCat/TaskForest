@@ -214,6 +214,7 @@ impl ShellUi {
         let page = self.page;
         let tools = self.tools;
         let refresh = self.clone();
+        let capture = self.clone();
         let run = self.clone();
         let editor = self.clone();
         let menu = self.clone();
@@ -239,6 +240,21 @@ impl ShellUi {
                     IconId::Refresh,
                     || false,
                     move || refresh.refresh(),
+                )
+                .flex_shrink_0(),
+            )
+            .child(
+                icon_control(
+                    metrics,
+                    "header.window-capture",
+                    t("window_capture.capture"),
+                    IconId::Display,
+                    || false,
+                    move || {
+                        capture.dispatch(|session| {
+                            let _ = session.request_current_window_capture();
+                        });
+                    },
                 )
                 .flex_shrink_0(),
             )

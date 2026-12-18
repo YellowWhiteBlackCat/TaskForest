@@ -1,6 +1,7 @@
 # ADR-017: Own the UI component layer and remove gpui-component
 
-Status: accepted
+Status: superseded by ADR-066 — the owned GPUI component layer is removed;
+NSH owns its component tree and GPUI is only the host
 
 ## Context
 

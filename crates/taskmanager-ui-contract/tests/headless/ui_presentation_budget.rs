@@ -16,19 +16,19 @@ fn shape(frontend: FrontendShape) -> LayoutBands {
 
 #[test]
 fn content_slot_classification_lands_on_a_stable_fixed_point() {
-    let gpui = shape(FrontendShape::Gpui);
-    let slot = ContentSlot::for_body(1_180.0, 780.0, &gpui);
+    let nsh = shape(FrontendShape::Nsh);
+    let slot = ContentSlot::for_body(1_180.0, 780.0, &nsh);
     assert_eq!(slot.profile, LayoutProfile::Standard);
     assert_eq!(slot.page_padding, slot.profile.page_padding());
     assert_eq!(slot.width, 1_180.0 - slot.page_padding * 2.0);
     assert_eq!(slot.height, 780.0 - slot.page_padding * 2.0);
     assert_eq!(
-        ContentSlot::for_body(slot.width, 780.0, &gpui).profile,
+        ContentSlot::for_body(slot.width, 780.0, &nsh).profile,
         slot.profile,
         "classifying the already-padded slot must not flip the bucket"
     );
 
-    let no_room = ContentSlot::for_body(0.0, 0.0, &gpui);
+    let no_room = ContentSlot::for_body(0.0, 0.0, &nsh);
     assert_eq!(no_room.profile, LayoutProfile::UltraCompact);
     assert_eq!(no_room.width, 0.0);
     assert_eq!(no_room.height, 0.0);
@@ -37,9 +37,9 @@ fn content_slot_classification_lands_on_a_stable_fixed_point() {
 
 #[test]
 fn one_vertical_frame_keeps_the_horizontal_and_vertical_axes_independent() {
-    let gpui = shape(FrontendShape::Gpui);
-    let wide_short = PageLayoutBudget::for_vertical_frame(2_400.0, 520.0, &gpui);
-    let tall_narrow = PageLayoutBudget::for_vertical_frame(900.0, 1_300.0, &gpui);
+    let nsh = shape(FrontendShape::Nsh);
+    let wide_short = PageLayoutBudget::for_vertical_frame(2_400.0, 520.0, &nsh);
+    let tall_narrow = PageLayoutBudget::for_vertical_frame(900.0, 1_300.0, &nsh);
     assert_eq!(wide_short.profile, LayoutProfile::Wide);
     assert_eq!(wide_short.vertical_space, VerticalSpace::Constrained);
     assert_eq!(tall_narrow.profile, LayoutProfile::UltraCompact);
@@ -55,30 +55,31 @@ fn one_vertical_frame_keeps_the_horizontal_and_vertical_axes_independent() {
 }
 
 #[test]
-fn the_iced_chrome_band_decides_wrapping_without_touching_the_page_profile() {
-    let iced = shape(FrontendShape::Iced);
-    let wrapped = PageLayoutBudget::for_viewport(1_319.0, 720.0, &iced);
-    let single_row = PageLayoutBudget::for_viewport(1_320.0, 720.0, &iced);
-    assert_eq!(wrapped.profile, single_row.profile);
-    assert_eq!(wrapped.navigation, single_row.navigation);
+fn no_product_shape_uses_a_width_band_for_chrome() {
+    for frontend in FrontendShape::ALL {
+        let bands = shape(frontend);
+        assert_eq!(
+            PageLayoutBudget::for_viewport(1_319.0, 720.0, &bands).chrome,
+            None,
+            "{} decides chrome from measured regions or terminal rows",
+            frontend.name()
+        );
+    }
     assert_eq!(
-        wrapped.chrome,
-        Some(ChromePresentation::Wrapped),
-        "the 1320 band is registered, not a literal in the page code"
+        ChromePresentation::for_width(1_319.0, Some(1_320.0)),
+        Some(ChromePresentation::Wrapped)
     );
-    assert_eq!(single_row.chrome, Some(ChromePresentation::SingleRow));
     assert_eq!(
-        PageLayoutBudget::for_viewport(1_319.0, 720.0, &shape(FrontendShape::Gpui)).chrome,
-        None,
-        "GPUI has no width-based chrome band: it subtracts measured chrome"
+        ChromePresentation::for_width(1_320.0, Some(1_320.0)),
+        Some(ChromePresentation::SingleRow)
     );
 }
 
 #[test]
 fn navigation_is_decided_by_the_body_left_behind_the_rail_not_by_the_raw_window() {
-    let iced = shape(FrontendShape::Iced);
-    let icon_only = PageLayoutBudget::for_vertical_frame(980.0, 780.0, &iced);
-    let labelled = PageLayoutBudget::for_vertical_frame(1_100.0, 780.0, &iced);
+    let nsh = shape(FrontendShape::Nsh);
+    let icon_only = PageLayoutBudget::for_vertical_frame(980.0, 780.0, &nsh);
+    let labelled = PageLayoutBudget::for_vertical_frame(1_100.0, 780.0, &nsh);
     assert_eq!(icon_only.navigation, NavigationPresentation::IconOnly);
     assert_eq!(labelled.navigation, NavigationPresentation::Labeled);
     assert!(
@@ -89,7 +90,7 @@ fn navigation_is_decided_by_the_body_left_behind_the_rail_not_by_the_raw_window(
 
 #[test]
 fn performance_admission_never_starves_the_main_floor() {
-    let gpui = shape(FrontendShape::Gpui);
+    let nsh = shape(FrontendShape::Nsh);
     for width in [720.0, 840.0, 1_080.0, 1_280.0, 1_600.0, 2_400.0] {
         let budget = PerformancePageBudget::allocate(
             PerformanceSlotRequest {
@@ -100,7 +101,7 @@ fn performance_admission_never_starves_the_main_floor() {
                 sidebar_visible: true,
                 persisted_sidebar_width: None,
             },
-            &gpui,
+            &nsh,
         );
         assert!(
             budget.main_width >= 0.0,
@@ -110,18 +111,18 @@ fn performance_admission_never_starves_the_main_floor() {
             assert!(
                 budget.main_width
                     >= LayoutProfile::for_content_width(width).performance_main_floor()
-                        - gpui.performance_stats_min_width,
+                        - nsh.performance_stats_min_width,
                 "a pinned rail still preserves a usable primary viewport at {width}"
             );
             assert!(
-                budget.main_trailing_inset <= gpui.performance_stats_min_width,
+                budget.main_trailing_inset <= nsh.performance_stats_min_width,
                 "the trailing inset is a bounded part of the slot budget at {width}"
             );
         }
         if budget.details == PerformanceDetailsPresentation::Pinned {
             assert!(
-                budget.stats_width >= gpui.performance_stats_min_width
-                    && budget.stats_width <= gpui.performance_stats_max_width,
+                budget.stats_width >= nsh.performance_stats_min_width
+                    && budget.stats_width <= nsh.performance_stats_max_width,
                 "a pinned statistics rail stays inside its registered floor/ceiling at {width}"
             );
             assert!(
@@ -131,7 +132,7 @@ fn performance_admission_never_starves_the_main_floor() {
             );
         } else {
             assert_eq!(
-                budget.stats_width, gpui.performance_stats_min_width,
+                budget.stats_width, nsh.performance_stats_min_width,
                 "a non-pinned rail reports its floor, not a fabricated width, at {width}"
             );
         }
@@ -141,7 +142,7 @@ fn performance_admission_never_starves_the_main_floor() {
 
 #[test]
 fn a_stacked_rail_drops_whole_when_the_registered_height_floor_cannot_fit() {
-    let gpui = shape(FrontendShape::Gpui);
+    let nsh = shape(FrontendShape::Nsh);
     // 220 (sidebar floor) + 236 (stats floor) + 360 (main floor) + 12 gap
     // = 828 admits the sidebar; 828-220-360-12 = 236 leaves no room for a
     // pinned rail, so the width path lands on Stacked and the height floor
@@ -155,29 +156,29 @@ fn a_stacked_rail_drops_whole_when_the_registered_height_floor_cannot_fit() {
         sidebar_visible: true,
         persisted_sidebar_width: None,
     };
-    let hidden = PerformancePageBudget::allocate(request, &gpui);
+    let hidden = PerformancePageBudget::allocate(request, &nsh);
     assert_eq!(hidden.details, PerformanceDetailsPresentation::Hidden);
     let admitted = PerformancePageBudget::allocate(
         PerformanceSlotRequest {
             content_height: 520.0,
             ..request
         },
-        &gpui,
+        &nsh,
     );
     assert_eq!(admitted.details, PerformanceDetailsPresentation::Stacked);
 
-    let iced = shape(FrontendShape::Iced);
-    let no_floor = PerformancePageBudget::allocate(request, &iced);
+    let tui = shape(FrontendShape::Tui);
+    let no_floor = PerformancePageBudget::allocate(request, &tui);
     assert_eq!(
         no_floor.details,
         PerformanceDetailsPresentation::Stacked,
-        "Iced registers no stacked-height floor, so the rail stays at every height"
+        "TUI registers no stacked-height floor, so the rail stays at every height"
     );
 }
 
 #[test]
 fn the_persisted_sidebar_preference_is_clamped_inside_the_frame() {
-    let gpui = shape(FrontendShape::Gpui);
+    let nsh = shape(FrontendShape::Nsh);
     let budget = PerformancePageBudget::allocate(
         PerformanceSlotRequest {
             profile: LayoutProfile::Wide,
@@ -187,13 +188,13 @@ fn the_persisted_sidebar_preference_is_clamped_inside_the_frame() {
             sidebar_visible: true,
             persisted_sidebar_width: Some(900.0),
         },
-        &gpui,
+        &nsh,
     );
     assert_eq!(
         budget.device_navigation,
         DeviceNavigationPresentation::Sidebar
     );
-    assert!(budget.sidebar_width >= gpui.performance_sidebar_min_width);
+    assert!(budget.sidebar_width >= nsh.performance_sidebar_min_width);
     assert!(budget.sidebar_width <= PERFORMANCE_SIDEBAR_MAX_WIDTH);
     assert!(
         budget.sidebar_width + budget.stats_width + budget.main_width <= 1_400.0,
@@ -209,7 +210,7 @@ fn the_persisted_sidebar_preference_is_clamped_inside_the_frame() {
             sidebar_visible: false,
             persisted_sidebar_width: Some(900.0),
         },
-        &gpui,
+        &nsh,
     );
     assert_eq!(
         hidden.device_navigation,
@@ -220,8 +221,7 @@ fn the_persisted_sidebar_preference_is_clamped_inside_the_frame() {
 
 #[test]
 fn the_chart_inventory_folds_the_measured_height_rung_not_the_coarse_bucket() {
-    let gpui = shape(FrontendShape::Gpui);
-    let iced = shape(FrontendShape::Iced);
+    let nsh = shape(FrontendShape::Nsh);
     let request = PerformanceSlotRequest {
         profile: LayoutProfile::Standard,
         workspace_width: 1_400.0,
@@ -230,25 +230,31 @@ fn the_chart_inventory_folds_the_measured_height_rung_not_the_coarse_bucket() {
         sidebar_visible: true,
         persisted_sidebar_width: None,
     };
-    let gpui_budget = PerformancePageBudget::allocate(request, &gpui);
-    let iced_budget = PerformancePageBudget::allocate(request, &iced);
-    assert_eq!(gpui_budget.vertical, PerformanceVerticalRunway::Charts);
-    assert_eq!(
-        gpui_budget.chart_inventory,
-        PerformanceChartInventory::Full,
-        "GPUI registers the 520 Charts rung"
+    let full_budget = PerformancePageBudget::allocate(request, &nsh);
+    let below_rung = PerformancePageBudget::allocate(
+        PerformanceSlotRequest {
+            content_height: 500.0,
+            ..request
+        },
+        &nsh,
     );
-    assert_eq!(iced_budget.vertical, PerformanceVerticalRunway::Core);
+    assert_eq!(full_budget.vertical, PerformanceVerticalRunway::Charts);
     assert_eq!(
-        iced_budget.chart_inventory,
+        full_budget.chart_inventory,
+        PerformanceChartInventory::Full,
+        "NSH registers the 520 Charts rung"
+    );
+    assert_eq!(below_rung.vertical, PerformanceVerticalRunway::Core);
+    assert_eq!(
+        below_rung.chart_inventory,
         PerformanceChartInventory::AggregateOnly,
-        "Iced registers the 650 Charts rung, so 560 still drops the per-core matrix"
+        "the measured height, not the coarse bucket, drops the per-core matrix"
     );
 }
 
 #[test]
 fn the_coarse_constructor_is_a_pure_fold_of_the_typed_buckets() {
-    let gpui = shape(FrontendShape::Gpui);
+    let nsh = shape(FrontendShape::Nsh);
     for profile in LayoutProfile::ALL {
         for vertical in VerticalSpace::ALL {
             let page = PageLayoutBudget {
@@ -260,7 +266,7 @@ fn the_coarse_constructor_is_a_pure_fold_of_the_typed_buckets() {
                 content_height: 0.0,
                 chrome: None,
             };
-            let budget = PerformancePageBudget::coarse(page, &gpui);
+            let budget = PerformancePageBudget::coarse(page, &nsh);
             assert_eq!(budget.content_height, 0.0);
             assert_eq!(budget.workspace_width, 0.0);
             assert_eq!(budget.main_width, 0.0);

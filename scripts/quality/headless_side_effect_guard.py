@@ -4,7 +4,7 @@
 The repository standard forbids automated tests from dumping anything into
 the user's system: no real windows, dialogs, notifications, tray items, URL
 openers, privilege prompts, or interactive binaries. GUI/capture evidence is
-only produced by explicit opt-in flows (``--with-gui`` / capture scripts),
+only produced by explicit opt-in flows (capture scripts),
 never by ``cargo nextest``.
 
 This guard flags the mechanical side-effect patterns in test files:

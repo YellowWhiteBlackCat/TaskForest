@@ -75,31 +75,26 @@ fn frontend_production_closures_match_toolkit_boundaries() {
         "taskmanager-ui",
     ];
 
-    for (package, expects_gpui) in [
-        ("taskmanager-gpui", true),
-        ("taskmanager-iced", false),
-        ("taskmanager-tui", false),
-        ("taskmanager-bevy-ui", false),
-    ] {
+    for (package, expects_gpui) in [("taskmanager-nsh", true), ("taskmanager-nsh-tui", false)] {
         let Some(closure) = cargo_tree_packages(package, "no-dev", false) else {
             return;
         };
 
         if expects_gpui {
-            for toolkit in ["gpui", "gpui_platform"] {
+            for toolkit in ["nsh-platform-gpui", "gpui-fast"] {
                 assert!(
                     closure.contains(toolkit),
-                    "GPUI product closure lost {toolkit}: {closure:?}"
+                    "NSH desktop closure lost {toolkit}: {closure:?}"
                 );
             }
             assert!(
-                closure.contains("taskmanager-ui"),
-                "GPUI product closure lost taskmanager-ui: {closure:?}"
+                closure.contains("taskmanager-nsh-surface"),
+                "NSH desktop closure lost taskmanager-nsh-surface: {closure:?}"
             );
             for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
                     !closure.contains(retired_lineage),
-                    "GPUI product closure unexpectedly reached retired {retired_lineage}: {closure:?}"
+                    "NSH desktop closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -148,31 +143,26 @@ fn frontend_all_target_dev_closures_match_toolkit_boundaries() {
         "taskmanager-ui",
     ];
 
-    for (package, expects_gpui) in [
-        ("taskmanager-gpui", true),
-        ("taskmanager-iced", false),
-        ("taskmanager-tui", false),
-        ("taskmanager-bevy-ui", false),
-    ] {
+    for (package, expects_gpui) in [("taskmanager-nsh", true), ("taskmanager-nsh-tui", false)] {
         let Some(closure) = cargo_tree_packages(package, "all", true) else {
             return;
         };
 
         if expects_gpui {
-            for toolkit in ["gpui", "gpui_platform"] {
+            for toolkit in ["nsh-platform-gpui", "gpui-fast"] {
                 assert!(
                     closure.contains(toolkit),
-                    "GPUI all-target dev closure lost {toolkit}: {closure:?}"
+                    "NSH desktop all-target dev closure lost {toolkit}: {closure:?}"
                 );
             }
             assert!(
-                closure.contains("taskmanager-gpui"),
-                "GPUI all-target dev closure lost taskmanager-gpui: {closure:?}"
+                closure.contains("taskmanager-nsh"),
+                "NSH desktop all-target dev closure lost taskmanager-nsh: {closure:?}"
             );
             for retired_lineage in ["gpui-kit", "gpui-pre"] {
                 assert!(
                     !closure.contains(retired_lineage),
-                    "GPUI all-target dev closure unexpectedly reached retired {retired_lineage}: {closure:?}"
+                    "NSH desktop all-target dev closure unexpectedly reached retired {retired_lineage}: {closure:?}"
                 );
             }
         } else {
@@ -212,59 +202,7 @@ fn neutral_assets_have_no_toolkit_in_their_all_target_dev_closure() {
 }
 
 #[test]
-fn bevy_frontend_closures_keep_the_read_only_composition_boundary() {
-    let required = [
-        "taskmanager-bevy-ui",
-        "taskmanager-application",
-        "taskmanager-app-host",
-        "taskmanager-shell",
-        "taskmanager-theme",
-        "taskmanager-ui-contract",
-        "taskmanager-assets",
-        "bevy",
-        "bevy_ui",
-        "bevy_ui_widgets",
-        "bevy_scene",
-    ];
-    let forbidden = [
-        "gpui",
-        "gpui_platform",
-        "gpui_platform_linux",
-        "gpui-kit",
-        "gpui-pre",
-        "gpui-base",
-        "iced",
-        "ratatui",
-        "taskmanager-gpui",
-        "taskmanager-iced",
-        "taskmanager-tui",
-    ];
-
-    for (edges, all_targets) in [("no-dev", false), ("all", true)] {
-        let Some(closure) = cargo_tree_packages("taskmanager-bevy-ui", edges, all_targets) else {
-            return;
-        };
-        for package in required {
-            assert!(
-                closure.contains(package),
-                "Bevy {edges} closure lost required package {package}: {closure:?}"
-            );
-        }
-        for package in forbidden {
-            assert!(
-                !closure.contains(package),
-                "Bevy {edges} closure reached peer toolkit {package}: {closure:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn all_gui_frontends_strictly_exclude_x11_in_production_closure() {
-    // Architectural charter: GUI frontends on Linux strictly support Wayland only.
-    // X11 is deprecated and excluded from production closures; terminal environments
-    // are served by taskforest-t. ADR-065 exception: taskmanager-nsh is not
-    // listed — gpui-fast-platform links x11rb through the GPUI host layer.
+fn terminal_production_closure_strictly_excludes_x11_and_gui_toolkits() {
     let forbidden_x11 = [
         "x11",
         "x11rb",
@@ -275,20 +213,14 @@ fn all_gui_frontends_strictly_exclude_x11_in_production_closure() {
         "xcb",
     ];
 
-    for package in [
-        "taskmanager-gpui",
-        "taskmanager-iced",
-        "taskmanager-bevy-ui",
-    ] {
-        let Some(closure) = cargo_tree_packages(package, "no-dev", false) else {
-            return;
-        };
-        for forbidden in forbidden_x11 {
-            assert!(
-                !closure.contains(forbidden),
-                "{package} production closure reached forbidden X11 crate {forbidden}: {closure:?}"
-            );
-        }
+    let Some(closure) = cargo_tree_packages("taskmanager-nsh-tui", "no-dev", false) else {
+        return;
+    };
+    for forbidden in forbidden_x11 {
+        assert!(
+            !closure.contains(forbidden),
+            "taskmanager-nsh-tui production closure reached forbidden X11 crate {forbidden}: {closure:?}"
+        );
     }
 }
 

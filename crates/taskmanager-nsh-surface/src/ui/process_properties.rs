@@ -7,9 +7,7 @@ use std::sync::Arc;
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_application::{
-    NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet,
-};
+use taskmanager_application::{NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet};
 use taskmanager_shell::presentation::process_insight_facet_label;
 
 use crate::bridge::{InsightDirection, ProcessProperties, PropertiesAction, PropertiesLease};
@@ -213,7 +211,7 @@ fn network_control(
                     }
                 })
                 .child(
-                    text(move || label())
+                    text(label)
                         .min_w_0()
                         .number_of_lines(1)
                         .truncate()

@@ -89,11 +89,7 @@ ACTION_VOCABULARY = re.compile(r"\benum\s+ProcessControlAction\b")
 # written in source plus a `Debug` dump of the typed failure — while the TUI's
 # affinity row simply vanished and the Bevy modal fabricated an all-CPU mask.
 AFFINITY_SURFACES = (
-    "taskmanager-gpui/src/gpui_app/processes_view/chrome/overlays.rs",
-    "taskmanager-tui/src/ui/affinity_modal.rs",
-    "taskmanager-tui/src/ui/process_details/insights.rs",
-    "taskmanager-iced/src/ui/affinity.rs",
-    "taskmanager-bevy-ui/src/pages/processes/affinity.rs",
+    "taskmanager-nsh-surface/src/bridge/affinity.rs",
 )
 
 # A failure reason rendered by `Debug` is never the shared reason.
@@ -117,17 +113,16 @@ SOURCE_OUTCOME_SENTENCE = re.compile(
 )
 DEBUG_REASON = re.compile(r"\{(?:failure|kind|f):\?\}")
 SURFACE_FILES = (
-    "taskmanager-tui/src/ui/pages.rs",
-    "taskmanager-iced/src/ui/users.rs",
-    "taskmanager-bevy-ui/src/pages/sessions.rs",
+    "taskmanager-nsh-surface/src/bridge/inventory/actions.rs",
+    "taskmanager-nsh-surface/src/bridge/service_details/catalog.rs",
+    "taskmanager-nsh-surface/src/bridge/users.rs",
     "taskmanager-application/src/i18n.rs",
 )
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-tui",
-    "taskmanager-bevy-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
+    "taskmanager-nsh-surface",
 )
 
 

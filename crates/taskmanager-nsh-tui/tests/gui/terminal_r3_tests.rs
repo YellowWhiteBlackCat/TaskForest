@@ -136,7 +136,10 @@ fn the_initial_tree_has_a_disclosure_but_no_implicit_pid_target() {
         frame.lines().any(|line| line.starts_with("▸ ▸")) && !frame.contains("4201")
     });
     assert!(!folded.contains(t("proc.confirm_end_title")));
-    assert!(!folded.contains(t("common.actions")));
+    // The focused row is a category, so the footer must not offer the F9
+    // action review. Match the whole hint: the demo notice in the heading
+    // also carries the localized word for "actions".
+    assert!(!folded.contains(&format!("F9 {}", t("common.actions"))));
     screen.key(KeyCode::Right);
     screen.until("keyboard reopens the same category", |frame, _| {
         frame.lines().any(|line| line.starts_with("▸ ▾")) && frame.contains("4201")
@@ -157,11 +160,19 @@ fn system_hardware_copy_uses_the_write_only_clipboard_port() {
     let mut screen = Screen::demo_with_clipboard(120, 24, true);
     screen.showing("4201");
     screen.chord(KeyCode::Char('4'), KeyModifiers::ALT);
-    screen.showing(&format!("▸ {}", t(section_label_key(SystemPageSection::Dashboard))));
+    screen.showing(&format!(
+        "▸ {}",
+        t(section_label_key(SystemPageSection::Dashboard))
+    ));
     screen.key(KeyCode::Down);
-    screen.showing(&format!("▸ {}", t(section_label_key(SystemPageSection::Hardware))));
+    screen.showing(&format!(
+        "▸ {}",
+        t(section_label_key(SystemPageSection::Hardware))
+    ));
     screen.key(KeyCode::Char('c'));
-    screen.until("hardware copy", |frame, _| frame.contains(t("dashboard.hardware")));
+    // The OSC52 write is an asynchronous host request, so wait until the
+    // terminal host really emitted it.
+    screen.until_clipboard("the OSC52 hardware copy");
     assert!(screen.osc52.starts_with(b"\x1b]52;c;"));
     assert!(screen.osc52.ends_with(b"\x1b\\"));
 }
@@ -181,11 +192,13 @@ fn system_shares_section_controls_and_the_dashboard_window() {
     });
     assert!(five_minutes.contains("▸ 5m"));
     screen.key(KeyCode::Char('4'));
-    assert!(screen
-        .until("selected sixty-minute dashboard window", |frame, _| {
-            frame.contains("▸ 60m")
-        })
-        .contains("▸ 60m"));
+    assert!(
+        screen
+            .until("selected sixty-minute dashboard window", |frame, _| {
+                frame.contains("▸ 60m")
+            })
+            .contains("▸ 60m")
+    );
     screen.key(KeyCode::Char('3'));
     screen.showing("▸ 15m");
     screen.key(KeyCode::Char('w'));
@@ -211,9 +224,10 @@ fn the_system_event_center_shares_filtering_and_fails_closed_at_unsafe_review_si
     let summary = t("dashboard.active_alerts");
     click_caption(&mut screen, summary);
     let title = t("events.title");
+    let dashboard = format!("▸ {}", t(section_label_key(SystemPageSection::Dashboard)));
     let all = screen.showing("93.0%");
     assert!(all.starts_with(title) && all.contains("65.0%"));
-    assert!(!all.contains("▸ Dashboard"));
+    assert!(!all.contains(&dashboard));
 
     click_caption(&mut screen, &format!("[{}]", t("events.cleared")));
     screen.until("cleared transition only", |frame, _| {
@@ -240,5 +254,5 @@ fn the_system_event_center_shares_filtering_and_fails_closed_at_unsafe_review_si
     screen.key(KeyCode::Char('y'));
     assert!(screen.showing(t("events.empty")).starts_with(title));
     screen.key(KeyCode::Esc);
-    assert!(screen.showing(summary).contains("▸ Dashboard"));
+    assert!(screen.showing(summary).contains(&dashboard));
 }

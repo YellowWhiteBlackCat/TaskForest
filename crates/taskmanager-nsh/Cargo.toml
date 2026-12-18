@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-nsh"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "Apache-2.0"
@@ -15,9 +15,9 @@ publish = false
 # dev server, updater, sound, video) stays off.
 
 [dependencies]
-nsh-core = { version = "=0.9.0", default-features = false }
-nsh-base = { version = "=0.9.0", default-features = false }
-nsh-platform-gpui = { version = "=0.9.0", default-features = false }
+nsh-core = { version = "=0.10.1", default-features = false }
+nsh-base = { version = "=0.10.1", default-features = false }
+nsh-platform-gpui = { version = "=0.10.1", default-features = false }
 zhuge-ui-core.workspace = true
 taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }

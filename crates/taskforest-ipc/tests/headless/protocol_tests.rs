@@ -31,7 +31,7 @@ fn mask_bitwise_operations() {
 fn client_message_roundtrip() {
     let msg = ClientMessage::Hello {
         client_version: "0.3.0".to_string(),
-        client_name: "taskforest-g".to_string(),
+        client_name: "taskforest-n".to_string(),
         pid: 1234,
     };
     let opcode = msg.opcode();

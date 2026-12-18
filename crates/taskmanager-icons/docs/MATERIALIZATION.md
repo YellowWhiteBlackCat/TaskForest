@@ -10,14 +10,12 @@ This crate owns the semantic mapping in between:
 - [`asset_bytes`](../src/path.rs) — retrieve the embedded SVG bytes for an
   `IconId`.
 
-Toolkit rendering adapters are frontend-owned (ADR-051):
+Toolkit rendering adapters are product-owned (ADR-066):
 
-| Frontend | Materialization |
+| Product surface | Materialization |
 |---|---|
-| GPUI | SVG/image builders in `taskmanager-ui::icons_binding` |
-| Bevy | raster fallback in `taskmanager-bevy-ui` |
-| Iced | resolves the bytes directly |
-| TUI | no icon surface; text glyphs never fake icons |
+| NSH | GPUI host materializes the SVG/image assets |
+| TUI | terminal status glyphs from the same semantic `IconId`; text glyphs never fake unavailable icons |
 
 No `gpui-component` types are used or re-exported anywhere.
 

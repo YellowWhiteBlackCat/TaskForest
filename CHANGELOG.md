@@ -6,17 +6,44 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
-## [0.6.2] — Unreleased
+## [0.7.0] — Unreleased
 
-0.6.2 是当前补丁收口候选；发布 tag 与正式 Release 仍须经所有者授权。
+0.7.0 是当前版本线候选；发布 tag 与正式 Release 仍须经所有者授权。工作区版本
+统一为 0.7.0，0.6.2 从未发布，其补丁收口内容并入本条目。
+
+### 变更
+
+- **两端产品硬切换（ADR-066）**：产品面收敛为 NSH 桌面与 TUI 终端。
+  删除 `taskmanager-iced`、`taskmanager-bevy-ui`、`taskmanager-gpui`、
+  `taskmanager-ui` 及其二进制、打包、截图矩阵、依赖和文档入口；`taskforest-g/i/b`
+  只保留在私有 v0.6.1 归档中。
+- **GPUI 改为 NSH 宿主**：`nsh-platform-gpui` 只承载 NSH 组件树，不再是独立产品；
+  发布身份为 `TaskForest-N` 与 `TaskForest-T`。
+- **NSH reference 声明**：CORE-04 的 16 个产品意图全部映射到真实 route；
+  feature coverage 的已交付面统一声明 `Reference`，只有摘要文本或未交付面保留
+  带原因的 `Unsupported`。
+- **NSH 框架升级**：NSH 桌面与终端宿主升级到 `nsh-*` 0.10.1。
+
+### 新增
+
+- **NSH 当前窗口截图**：接入共享 `WindowCaptureSession` 与宿主截图客户端；
+  无客户端或提交失败时显示 owner 的不可用/失败 notice，不伪造成功。入口位于
+  `header.window-capture`，只在窗口型宿主显示。
+- **NSH 终端紧凑布局**：同一 `TaskForestRoot` 在 `nsh-platform-tui` 字符网格下
+  低于 480 pt 高度时收敛桌面控制与图表；80x24 真实 TestBackend 探针可显示进程表
+  主体、选择详情和快捷键提示。
+- **终端能力画像**：TUI 宿主按 `TERM`/`COLORTERM`/`NO_COLOR` 与 locale 决定
+  颜色深度与字形集；ASCII 终端上每个非 ASCII 单元格替换为单格 ASCII 替代。
 
 ### 修复
 
+- **Run Task 反馈**：平台客户端缺席或提交被拒时保持编辑器打开并显示类型化错误；
+  空 draft 使用专用提示，不再复用输入占位符。
+- **图表悬停边界**：负坐标按共享 `ChartSlots` 语义返回无槽位，右侧越界仍夹到最新样本。
 - **NSH 跨平台门禁收口**：修正 ViewModel 的 rustfmt/line-guard/clippy 处置，以及 Windows 存储分区测试中硬编码 Linux 设备名和 `/dev/` 路径断言。
 - **跨平台 CI 稳定性**：补齐 NSH GPUI 后端所需的 xkbcommon/X11 链接库，并修复 macOS workspace 测试下 Linux-only action 的未使用代码。
 - **Windows 历史清理**：修复 history-store 失败 flush 夹具对仍打开目录的错误重命名。
 - **遥测清单一致性**：更正 Windows 能力描述，并加入清单与能力目录的一致性防漂移门禁。
-- **版本边界**：0.6.1 发布线 crate 同步至 0.6.2；含破坏性公开 API 的五个 crate 继续保持 0.7.0。
 
 ## [0.6.1] — 2026-12-02
 

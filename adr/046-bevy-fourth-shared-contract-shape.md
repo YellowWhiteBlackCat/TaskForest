@@ -1,6 +1,6 @@
 # ADR-046: Bevy as the fourth shared-contract frontend shape
 
-Status: accepted
+Status: superseded by ADR-066 — the Bevy product surface is removed
 
 ## Context
 

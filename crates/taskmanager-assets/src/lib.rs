@@ -7,24 +7,18 @@ use taskforest_core::tray::{TrayIconData, TrayIconError};
 
 /// Stable user-facing product identity.
 ///
-/// The neutral name remains useful for reports and shared copy. Desktop
-/// frontends additionally receive distinct names and reverse-DNS IDs so GPUI
-/// and Iced can be installed, captured, and debugged side by side.
+/// The neutral name remains useful for reports and shared copy. The NSH
+/// desktop product receives its own name and reverse-DNS ID; TUI has no
+/// desktop identity.
 pub mod product {
     pub const LICENSE_SPDX: &str = env!("CARGO_PKG_LICENSE");
     pub const NAME: &str = "TaskForest";
     pub const ZH_NAME: &str = "任务森林";
-    pub const GPUI_NAME: &str = "TaskForestG";
-    pub const ICED_NAME: &str = "TaskForestI";
-    pub const BEVY_NAME: &str = "TaskForestB";
     pub const NSH_NAME: &str = "TaskForestN";
     pub const TAGLINE_EN: &str = "Eye-friendly native system monitor";
     pub const TAGLINE_ZH: &str = "护眼原生系统监视器";
     pub const DESCRIPTION_EN: &str = "An eye-friendly native system monitor for processes, services, devices, and system health.";
     pub const DESCRIPTION_ZH: &str = "面向进程、服务、设备与系统健康的护眼原生系统监视器。";
-    pub const GPUI_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestG";
-    pub const ICED_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestI";
-    pub const BEVY_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestB";
     pub const NSH_APP_ID: &str = "io.github.YellowWhiteBlackCat.TaskForestN";
     pub const REPOSITORY_URL: &str = "https://github.com/YellowWhiteBlackCat/TaskForest";
 }
@@ -35,8 +29,8 @@ pub const PRODUCT_TRAY_ICON_SIZE: u32 = 22;
 /// TaskForest's RGBA system-tray bitmap, derived from the tray optical master
 /// by `packaging/regenerate-icons.sh`.
 ///
-/// Keeping the decoded pixels here lets GPUI and Iced hand identical owned
-/// bytes to the native tray adapters without adding a runtime image decoder or
+/// Keeping the decoded pixels here lets the NSH host hand identical owned bytes
+/// to the native tray adapters without adding a runtime image decoder or
 /// maintaining frontend-local placeholder artwork.
 #[must_use]
 pub fn product_tray_icon_rgba() -> &'static [u8] {
@@ -454,14 +448,16 @@ pub fn ui_icon_rgba(path: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// Edge length of the seamless subtle-noise plate used by the Bevy glass
-/// material. The tile is intentionally small; `NodeImageMode::Tiled`
-/// repeats it across every glass surface at no extra asset cost.
+/// Edge length of the seamless subtle-noise plate owned by the toolkit-neutral
+/// optical-glass material contract. The tile is intentionally small so a host
+/// that proves the optical tier can repeat it without a second asset.
 pub const GLASS_NOISE_RGBA_SIZE: u32 = 64;
 
 /// Seamless neutral grain for the frosted-glass material. Each pixel is a
 /// near-white luminance sample with an alpha ramp; the renderer tints it by
-/// the tier strength. Derived only by `packaging/regenerate-glass-noise.sh`.
+/// the tier strength. NSH may consume it only when its host proves the optical
+/// tier; TUI never samples a material. Derived only by
+/// `packaging/regenerate-glass-noise.sh`.
 #[must_use]
 pub fn glass_noise_rgba() -> &'static [u8] {
     include_bytes!("../assets/glass/noise-64.rgba")

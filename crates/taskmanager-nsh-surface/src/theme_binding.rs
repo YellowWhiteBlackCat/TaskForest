@@ -14,9 +14,9 @@ use nsh_core::geometry::{Points, px};
 use taskforest_core::config::Config;
 use taskforest_core::core::appearance::{DesktopAppearance, DesktopFamily, PreferredColorScheme};
 use taskmanager_theme::{
-    Color, FONT_MISANS_VF, FONT_ROBOTO_MONO, FontAvailability, FontChoice, FontPreference,
-    HighContrast, LightDark, ModePreference, NativeAppearance, Palette, ResolvedFonts, Skin, Theme,
-    detect_skin, resolve_fonts,
+    AppearanceOverride, Color, FONT_MISANS_VF, FONT_ROBOTO_MONO, FontAvailability, FontChoice,
+    FontPreference, HighContrast, LightDark, ModePreference, NativeAppearance, Palette,
+    ResolvedFonts, Skin, Theme, detect_skin, resolve_fonts,
 };
 use zhuge_ui_core::value::interval_fraction;
 
@@ -29,6 +29,23 @@ pub fn tokens() -> Tokens {
         FONT_MISANS_VF,
         FONT_ROBOTO_MONO,
     )
+}
+
+/// The platform appearance a host must paint under when the process asks for
+/// a forced palette.
+///
+/// The theme owner owns the `TM_SKIN` vocabulary, so both hosts read the
+/// request here instead of parsing it themselves. `None` means the host keeps
+/// its own adaptive appearance.
+#[must_use]
+pub fn forced_appearance() -> Option<nsh_core::platform::Appearance> {
+    AppearanceOverride::from_env().map(|overrides| {
+        let (_, mode, _) = overrides.axes();
+        match mode {
+            LightDark::Light => nsh_core::platform::Appearance::Light,
+            LightDark::Dark | LightDark::EyeForest => nsh_core::platform::Appearance::Dark,
+        }
+    })
 }
 
 /// NSH tokens projected from one owner skin's light and dark palettes.

@@ -119,11 +119,7 @@ pub struct GpuEngineLaneView {
 /// old GPUI engine grid uses the union of the visible snapshot, the
 /// generation-scoped history and an accepted request payload; sorting the
 /// identity set makes both hosts deterministic when a provider adds a lane.
-fn merge_engine_names(
-    snapshot: &[String],
-    history: &[String],
-    active: &[String],
-) -> Vec<String> {
+fn merge_engine_names(snapshot: &[String], history: &[String], active: &[String]) -> Vec<String> {
     snapshot
         .iter()
         .chain(history)
@@ -187,15 +183,16 @@ pub(super) fn gpu_engine_series(
     let capability = shell
         .projection()
         .capability_status(&CapabilityId::TELEMETRY_GPU_ENGINES);
-    let active_engines: &[GpuEngineMetric] = match present_gpu_engine_rows(
-        shell.gpu_engine_rows_state(),
-        &device,
-        capability,
-    ) {
-        GpuEngineRowsPresentation::Active(engines) => engines,
-        _ => &[],
-    };
-    let snapshot_names = gpu.engines.iter().map(|engine| engine.name.clone()).collect::<Vec<_>>();
+    let active_engines: &[GpuEngineMetric] =
+        match present_gpu_engine_rows(shell.gpu_engine_rows_state(), &device, capability) {
+            GpuEngineRowsPresentation::Active(engines) => engines,
+            _ => &[],
+        };
+    let snapshot_names = gpu
+        .engines
+        .iter()
+        .map(|engine| engine.name.clone())
+        .collect::<Vec<_>>();
     let history_names = points.as_ref().map_or_else(Vec::new, |points| {
         points
             .iter()
@@ -223,7 +220,7 @@ pub(super) fn gpu_engine_series(
                             (Some(_), Some(point)) => point
                                 .engines
                                 .iter()
-                                .find(|lane| lane.name == engine.name)
+                                .find(|lane| lane.name == name)
                                 .map_or(f32::NAN, |lane| lane.utilization_pct),
                             _ => f32::NAN,
                         },

@@ -24,9 +24,11 @@ fn sidebar_edits_preserve_offline_order_and_reject_unknown_overrides() {
         session.config_snapshot.sidebar_order.first(),
         Some(&"memory".to_owned())
     );
-    assert!(session
-        .config_snapshot
-        .sidebar_order
-        .iter()
-        .any(|key| key == "disk:offline-fixture"));
+    assert!(
+        session
+            .config_snapshot
+            .sidebar_order
+            .iter()
+            .any(|key| key == "disk:offline-fixture")
+    );
 }

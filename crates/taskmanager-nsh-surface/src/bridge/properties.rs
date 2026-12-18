@@ -23,13 +23,13 @@ use taskmanager_application::process_details_vm::{
     DetailValue, ProcessDetailsField, detail_value, process_details_rows_with_local_time,
 };
 use taskmanager_application::{
-    NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet,
-    ProcessInsightFacetState, ProcessInsightUnavailable, ProjectedProcessInsights,
+    NetworkEscalationState, ProcessDetailsSection, ProcessInsightFacet, ProcessInsightFacetState,
+    ProcessInsightUnavailable, ProjectedProcessInsights,
 };
+use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::{
     command_identity_summary, handle_leak_trend_summary, memory_leak_trend_summary, missing_value,
 };
-use taskmanager_shell::ShellApp;
 
 use super::Session;
 use super::projections::sparkline;
@@ -330,10 +330,7 @@ impl Session {
             .filter(|projection| projection.target == *target)
     }
 
-    fn network_target_requires_escalation(
-        &self,
-        target: &FrozenProcessIdentity,
-    ) -> bool {
+    fn network_target_requires_escalation(&self, target: &FrozenProcessIdentity) -> bool {
         let Some(projection) = self.insights_for(target) else {
             return false;
         };
@@ -435,8 +432,8 @@ impl Session {
         let projection = self.insights_for(target);
         let insight = insights::project(projection, self.details.facet, self.details.page, prefs);
         let snapshot_insights = insights::summary(projection, &insight, prefs);
-        let network_requires_escalation = projection.is_some_and(|projection| {
-            match &projection.network {
+        let network_requires_escalation =
+            projection.is_some_and(|projection| match &projection.network {
                 ProcessInsightFacetState::Current(snapshot) => {
                     snapshot.traffic_failure == Some(FailureKind::RequiresEscalation)
                 }
@@ -444,8 +441,7 @@ impl Session {
                     FailureKind::RequiresEscalation,
                 )) => true,
                 _ => false,
-            }
-        });
+            });
         let network_escalation = self.network_escalation_owner_state();
         Some(Arc::new(ProcessProperties {
             lease: PropertiesLease {

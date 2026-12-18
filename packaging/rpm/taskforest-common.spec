@@ -1,8 +1,8 @@
 # taskforest-common binary-only RPM spec.
 #
-# The data-only package owns the assets shared by the four frontend products
-# (the hicolor icon set). Exactly one RPM owns each shared path; the frontend
-# specs Require this package and no longer list the icons
+# The data-only package owns the assets shared by the product surfaces
+# (the hicolor icon set). Exactly one RPM owns each shared path; the desktop
+# spec Requires this package and no longer lists the icons
 # (docs/SYSTEM_INSTALL_MANIFEST.md). The monolithic Arch package still ships
 # its own icons through packaging/arch/PKGBUILD.
 #
@@ -48,11 +48,11 @@ Conflicts:  taskforest < %{split_version}
 ExclusiveArch: x86_64 aarch64
 
 %description
-TaskForest ships four independent frontend products (TaskForest-G,
-TaskForest-I, TaskForest-T, and TaskForest-B) over one product identity. This
-data-only package owns the assets those products share — the hicolor
-application icon ladder — so exactly one package owns each shared path instead
-of every frontend installing its own byte-identical copy.
+TaskForest ships two NSH product surfaces (TaskForest-N for desktop and
+TaskForest-T for terminal) over one product identity. This data-only package
+owns the assets shared on desktop — the hicolor application icon ladder — so
+exactly one package owns each shared path instead of frontends installing
+byte-identical copies.
 
 It installs no executable, helper, or privileged asset.
 

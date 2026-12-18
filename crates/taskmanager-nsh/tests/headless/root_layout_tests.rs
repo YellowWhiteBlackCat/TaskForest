@@ -22,6 +22,7 @@ use taskmanager_ui_contract::page_descriptors;
 struct Mount {
     ids: HashMap<NodeId, (String, bool)>,
     checked: HashMap<NodeId, nsh_core::Checked>,
+    disabled: HashMap<NodeId, bool>,
     prompts: HashMap<NodeId, String>,
     texts: HashMap<NodeId, String>,
     keymap: Arc<Keymap>,
@@ -69,6 +70,9 @@ impl Desktop {
                             } else {
                                 self.mount.checked.remove(&id);
                             }
+                            self.mount
+                                .disabled
+                                .insert(id, props.accessibility.state.disabled);
                             if let Some(name) = &props.test_id {
                                 self.mount.ids.insert(
                                     id,
@@ -88,6 +92,7 @@ impl Desktop {
                         MountItem::Delete { id } => {
                             self.mount.ids.remove(&id);
                             self.mount.checked.remove(&id);
+                            self.mount.disabled.remove(&id);
                             self.mount.prompts.remove(&id);
                             self.mount.texts.remove(&id);
                         }
@@ -139,6 +144,15 @@ impl Desktop {
 
     fn selected(&self, name: &str) -> bool {
         self.mount.ids[&self.id(name)].1
+    }
+
+    /// Whether the mounted control is disabled (no press reaches it).
+    fn disabled(&self, name: &str) -> bool {
+        self.mount
+            .disabled
+            .get(&self.id(name))
+            .copied()
+            .unwrap_or(false)
     }
 
     fn event(&mut self, name: &str, kind: EventKind, payload: EventPayload) {
@@ -260,6 +274,7 @@ fn mounted_routes_keep_navigation_content_and_status_visible_across_resize() {
                 "nsh-content",
                 "nsh-status",
                 "common.refresh",
+                "header.window-capture",
                 "common.run",
                 "common.actions",
             ] {
@@ -430,9 +445,14 @@ fn inventory_filters_cannot_leave_an_action_on_a_vanished_target() {
         app.click("nsh-item-0");
         assert!(app.selected("nsh-item-0"));
         assert!(app.has(action));
+        assert!(!app.disabled(action));
         app.event("nsh-search", EventKind::Focus, EventPayload::None);
         app.edit("no-matching-entry-12345", 1);
-        assert!(!app.has(action));
+        // The action bar keeps its slots mounted while the filtered list is
+        // empty (GPUI parity), but a vanished target leaves every one of
+        // them inert: no press can reach a row that is no longer painted.
+        assert!(app.has(action));
+        assert!(app.disabled(action));
         assert!(!app.has("nsh-item-0"));
         app.visible("nsh-list", 720.0, 480.0);
         app.edit("", 2);
@@ -440,6 +460,7 @@ fn inventory_filters_cannot_leave_an_action_on_a_vanished_target() {
         app.shortcut("Home", false);
         assert!(app.selected("nsh-item-0"));
         assert!(app.has(action));
+        assert!(!app.disabled(action));
         if route == "command.show_services.label" {
             app.click(action);
             app.visible("nsh-inspector", 720.0, 480.0);
@@ -512,6 +533,12 @@ fn desktop_mount_reaches_shared_history_header_windows_and_disabled_state() {
     assert!(desktop.has("nsh-history-refresh"));
     assert!(desktop.has("perf.replay.window.7d"));
     assert!(!desktop.has("nsh-list"));
+
+    desktop.click("header.window-capture");
+    assert!(
+        desktop.mount.texts[&desktop.id("nsh-status")].contains(t("window_capture.unavailable")),
+        "header capture click must surface typed unavailability feedback in nsh-status"
+    );
 }
 
 #[path = "root_service_tests.rs"]

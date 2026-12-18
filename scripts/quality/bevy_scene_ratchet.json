@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "gate": {
-    "source": "zhuge-ui-kit:crates/zhuge-ui-kit-bevy/tools/check_bevy_ui.py",
-    "sha256": "2f035562002c01f8f00cb1841687e04a55e3f6e021d289d82bbed9053256af21"
-  },
-  "entries": {}
-}

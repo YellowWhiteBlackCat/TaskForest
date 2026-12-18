@@ -15,9 +15,11 @@ compile_error!(
 );
 
 pub mod feature_coverage;
+mod functional;
 mod root;
 
 pub use feature_coverage::feature_coverage_declaration;
+pub use functional::functional_declaration;
 
 use nsh_platform_gpui::{AppOptions, AppSource, Root, run_app, set_ui_sets};
 use taskmanager_assets::embedded_fonts;
@@ -54,7 +56,6 @@ pub fn run_cli(binary_name: &'static str) {
             host: FrontendHost::Desktop,
             run_gui,
             snapshot_text: Some(snapshot_text),
-            capture_window: None,
         },
     );
 }

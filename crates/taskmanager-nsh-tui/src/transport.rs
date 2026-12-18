@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use nsh_platform_tui::{
-    AppOptions, AppView, CacheOptions, ColorDepth, Input, Modifiers, MouseButton, MouseInput,
-    MouseKind, RunEvent, run_app,
+    AppOptions, AppView, CacheOptions, Input, Modifiers, MouseButton, MouseInput, MouseKind,
+    RunEvent, run_app,
 };
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
@@ -26,10 +26,14 @@ use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
+use taskmanager_nsh_surface::theme_binding;
+
 #[cfg(unix)]
 use signal_hook::{SigId, consts::SIGTERM, flag, low_level};
 
+use crate::capture::CaptureReceipt;
 use crate::clipboard::ClipboardQueue;
+use crate::profile::{AsciiBackend, GlyphMode, TerminalProfile};
 use crate::root::app;
 
 /// Arm restoration *before* applying the optional modes: a partial setup
@@ -123,10 +127,15 @@ pub(super) fn run(app_id: Option<String>, demo: bool) -> io::Result<i32> {
 }
 
 fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::Result<()> {
+    let profile = TerminalProfile::resolve();
     let mut options = AppOptions::default();
     options.cache = CacheOptions::off();
-    if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
-        options.capabilities.colors = ColorDepth::Monochrome;
+    options.capabilities.colors = profile.color.depth();
+    // The capture harness asks for one appearance through `TM_SKIN`; the
+    // shared surface owns the theme vocabulary, so the frame and the receipt
+    // describe the same palette.
+    if let Some(appearance) = theme_binding::forced_appearance() {
+        options.appearance = appearance;
     }
     let clipboard = ClipboardQueue::bind(
         &options.host,
@@ -141,8 +150,13 @@ fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::R
             .replace(io::Error::other(error.to_owned()));
     });
     let _screen = Screen::enter()?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let backend = CrosstermBackend::new(io::stdout());
+    let mut terminal = Terminal::new(AsciiBackend::new(
+        backend,
+        profile.glyphs == GlyphMode::Ascii,
+    ))?;
     view.load(app(app_id, demo))?;
+    let receipt = CaptureReceipt::new(demo, profile);
     run_app(&mut terminal, &mut view, |timeout| {
         if shutdown.status().is_some() {
             return Ok(RunEvent::Exit);
@@ -150,6 +164,9 @@ fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::R
         if let Some(error) = failure.borrow_mut().take() {
             return Err(error);
         }
+        // `run_app` draws before it polls, so the first poll is the first
+        // opportunity to receipt a fully flushed frame.
+        receipt.borrow_mut().mark_painted()?;
         clipboard.write_next(io::stdout());
         // NSH supplies a bounded wait. A request during a write, poll,
         // or read (including an interrupted call) converges on Exit.

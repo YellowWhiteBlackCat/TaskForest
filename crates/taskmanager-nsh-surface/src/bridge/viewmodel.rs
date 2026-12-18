@@ -5,6 +5,7 @@
 
 use std::time::SystemTime;
 
+use taskforest_core::core::config::DeviceVisibilityPreferences;
 use taskforest_core::core::time::unix_millis;
 use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
@@ -134,14 +135,13 @@ impl Session {
                 .as_ref()
                 .map_or_else(String::new, system::DashboardView::text),
         };
-        let settings = (self.local_bar == LocalBar::Settings)
-            .then(|| {
-                super::settings_axes::settings_info(
-                    &self.shell,
-                    &self.config_snapshot,
-                    self.first_run.view().info.is_some(),
-                )
-            });
+        let settings = (self.local_bar == LocalBar::Settings).then(|| {
+            super::settings_axes::settings_info(
+                &self.shell,
+                &self.config_snapshot,
+                self.first_run.view().info.is_some(),
+            )
+        });
         let history = &self.shell.history;
         let chart_capacity = history.capacity();
         let lane_tail = |samples: &[f32]| latest_samples(samples, chart_capacity).to_vec();
@@ -349,11 +349,13 @@ impl Session {
         } else {
             Default::default()
         };
+        let device_visibility = DeviceVisibilityPreferences::from_config(&self.config_snapshot);
         ViewModel {
             local_bar: self.local_bar,
             status,
             warmup: self.warmup_phase(),
             error: None,
+            feedback_line: self.shell.feedback_text().to_owned(),
             page: match self.shell.page() {
                 AppPage::Applications => PageKind::Applications,
                 AppPage::Performance => PageKind::Performance,
@@ -430,11 +432,11 @@ impl Session {
                 .then(|| columns::column_toggles_for(&self.config_snapshot, snapshot)),
             table_width,
             gray_zero_values: self.config_snapshot.gray_zero_values,
-            show_cpu: self.config_snapshot.show_cpu,
-            show_memory: self.config_snapshot.show_memory,
-            show_disks: self.config_snapshot.show_disks,
-            show_network: self.config_snapshot.show_network,
-            show_gpus: self.config_snapshot.show_gpus,
+            show_cpu: device_visibility.cpu,
+            show_memory: device_visibility.memory,
+            show_disks: device_visibility.disks,
+            show_network: device_visibility.network,
+            show_gpus: device_visibility.gpus,
             sidebar_devices: captions::sidebar_devices(
                 snapshot,
                 &self.config_snapshot,

@@ -1,6 +1,4 @@
-use super::{
-    ChartCursor, ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts, render_trace,
-};
+use super::{ChartCursor, ChartId, ChartRow, ChartUnit, Lane, PerformanceCharts, render_trace};
 use crate::bridge::Session;
 use taskmanager_application::{AppAction, AppPage};
 use unicode_width::UnicodeWidthStr;
@@ -185,9 +183,7 @@ fn wide_cpu_cell_row_reuses_the_shared_graph_summary() {
     let session = viewed("cpu");
     let mut vm = session.view_model();
     vm.cpu_series = vec![10.0, 20.0, 30.0];
-    let heading = ChartRow::main(ChartId::Headline)
-        .resolve(&vm, 100)
-        .heading;
+    let heading = ChartRow::main(ChartId::Headline).resolve(&vm, 100).heading;
     assert!(heading.contains(t("common.latest")));
     assert!(heading.contains(t("common.avg")));
     assert!(heading.contains(t("common.peak")));
@@ -224,10 +220,7 @@ fn shared_cursor_steps_from_live_and_stays_bounded() {
     assert_eq!(ChartCursor::Live.step(1, true), ChartCursor::Live);
     assert_eq!(ChartCursor::Live.step(3, true), ChartCursor::Sample(1));
     assert_eq!(ChartCursor::Live.step(3, false), ChartCursor::Sample(2));
-    assert_eq!(
-        ChartCursor::Sample(0).step(3, true),
-        ChartCursor::Sample(0)
-    );
+    assert_eq!(ChartCursor::Sample(0).step(3, true), ChartCursor::Sample(0));
     assert_eq!(
         ChartCursor::Sample(2).step(3, false),
         ChartCursor::Sample(2)

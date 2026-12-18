@@ -1,15 +1,11 @@
 //! Help, About and the app-wide read-only navigation routes.
 //! LocalBar remains the only owner of document presence.
 
-use std::time::SystemTime;
-
 use taskforest_contract::{CapabilityId, CapabilityStatus};
-use taskforest_core::core::time::unix_millis;
 use taskmanager_application::system_timeline::SystemPageSection;
-use taskmanager_application::{
-    AppAction, AppPage, ShellUiActionIntent, UrlOpenRequest, request_submission_failure,
-};
+use taskmanager_application::{AppAction, AppPage, PlatformEffect, UrlOpenRequest};
 use taskmanager_assets::product::REPOSITORY_URL;
+use taskmanager_shell::queue_effect;
 
 use super::{LocalBar, PageKind, Session, SessionStatus, SystemIntent, ViewModel};
 
@@ -213,19 +209,7 @@ impl Session {
         let request = UrlOpenRequest {
             url: REPOSITORY_URL.to_owned(),
         };
-        let attempt = self
-            .shell
-            .begin_shell_ui_action(ShellUiActionIntent::OpenUrl(request.clone()));
-        match platform.submit_url_open(request, unix_millis(SystemTime::now())) {
-            Ok(id) => {
-                let _ = self.shell.accept_shell_ui_action(attempt, id);
-            }
-            Err(error) => {
-                let _ = self
-                    .shell
-                    .reject_shell_ui_action(attempt, request_submission_failure(error.kind));
-            }
-        }
+        queue_effect(&mut self.shell, platform, PlatformEffect::OpenUrl(request));
     }
 }
 

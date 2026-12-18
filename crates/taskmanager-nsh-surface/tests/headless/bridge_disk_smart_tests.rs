@@ -10,7 +10,7 @@ use nsh_core::{ApproxTextEngine, Core, EventKind, EventPayload, MountItem, NodeI
 use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{DiskMetrics, SmartAvailability, SystemSnapshot};
 use taskforest_core::core::smart::SmartSelfTestSupport;
-use taskmanager_application::i18n::t;
+use taskmanager_application::i18n::{Language, t, with_language};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 use unicode_width::UnicodeWidthStr;
@@ -207,7 +207,7 @@ fn smart_test_uses_selected_sidebar_identity_not_inventory_cursor() {
     publish(&mut session, snapshot);
     // fixture() leaves the list cursor at the first disk; selecting a
     // sidebar device must nevertheless arm the selected disk's identity.
-    session.select_device(format!("disk:{}", second.device_id));
+    session.select_device(&format!("disk:{}", second.device_id));
     session.request_smart_test();
     let pending = session
         .shell
@@ -321,27 +321,34 @@ fn press(core: &mut Core<ApproxTextEngine>, id: NodeId) {
 
 #[test]
 fn smart_inspector_mounts_real_entry_status_and_warning_in_points_and_cells() {
-    for (root, width, is_terminal) in [
-        (Root::of::<SmartPointsFixture>(), 300.0, false),
-        (Root::of::<SmartCellsFixture>(), 360.0, true),
-    ] {
-        let mut core = Core::new(ApproxTextEngine, size(px(width), px(380.0)));
-        core.set_components(nsh_base::registry());
-        core.mount_root(&root.tokens(tokens()));
-        let (initial, _) = mount_nodes(&mut core);
-        press(&mut core, initial["nsh-smart-open"]);
-        let (ids, copy) = mount_nodes(&mut core);
-        assert!(
-            ids.keys().any(|key| key.starts_with("nsh-smart-warning")),
-            "{ids:?}"
-        );
-        let copy = copy.join(" ");
-        assert!(copy.contains("41 °C") && copy.contains("80 °C"), "{copy}");
-        assert!(copy.contains("112%") && copy.contains("10%"), "{copy}");
-        assert!(copy.contains(t("disk.warning_text")), "{copy}");
-        if is_terminal {
-            press(&mut core, ids["nsh-smart-close"]);
-            assert!(mount_nodes(&mut core).0.contains_key("nsh-smart-open"));
+    // The host locale owns the copy; the mounted warning is compared
+    // verbatim, so the test pins the English catalog instead of following
+    // the machine. A cell viewport breaks that sentence at a cell
+    // boundary, which only rejoins into the same sentence where the
+    // catalog breaks it at a space.
+    with_language(Language::En, || {
+        for (root, width, is_terminal) in [
+            (Root::of::<SmartPointsFixture>(), 300.0, false),
+            (Root::of::<SmartCellsFixture>(), 360.0, true),
+        ] {
+            let mut core = Core::new(ApproxTextEngine, size(px(width), px(380.0)));
+            core.set_components(nsh_base::registry());
+            core.mount_root(&root.tokens(tokens()));
+            let (initial, _) = mount_nodes(&mut core);
+            press(&mut core, initial["nsh-smart-open"]);
+            let (ids, copy) = mount_nodes(&mut core);
+            assert!(
+                ids.keys().any(|key| key.starts_with("nsh-smart-warning")),
+                "{ids:?}"
+            );
+            let copy = copy.join(" ");
+            assert!(copy.contains("41 °C") && copy.contains("80 °C"), "{copy}");
+            assert!(copy.contains("112%") && copy.contains("10%"), "{copy}");
+            assert!(copy.contains(t("disk.warning_text")), "{copy}");
+            if is_terminal {
+                press(&mut core, ids["nsh-smart-close"]);
+                assert!(mount_nodes(&mut core).0.contains_key("nsh-smart-open"));
+            }
         }
-    }
+    })
 }

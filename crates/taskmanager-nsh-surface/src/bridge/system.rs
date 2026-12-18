@@ -47,9 +47,7 @@ mod plan;
 mod tests;
 
 pub use dashboard::{DashboardCard, DashboardDestination, DashboardView};
-pub use plan::{
-    SystemChoice, SystemGroup, SystemHardwareAction, SystemIntent, SystemPlan, SystemRow, SystemTone,
-};
+pub use plan::{SystemChoice, SystemGroup, SystemIntent, SystemPlan, SystemRow, SystemTone};
 use taskmanager_shell::presentation::{
     gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
     missing_value, observed_percentage, smbios_memory_inventory_rows,
@@ -111,9 +109,7 @@ pub(super) fn memory_inventory_rows(
 /// The System Hardware card follows the GPUI rule: an accepted payload stays
 /// visible while a replacement is loading, while a first load or a failed
 /// request contributes no identity rows.
-pub(super) fn accepted_dmi_identity(
-    state: &SmbiosMemoryState,
-) -> Option<&DmiIdentityFacts> {
+pub(super) fn accepted_dmi_identity(state: &SmbiosMemoryState) -> Option<&DmiIdentityFacts> {
     match state {
         SmbiosMemoryState::Ready(ready) => ready.snapshot.identity.as_ref(),
         SmbiosMemoryState::Loading {
@@ -130,9 +126,7 @@ pub(super) fn accepted_dmi_identity(
 
 /// Identity rows owned by the GPUI System Device card. Only facts present in
 /// the accepted privileged payload render; absence never becomes a dash.
-pub(super) fn dmi_identity_rows(
-    identity: Option<&DmiIdentityFacts>,
-) -> Vec<(String, String)> {
+pub(super) fn dmi_identity_rows(identity: Option<&DmiIdentityFacts>) -> Vec<(String, String)> {
     let Some(identity) = identity else {
         return Vec::new();
     };
@@ -141,11 +135,11 @@ pub(super) fn dmi_identity_rows(
             "system.field.system_serial",
             identity.system_serial.as_deref(),
         ),
+        ("system.field.product_uuid", identity.system_uuid.as_deref()),
         (
-            "system.field.product_uuid",
-            identity.system_uuid.as_deref(),
+            "system.field.asset_tag",
+            identity.board_asset_tag.as_deref(),
         ),
-        ("system.field.asset_tag", identity.board_asset_tag.as_deref()),
         ("system.field.system_sku", identity.system_sku.as_deref()),
     ]
     .into_iter()

@@ -38,7 +38,7 @@ fn declaration(
 /// only remaining variable.
 fn total_declaration(frontend: FrontendShape) -> FeatureCoverageDeclaration {
     declaration(frontend, |_| {
-        if frontend == FrontendShape::Gpui {
+        if frontend == FrontendShape::Nsh {
             CapabilitySupport::Reference
         } else {
             CapabilitySupport::Ported
@@ -132,8 +132,8 @@ fn the_product_policy_is_green_on_an_empty_layer_b_surface() {
 fn g1_reports_a_duplicated_frontend_shape() {
     let sources = PlatformCapabilitySurface::new();
     let declarations = [
-        total_declaration(FrontendShape::Gpui),
-        total_declaration(FrontendShape::Gpui),
+        total_declaration(FrontendShape::Nsh),
+        total_declaration(FrontendShape::Nsh),
     ];
     let ledger = FeaturePlatformLedger::from_declarations(&declarations, &sources);
     let findings = feature_platform_gate_findings(&ledger, &sources, &PLATFORM_GATE_POLICY);
@@ -246,7 +246,7 @@ fn g3_reports_untyped_reasons() {
     assert!(
         findings.contains(&PlatformGateFinding::EmptyReason {
             feature: FeatureId::NpuTelemetry,
-            frontend: FrontendShape::Gpui,
+            frontend: FrontendShape::Nsh,
             platform: PlatformAxis::Linux,
         }),
         "{findings:?}"
@@ -263,7 +263,7 @@ fn g3_reports_untyped_reasons() {
     assert!(
         findings.contains(&PlatformGateFinding::PartialWithoutCause {
             feature: FeatureId::NpuTelemetry,
-            frontend: FrontendShape::Gpui,
+            frontend: FrontendShape::Nsh,
             platform: PlatformAxis::Linux,
         }),
         "{findings:?}"
@@ -331,7 +331,7 @@ fn g5_reports_a_binding_outside_the_product_surface() {
     };
     let sources = PlatformCapabilitySurface::new();
     let ledger =
-        FeaturePlatformLedger::from_declaration(&total_declaration(FrontendShape::Gpui), &sources);
+        FeaturePlatformLedger::from_declaration(&total_declaration(FrontendShape::Nsh), &sources);
     let findings = feature_platform_gate_findings(&ledger, &sources, &policy);
     assert!(
         findings.iter().any(|finding| matches!(
@@ -349,7 +349,7 @@ fn g5_reports_a_binding_outside_the_product_surface() {
 fn g5_reports_unbound_orphans_and_stale_baselines() {
     let sources = PlatformCapabilitySurface::new();
     let ledger =
-        FeaturePlatformLedger::from_declaration(&total_declaration(FrontendShape::Gpui), &sources);
+        FeaturePlatformLedger::from_declaration(&total_declaration(FrontendShape::Nsh), &sources);
 
     let mut expected: Vec<CapabilityId> = CapabilityId::EXPECTED_SURFACE.to_vec();
     expected.push(CapabilityId::owned("vendor.orphan"));
@@ -413,13 +413,13 @@ fn g5_reports_unbound_orphans_and_stale_baselines() {
 #[test]
 fn g6_reports_a_missing_count_above_its_ceiling() {
     let sources = PlatformCapabilitySurface::new();
-    let mut omitted = total_declaration(FrontendShape::Gpui);
+    let mut omitted = total_declaration(FrontendShape::Nsh);
     omitted
         .entries
         .retain(|entry| entry.feature != FeatureId::NpuTelemetry);
     let ledger = FeaturePlatformLedger::from_declaration(&omitted, &sources);
 
-    let missing = [(FrontendShape::Gpui, 3usize)];
+    let missing = [(FrontendShape::Nsh, 3usize)];
     let baseline = PlatformGateBaseline {
         missing_by_frontend: &missing,
         unregistered_per_frontend: PLATFORM_GATE_BASELINE.unregistered_per_frontend,
@@ -434,7 +434,7 @@ fn g6_reports_a_missing_count_above_its_ceiling() {
     let findings = feature_platform_gate_findings(&ledger, &sources, &policy);
     assert!(findings.is_empty(), "{findings:?}");
 
-    let missing = [(FrontendShape::Gpui, 2usize)];
+    let missing = [(FrontendShape::Nsh, 2usize)];
     let baseline = PlatformGateBaseline {
         missing_by_frontend: &missing,
         unregistered_per_frontend: PLATFORM_GATE_BASELINE.unregistered_per_frontend,
@@ -449,7 +449,7 @@ fn g6_reports_a_missing_count_above_its_ceiling() {
     let findings = feature_platform_gate_findings(&ledger, &sources, &policy);
     assert!(
         findings.contains(&PlatformGateFinding::MissingCeilingExceeded {
-            frontend: FrontendShape::Gpui,
+            frontend: FrontendShape::Nsh,
             counted: 3,
             ceiling: 2,
         }),
@@ -591,65 +591,12 @@ fn the_committed_feature_evidence_table_is_structurally_clean() {
     assert_eq!(cells.len(), count, "one row per (feature, frontend) cell");
 }
 
-/// The anchored batches are a conscious census: the first batch anchors four
-/// features on every frontend; the second batch (W14-A) anchors eight further
-/// features on the frontends whose delivered surface a real test proves
-/// (`gpu.engine-utilization`, `memory.breakdown-rss-pss`,
-/// `storage.device-topology`, `services.inventory`,
-/// `security.posix-capabilities`, `security.sandbox-detection`,
-/// `hardware.heterogeneous-cores`, `hardware.core-frequency`); the third batch
-/// (W15-A) anchors `storage.smart-health` (iced/tui),
-/// `storage.iops-queue-latency` (tui), `power.battery-inventory` (iced/tui),
-/// and `services.log-stream` (iced), and records the surveyed near-misses of
-/// the same survey as explicit `pending` gaps; the fourth batch (W16-A)
-/// converts the two GPUI `pending` cells that rested on test-tree-only
-/// fixtures into anchors on the shape's real delivery surfaces
-/// (`power.battery-inventory` on the Performance battery panel,
-/// `power.thermal-zones` on the System Health sensor center) after deleting
-/// the unshipped fixture. The fifth batch (W16-B/W16-C) closes the TUI
-/// observation gaps (page faults, anonymous huge pages, the painted log
-/// stream with its level filter, and the disk queue/service row that makes
-/// the TUI `storage.iops-queue-latency` anchor prove all three clauses) and
-/// the Iced/Bevy observations (swap rates, IOPS/queue/latency, the
-/// page-fault and huge-page counters, per-adapter GPU enumeration with
-/// Bevy's per-engine rows, Bevy partition rows and six-family SMART
-/// evidence, the Bevy painted log stream, and the Bevy namespace audit),
-/// adding eighteen anchored rows and converting thirteen surveyed `pending`
-/// gaps. The same batch gained a nineteenth anchor in W17-A, when the Iced
-/// health line's real thermal-zone surface landed and the Iced
-/// `power.thermal-zones` cell moved from `pending` to the traversal test (one
-/// row per shared temperature reading, each named by its own source label, a
-/// failed read kept as the shared dash). The sixth batch (W18-A) closes the
-/// six GPUI `pending` gaps: the painted services inventory rows with their
-/// typed active state under the typed status filter, the disk page's painted
-/// partition rows with their observed usage fraction, the SMART health
-/// evidence families, the swap-in/out throughput rates, the IOPS/queue/latency
-/// fold, and the painted service-log stream under its level filter. A
-/// follow-up in the same batch converted the TUI `storage.swap-throughput`
-/// cell after the TUI line landed its painted swap-rate test. The closing
-/// follow-up (W20 tail) converted the table's last surveyed gap - the TUI
-/// `power.thermal-zones` cell - after the TUI Fan page landed its SYSTEM
-/// thermal-zone traversal (one row per shared temperature reading, each named
-/// by its own source label, an unread channel kept as the shared dash). The
-/// per-frontend anchored counts and the surveyed pending gaps are pinned, so
-/// growing either batch - or recording a new near-miss as `pending` again -
-/// must move this pin in the same change. The W23-A batch narrowed
-/// `memory.breakdown-rss-pss` to its real facets (resident/proportional/
-/// private/derived-shared), re-pointed the GPUI cell to the in-crate details
-/// dialog fold that proves the complete narrowed definition, and anchored the
-/// previously unanchored Bevy cell on the same details-overview fold. The
-/// W25-A batch promoted `power.thermal-throttle-events` from its surveyed
-/// `Unsupported` gap to the four shapes' real CPU-counter surfaces (GPUI
-/// reference; Iced/TUI/Bevy ported) with one fresh anchor per shape.
-/// W28-A registered `memory.process-swap-charge` as the single authority for
-/// the per-process swap charge rendered by all four shapes. Iced and TUI were
-/// anchored in W28-A; W28-P closed the initial GPUI and Bevy pending gaps with
-/// tests that assert the observed charge and the honest dash for missing data.
-/// The NSH batch (ADR-065) anchors the six census features on the fifth
-/// shape's real delivered surfaces (properties open-files/threads facets,
-/// fd-limit saturation, ancestor lineage, service lifecycle confirm round
-/// trip, and the correlated dependency projection), growing the census by
-/// six rows in the same change.
+/// The committed anchors are a conscious two-surface census: NSH carries the
+/// six census features on its delivered desktop surfaces (open-files/threads
+/// facets, fd-limit saturation, ancestor lineage, service lifecycle confirm,
+/// and the dependency projection); TUI carries the full terminal delivery set.
+/// Growing either set, or recording a new surveyed near-miss as `pending`,
+/// must move this pin in the same change.
 #[test]
 fn the_first_anchor_batch_is_a_conscious_census() {
     let table = PLATFORM_GATE_POLICY.feature_evidence();
@@ -670,18 +617,8 @@ fn the_first_anchor_batch_is_a_conscious_census() {
             );
         }
     }
-    assert_eq!(
-        table.anchored_count(),
-        226,
-        "the anchored batch census moved"
-    );
-    for (frontend, anchored) in [
-        (FrontendShape::Gpui, 55usize),
-        (FrontendShape::Iced, 55),
-        (FrontendShape::Tui, 55),
-        (FrontendShape::Bevy, 55),
-        (FrontendShape::Nsh, 6),
-    ] {
+    assert_eq!(table.anchored_count(), 61, "the anchored census moved");
+    for (frontend, anchored) in [(FrontendShape::Nsh, 6usize), (FrontendShape::Tui, 55)] {
         assert_eq!(
             table
                 .rows_for(frontend)
@@ -692,17 +629,10 @@ fn the_first_anchor_batch_is_a_conscious_census() {
             frontend.name()
         );
     }
-    // The W28-A per-process swap addition (`memory.process-swap-charge`) is
-    // anchored on every shape that renders the Apps-table swap cell: Iced and
-    // TUI on their existing swap-cell tests, and (W28-P) GPUI and Bevy on new
-    // tests that feed an observed `swap_bytes` and assert the rendered charge
-    // plus the honest dash for an unobserved one. A new surveyed near-miss
-    // must again be committed as an explicit `pending` row, and the pending
+    // Both committed surfaces are fully anchored today; a new surveyed
+    // near-miss must be committed as an explicit `pending` row. The pending
     // shape stays covered by the parser counterexamples and the synthetic
     // evidence-closure witness below.
-    // The Track A batch (2026-10-28) closed the last three surveyed
-    // history/pressure features on all four shapes with real frontend tests
-    // (and a Bevy deduction-bill row that the survey proved was missing).
     assert_eq!(
         table.pending_count(),
         0,
@@ -720,7 +650,7 @@ fn the_first_anchor_batch_is_a_conscious_census() {
 fn the_evidence_closure_requires_a_complete_source_commitment() {
     let table = PLATFORM_GATE_POLICY.feature_evidence();
     let feature = FeatureId::HandleEnumeration;
-    let frontend = FrontendShape::Gpui;
+    let frontend = FrontendShape::Nsh;
     let committed = table.anchor(feature, frontend).expect("committed anchor");
 
     let undeclared = PlatformCapabilitySurface::new();
@@ -758,7 +688,7 @@ fn the_evidence_closure_requires_a_complete_source_commitment() {
     // committed table green.
     let pending_table = FeatureEvidenceTable::parse(concat!(
         "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-        "storage.smart-health\tbevy\t-\tpending\tno Bevy SMART evidence test\t-\n",
+        "storage.smart-health\ttui\t-\tpending\tno TUI SMART evidence test\t-\n",
     ));
     assert!(
         pending_table.findings().is_empty(),
@@ -766,7 +696,7 @@ fn the_evidence_closure_requires_a_complete_source_commitment() {
         pending_table.findings()
     );
     let pending_feature = FeatureId::DiskSmartHealth;
-    let pending_frontend = FrontendShape::Bevy;
+    let pending_frontend = FrontendShape::Tui;
     assert!(
         pending_table
             .pending_note(pending_feature, pending_frontend)
@@ -852,20 +782,20 @@ fn the_evidence_table_parser_rejects_malformed_rows() {
     let header = "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n";
     let legal = FeatureEvidenceTable::parse(concat!(
         "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-        "handles.enumeration\tgpui\tgpui_app::tests::anchor\tanchored\t-\tgpui_app::tests::co_anchor\n",
-        "history.multi-format-export\tgpui\tgpui_app::tests::export\tanchored\t-\t-\n",
-        "storage.smart-health\tbevy\t-\tpending\tno Bevy SMART evidence test\t-\n",
+        "handles.enumeration\tnsh\tbridge::tests::anchor\tanchored\t-\tbridge::tests::co_anchor\n",
+        "history.multi-format-export\tnsh\tbridge::tests::export\tanchored\t-\t-\n",
+        "storage.smart-health\ttui\t-\tpending\tno TUI SMART evidence test\t-\n",
     ));
     assert!(legal.findings().is_empty(), "{:?}", legal.findings());
     assert_eq!(legal.anchored_count(), 2);
     assert_eq!(legal.pending_count(), 1);
     assert_eq!(
-        legal.co_anchor(FeatureId::HandleEnumeration, FrontendShape::Gpui),
-        Some("gpui_app::tests::co_anchor"),
+        legal.co_anchor(FeatureId::HandleEnumeration, FrontendShape::Nsh),
+        Some("bridge::tests::co_anchor"),
         "the sixth column parses into the row's co-anchor"
     );
     assert_eq!(
-        legal.co_anchor(FeatureId::DiskSmartHealth, FrontendShape::Bevy),
+        legal.co_anchor(FeatureId::DiskSmartHealth, FrontendShape::Tui),
         None,
         "a row without a co-anchor exposes none"
     );
@@ -875,43 +805,43 @@ fn the_evidence_table_parser_rejects_malformed_rows() {
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.nope\tgpui\tgpui_app::tests::anchor\tanchored\t-\t-\n",
+                "handles.nope\tnsh\tbridge::tests::anchor\tanchored\t-\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::UnknownFeature { .. }),
         ),
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.enumeration\twatch\tgpui_app::tests::anchor\tanchored\t-\t-\n",
+                "handles.enumeration\twatch\tbridge::tests::anchor\tanchored\t-\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::UnknownFrontend { .. }),
         ),
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.enumeration\tgpui\tpending\tanchored\t-\t-\n",
+                "handles.enumeration\tnsh\tpending\tanchored\t-\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::UnusableAnchor { .. }),
         ),
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.enumeration\tgpui\tgpui_app::tests::anchor\tpending\t-\t-\n",
+                "handles.enumeration\tnsh\tbridge::tests::anchor\tpending\t-\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::PendingWithAnchor { .. }),
         ),
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.enumeration\tgpui\tgpui_app::tests::anchor\tanchored\t-\t-\n",
-                "handles.enumeration\tgpui\tgpui_app::tests::other\tanchored\t-\t-\n",
+                "handles.enumeration\tnsh\tbridge::tests::anchor\tanchored\t-\t-\n",
+                "handles.enumeration\tnsh\tbridge::tests::other\tanchored\t-\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::DuplicateCell { .. }),
         ),
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "tracing.cpu-flame-graph\tgpui\tgpui_app::tests::anchor\tanchored\t-\t-\n",
+                "tracing.cpu-flame-graph\tnsh\tbridge::tests::anchor\tanchored\t-\t-\n",
             ),
             |finding| {
                 matches!(
@@ -923,7 +853,7 @@ fn the_evidence_table_parser_rejects_malformed_rows() {
         (
             concat!(
                 "feature_id\tfrontend\ttest_id\tstatus\tnote\tco_test_id\n",
-                "handles.enumeration\tgpui\tgpui_app::tests::anchor\tanchored\t-\n",
+                "handles.enumeration\tnsh\tbridge::tests::anchor\tanchored\t-\n",
             ),
             |finding| matches!(finding, FeatureEvidenceFinding::MalformedRow { .. }),
         ),
@@ -947,7 +877,7 @@ fn the_evidence_table_parser_rejects_malformed_rows() {
 fn cell(feature: FeatureId, status: FeaturePlatformStatus) -> FeaturePlatformCell {
     FeaturePlatformCell {
         feature,
-        frontend: FrontendShape::Gpui,
+        frontend: FrontendShape::Nsh,
         platform: PlatformAxis::Linux,
         status,
         evidence: NO_EVIDENCE,

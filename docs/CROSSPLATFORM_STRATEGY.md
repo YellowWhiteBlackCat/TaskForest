@@ -6,34 +6,34 @@ OS 特性留在 adapter；没有合格来源的能力保持 typed `Unsupported`�
 
 ## 平权口径
 
-**平权的两根轴是分开的。** 前端轴与平台轴独立演进。平台轴：Linux、Windows、macOS 对同一 feature 各自给出 typed 结果——真实可用，或五种 typed 不可用能力状态（变体名与 `PermissionDenied`/`PermissionRequired` 两轴规则见 [GLOSSARY](GLOSSARY.md) 的「平权」条）。**平台 typed 降级是产品承诺的一部分**：平台 `Unsupported` 属于合规状态，前端缺入口属于 parity 缺陷。
+**平权的两根轴是分开的。** 平台轴与产品面轴独立演进。平台轴：Linux、Windows、
+macOS 对同一 feature 各自给出 typed 结果——真实可用，或五种 typed 不可用能力状态
+（变体名与 `PermissionDenied`/`PermissionRequired` 两轴规则见 [GLOSSARY](GLOSSARY.md)
+的「平权」条）。**平台 typed 降级是产品承诺的一部分**：平台 `Unsupported` 属于合规
+状态，产品面缺入口属于 parity 缺陷。
 
-### 「一碗水端平」的三层递进结构
+### 两个产品面的语义对等
 
-对等前端（GPUI、Iced、TUI、Bevy）的「一碗水端平」必须同时在以下三个不可替代的层级上完全建立：
+ADR-066 只保留两个产品面：NSH 桌面（GPUI 仅作为宿主）与 TUI 终端。两者共享同一套
+typed domain facts、application commands 与 shell projection，但按各自 surface 能力
+作出显式裁决：
 
-1. **第一层：数据契约平权（Contract Parity）**
-   - 共享纯数据投影与命令模型。
-   - `scripts/parity/feature_evidence.tsv` 中四端均拥有 50 项完整 feature 锚点，由 Headless 单测与 Nextest 机械保障。
-   - 数据契约平权属于最底层基石。
-
-2. **第二层：场景交互深度平权（Scenario Depth Parity）**
-   - 四端对同一业务能力提供完整同等的交互分支与状态机覆盖。
-   - 进程详情各诊断标签页（线程通道与状态、句柄与 FD 饱和度、套接字与 RTT、显存与引擎、资源配额限制、安全命名空间与沙箱审计、PSS/USS/Swap 内存切片）。
-   - 危险操作二次确认模态（杀进程树确认、批量操作确认、强制终止确认）。
-   - 异常处理与权限提权导流（SMART 依赖缺失提示、提权引导、系统诊断报告生成与失败预览）。
-   - 动态交互反馈（搜索关键字高亮、树结构节点展开折叠、告警规则管理器、历史时间轴回溯）。
-
-3. **第三层：视觉像素实证平权（Visual Capture Parity）**
-   - 坚持「UI 开发有图为证」。
-   - 四端必须接入后台无感截屏流水线（私有虚拟 Wayland 合成器与终端渲染器），在 `scripts/capture_*_scenarios.tsv` 中维持对等覆盖的场景矩阵。
-   - 必须包含标准尺寸（1180x780）与紧凑尺寸（720x480）的双重弹性布局实证，输出具备哈希与几何特征签名的像素回执。
-   - Headless 单测仅能证明数据契约层，不能作为视觉与场景深度已端平的依据。当视觉场景矩阵存在缺口或非对称时，该前端仍处于推进阶段。各前端与 GPUI 基准场景的 1:1 对等审计与当前对齐状态详见 [UI_PARITY_AUDIT.md](UI_PARITY_AUDIT.md)。
+1. **数据契约同源**：feature、命令、失败原因、可用性和历史投影只有一个 owner。
+   `scripts/parity/feature_evidence.tsv` 只登记 `nsh | tui` 的真实 nextest 锚点，并由
+   `taskmanager-ui-contract` 在编译期嵌入校验。
+2. **交互深度显式**：CORE-04 注册表要求每个产品意图在 NSH 与 TUI 都有
+   shared/local/accepted-difference/typed-unsupported 裁决。NSH 是桌面参考面；TUI
+   的终端限制必须给出 reason，不允许静默缺入口。
+3. **视觉证据按能力成立**：TUI 由 `scripts/capture-tui.sh` 与终端场景矩阵提供真实
+   像素回执；NSH 的真实主机 capture 随 NSH parity 收口落地，未取得回执时只能报
+   `SKIP`。Headless 测试与 fixture 不能替代真实像素证据。
 
 承诺边界（不得越过）：
 
-- 允许表述：四端发行物同权；四端对同一 feature 提供一致的语义入口与交互深度；平台缺口一律 typed 且可见。
-- 禁止表述：四端「跨平台功能完全对等」；某 Linux-only 能力「跨平台可用」；仅凭 Headless 单测宣称全量端平；缺口以 `0`/空值/静态占位表示；将可视化交互模态（预览弹窗、时间轴滑块）降级为静默写剪贴板或写文件并宣称平权；测试模式以空挂宿主页面伪造场景对齐。
+- 允许表述：NSH 与 TUI 共享同一语义入口和 typed 平台裁决；两个产品面都进入官方发行
+  矩阵；平台缺口一律 typed 且可见。
+- 禁止表述：NSH/TUI「像素完全一致」；某 Linux-only 能力「跨平台可用」；仅凭 headless
+  测试宣称视觉完成；缺口以 `0`/空值/静态占位表示；用 fixture 截图冒充 NSH 真机回执。
 
 ## 安全选择顺序
 
@@ -97,7 +97,8 @@ Windows 生产、测试和开发辅助代码均禁止 PowerShell、CMD 或其他
 
 ## 跨平台全覆盖与独立库发布铁律
 
-TaskForest 始终是「一后端三平台多前端UI」的系统级工程，必须在全维度实现 **100% 完整覆盖：架构（x86_64, aarch64）× 操作系统（Linux, Windows, macOS）× 前端UI（GPUI, Iced, TUI, Bevy）**。
+TaskForest 始终是「一后端三平台双产品面」的系统级工程：架构覆盖 x86_64 与 aarch64，
+操作系统覆盖 Linux、Windows、macOS，产品面只有 NSH 桌面与 TUI 终端（ADR-066）。
 
 面向 crates.io 发行的所有独立底层库（`taskforest-core`、`taskforest-contract`、`taskforest-ipc`、`taskforest-telemetry`、`taskforest-daemon`），必须无条件恪守 [STANDARDS.md §7](STANDARDS.md) 规定的五条发布铁律：
 1. **绝对平台无关律**（纯 safe-Rust、零系统 I/O、跨 target 100% 确定性行为一致）；

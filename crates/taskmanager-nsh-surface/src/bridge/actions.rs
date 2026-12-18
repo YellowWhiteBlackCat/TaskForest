@@ -12,7 +12,6 @@ use taskforest_core::core::alerts::{NotificationPolicy, QuietHours};
 use taskforest_core::core::config::{
     TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
 };
-use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::process::{FrozenProcessIdentity, ProcessBatchAction, ProcessLiveKey};
 use taskforest_core::core::services::ServiceLogEntry;
 use taskforest_core::core::setup::SetupScriptAction;
@@ -25,8 +24,7 @@ use taskmanager_application::i18n::{
 };
 use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{
-    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ConfigSubmitError,
-    ShellUiActionIntent, TelemetryInterval, request_submission_failure,
+    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ConfigSubmitError, TelemetryInterval,
 };
 use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
 use taskmanager_theme::{FontChoice, FontRole, Skin};
@@ -302,25 +300,16 @@ impl Session {
             return;
         }
         self.run_error = None;
-        let attempt = self
-            .shell
-            .begin_shell_ui_action(ShellUiActionIntent::Command(request.clone()));
         let Some(platform) = self.platform.as_mut() else {
-            self.shell
-                .reject_shell_ui_action(attempt, FailureKind::TemporarilyUnavailable);
+            self.run_error = Some(t("feedback.provider_unavailable").to_owned());
             return;
         };
-        match platform.submit_command_launch(request, unix_millis(SystemTime::now())) {
-            Ok(request_id) => {
-                self.shell.accept_shell_ui_action(attempt, request_id);
-                self.local_bar = LocalBar::None;
-            }
-            Err(error) => {
-                self.run_error = Some(t("feedback.request_rejected").to_owned());
-                self.shell
-                    .reject_shell_ui_action(attempt, request_submission_failure(error.kind));
-            }
-        }
+        queue_effect(
+            &mut self.shell,
+            platform,
+            PlatformEffect::CommandLaunch(request),
+        );
+        self.local_bar = LocalBar::None;
     }
 
     /// Open the affinity editor for the selected row and queue the read.

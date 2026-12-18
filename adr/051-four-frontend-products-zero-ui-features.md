@@ -1,7 +1,6 @@
 # ADR-051: Four frontend products, zero UI features
 
-Status: accepted (supersedes ADR-029's feature matrix; amends ADR-026's
-feature-gated-bindings rule and ADR-046's one-binary note)
+Status: superseded by ADR-066 — the product set is NSH and TUI only
 
 ## Context
 

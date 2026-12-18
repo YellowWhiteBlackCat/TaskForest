@@ -87,8 +87,7 @@ MOCK_BIN="$DEV_ROOT/mock-bin"
 HICOLOR_FIXTURE="$DEV_ROOT/index.theme"
 CACHE_LOG="$DEV_ROOT/cache.log"
 mkdir -p "$DEV_XDG/applications" "$DEV_HOME" "$DEV_BIN" "$MOCK_BIN"
-install -m 0755 /bin/true "$DEV_BIN/taskforest-g"
-install -m 0755 /bin/true "$DEV_BIN/taskforest-i"
+install -m 0755 /bin/true "$DEV_BIN/taskforest-n"
 printf '[Icon Theme]\nName=Smoke hicolor\nDirectories=scalable/apps\n' >"$HICOLOR_FIXTURE"
 
 cat >"$MOCK_BIN/cache-command" <<'EOF'
@@ -117,15 +116,14 @@ run_frontend_manager_with_data_home() {
         timeout --kill-after=10s 30s "$REPO_ROOT/scripts/dev-install-frontends.sh" "$@"
 }
 
-GPUI_DESKTOP="$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestG.desktop"
-ICED_DESKTOP="$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestI.desktop"
+NSH_DESKTOP="$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop"
 SHARED_ICON="$DEV_XDG/icons/hicolor/scalable/apps/taskforest-taskboard.svg"
 HICOLOR_INDEX="$DEV_XDG/icons/hicolor/index.theme"
 OWNERSHIP_RECEIPT="$DEV_XDG/taskforest/dev-install-frontends.tsv"
 
-run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"
-run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"
-[[ -f "$GPUI_DESKTOP" && -f "$ICED_DESKTOP" && -f "$SHARED_ICON" ]]
+run_frontend_manager "$DEV_BIN/taskforest-n"
+run_frontend_manager "$DEV_BIN/taskforest-n"
+[[ -f "$NSH_DESKTOP" && -f "$SHARED_ICON" ]]
 [[ -f "$HICOLOR_INDEX" && -f "$OWNERSHIP_RECEIPT" ]]
 # NTFS mounts used by Git Bash/MSYS do not preserve POSIX mode bits. Keep the
 # strict receipt-permission assertion on real POSIX filesystems, where it is a
@@ -142,38 +140,25 @@ case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) receipt_mode_enforced=0 ;;
 esac
 [[ "$receipt_mode_enforced" != "1" ]] || [[ "$(stat -c %a "$OWNERSHIP_RECEIPT")" == "600" ]]
-grep -Fx "Exec=env MALLOC_ARENA_MAX=1 $(realpath -e "$DEV_BIN/taskforest-g")" "$GPUI_DESKTOP" >/dev/null
-grep -Fx "Exec=env MALLOC_ARENA_MAX=1 $(realpath -e "$DEV_BIN/taskforest-i")" "$ICED_DESKTOP" >/dev/null
+grep -Fx "Exec=env MALLOC_ARENA_MAX=1 $(realpath -e "$DEV_BIN/taskforest-n")" "$NSH_DESKTOP" >/dev/null
 cmp -s "$HICOLOR_FIXTURE" "$HICOLOR_INDEX"
 grep -q '^kbuildsycoca6' "$CACHE_LOG"
 
 # A different data root has no receipt and must be a harmless no-op; it must
 # not gain authority over the integration installed in DEV_XDG.
 run_frontend_manager_with_data_home "$DEV_ROOT/different-data" --uninstall
-[[ -f "$GPUI_DESKTOP" && -f "$ICED_DESKTOP" && -f "$SHARED_ICON" && -f "$OWNERSHIP_RECEIPT" ]]
+[[ -f "$NSH_DESKTOP" && -f "$SHARED_ICON" && -f "$OWNERSHIP_RECEIPT" ]]
 
 install -m 0644 /dev/null "$SHARED_ICON"
 if run_frontend_manager --uninstall; then
     printf 'error: developer uninstall ignored a changed managed icon\n' >&2
     exit 1
 fi
-[[ -f "$GPUI_DESKTOP" && -f "$ICED_DESKTOP" && -f "$OWNERSHIP_RECEIPT" ]]
+[[ -f "$NSH_DESKTOP" && -f "$OWNERSHIP_RECEIPT" ]]
 install -m 0644 "$REPO_ROOT/packaging/linux/io.github.YellowWhiteBlackCat.TaskForest.svg" \
     "$SHARED_ICON"
 run_frontend_manager --uninstall
-[[ ! -e "$GPUI_DESKTOP" && ! -e "$ICED_DESKTOP" && ! -e "$SHARED_ICON" ]]
-[[ ! -e "$HICOLOR_INDEX" && ! -e "$OWNERSHIP_RECEIPT" ]]
-
-# A schema-1 receipt from before the current receipt format remains a valid
-# removal authority for its exact desktop/icon set.
-run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"
-awk -F '\t' 'BEGIN { OFS="\t" }
-    $1 == "schema" { print "schema", "1"; next }
-    { print }
-' "$OWNERSHIP_RECEIPT" >"$DEV_ROOT/legacy-receipt.tsv"
-mv -- "$DEV_ROOT/legacy-receipt.tsv" "$OWNERSHIP_RECEIPT"
-run_frontend_manager --uninstall
-[[ ! -e "$GPUI_DESKTOP" && ! -e "$ICED_DESKTOP" && ! -e "$SHARED_ICON" ]]
+[[ ! -e "$NSH_DESKTOP" && ! -e "$SHARED_ICON" ]]
 [[ ! -e "$HICOLOR_INDEX" && ! -e "$OWNERSHIP_RECEIPT" ]]
 
 EXTERNAL_ROOT="$STAGE/developer-external-index"
@@ -183,7 +168,7 @@ CACHE_LOG="$EXTERNAL_ROOT/cache.log"
 mkdir -p "$DEV_XDG/icons/hicolor" "$DEV_HOME"
 printf '[Icon Theme]\nName=Externally owned\n' >"$DEV_XDG/icons/hicolor/index.theme"
 cp "$DEV_XDG/icons/hicolor/index.theme" "$EXTERNAL_ROOT/index.before"
-run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"
+run_frontend_manager "$DEV_BIN/taskforest-n"
 cmp -s "$EXTERNAL_ROOT/index.before" "$DEV_XDG/icons/hicolor/index.theme"
 run_frontend_manager --uninstall
 cmp -s "$EXTERNAL_ROOT/index.before" "$DEV_XDG/icons/hicolor/index.theme"
@@ -195,14 +180,13 @@ CACHE_LOG="$CONFLICT_ROOT/cache.log"
 mkdir -p "$DEV_XDG/icons/hicolor/scalable/apps" "$DEV_HOME"
 printf 'different user icon\n' >"$DEV_XDG/icons/hicolor/scalable/apps/taskforest-taskboard.svg"
 cp "$DEV_XDG/icons/hicolor/scalable/apps/taskforest-taskboard.svg" "$CONFLICT_ROOT/icon.before"
-if run_frontend_manager "$DEV_BIN/taskforest-g" "$DEV_BIN/taskforest-i"; then
+if run_frontend_manager "$DEV_BIN/taskforest-n"; then
     printf 'error: developer install overwrote a conflicting user file\n' >&2
     exit 1
 fi
 cmp -s "$CONFLICT_ROOT/icon.before" \
     "$DEV_XDG/icons/hicolor/scalable/apps/taskforest-taskboard.svg"
-[[ ! -e "$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestG.desktop" ]]
-[[ ! -e "$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestI.desktop" ]]
+[[ ! -e "$DEV_XDG/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop" ]]
 [[ ! -e "$DEV_XDG/taskforest/dev-install-frontends.tsv" ]]
 
 printf 'system-install-manager isolated smoke: PASS\n'

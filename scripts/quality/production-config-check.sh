@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production-config gate: compile each frontend product WITHOUT the
+# Production-config gate: compile each shipped frontend product WITHOUT the
 # dev-only `test-support` feature and under `-D warnings`.
 #
 # Why this exists: the workspace clippy stage (and every nextest layer) enables
@@ -9,13 +9,9 @@
 # broke macOS CI on 2026-09-22 — passes every local stage and fails the native
 # portability jobs. This stage mirrors those product-config commands locally:
 #
-#   gpui  cargo check --bin taskforest-g              (default features)
+#   nsh   cargo check --bin taskforest-n              (default features)
 #         cargo check --lib --no-default-features     (reduced product fallback)
-#   iced  cargo check --bin taskforest-i              (default features)
-#   tui   cargo check --bins                          (taskforest-t + taskmanager-tui)
-#   bevy  cargo check --bin taskforest-b              (default features)
-#   nsh   cargo check --bin taskforest-n              (NSH desktop)
-#   nsh-tui cargo check --bin taskforest-nt           (NSH terminal)
+#   tui   cargo check --bins                          (taskforest-nt + taskmanager-nsh-tui)
 #
 # `check` (not `build`) keeps the stage inside the check-artifact cache and
 # still runs every rustc lint; `-D warnings` is the same policy as CI's
@@ -24,8 +20,8 @@
 # block below).
 #
 # Usage:
-#   scripts/quality/production-config-check.sh [gpui|iced|tui|bevy|nsh|nsh-tui ...]
-# No argument selects all product crates. The standard gate passes the
+#   scripts/quality/production-config-check.sh [nsh|tui ...]
+# No argument selects both product crates. The standard gate passes the
 # scope's frontend set so a scoped line only compiles its own product.
 #
 # Environment:
@@ -80,7 +76,7 @@ elif command -v gtimeout >/dev/null 2>&1 && gtimeout --kill-after=1s 5s true >/d
     timeout_bin="gtimeout"
 fi
 
-frontends="${*:-gpui iced tui bevy nsh nsh-tui}"
+frontends="${*:-nsh tui}"
 echo "production-config: frontends=$frontends"
 echo "production-config: RUSTFLAGS=$RUSTFLAGS"
 if [[ -n "$timeout_bin" ]]; then
@@ -120,34 +116,18 @@ run_check() {
 
 for frontend in $frontends; do
     case "$frontend" in
-    gpui)
-        run_check "gpui: taskforest-g (default features)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-gpui --bin taskforest-g
-        run_check "gpui: lib (no default features)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-gpui --lib --no-default-features
-        ;;
-    iced)
-        run_check "iced: taskforest-i (default features)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-iced --bin taskforest-i
+    nsh)
+        run_check "nsh: taskforest-n (default features)" \
+            cargo check "${lock_args[@]}" -j 4 -p taskmanager-nsh --bin taskforest-n
+        run_check "nsh: lib (no default features)" \
+            cargo check "${lock_args[@]}" -j 4 -p taskmanager-nsh --lib --no-default-features
         ;;
     tui)
-        run_check "tui: taskforest-t + taskmanager-tui (default features)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-tui --bins
-        ;;
-    bevy)
-        run_check "bevy: taskforest-b (default features)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-bevy-ui --bin taskforest-b
-        ;;
-    nsh)
-        run_check "nsh: taskforest-n (GPUI host)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-nsh --bin taskforest-n
-        ;;
-    nsh-tui)
-        run_check "nsh-tui: taskforest-nt (terminal host)" \
-            cargo check "${lock_args[@]}" -j 4 -p taskmanager-nsh-tui --bin taskforest-nt
+        run_check "tui: taskforest-nt + taskmanager-nsh-tui (default features)" \
+            cargo check "${lock_args[@]}" -j 4 -p taskmanager-nsh-tui --bins
         ;;
     *)
-        echo "production-config-check: unknown frontend '$frontend' (gpui|iced|tui|bevy|nsh|nsh-tui)" >&2
+        echo "production-config-check: unknown frontend '$frontend' (nsh|tui)" >&2
         exit 2
         ;;
     esac

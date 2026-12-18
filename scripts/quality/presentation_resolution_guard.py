@@ -42,7 +42,7 @@ REQUIRED_FIELDS = (
     "bottom_safety_band_px",
 )
 
-EXPECTED_FRONTENDS = ("gpui", "iced", "bevy", "tui")
+EXPECTED_FRONTENDS = ("nsh", "tui")
 
 
 def canonical(value: object) -> str:
@@ -180,7 +180,7 @@ def self_test() -> int:
     expected = emit_contract()
     contract = expected["contract"]
     receipt = {
-        "frontend": "gpui",
+        "frontend": "nsh",
         "source_manifest_sha256": expected["source_manifest_sha256"],
         "ui_size": "Standard",
         "density": "Comfortable",
@@ -195,19 +195,19 @@ def self_test() -> int:
     )
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
-        (root / "gpui.json").write_text(json.dumps(receipt), encoding="utf-8")
-        assert validate_receipt(root / "gpui.json", expected) == []
+        (root / "nsh.json").write_text(json.dumps(receipt), encoding="utf-8")
+        assert validate_receipt(root / "nsh.json", expected) == []
         tampered = dict(receipt, hit_target_floor_px=43.0)
-        (root / "gpui.json").write_text(json.dumps(tampered), encoding="utf-8")
-        assert validate_receipt(root / "gpui.json", expected), "a shrunk hit target must fail"
+        (root / "nsh.json").write_text(json.dumps(tampered), encoding="utf-8")
+        assert validate_receipt(root / "nsh.json", expected), "a shrunk hit target must fail"
         stale = dict(receipt, source_manifest_sha256="another-build")
-        (root / "gpui.json").write_text(json.dumps(stale), encoding="utf-8")
-        assert validate_receipt(root / "gpui.json", expected), "a stale build receipt must fail"
+        (root / "nsh.json").write_text(json.dumps(stale), encoding="utf-8")
+        assert validate_receipt(root / "nsh.json", expected), "a stale build receipt must fail"
         for frontend in EXPECTED_FRONTENDS:
             row = dict(receipt, frontend=frontend)
             (root / f"{frontend}.json").write_text(json.dumps(row), encoding="utf-8")
         assert verify(root, expected) == 0
-        (root / "gpui.json").unlink()
+        (root / "nsh.json").unlink()
         assert verify(root, expected) == 1, "a missing frontend receipt must fail"
     print("presentation resolution guard: self-test PASS")
     return 0

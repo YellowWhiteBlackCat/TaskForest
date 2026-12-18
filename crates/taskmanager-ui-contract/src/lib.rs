@@ -6,7 +6,6 @@ mod accessibility;
 mod capabilities;
 pub mod columns;
 mod command;
-mod conformance;
 mod feature_coverage;
 mod focus;
 mod functional;
@@ -39,7 +38,6 @@ pub use columns::{
     PROCESS_COLUMNS, ProcessColumnSpec, find,
 };
 pub use command::{CommandDescriptor, descriptor};
-pub use conformance::ContractTag;
 pub use feature_coverage::{
     BLUEPRINT_ITEM_COUNT, BlueprintDisposition, BlueprintDispositionFinding,
     BlueprintDispositionRow, BlueprintDispositionTable, FEATURE_INDEPENDENT_CAPABILITIES,

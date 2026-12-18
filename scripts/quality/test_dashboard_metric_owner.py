@@ -33,12 +33,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATES = ROOT / "crates"
 LOCAL_GATES = ROOT / "scripts/quality/local-gates.sh"
 
-# The four graphical/text frontends that render the dashboard metric window.
+# The two product surfaces that render the dashboard metric window.
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
-    "taskmanager-tui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # The owner: the shared presentation seam for the dashboard metric window.
@@ -233,6 +231,16 @@ class DashboardMetricOwnerTests(unittest.TestCase):
                 SEAM_IMPORT in path.read_text(encoding="utf-8")
                 for path in src.rglob("*.rs")
             )
+            # NSH renders through the shared surface: the seam is spent in
+            # `taskmanager-nsh-surface`, not duplicated in the product host.
+            if not consumes:
+                manifest = (CRATES / crate / "Cargo.toml").read_text(encoding="utf-8")
+                if "taskmanager-nsh-surface" in manifest:
+                    surface = CRATES / "taskmanager-nsh-surface/src"
+                    consumes = any(
+                        SEAM_IMPORT in path.read_text(encoding="utf-8")
+                        for path in surface.rglob("*.rs")
+                    )
             if not consumes:
                 offenders.append(crate)
         self.assertEqual(

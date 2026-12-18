@@ -3,11 +3,9 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
-use taskmanager_nsh_surface::bridge::{
-    ProcRow, SharedSession, ViewModel, borrow_session,
-};
+use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
-    directory_usage_rows, DirectoryUsageAction, DirectoryUsageRow,
+    DirectoryUsageAction, DirectoryUsageRow, directory_usage_rows,
 };
 
 use super::publish;

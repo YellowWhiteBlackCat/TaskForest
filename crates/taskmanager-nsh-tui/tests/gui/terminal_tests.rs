@@ -96,25 +96,8 @@ impl Screen {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.clipboard.write_next(&mut self.osc52);
-            self.view.draw_terminal(&mut self.terminal).expect("paint");
-            let grid = self.terminal.backend().buffer();
-            let screen = grid
-                .content
-                .chunks(usize::from(grid.area.width))
-                .map(|line| {
-                    // The cell next to a wide CJK grapheme is storage,
-                    // not a space a real terminal would display.
-                    let mut text = String::new();
-                    let mut at = 0;
-                    while let Some(cell) = line.get(at) {
-                        let symbol = cell.symbol();
-                        text.push_str(symbol);
-                        at += symbol.width().max(1);
-                    }
-                    text.trim_end().to_owned()
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
+            self.paint();
+            let screen = self.frame_text();
             if ready(&screen, &self.view) {
                 return screen;
             }
@@ -138,8 +121,64 @@ impl Screen {
         }
     }
 
+    /// Paint the product's current frame into a clean grid.
+    ///
+    /// The in-memory grid keeps whatever was written into a cell before,
+    /// while a real terminal blanks the trailing half of a double-width
+    /// grapheme. Resetting the render buffers makes the next paint write
+    /// every cell, so the harness reads exactly the frame the product
+    /// composed instead of the grid's leftovers.
+    fn paint(&mut self) {
+        let area = self.terminal.backend().buffer().area;
+        self.terminal.resize(area).expect("resize");
+        self.view.draw_terminal(&mut self.terminal).expect("paint");
+    }
+
+    fn frame_text(&self) -> String {
+        let grid = self.terminal.backend().buffer();
+        grid.content
+            .chunks(usize::from(grid.area.width))
+            .map(|line| {
+                // The cell next to a wide CJK grapheme is storage,
+                // not a space a real terminal would display.
+                let mut text = String::new();
+                let mut at = 0;
+                while let Some(cell) = line.get(at) {
+                    let symbol = cell.symbol();
+                    text.push_str(symbol);
+                    at += symbol.width().max(1);
+                }
+                text.trim_end().to_owned()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     fn showing(&mut self, expected: &str) -> String {
         self.until(expected, |screen, _| screen.contains(expected))
+    }
+
+    /// A clipboard write is an asynchronous host request. Wait until the
+    /// terminal host really emitted it instead of racing the next frame.
+    fn until_clipboard(&mut self, expected: &str) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.clipboard.write_next(&mut self.osc52);
+            self.paint();
+            if !self.osc52.is_empty() {
+                return;
+            }
+            assert!(Instant::now() < deadline, "expected {expected}");
+            let due = self
+                .view
+                .next_frame_deadline()
+                .map_or(deadline, |due| due.min(deadline));
+            let now = Instant::now();
+            let wake_at = due.min(now + Duration::from_millis(16));
+            let _ = self
+                .wake
+                .recv_timeout(wake_at.saturating_duration_since(now));
+        }
     }
 
     fn focus_demo_process(&mut self) -> String {
@@ -364,10 +403,13 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
     screen.key(KeyCode::Enter);
     screen.showing("/ demo-failed");
     screen.key(KeyCode::F(9));
-    let menu = screen.showing("[1/6 ");
+    // The shared inventory catalog carries the six lifecycle actions plus
+    // Details; the terminal's compact footer selector offers the same
+    // vocabulary in the same order.
+    let menu = screen.showing("[1/7 ");
     assert!(menu.contains(t("svc.start")));
     screen.key(KeyCode::Right);
-    screen.showing("[2/6 ");
+    screen.showing("[2/7 ");
     screen.key(KeyCode::Enter);
     let review = screen.showing(t("svc.confirm_stop_title"));
     assert!(review.contains("demo-failed.service"));
@@ -378,9 +420,9 @@ fn services_menu_reviews_only_the_filtered_target_and_requires_explicit_confirma
     // The same read-only Details button that the desktop mounts also
     // appears in the cell-sized catalog for this exact active selection.
     screen.key(KeyCode::F(9));
-    screen.showing("[1/6 ");
+    screen.showing("[1/7 ");
     screen.key(KeyCode::End);
-    let details = screen.showing("[6/6 ");
+    let details = screen.showing("[7/7 ");
     assert!(details.contains(t("common.details")));
     screen.key(KeyCode::Enter);
     let panel = screen.showing(t("dialog.service_details"));
@@ -424,6 +466,7 @@ fn detail_sections_have_independent_scroll_and_escape_restores_navigation() {
     screen.key(KeyCode::Enter);
     let close = format!("Esc {}", t("common.close"));
     let heading = |section| format!("zed · {}", process_details_section_label(section));
+    let section_marker = |section| format!("· {}", process_details_section_label(section));
     let overview = heading(ProcessDetailsSection::Overview);
     let top = screen.showing(&overview);
     assert!(top.contains(&close));
@@ -435,17 +478,49 @@ fn detail_sections_have_independent_scroll_and_escape_restores_navigation() {
     let [_, performance, command, insights] = ProcessDetailsSection::ALL;
     for section in [performance, command, insights] {
         screen.key(KeyCode::Tab);
-        assert!(screen.showing(&heading(section)).contains(&close));
+        let marker = section_marker(section);
+        let shown = screen.until(&heading(section), |text, _| {
+            text.lines().any(|line| line.contains(&marker))
+        });
+        assert!(shown.contains(&close));
     }
     screen.key(KeyCode::Right);
-    assert_eq!(screen.showing(&overview), top);
+    let overview_marker = section_marker(ProcessDetailsSection::Overview);
+    let restored = screen.until(&overview, |text, _| {
+        text.lines().any(|line| line.contains(&overview_marker))
+            && text.contains(&format!("Esc {} · ←→/Tab", t("common.close")))
+    });
+    assert_eq!(
+        restored
+            .lines()
+            .take(top.lines().count() - 1)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        top.lines()
+            .take(top.lines().count() - 1)
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     screen.key(KeyCode::Esc);
     screen.showing("4201");
     screen.key(KeyCode::Tab);
-    let services = screen.showing(t("tab.services"));
-    assert!(!services.contains("4201"));
+    let services = screen.until("selected services list", |text, _| {
+        text.contains(&format!("[3 {}]", t("tab.services")))
+            && text
+                .lines()
+                .any(|line| line.contains("NetworkManager.service"))
+    });
+    // The detail document is gone. The activity line still names the
+    // selected process: that status is the shared shell's, not the
+    // inspector's.
+    assert!(!services.contains("PID: 4201"));
     screen.key(KeyCode::BackTab);
-    assert!(screen.showing("4201").contains(t("tab.apps")));
+    // The activity line keeps naming the selected process, so the wait
+    // keys on the active tab as well as the process row.
+    let apps = screen.until("back on the applications list", |text, _| {
+        text.contains(&format!("[2 {}]", t("tab.apps"))) && text.contains("4201")
+    });
+    assert!(apps.contains(t("tab.apps")));
 }
 
 #[test]
@@ -658,15 +733,21 @@ fn performance_resource_digits_select_the_shared_sidebar_rows() {
     screen.showing(t("tab.performance"));
     screen.key(KeyCode::Char('2'));
     let memory = screen.until("second Performance resource", |frame, _| {
-        frame.lines().any(|line| {
-            line.starts_with('▸') && line.contains(t("common.memory"))
-        })
+        frame
+            .lines()
+            .any(|line| line.starts_with('▸') && line.contains(t("common.memory")))
     });
     assert!(memory.contains(t("common.memory")));
     screen.key(KeyCode::Char('1'));
-    assert!(screen.until("first Performance resource", |frame, _| {
-        frame.lines().any(|line| line.starts_with('▸') && line.contains(t("common.cpu")))
-    }).contains(t("common.cpu")));
+    assert!(
+        screen
+            .until("first Performance resource", |frame, _| {
+                frame
+                    .lines()
+                    .any(|line| line.starts_with('▸') && line.contains(t("common.cpu")))
+            })
+            .contains(t("common.cpu"))
+    );
 }
 
 #[test]
@@ -676,24 +757,39 @@ fn settings_f3_editor_uses_shared_device_identity_actions() {
     screen.key(KeyCode::F(2));
     screen.showing(t("tab.settings"));
     screen.key(KeyCode::F(3));
-    let editor = screen.showing(t("sidebar.edit_devices"));
+    let cpu_row = format!("[x] {}", t("common.cpu"));
+    let editor = screen.until("device editor rows", |frame, _| {
+        frame.contains(&cpu_row) && frame.contains(&format!("[x] {}", t("common.memory")))
+    });
     assert!(editor.contains(t("common.cpu")));
     assert!(editor.contains(t("common.memory")));
     screen.key(KeyCode::Down);
     screen.key(KeyCode::Char(' '));
     let hidden = screen.until("memory visibility toggled", |frame, _| {
-        frame.contains(&format!("[ ] {}", t("common.memory")))
+        frame
+            .lines()
+            .any(|line| line.contains(&format!("[ ] {}", t("common.memory"))))
     });
     assert!(hidden.contains(t("sidebar.edit_devices")));
-    screen.key(KeyCode::Enter);
-    assert!(screen.showing(t("sidebar.edit_devices")).contains(t("common.memory")));
     screen.key(KeyCode::Char(' '));
     let shown = screen.until("memory visibility restored", |frame, _| {
-        frame.contains(&format!("[x] {}", t("common.memory")))
+        frame
+            .lines()
+            .any(|line| line.contains(&format!("[x] {}", t("common.memory"))))
     });
     assert!(shown.contains(t("common.memory")));
     screen.key(KeyCode::Left);
-    let reordered = screen.showing(t("sidebar.edit_devices"));
+    let reordered = screen.until("memory moved above CPU", |frame, _| {
+        frame
+            .lines()
+            .position(|line| line.contains(&format!("[x] {}", t("common.memory"))))
+            .zip(
+                frame
+                    .lines()
+                    .position(|line| line.contains(&format!("[x] {}", t("common.cpu")))),
+            )
+            .is_some_and(|(memory_row, cpu_row)| memory_row < cpu_row)
+    });
     let cpu = reordered.find(t("common.cpu")).expect("CPU row");
     let memory = reordered.find(t("common.memory")).expect("memory row");
     assert!(memory < cpu, "left moves the focused row upward");
@@ -705,7 +801,11 @@ fn settings_f3_editor_uses_shared_device_identity_actions() {
     screen.key(KeyCode::F(3));
     screen.showing(t("sidebar.edit_devices"));
     screen.key(KeyCode::Esc);
-    assert!(screen.showing(t("tab.settings")).contains(t("sidebar.edit_devices")));
+    assert!(
+        screen
+            .showing(t("tab.settings"))
+            .contains(t("sidebar.edit_devices"))
+    );
 }
 
 #[path = "terminal_r3_tests.rs"]

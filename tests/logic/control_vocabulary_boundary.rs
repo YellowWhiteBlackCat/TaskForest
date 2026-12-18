@@ -41,11 +41,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SCAN_ROOTS: [&str; 4] = [
-    "crates/taskmanager-gpui/src",
-    "crates/taskmanager-tui/src",
-    "crates/taskmanager-iced/src",
-    "crates/taskmanager-bevy-ui/src",
+const SCAN_ROOTS: [&str; 3] = [
+    "crates/taskmanager-nsh/src",
+    "crates/taskmanager-nsh-tui/src",
+    "crates/taskmanager-nsh-surface/src",
 ];
 
 /// The observable signatures of a raw-nice control construction in a UI

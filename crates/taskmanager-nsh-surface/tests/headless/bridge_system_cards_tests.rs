@@ -1,7 +1,7 @@
+use super::plan::SystemHardwareAction;
 use super::{
-    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session,
-    SystemHardwareAction, SystemIntent,
-    SystemPlan, SystemRow,
+    DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent, SystemPlan,
+    SystemRow, dmi_identity_rows,
 };
 use crate::bridge::PageKind;
 use taskmanager_application::i18n::t;
@@ -32,19 +32,22 @@ fn system_device_rows_keep_only_present_accepted_dmi_identity() {
     };
     let rows = dmi_identity_rows(Some(&identity));
     assert_eq!(rows.len(), 4);
+    assert!(
+        rows.iter().any(|(label, value)| {
+            label == t("system.field.system_serial") && value == "SYS-42"
+        })
+    );
     assert!(rows.iter().any(|(label, value)| {
-        label == t("system.field.system_serial") && value == "SYS-42"
+        label == t("system.field.product_uuid") && value == "00112233-4455-6677-8899-aabbccddeeff"
     }));
-    assert!(rows.iter().any(|(label, value)| {
-        label == t("system.field.product_uuid")
-            && value == "00112233-4455-6677-8899-aabbccddeeff"
-    }));
-    assert!(rows.iter().any(|(label, value)| {
-        label == t("system.field.asset_tag") && value == "BOARD-7"
-    }));
-    assert!(rows.iter().any(|(label, value)| {
-        label == t("system.field.system_sku") && value == "SKU-9"
-    }));
+    assert!(
+        rows.iter()
+            .any(|(label, value)| { label == t("system.field.asset_tag") && value == "BOARD-7" })
+    );
+    assert!(
+        rows.iter()
+            .any(|(label, value)| { label == t("system.field.system_sku") && value == "SKU-9" })
+    );
 
     let blank = DmiIdentityFacts {
         system_serial: Some("  ".to_owned()),
@@ -141,8 +144,7 @@ fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
 
     assert!(actions.iter().any(|choice| {
         choice.id == "dashboard-alert-rules"
-            && choice.intent
-                == SystemIntent::DashboardDestination(DashboardDestination::AlertRules)
+            && choice.intent == SystemIntent::DashboardDestination(DashboardDestination::AlertRules)
     }));
     assert!(actions.iter().any(|choice| {
         choice.id == "dashboard-event-center"
@@ -150,8 +152,7 @@ fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
     }));
     assert!(actions.iter().any(|choice| {
         choice.id == "dashboard-saved-views"
-            && choice.intent
-                == SystemIntent::DashboardDestination(DashboardDestination::SavedViews)
+            && choice.intent == SystemIntent::DashboardDestination(DashboardDestination::SavedViews)
     }));
     let first_dashboard_choices = plan
         .groups
@@ -349,11 +350,10 @@ fn health_smart_choices_freeze_one_disk_lease_for_short_and_extended_tests() {
     assert!(session.view_model().overlay.is_none());
 }
 
-
 #[test]
 fn health_smart_tests_expose_typed_kinds_and_reject_stale_generation() {
     use taskforest_core::core::smart::SmartSelfTestSupport;
-    use taskmanager_shell::fixture::{seed_projection_fact, ProjectionSeedFact};
+    use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     let mut session = system();
     let mut snapshot = session

@@ -37,7 +37,7 @@ pub use inventory::{
 mod notifications;
 pub mod overlay;
 mod panels;
-mod perf;
+pub(crate) mod perf;
 pub mod performance_replay;
 mod process_menu;
 mod process_sort;
@@ -55,6 +55,7 @@ mod system_copy;
 mod users;
 mod viewmodel;
 mod warmup;
+mod window_capture;
 
 use alert_events::EventCenterState;
 pub use alert_events::{
@@ -68,7 +69,7 @@ pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
 pub use columns::{ColumnPickerAction, ColumnToggleView};
 pub use hardware_view::HardwareView;
 use overlay::OverlayInfo;
-pub use perf::{GpuEngineRowsAction, PerfDetailView};
+pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
 use perf::smart::SmartInspectTarget;
 pub use perf::smart::{
@@ -237,6 +238,8 @@ pub struct ViewModel {
     pub status: SessionStatus,
     warmup: Option<warmup::Phase>,
     pub error: Option<String>,
+    /// Shared shell feedback line (window capture, persistence, source notices).
+    pub feedback_line: String,
     pub page: PageKind,
     pub rows: Vec<ProcRow>,
     pub process_page: ProcessPage,
@@ -541,6 +544,7 @@ pub struct Session {
     startup_boot_baseline: Option<BootTimeline>,
     service_log_copy_feedback: Option<ServiceLogCopyFeedback>,
     service_details_opening: u64,
+    window_capture: window_capture::NshWindowCaptureRuntime,
     system_section: SystemPageSection,
     dashboard_window: SystemHistoryWindow,
     dashboard_first_metric: usize,
@@ -609,6 +613,7 @@ impl Session {
             startup_boot_baseline: None,
             service_log_copy_feedback: None,
             service_details_opening: 0,
+            window_capture: window_capture::NshWindowCaptureRuntime::default(),
             system_section: SystemPageSection::Dashboard,
             dashboard_window: SystemHistoryWindow::FifteenMinutes,
             dashboard_first_metric: 0,
@@ -631,7 +636,7 @@ impl Session {
     fn advance_process_receipt_tick(&mut self, now: Instant) {
         let elapsed = now.saturating_duration_since(self.feedback_tick);
         self.feedback_tick = now;
-        if self.shell.process_control_notice().is_some() {
+        if self.shell.feedback_notice().is_some() {
             self.shell.advance_feedback_time(elapsed);
         }
     }
@@ -660,6 +665,7 @@ impl Session {
             });
         }
         self.drain_snapshot_export();
+        self.drain_window_capture_completions();
         self.drain_history_io();
         self.drain_config();
         let Some(platform) = self.platform.as_mut() else {

@@ -69,7 +69,6 @@ existing ADRs: cross-references and history depend on stable numbers.
 | [062](062-backdrop-sampled-optical-glass.md) | Backdrop-sampled optical glass is capability-gated | Optical glass requires real backdrop sampling plus blur/refraction/dispersion/specular/grain; renderer reports are explicit, fallbacks are typed, and vendor/fork/patch workarounds are forbidden. | UI, Frontend |
 | [063](063-public-resource-single-authority.md) | Public UI resources have one authority and no frontend fork | Copy/language, theme tokens and icon semantics each have one owner; frontends bind, never fork, and mechanical gates reject a second dictionary or new hard-coded copy while ratcheting the legacy census down. | Layering, UI, Frontend |
 | [064](064-presentation-resolution-layer.md) | Presentation resolution layer | Layout vocabulary/folds, control roles and hit targets, motion roles/curves and the cross-shape parity grid are shared; each frontend writes one resolver binding and registers deliberate differences. | UI, Frontend, Layering |
-| [065](065-nsh-frontend-gpui-host.md) | NSH desktop and terminal hosts | Independent GPUI Fast and terminal products share one NSH session owner. The existing release matrix stays in place until acceptance. | UI, Frontend, Layering |
 
 ## Decision chains
 
@@ -113,9 +112,12 @@ existing ADRs: cross-references and history depend on stable numbers.
   measurement and motion: the roles/folds/verdicts are shared, the numbers
   stay in `taskmanager-theme`, and every deliberate per-shape difference is a
   registered, gate-checked row rather than a parity comment.
-- ADR-065 introduces NSH with GPUI Fast and character-cell hosts, retains
-  the shipped GPUI product until acceptance and records the desktop
-  host's X11-linkage deviation.
+- ADR-065 adds NSH as the fifth frontend and Tier-1 successor with GPUI
+  (gpui-fast) as its host, freezes the gpui-pre product pending the parity
+  hard cutover, and records the gpui-fast X11-linkage deviation.
+- ADR-066 executes the hard cutover: NSH (GPUI host only) and TUI are the
+  only product surfaces; Iced, Bevy, and the GPUI product are deleted, and
+  v0.6.1 is their final release.
 
 ## Find by topic
 
@@ -127,9 +129,9 @@ existing ADRs: cross-references and history depend on stable numbers.
 | History & refresh | 014, 036 |
 | Privilege & escalation | 023, 035, 048 |
 | Audited unsafe boundaries | 022, 024, 025, 031, 056 |
-| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065 |
+| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065, 066 |
 | Accessibility & semantic output | 054 |
 | Build & dependency policy | 056, 057, 058, 060 |
 | Runtime scheduling | 008, 033 |
 | Storage & persistence | 010, 036 |
-| Release & packaging | 006, 028, 029, 044, 045, 051, 065 |
+| Release & packaging | 006, 028, 029, 044, 045, 051, 065, 066 |

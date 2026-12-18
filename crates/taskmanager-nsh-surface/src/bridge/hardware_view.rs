@@ -128,11 +128,7 @@ pub(super) fn build_hardware_view(
                 units.format_quantity(bytes, QuantityFamily::Memory, false)
             });
         memory_rows.insert(0, (t("common.memory").to_owned(), installed));
-        push_group(
-            &mut section_groups,
-            t("system.section.memory"),
-            memory_rows,
-        );
+        push_group(&mut section_groups, t("system.section.memory"), memory_rows);
         push_group(
             &mut section_groups,
             t("system.memory_inventory"),

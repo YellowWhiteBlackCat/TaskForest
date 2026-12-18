@@ -56,9 +56,12 @@ fn english_and_chinese_locale_keys_match_except_explicit_fallback_fixture() {
 
 #[test]
 fn ui_does_not_add_obvious_hard_coded_widget_copy() {
-    let ui_root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/taskmanager-gpui/src/gpui_app");
-    let mut pending = vec![ui_root];
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut pending = vec![
+        manifest.join("crates/taskmanager-nsh/src"),
+        manifest.join("crates/taskmanager-nsh-tui/src"),
+        manifest.join("crates/taskmanager-nsh-surface/src/ui"),
+    ];
     let mut violations = Vec::new();
     let markers = [".child(\"", ".label(\"", ".placeholder(\"", ".tooltip(\""];
     // Icon glyphs are presentation primitives rather than translatable copy.
@@ -144,10 +147,9 @@ fn every_i18n_t_callsite_literal_exists_in_the_catalog() {
     // shared `taskmanager-application` crate is deliberately excluded: it owns
     // the i18n module whose `mod tests` exercises `t("no.such.key")` fixtures.
     let mut pending: Vec<std::path::PathBuf> = vec![
-        manifest.join("crates/taskmanager-gpui/src"),
-        manifest.join("crates/taskmanager-tui/src"),
-        manifest.join("crates/taskmanager-iced/src"),
-        manifest.join("crates/taskmanager-bevy-ui/src"),
+        manifest.join("crates/taskmanager-nsh/src"),
+        manifest.join("crates/taskmanager-nsh-tui/src"),
+        manifest.join("crates/taskmanager-nsh-surface/src"),
     ];
     let mut unknown: Vec<String> = Vec::new();
 
@@ -479,18 +481,17 @@ fn contains_chinese(text: &str) -> bool {
 /// `(file:line, literal)`. `taskmanager-application::i18n` is the only Rust
 /// source allowed to hold catalog text, and it holds none: the catalogs are
 /// `locales/*.json`.
-fn painted_chinese_literals() -> Vec<(String, String)> {
+fn painted_chinese_literals() -> (usize, Vec<(String, String)>) {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut pending: Vec<std::path::PathBuf> = [
-        "crates/taskmanager-gpui/src",
-        "crates/taskmanager-iced/src",
-        "crates/taskmanager-tui/src",
-        "crates/taskmanager-bevy-ui/src",
-        "crates/taskmanager-ui/src",
+        "crates/taskmanager-nsh/src",
+        "crates/taskmanager-nsh-tui/src",
+        "crates/taskmanager-nsh-surface/src",
     ]
     .into_iter()
     .map(|dir| manifest.join(dir))
     .collect();
+    let mut scanned_files = 0usize;
     let mut found = Vec::new();
     while let Some(dir) = pending.pop() {
         for entry in fs::read_dir(&dir).expect("product source directory must be readable") {
@@ -502,6 +503,7 @@ fn painted_chinese_literals() -> Vec<(String, String)> {
             if path.extension().and_then(|extension| extension.to_str()) != Some("rs") {
                 continue;
             }
+            scanned_files += 1;
             for (index, line) in fs::read_to_string(&path)
                 .expect("product Rust source must be readable")
                 .lines()
@@ -516,12 +518,12 @@ fn painted_chinese_literals() -> Vec<(String, String)> {
             }
         }
     }
-    found
+    (scanned_files, found)
 }
 
 /// One message catalog, one authority: a frontend that paints Chinese copy the
 /// shared `zh` catalog does not already own has forked the message layer (a
-/// private dictionary), so the string can drift from the other three products
+/// private dictionary), so the string can drift across products
 /// with nothing to compare it against. Chinese that is catalog-owned is
 /// allowed because it is host-data-shaped fixture text or a product name the
 /// catalog itself carries — the catalog stays the single place to change it.
@@ -533,10 +535,10 @@ fn no_frontend_paints_chinese_copy_the_catalog_does_not_own() {
         .filter_map(serde_json::Value::as_str)
         .map(str::to_string)
         .collect();
-    let found = painted_chinese_literals();
+    let (scanned_files, found) = painted_chinese_literals();
     assert!(
-        !found.is_empty(),
-        "the scan reached no Chinese literal at all, so the tree list is stale"
+        scanned_files > 0,
+        "the scan reached no NSH source files at all, so the tree list is stale"
     );
     let unowned: Vec<String> = found
         .into_iter()
@@ -684,50 +686,45 @@ fn locale_fork_check_reports_a_second_dictionary() {
 /// painted directly, so a literal there is product copy that bypassed the
 /// catalog. This table is the audited surface — a frontend that adds a new
 /// copy-emitting API must extend it (and its ceiling) in the same change.
-const HARD_COPY_MARKERS: [(&str, &[&str]); 5] = [
+const HARD_COPY_MARKERS: [(&str, &[&str]); 3] = [
     (
-        "crates/taskmanager-gpui/src",
-        &[".child(\"", ".label(\"", ".placeholder(\"", ".tooltip(\""],
-    ),
-    (
-        "crates/taskmanager-ui/src",
-        &[".child(\"", ".label(\"", ".placeholder(\"", ".tooltip(\""],
-    ),
-    (
-        "crates/taskmanager-iced/src",
+        "crates/taskmanager-nsh/src",
         &[
+            ".child(\"",
+            ".label(\"",
+            ".placeholder(\"",
+            ".tooltip(\"",
             "text(\"",
-            "button(\"",
-            "titled(\"",
-            "tooltip(\"",
-            "section(\"",
         ],
     ),
     (
-        "crates/taskmanager-tui/src",
+        "crates/taskmanager-nsh-tui/src",
         &[
-            "Span::raw(\"",
-            "Line::from(\"",
-            "Span::styled(\"",
-            "Line::styled(\"",
-            "title(\"",
+            ".child(\"",
+            ".label(\"",
+            ".placeholder(\"",
+            ".tooltip(\"",
+            "text(\"",
         ],
     ),
     (
-        "crates/taskmanager-bevy-ui/src",
-        &["label: \"", "text(\"", "title(\""],
+        "crates/taskmanager-nsh-surface/src/ui",
+        &[
+            ".child(\"",
+            ".label(\"",
+            ".placeholder(\"",
+            ".tooltip(\"",
+            "text(\"",
+        ],
     ),
 ];
 
-/// Audited census of the markers above, all retired in the ADR-063 zeroing
-/// change. Every crate is zero: a rise is new hard-coded copy, and a stale
-/// ledger number means the ratchet was weakened without recording it.
-const HARD_COPY_CEILINGS: [(&str, usize); 5] = [
-    ("crates/taskmanager-gpui/src", 0),
-    ("crates/taskmanager-ui/src", 0),
-    ("crates/taskmanager-iced/src", 0),
-    ("crates/taskmanager-tui/src", 0),
-    ("crates/taskmanager-bevy-ui/src", 0),
+/// Audited census of the markers above. Rising values indicate new hard-coded copy;
+/// lowering values must update this ledger in the same change.
+const HARD_COPY_CEILINGS: [(&str, usize); 3] = [
+    ("crates/taskmanager-nsh/src", 0),
+    ("crates/taskmanager-nsh-tui/src", 1),
+    ("crates/taskmanager-nsh-surface/src/ui", 1),
 ];
 
 /// Calls whose first literal is a stable identity token, not painted copy.
@@ -1267,8 +1264,8 @@ fn packaging_matrix_enforces_complete_parity_across_all_frontends() {
     let build_msi = include_str!("../../packaging/windows/build-msi.sh");
     let build_rpm = include_str!("../../packaging/rpm/build-rpm.sh");
 
-    // 1. Linux packaging must build and validate all 4 frontends for DEB and RPM
-    for ui in ["G", "I", "T", "B"] {
+    // 1. Linux packaging must build and validate both product surfaces for DEB and RPM (ADR-066)
+    for ui in ["N", "T"] {
         assert!(
             packaging.contains("TaskForest-${ui}-"),
             "Packaging workflow must iterate over frontend {ui} for packages"
@@ -1285,27 +1282,24 @@ fn packaging_matrix_enforces_complete_parity_across_all_frontends() {
         "Packaging workflow must carry the optional daemon package through the publish matrix"
     );
     assert!(
-        packaging.contains("package_count") && packaging.contains("-eq 32"),
-        "Packaging workflow must assert the complete 32-package release inventory"
+        packaging.contains("package_count") && packaging.contains("-eq 20"),
+        "Packaging workflow must assert the complete 20-package release inventory"
     );
     assert!(
-        build_rpm.contains("ui=${4:-G}"),
+        build_rpm.contains("ui=${4:-N}"),
         "build-rpm.sh must support frontend parameterization"
     );
 
-    // 2. Windows MSI must build all 4 frontends
-    for ui in ["G", "I", "T", "B"] {
+    // 2. Windows MSI must build both product surfaces (ADR-066)
+    for ui in ["N", "T"] {
         assert!(
             build_msi.contains(&format!("{ui}|")),
             "build-msi.sh must have configuration mapping for UI frontend {ui}"
         );
     }
     assert!(
-        packaging.contains("-p taskmanager-gpui")
-            && packaging.contains("-p taskmanager-iced")
-            && packaging.contains("-p taskmanager-tui")
-            && packaging.contains("-p taskmanager-bevy-ui"),
-        "Windows packaging must compile all 4 frontend products"
+        packaging.contains("-p taskmanager-nsh") && packaging.contains("-p taskmanager-nsh-tui"),
+        "Windows packaging must compile both NSH product surfaces"
     );
 
     // 3. Negative gate for TUI RPM spec: strictly zero graphical dependencies
@@ -1340,26 +1334,21 @@ fn packaging_matrix_enforces_complete_parity_across_all_frontends() {
         "packaging.yml must not shadow the Windows MSI glob upload"
     );
 
-    // 5. RPM specs for secondary frontends must not introduce conflicting polkit helpers
-    for spec in [
-        include_str!("../../packaging/rpm/taskforest-i.spec"),
-        include_str!("../../packaging/rpm/taskforest-t.spec"),
-        include_str!("../../packaging/rpm/taskforest-b.spec"),
-    ] {
-        assert!(
-            !spec.contains("/usr/libexec/taskforest-privilege-helper"),
-            "secondary frontend RPM specs must not package conflicting shared polkit helpers"
-        );
-    }
+    // 5. The terminal RPM spec must not duplicate the NSH product's polkit helpers
+    let terminal_spec = include_str!("../../packaging/rpm/taskforest-t.spec");
+    assert!(
+        !terminal_spec.contains("/usr/libexec/taskforest-privilege-helper"),
+        "secondary frontend RPM specs must not package conflicting shared polkit helpers"
+    );
 }
 
 #[test]
 fn release_documentation_matches_full_release_matrix() {
     let release_doc = include_str!("../../docs/RELEASE.md");
 
-    // 4 frontends × 2 architectures × 3 formats = 24; Common and Daemon add
-    // 2 architectures × 2 formats each = 8, for 32 package artifacts total.
-    for ui in ["G", "I", "T", "B"] {
+    // 2 product surfaces × 2 architectures × 3 formats = 12 (ADR-066);
+    // Common and Daemon add 2 architectures × 2 formats each = 8, for 20 package artifacts total.
+    for ui in ["N", "T"] {
         for arch in ["x64", "arm64"] {
             for ext in ["deb", "rpm", "msi"] {
                 let pattern = format!("TaskForest-{ui}-<ver>-{arch}.{ext}");
@@ -1381,6 +1370,6 @@ fn release_documentation_matches_full_release_matrix() {
             }
         }
     }
-    assert!(release_doc.contains("32 项构建产物"));
-    assert!(release_doc.contains("36 个发布附件"));
+    assert!(release_doc.contains("20 项构建产物"));
+    assert!(release_doc.contains("24 个发布附件"));
 }

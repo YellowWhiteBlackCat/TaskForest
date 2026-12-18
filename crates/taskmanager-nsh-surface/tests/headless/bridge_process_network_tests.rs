@@ -15,9 +15,8 @@ use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::identity::ProviderId;
 use taskmanager_application::{
     AppAction, AppPage, NetworkEscalationState, PlatformClient, PlatformEvent, PlatformFacets,
-    PlatformHandle, ProcessDetailsSection, ProcessEvent, ProcessFacets,
-    ProcessInsightFacet, ProcessNetworkEscalationRequest, ProcessInsightFacetState,
-    ProcessInsightUnavailable,
+    PlatformHandle, ProcessDetailsSection, ProcessEvent, ProcessFacets, ProcessInsightFacet,
+    ProcessInsightFacetState, ProcessInsightUnavailable, ProcessNetworkEscalationRequest,
 };
 use taskmanager_shell::fixture::process_insights::{
     process_insights_projection_from_snapshot, process_insights_snapshot,
@@ -43,11 +42,11 @@ struct RecordingPort(Mutex<Vec<RequestEnvelope<ProcessNetworkEscalationRequest>>
 impl RequestPort for RecordingPort {
     type Request = ProcessNetworkEscalationRequest;
 
-    fn try_submit(
-        &self,
-        request: RequestEnvelope<Self::Request>,
-    ) -> Result<(), SubmissionError> {
-        self.0.lock().expect("recording network request").push(request);
+    fn try_submit(&self, request: RequestEnvelope<Self::Request>) -> Result<(), SubmissionError> {
+        self.0
+            .lock()
+            .expect("recording network request")
+            .push(request);
         Ok(())
     }
 }
@@ -83,9 +82,8 @@ impl Harness {
         let platform = PlatformClient::new(PlatformHandle::new(
             Arc::new(Catalog(catalog)),
             events.clone(),
-            PlatformFacets::default().with_process(
-                ProcessFacets::default().with_network_escalation(port.clone()),
-            ),
+            PlatformFacets::default()
+                .with_process(ProcessFacets::default().with_network_escalation(port.clone())),
         ));
         let mut session = Session::with_defaults(demo_app(), Some(platform), false, None);
         session.act(AppAction::SelectPage(AppPage::Applications));
@@ -166,8 +164,9 @@ fn open_network_denied(harness: &mut Harness) -> PropertiesLease {
         .process_properties_target()
         .expect("frozen target")
         .clone();
-    let mut projection = process_insights_projection_from_snapshot(target, process_insights_snapshot())
-        .expect("fixture projection");
+    let mut projection =
+        process_insights_projection_from_snapshot(target, process_insights_snapshot())
+            .expect("fixture projection");
     projection.network = ProcessInsightFacetState::Unavailable(
         ProcessInsightUnavailable::Provider(FailureKind::RequiresEscalation),
     );
@@ -265,9 +264,11 @@ fn unsupported_or_unregistered_owner_never_offers_network_authorization() {
             .expect("network properties");
         assert_eq!(properties.network_escalation_status(), None);
         assert_eq!(properties.network_escalation_action(), None);
-        assert!(!harness
-            .session
-            .apply_process_properties(lease, PropertiesAction::AuthorizeNetwork));
+        assert!(
+            !harness
+                .session
+                .apply_process_properties(lease, PropertiesAction::AuthorizeNetwork)
+        );
         assert!(harness.request_ids().is_empty());
     }
 }
@@ -294,21 +295,27 @@ fn failed_owner_request_is_visible_and_old_leases_cannot_retry_after_reopen() {
         harness.session.shell.network_escalation_state(),
         NetworkEscalationState::Failed(_)
     ));
-    assert!(harness
-        .session
-        .view_model()
-        .properties
-        .expect("failed properties")
-        .network_escalation_action()
-        .is_some());
+    assert!(
+        harness
+            .session
+            .view_model()
+            .properties
+            .expect("failed properties")
+            .network_escalation_action()
+            .is_some()
+    );
 
-    assert!(harness
-        .session
-        .apply_process_properties(old, PropertiesAction::Close));
+    assert!(
+        harness
+            .session
+            .apply_process_properties(old, PropertiesAction::Close)
+    );
     let current = open_network_denied(&mut harness);
     assert_ne!(old, current);
-    assert!(!harness
-        .session
-        .apply_process_properties(old, PropertiesAction::AuthorizeNetwork));
+    assert!(
+        !harness
+            .session
+            .apply_process_properties(old, PropertiesAction::AuthorizeNetwork)
+    );
     assert_eq!(harness.request_ids().len(), 1);
 }

@@ -18,7 +18,7 @@ privileges into desktop UI toolkits and drops all metrics the moment a window is
 ## Decision
 
 1. **Dual-Mode Engine (Daemon Mode with Standalone Fallback)**:
-   - Frontends (`taskforest-g`, `taskforest-i`, `taskmanager-tui`, `taskforest-b`) consume
+   - Frontends (`taskforest-n`, `taskforest-nt`) consume
      a unified `AppHostMode` connector.
    - On startup, the frontend probes the local platform IPC channel (Unix Domain Socket on
      Linux/macOS, Named Pipe on Windows).

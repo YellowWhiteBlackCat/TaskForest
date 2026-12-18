@@ -7,6 +7,7 @@ use crate::theme_binding::AppearanceBinding;
 
 use taskforest_core::core::alerts::Alert;
 use taskforest_core::core::appearance::DesktopAppearance;
+use taskforest_core::core::config::DeviceVisibilityPreferences;
 use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::units::UnitPreferences;
@@ -236,6 +237,7 @@ pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
 /// The failed-session view model (typed absence everywhere).
 pub(super) fn failed_view_model(error: String) -> super::ViewModel {
     let defaults = taskforest_core::config::Config::default();
+    let visibility = DeviceVisibilityPreferences::from_config(&defaults);
     let columns = visible_columns(&defaults, None, None, None);
     let table_width = table_width(&columns);
     super::ViewModel {
@@ -243,6 +245,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         status: super::SessionStatus::Failed,
         warmup: None,
         error: Some(error),
+        feedback_line: String::new(),
         page: super::PageKind::Applications,
         rows: Vec::new(),
         process_page: Default::default(),
@@ -303,11 +306,11 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         column_toggles: None,
         table_width,
         gray_zero_values: defaults.gray_zero_values,
-        show_cpu: defaults.show_cpu,
-        show_memory: defaults.show_memory,
-        show_disks: defaults.show_disks,
-        show_network: defaults.show_network,
-        show_gpus: defaults.show_gpus,
+        show_cpu: visibility.cpu,
+        show_memory: visibility.memory,
+        show_disks: visibility.disks,
+        show_network: visibility.network,
+        show_gpus: visibility.gpus,
         sidebar_devices: Vec::new(),
         sidebar_width: defaults.sidebar_width,
         selected_device: None,

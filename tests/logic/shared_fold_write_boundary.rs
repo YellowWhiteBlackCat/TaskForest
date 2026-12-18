@@ -51,14 +51,13 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const FRONTEND_SCAN_ROOTS: [&str; 4] = [
-    "crates/taskmanager-gpui/src",
-    "crates/taskmanager-iced/src",
-    "crates/taskmanager-tui/src",
-    "crates/taskmanager-bevy-ui/src",
+const FRONTEND_SCAN_ROOTS: [&str; 3] = [
+    "crates/taskmanager-nsh/src",
+    "crates/taskmanager-nsh-tui/src",
+    "crates/taskmanager-nsh-surface/src",
 ];
 
-const TUI_SCAN_ROOT: &str = "crates/taskmanager-tui/src";
+const TUI_SCAN_ROOT: &str = "crates/taskmanager-nsh-tui/src";
 const SHELL_PRESENTATION: &str = "crates/taskmanager-shell/src/presentation.rs";
 const CORE_SAVED_VIEW_TRANSFER: &str =
     "crates/taskforest-core/src/core/config/saved_view_transfer.rs";

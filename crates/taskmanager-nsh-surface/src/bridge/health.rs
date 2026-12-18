@@ -11,8 +11,8 @@ use taskforest_core::core::smart::{SmartSelfTestKind, SmartSelfTestPhase};
 use taskforest_core::core::storage_health::{FilesystemHealth, FilesystemHealthStatus};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
-use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_application::SmartObservationProjection;
+use taskmanager_application::i18n::{more_rows_label, t};
 use taskmanager_shell::presentation::container_quota::{container_quota_view, quota_readout};
 use taskmanager_shell::presentation::{
     device_status_i18n_key, filesystem_backing_label, missing_value, use_bottleneck_summary,
@@ -233,7 +233,11 @@ fn smart_self_test_group(
             && observation.device_generation == disk.device_generation
     });
     let choices = [
-        (SmartSelfTestKind::Short, "health-short-test", "health.short_test"),
+        (
+            SmartSelfTestKind::Short,
+            "health-short-test",
+            "health.short_test",
+        ),
         (
             SmartSelfTestKind::Extended,
             "health-extended-test",

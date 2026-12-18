@@ -6,7 +6,7 @@ Toolkit-neutral UI contracts: pages, descriptors, commands, focus targets,
 semantic snapshots, icon identities, user-facing message keys, the
 cross-frontend keybinding coverage matrix, the CORE-04 product-intent matrix,
 and the component/surface capability parity registry (CORE-08:
-`taskmanager-ui` is the reference shape - GPUI-05; every deliberate frontend
+`taskmanager-nsh` is the reference shape; every deliberate surface
 difference is a reasoned, gate-checked registry entry, never prose parity
 claims), and the `presentation` layer (ADR-064): the one layout vocabulary
 and budget fold, the per-shape threshold registry, the control-role
@@ -19,7 +19,7 @@ the first-class divergence quality baselines under "求同存异" standards gove
 ## Boundary
 
 The crate has no renderer, OS API, provider, window object or business I/O. It
-expresses intent and semantics that GPUI, Iced, TUI, and Bevy adapt independently.
+expresses intent and semantics that NSH and TUI adapt independently.
 Process semantic rows retain core-owned `ScalarObservation` and
 `AggregateMetric` values so availability, failure reasons, retained values,
 and aggregate coverage survive the shared projection.
@@ -41,8 +41,8 @@ cross-frontend command parity, and explicit functional surface decisions.
 Component capability registration is likewise exhaustive: every capability
 defines an explicit, toolkit-neutral semantic specification (`CapabilitySemanticSpec`)
 covering user-facing behavior, keyboard/pointer semantics, and invariant expectations;
-`ColumnDragResize` is a component-level contract whose GPUI reference is
-`taskmanager-ui/src/data/table/resize.rs`; page identity and persistence stay
+`ColumnDragResize` is a component-level contract whose NSH reference is
+`taskmanager-nsh/src/root/sort_header.rs`; page identity and persistence stay
 outside this crate. Registry and coverage detail lives in
 [`docs/CAPABILITY_REGISTRY.md`](docs/CAPABILITY_REGISTRY.md).
 
@@ -63,7 +63,6 @@ src/feature_coverage/            delivery semantic specs, per-feature platform
                                  and the 225-slot blueprint disposition census
                                  with its bidirectional slot gate (ADR-059)
 src/accessibility/               neutral accessibility model and snapshots
-src/conformance.rs               conformance suite contracts and test helpers
 src/presentation.rs              ADR-064: vocabulary → thresholds → budget →
                                  card_flow → card_width → control_ink →
                                  dashboard → parity; sizes/motion/resolution/

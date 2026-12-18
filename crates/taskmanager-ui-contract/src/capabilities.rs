@@ -10,38 +10,32 @@
 //! ([`CapabilitySupport::Divergent`] / [`CapabilitySupport::Unsupported`]);
 //! comments claiming parity do not count.
 //!
-//! ## The reference shape (GPUI-05)
+//! ## The reference shape (ADR-066)
 //!
-//! `taskmanager-ui` - the GPUI component layer built directly on gpui
-//! (gpui 0.2.2 ships none of these components; they are hand-built there) -
-//! is the SEMANTIC REFERENCE SOURCE for the parallel component layers
-//! (Iced, TUI, Bevy). Each capability names its reference component through
-//! [`ComponentCapability::reference_path`], and only the GPUI shape may
-//! declare [`CapabilitySupport::Reference`]. A parallel frontend that
-//! ports the semantics declares [`CapabilitySupport::Ported`]; a frontend
-//! that must diverge declares [`CapabilitySupport::Divergent`] with the
-//! driver. When porting work uncovers a gap or a bug in the reference, the
-//! resolution is a write-back: fix `taskmanager-ui` (and this contract if
-//! the vocabulary itself is wrong) FIRST, then port the fix - a silent
-//! per-frontend fork of a reference semantic is exactly what this registry
-//! exists to make impossible. Because the GPUI declaration must cover every
-//! capability with `Reference`/`Native`, the vocabulary can only grow when
-//! the reference layer grows.
+//! `taskmanager-nsh` owns the SEMANTIC REFERENCE for the two product surfaces.
+//! Each capability names its NSH reference component through
+//! [`ComponentCapability::reference_path`], and only NSH may declare
+//! [`CapabilitySupport::Reference`]. TUI declares
+//! [`CapabilitySupport::Ported`] when it carries the semantics, or
+//! [`CapabilitySupport::Divergent`] / [`CapabilitySupport::Unsupported`] with
+//! a driver when the terminal surface differs. When porting work uncovers a
+//! gap in the reference, fix NSH (and this contract if the vocabulary itself
+//! is wrong) first, then port the fix - a silent TUI fork of a reference
+//! semantic is exactly what this registry exists to prevent.
 //!
-//! ## "求同存异" Governance: The Four-Frontend Parity Model
+//! ## "求同存异" Governance: The Two-Surface Model
 //!
 //! TaskForest enforces a strict "求同存异" (seek common ground while
-//! preserving differences) governance model across its four frontends:
+//! preserving differences) governance model across NSH and TUI:
 //!
-//! - Common ground ("求同"): Every frontend consumes the same typed domain
+//! - Common ground ("求同"): both surfaces consume the same typed domain
 //!   facts from `core`, the same user commands ([`crate::command::descriptor`]),
 //!   the same keybinding matrix ([`crate::keybindings`]), the same typed column
 //!   contract ([`crate::columns::PROCESS_COLUMNS`]), and the same product
 //!   intents ([`crate::functional::ProductIntent`]).
-//! - Preserved differences ("存异"): Each frontend is an independent, first-class
-//!   product shape with its own native toolkit paradigms. Toolkit-native
-//!   divergences are intentional design assets that leverage platform strengths,
-//!   never secondary compromises or incomplete ports.
+//! - Preserved differences ("存异"): NSH is the desktop reference surface;
+//!   TUI is the terminal surface. A terminal divergence is intentional only
+//!   when it is typed, reasoned, and gate-checked - never a silent omission.
 //!
 //! ## Accepted Difference and Divergence Quality Baselines
 //!
@@ -49,12 +43,12 @@
 //! [`CapabilitySupport::Native`], or [`CapabilitySupport::Unsupported`], that
 //! decision must be backed by a well-defined quality baseline:
 //!
-//! 1. **GPUI (TaskForest-G, reference shape)**:
-//!    GPU-accelerated retained canvas with rem-scaled relative layout budgets
-//!    ([`taskmanager_theme::UiSize`]), full floating modal/context-menu/toast
-//!    stacks, live pointer-drag column resizing, and multi-pane hardware
-//!    telemetry.
-//! 2. **TUI (TaskForest-T, character grid and keyboard-first asset)**:
+//! 1. **NSH (TaskForest-N, reference desktop surface)**:
+//!    GPUI-hosted window with rem-scaled relative layout budgets
+//!    ([`taskmanager_theme::UiSize`]), floating modal/context-menu/toast
+//!    surfaces, pointer-drag column resizing, and multi-pane hardware
+//!    telemetry. GPUI is the host, not a product surface.
+//! 2. **TUI (TaskForest-T, character grid and keyboard-first surface)**:
 //!    Discrete character cell grid with zero dynamic memory allocations in the
 //!    hot render loop (~18MB resident footprint).
 //!    - *Braille Sparkline*: Uses Unicode Braille patterns (U+2800..U+28FF, 2x4 = 8-dot
@@ -67,27 +61,6 @@
 //!      priority.
 //!    - *Honest scalar availability*: Unavailable metrics render placeholder dashes,
 //!      never fabricated zeros.
-//! 3. **Iced (TaskForest-I, pure functional Elm architecture asset)**:
-//!    Strict The Elm Architecture (TEA) `Model -> Update -> View` with immutable
-//!    state transitions and async task isolation.
-//!    - *Pure functional virtual list*: `VirtualWindow` with `lazy` caching
-//!      materializes only visible rows into immutable widget trees without
-//!      imperative leaks.
-//!    - *Single-row compact ribbons*: View presets and toolbar actions collapse into
-//!      a 32px horizontal glide rail, preserving at least 7-9 rows of table data
-//!      in compact 720x480 viewports.
-//!    - *Footer activity line*: Operation feedback routes to the window footer,
-//!      maintaining a calm, uncrowded interface.
-//! 4. **Bevy UI (TaskForest-B, pure data-driven ECS asset)**:
-//!    Bevy 0.20 entity-component-system graph with 100% `bsn!` declarative
-//!    scene composition.
-//!    - *Pure declarative scene tree*: UI nodes are reactive entities governed by
-//!      components and observer systems (`commands.trigger(...)`).
-//!    - *Picking transparency*: Child text and icon entities inside buttons carry
-//!      `Pickable::IGNORE`, ensuring reliable pointer event dispatch to parent buttons.
-//!    - *Responsive flex slot distribution*: Column layouts adapt via declarative
-//!      flex slots rather than pointer-drag handles, guaranteeing scene stability.
-//!    - *Dedicated status bar*: Feedback is channeled through an engine status entity.
 //!
 //! ## Honesty boundary
 //!
@@ -111,8 +84,8 @@
 //! ## Delivered-surface vocabulary (intentionally asymmetric)
 //!
 //! This registry is the DELIVERED-SURFACE vocabulary. A capability is admitted
-//! only because at least one shape really ships it, and the reference shape
-//! (GPUI, whose `taskmanager-ui` layer owns the semantics) must own every
+//! only because at least one surface really ships it, and the reference shape
+//! (NSH, whose product layer owns the semantics) must own every
 //! entry. The gate therefore rejects a reference shape that declares
 //! [`CapabilitySupport::Ported`], `Divergent`, or `Unsupported`
 //! ([`CapabilityFindingKind::ReferenceShapeCannotDefer`]): the reference layer
@@ -120,7 +93,7 @@
 //!
 //! ## Semantic contract vs mounted component
 //!
-//! `taskmanager-ui` owns the SEMANTICS of every entry, but for some
+//! `taskmanager-nsh` owns the SEMANTICS of every entry, but for some
 //! capabilities it owns only a semantic CONTRACT: the capability's
 //! `reference_path` names the module whose behavior defines the result, yet no
 //! shape mounts that component. [`ComponentCapability::is_semantic_contract`]
@@ -134,7 +107,7 @@
 //! instead of treating the existence of a reference file as delivery proof.
 //!
 //! The audited semantic-contract set is exactly `SearchInput`, `Checkbox`,
-//! `Tree`, and `VirtualList`: each names a `taskmanager-ui` module that owns the
+//! `Tree`, and `VirtualList`: each names a `taskmanager-nsh` module that owns the
 //! contract, but no production path mounts that component — the reference shape
 //! composes the semantics locally. Every other capability keeps
 //! [`CapabilitySupport::Reference`] because an audited production path mounts
@@ -159,18 +132,18 @@
 use crate::keybindings::FrontendShape;
 
 impl FrontendShape {
-    /// The shape whose component layer (`taskmanager-ui`) is the semantic
-    /// reference for every capability (GPUI-05): only this shape may
+    /// The shape whose component layer (`taskmanager-nsh`) is the semantic
+    /// reference for every capability (ADR-066): only this shape may
     /// declare [`CapabilitySupport::Reference`].
     #[must_use]
     pub const fn is_capability_reference_shape(self) -> bool {
-        matches!(self, Self::Gpui)
+        matches!(self, Self::Nsh)
     }
 }
 
 /// Explicit, toolkit-neutral semantic specification for a component capability.
 ///
-/// Rather than merely pointing to a GPUI reference source path, this contract
+/// Rather than merely pointing to an NSH reference source path, this contract
 /// defines the required user-facing behavior, keyboard/pointer semantics, and
 /// invariant expectations that every frontend implementation or accepted
 /// divergence must satisfy.
@@ -282,7 +255,7 @@ pub enum ComponentCapability {
     /// This capability is a SEMANTIC CONTRACT, not a mounted reference
     /// component ([`Self::is_semantic_contract`]): the reference layer owns the
     /// search semantics, but each shape delivers them through its own
-    /// composition (GPUI's `list_view::search_box_sized`), so the reference
+    /// composition (NSH's `root` search bar), so the reference
     /// shape declares [`CapabilitySupport::Ported`] rather than a mounted
     /// [`CapabilitySupport::Reference`].
     ///
@@ -303,7 +276,7 @@ pub enum ComponentCapability {
     /// - **Interaction semantics**: Pointer drag selects character ranges;
     ///   double-click selects words; triple-click selects the whole readout;
     ///   Ctrl/Cmd+C copies the selection to the system clipboard. The focused
-    ///   GPUI reference also binds Ctrl/Cmd+A to select the whole readout.
+    ///   NSH reference also binds Ctrl/Cmd+A to select the whole readout.
     /// - **Invariant expectations**: At most one active text selection per window;
     ///   read-only text is never mutable; table row selection and column resize
     ///   take arbitration precedence over cell text dragging.
@@ -524,9 +497,9 @@ impl ComponentCapability {
         }
     }
 
-    /// The `taskmanager-ui` source path (relative to `crates/taskmanager-ui/
+    /// The `taskmanager-nsh` source path (relative to `crates/taskmanager-nsh/
     /// src/`) of the component that owns this capability's reference
-    /// semantics (GPUI-05). A root-level existence gate keeps the pairing
+    /// semantics (ADR-066). A root-level existence gate keeps the pairing
     /// real: renaming or removing the reference component breaks the gate
     /// instead of silently orphaning the parallel frontends' declarations.
     /// For a capability registered as [`Self::is_semantic_contract`] this names
@@ -534,41 +507,41 @@ impl ComponentCapability {
     #[must_use]
     pub const fn reference_path(self) -> &'static str {
         match self {
-            Self::ModalOverlay => "overlays/dialog.rs",
-            Self::ContextMenu => "overlays/context_menu.rs",
-            Self::DropdownMenu => "overlays/dropdown_menu.rs",
-            Self::Tooltip => "primitives/tooltip.rs",
-            Self::Toast => "overlays/toast.rs",
-            Self::TextInput => "inputs/text_input.rs",
-            Self::SearchInput => "inputs/search_input.rs",
-            Self::TextSelection => "primitives/selectable_text.rs",
-            Self::Switch => "inputs/switch.rs",
-            Self::Slider => "inputs/slider.rs",
-            Self::Checkbox => "inputs/checkbox.rs",
-            Self::Select => "inputs/select.rs",
-            Self::SegmentedControl => "primitives/segmented.rs",
-            Self::Table => "data/table.rs",
-            Self::ColumnDragResize => "data/table/resize.rs",
-            Self::VirtualList => "data/virtual_list.rs",
-            Self::Tree => "data/tree.rs",
-            Self::Scrollbar => "primitives/scrollbar.rs",
+            Self::ModalOverlay => "root/bars.rs",
+            Self::ContextMenu => "root/bars/proc_menu.rs",
+            Self::DropdownMenu => "root/bars.rs",
+            Self::Tooltip => "root/bars.rs",
+            Self::Toast => "root/bars.rs",
+            Self::TextInput => "root.rs",
+            Self::SearchInput => "root.rs",
+            Self::TextSelection => "root/page_text.rs",
+            Self::Switch => "root/settings_bar.rs",
+            Self::Slider => "root/sidebar.rs",
+            Self::Checkbox => "root/settings_bar.rs",
+            Self::Select => "root/settings_bar.rs",
+            Self::SegmentedControl => "root.rs",
+            Self::Table => "root/table.rs",
+            Self::ColumnDragResize => "root/sort_header.rs",
+            Self::VirtualList => "root/rows.rs",
+            Self::Tree => "root.rs",
+            Self::Scrollbar => "root/table.rs",
             // Focus-visible is ring composition, not the modal focus policy.
             // `palette.ring` (owned by `taskmanager-theme`) already encodes the
             // keyboard/pointer modality decision in its alpha; each interactive
             // component composes it inline in its `.focus` hook over the
             // `theme_binding::hsla` conversion. `primitives/button.rs` is the
             // canonical control and idiom. The modality signal itself is
-            // frontend-owned (GPUI: `gpui_app/root/input_modality.rs`); the
+            // frontend-owned (NSH: `root.rs` input-modality state); the
             // app-layer ring adapter is `gpui_app/elements/visual.rs`
             // (`focus_ring`). `focus.rs` owns the modal trap/restore chain
             // instead — that is ModalOverlay's invariant, not this capability's.
-            Self::FocusVisible => "primitives/button.rs",
+            Self::FocusVisible => "root.rs",
         }
     }
 
     /// Whether the reference layer owns only this capability's SEMANTICS
     /// rather than a mounted component. The audited set is `SearchInput`,
-    /// `Checkbox`, `Tree`, and `VirtualList`: for each, a `taskmanager-ui`
+    /// `Checkbox`, `Tree`, and `VirtualList`: for each, a `taskmanager-nsh`
     /// module defines the contract, yet no production path mounts that
     /// component, so the reference shape reaches the same result through
     /// frontend-local composition and cannot claim a mounted reference
@@ -638,7 +611,7 @@ impl ComponentCapability {
             Self::TextSelection => CapabilitySemanticSpec {
                 capability: self,
                 user_facing_behavior: "Continuous text selection highlighting across read-only data, detail labels, or log streams enabling clipboard export",
-                keyboard_pointer_semantics: "Pointer drag selects character ranges; double-click selects words; triple-click selects the whole readout; Ctrl/Cmd+C copies the selection to the system clipboard; the focused GPUI reference also binds Ctrl/Cmd+A to select the whole readout",
+                keyboard_pointer_semantics: "Pointer drag selects character ranges; double-click selects words; triple-click selects the whole readout; Ctrl/Cmd+C copies the selection to the system clipboard; the focused NSH reference also binds Ctrl/Cmd+A to select the whole readout",
                 invariant_expectations: "At most one active text selection per window; read-only text is never mutable; table row selection and column resize take arbitration precedence",
             },
             Self::Switch => CapabilitySemanticSpec {
@@ -714,11 +687,11 @@ impl ComponentCapability {
 /// One frontend's support decision for a capability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapabilitySupport {
-    /// The reference semantics themselves, owned by `taskmanager-ui`. For a
+    /// The reference semantics themselves, owned by `taskmanager-nsh`. For a
     /// component capability this asserts a MOUNTED reference component: the
     /// shape renders the component named by
-    /// [`ComponentCapability::reference_path`]. Only the GPUI shape may declare
-    /// this (GPUI-05), and never for a capability registered as
+    /// [`ComponentCapability::reference_path`]. Only NSH may declare
+    /// this (ADR-066), and never for a capability registered as
     /// [`ComponentCapability::is_semantic_contract`] (see
     /// [`CapabilityFindingKind::ReferenceComponentNotMounted`]).
     Reference,
@@ -834,7 +807,7 @@ pub enum CapabilityFindingKind {
     Duplicated,
     /// Declared capability outside the known set.
     Unknown,
-    /// A non-reference shape declared `Reference` (GPUI-05: only the GPUI
+    /// A non-reference shape declared `Reference` (ADR-066: only NSH
     /// shape owns reference semantics).
     ReferenceOutsideReferenceShape,
     /// The reference shape declared `Ported`/`Divergent`/`Unsupported` —

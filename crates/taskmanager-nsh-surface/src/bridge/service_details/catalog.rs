@@ -112,6 +112,18 @@ impl ServiceControlBlock {
             Self::Provider(failure) => control_error_detail(failure),
         }
     }
+
+    /// Whether the surface can never take the lifecycle action.
+    ///
+    /// A denied capability is not a transient failure: the lifecycle
+    /// buttons would stay refused for good, so the shared catalog offers
+    /// only the read-only Details choice instead of advertising an action
+    /// it will never accept. A provider that is merely unavailable or
+    /// waiting for escalation keeps its slots — those may still succeed.
+    #[must_use]
+    pub(crate) const fn is_denied(self) -> bool {
+        matches!(self, Self::Provider(FailureKind::PermissionDenied))
+    }
 }
 
 /// Menu order and target, shared across hosts. The daemon reload uses the

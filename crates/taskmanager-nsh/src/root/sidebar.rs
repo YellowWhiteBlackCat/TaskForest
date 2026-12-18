@@ -6,17 +6,19 @@ use nsh_core::element::ImageSrc;
 use nsh_core::geometry::px;
 use nsh_core::keymap::{Key, Keystroke, Modifiers};
 use nsh_core::prelude::*;
-use nsh_core::{AccessibilityActionDef, AccessibilityRole, AccessibilityValue, KeyCapture, KeyEvent};
+use nsh_core::{
+    AccessibilityActionDef, AccessibilityRole, AccessibilityValue, KeyCapture, KeyEvent,
+};
 use taskmanager_application::i18n::t;
 use taskmanager_assets::{asset_bytes, icon_path};
 use taskmanager_nsh_surface::bridge::{
     ProcRow, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SharedSession, SidebarDeviceView, ViewModel,
     borrow_session,
 };
+use taskmanager_ui_contract::COLUMN_WIDTH_KEYBOARD_STEP;
 use taskmanager_ui_contract::presentation::{
     budget::PerformancePageBudget, vocabulary::PERFORMANCE_SLOT_GAP,
 };
-use taskmanager_ui_contract::COLUMN_WIDTH_KEYBOARD_STEP;
 
 use super::publish;
 
@@ -99,17 +101,16 @@ pub(super) fn device_sidebar(
                 .items_center()
                 .focusable(true)
                 .role(AccessibilityRole::Adjustable)
-                .accessibility_label(Some(SharedString::from(t("sidebar.resize"))))
+                .optional_label(Some(SharedString::from(t("sidebar.resize"))))
                 .accessibility_value(move || {
-                    let now = model.with(|vm| {
-                        vm.sidebar_width
-                            .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
-                    });
+                    let now = model
+                        .with(|vm| vm.sidebar_width.clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH));
                     Some(AccessibilityValue {
                         min: Some(SIDEBAR_MIN_WIDTH),
                         max: Some(SIDEBAR_MAX_WIDTH),
                         now: Some(now),
                         text: Some(format!("{now:.0} px").into()),
+                        ..Default::default()
                     })
                 })
                 .accessibility_actions(vec![
@@ -128,13 +129,7 @@ pub(super) fn device_sidebar(
                         "decrement" => -COLUMN_WIDTH_KEYBOARD_STEP,
                         _ => return,
                     };
-                    resize_sidebar_by(
-                        &accessibility_session,
-                        model,
-                        rows,
-                        search,
-                        delta,
-                    );
+                    resize_sidebar_by(&accessibility_session, model, rows, search, delta);
                 })
                 .capture_keys(move || {
                     KeyCapture::keys([
@@ -392,20 +387,6 @@ fn edit_controls(
         .child(reorder(false))
 }
 
-
 #[cfg(test)]
-mod tests {
-    use super::device_icon_path;
-    use taskmanager_assets::icon_path;
-
-    #[test]
-    fn dynamic_health_rows_use_the_gpui_health_glyph() {
-        assert_eq!(device_icon_path("battery:BAT0"), icon_path::HEALTH);
-        assert_eq!(device_icon_path("fan:cpu_fan"), icon_path::HEALTH);
-    }
-
-    #[test]
-    fn unknown_sidebar_rows_keep_the_process_fallback() {
-        assert_eq!(device_icon_path("other:unknown"), icon_path::PROCESS);
-    }
-}
+#[path = "../../tests/headless/sidebar_tests.rs"]
+mod tests;

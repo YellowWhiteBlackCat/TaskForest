@@ -16,9 +16,8 @@
 // the threshold registry.
 //
 // The smallest window a shape accepts is one of those thresholds and NOT a
-// vocabulary band: the GPUI and Iced shapes spend a 720x480 floor, the
-// terminal owns its viewport and the Bevy window is whatever the compositor
-// gives it. A fact that only some shapes spend has to be declared per shape,
+// vocabulary band: NSH spends the desktop floor through its GPUI host, while
+// the terminal owns its viewport. A fact that only some shapes spend has to be declared per shape,
 // so its one address is [`crate::presentation::thresholds::LayoutAxis`]:
 // `MinimumWindowWidth` / `MinimumWindowHeight`, whose shared baseline is the
 // value the shapes that DO spend it bind. Restating that number here would
@@ -304,8 +303,8 @@ impl PerformanceVerticalRunway {
 
 /// The root chrome's row ownership for one frame.
 ///
-/// A shape that composes its chrome from real measured regions (GPUI's
-/// titlebar/alert deduction) declares this axis `Absent`; a shape that wraps
+/// A shape that composes its chrome from real measured regions (NSH's
+/// host titlebar/alert deduction) declares this axis `Absent`; a shape that wraps
 /// its route strip and action toolbar onto bounded rows classifies with
 /// [`ChromePresentation::for_width`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

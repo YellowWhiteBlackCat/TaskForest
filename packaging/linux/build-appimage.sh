@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the TaskForest AppImage (GPUI frontend only).
+# Build the TaskForest AppImage (NSH desktop frontend only).
 #
 # The AppImage is the portable, user-space surface: it carries ONLY
-# taskforest-g plus the freedesktop entry/icon inside the squashfs. The
+# taskforest-n plus the freedesktop entry/icon inside the squashfs. The
 # privileged helpers and polkit actions are system-install concerns that cannot
 # live in a relocatable image; history persistence remains owned by the running
 # frontend process.
@@ -18,7 +18,7 @@
 # DIRECTORY; the script owns the file name.
 #
 # Usage:
-#   packaging/linux/build-appimage.sh TASKFOREST_G_BIN VERSION OUTPUT_DIR
+#   packaging/linux/build-appimage.sh TASKFOREST_N_BIN VERSION OUTPUT_DIR
 #   packaging/linux/build-appimage.sh --print-name VERSION [PLATFORM]
 #   packaging/linux/build-appimage.sh --self-test
 #
@@ -44,22 +44,22 @@ platform_label() {
     esac
 }
 
-# TaskForest-G-<version>-<platform>.AppImage, verbatim from the product
+# TaskForest-N-<version>-<platform>.AppImage, verbatim from the product
 # identity naming rule.
 artifact_name() {
-    printf 'TaskForest-G-%s-%s.AppImage' "$1" "$2"
+    printf 'TaskForest-N-%s-%s.AppImage' "$1" "$2"
 }
 
-# Stage the AppDir payload the AppImage carries: the GPUI binary plus the
+# Stage the AppDir payload the AppImage carries: the NSH binary plus the
 # freedesktop entry and icon set. linuxdeploy consumes this directory.
 stage_appdir() {
     local bin="$1" appdir="$2"
     mkdir -p "$appdir/usr/bin" \
         "$appdir/usr/share/applications" \
         "$appdir/usr/share/icons/hicolor/scalable/apps"
-    install -m755 "$bin" "$appdir/usr/bin/taskforest-g"
-    install -m644 "$script_dir/io.github.YellowWhiteBlackCat.TaskForestG.desktop" \
-        "$appdir/usr/share/applications/"io.github.YellowWhiteBlackCat.TaskForestG.desktop
+    install -m755 "$bin" "$appdir/usr/bin/taskforest-n"
+    install -m644 "$script_dir/io.github.YellowWhiteBlackCat.TaskForestN.desktop" \
+        "$appdir/usr/share/applications/"io.github.YellowWhiteBlackCat.TaskForestN.desktop
     install -m644 "$script_dir/io.github.YellowWhiteBlackCat.TaskForest.svg" \
         "$appdir/usr/share/icons/hicolor/scalable/apps/taskforest-taskboard.svg"
     install -m644 "$script_dir/io.github.YellowWhiteBlackCat.TaskForest.svg" \
@@ -80,7 +80,7 @@ stage_appdir() {
 # the layout and the artifact name on any Linux host.
 self_test() {
     local expected name bin ok
-    expected='TaskForest-G-0.1.0-rc5-x64.AppImage'
+    expected='TaskForest-N-0.1.0-rc5-x64.AppImage'
     name="$(artifact_name '0.1.0-rc5' "$(platform_label x86_64)")"
     if [[ "$name" != "$expected" ]]; then
         echo "build-appimage: self-test FAIL — name '$name' != '$expected'" >&2
@@ -93,19 +93,19 @@ self_test() {
     # after the function returns, when a local would already be unbound.
     selftest_dir="$(mktemp -d "$repo/.tmp/build-appimage-selftest.XXXXXX")"
     trap 'rm -rf "$selftest_dir"' EXIT
-    bin="$selftest_dir/taskforest-g"
+    bin="$selftest_dir/taskforest-n"
     printf '#!/bin/sh\nexit 0\n' >"$bin"
     chmod +x "$bin"
     stage_appdir "$bin" "$selftest_dir/AppDir"
     ok=1
     for path in \
-        usr/bin/taskforest-g \
-        usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestG.desktop \
+        usr/bin/taskforest-n \
+        usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop \
         usr/share/icons/hicolor/scalable/apps/io.github.YellowWhiteBlackCat.TaskForest.svg; do
         [[ -e "$selftest_dir/AppDir/$path" ]] || { echo "build-appimage: self-test FAIL — missing $path" >&2; ok=0; }
     done
     [[ "$ok" -eq 1 ]] || exit 1
-    [[ -x "$selftest_dir/AppDir/usr/bin/taskforest-g" ]] \
+    [[ -x "$selftest_dir/AppDir/usr/bin/taskforest-n" ]] \
         || { echo "build-appimage: self-test FAIL — payload is not executable" >&2; exit 1; }
     echo "build-appimage: self-test PASS ($name, AppDir layout verified)"
 }
@@ -123,7 +123,7 @@ case "${1:-}" in
 esac
 
 if [[ $# -ne 3 ]]; then
-    echo "usage: $0 TASKFOREST_G_BIN VERSION OUTPUT_DIR" >&2
+    echo "usage: $0 TASKFOREST_N_BIN VERSION OUTPUT_DIR" >&2
     exit 2
 fi
 bin=$1
@@ -131,8 +131,8 @@ version=$2
 output_dir=$3
 
 [[ -x "$bin" ]] || { echo "build-appimage: $bin is not executable" >&2; exit 1; }
-[[ -f "$script_dir/io.github.YellowWhiteBlackCat.TaskForestG.desktop" ]] \
-    || { echo "build-appimage: TaskForestG desktop entry missing" >&2; exit 1; }
+[[ -f "$script_dir/io.github.YellowWhiteBlackCat.TaskForestN.desktop" ]] \
+    || { echo "build-appimage: TaskForestN desktop entry missing" >&2; exit 1; }
 [[ -s "$script_dir/io.github.YellowWhiteBlackCat.TaskForest.svg" ]] \
     || { echo "build-appimage: TaskForest icon is missing or empty" >&2; exit 1; }
 
@@ -158,8 +158,8 @@ fi
 env APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 OUTPUT="$output" \
     "$linuxdeploy_bin" \
     --appdir "$appdir" \
-    -e "$appdir/usr/bin/taskforest-g" \
-    -d "$appdir/usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestG.desktop" \
+    -e "$appdir/usr/bin/taskforest-n" \
+    -d "$appdir/usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop" \
     -i "$appdir/usr/share/icons/hicolor/scalable/apps/taskforest-taskboard.svg" \
     --output appimage >/dev/null
 

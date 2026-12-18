@@ -16,10 +16,9 @@ owns the semantic mapping in between:
 - [`status_icon`] — the one semantic glyph a transient status severity wears,
   shared by every frontend.
 
-Toolkit rendering adapters are frontend-owned (ADR-051): the GPUI SVG/image
-builders live in [`taskmanager-ui::icons_binding`](../taskmanager-ui); the
-Bevy raster fallback lives in `taskmanager-bevy-ui`; the iced frontend
-resolves the bytes directly. No `gpui-component` types are used or
+Toolkit rendering adapters are frontend-owned (ADR-066): NSH materializes the
+SVG bytes through its GPUI host, and the TUI renders its terminal glyphs from
+the same semantic `IconId` vocabulary. No `gpui-component` types are used or
 re-exported anywhere.
 
 ## Boundary
@@ -47,5 +46,5 @@ IconId → shared SVG → per-toolkit materialization; text glyphs never fake ic
 - [`docs/MATERIALIZATION.md`](docs/MATERIALIZATION.md) — the IconId → asset → frontend
   materialization matrix and verification.
 - [ADR-017](../../adr/017-own-ui-component-layer.md) and
-  [ADR-051](../../adr/051-four-frontend-products-zero-ui-features.md) — owned component
+  [ADR-066](../../adr/066-two-surface-product-nsh-tui.md) — two product surfaces
   layer and frontend products.

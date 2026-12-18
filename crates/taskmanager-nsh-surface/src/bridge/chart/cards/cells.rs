@@ -72,12 +72,7 @@ impl ChartRow {
     /// cursor is converted through `Traces::at`, so shorter lanes and gaps
     /// remain absent instead of borrowing the newest value.
     #[must_use]
-    pub fn resolve_at(
-        self,
-        vm: &ViewModel,
-        columns: usize,
-        cursor: ChartCursor,
-    ) -> ChartRowText {
+    pub fn resolve_at(self, vm: &ViewModel, columns: usize, cursor: ChartCursor) -> ChartRowText {
         let Some(card) = PerformanceCharts::new(vm).card(self.card) else {
             return ChartRowText::default();
         };
@@ -92,11 +87,8 @@ impl ChartRow {
         let name = card.lane_label(lane);
         let samples = card.traces.lane(lane);
         let hover = cursor.offset(card.traces.span());
-        let sample_index = hover.and_then(|offset| {
-            samples
-                .len()
-                .checked_sub(offset.saturating_add(1))
-        });
+        let sample_index =
+            hover.and_then(|offset| samples.len().checked_sub(offset.saturating_add(1)));
         let selected = sample_index
             .and_then(|index| samples.get(index))
             .copied()
@@ -178,13 +170,10 @@ impl ChartRow {
             card.peak,
             trace_columns,
         );
-        let sample = selected.map(|_| {
-            let index = sample_index.expect("selected sample has an index");
-            ChartSample {
-                index,
-                total: samples.len(),
-                measured_at: hover.and_then(|offset| card.sample_label(offset)),
-            }
+        let sample = selected.and(sample_index).map(|index| ChartSample {
+            index,
+            total: samples.len(),
+            measured_at: hover.and_then(|offset| card.sample_label(offset)),
         });
         ChartRowText {
             heading,
@@ -208,7 +197,7 @@ pub(crate) fn render_trace(
     let width = cols.saturating_sub(1) as f32;
     let slots = ChartSlots::new(samples.len(), capacity.max(span), width);
     let oldest = slots.x(0);
-    let mut previous_index = None;
+    let mut previous_index: Option<usize> = None;
     (0..cols)
         .map(|column| {
             let x = column as f32;

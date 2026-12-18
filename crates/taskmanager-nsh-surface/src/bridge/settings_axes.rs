@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use taskforest_core::core::alerts::{NotificationPolicy, QuietBound, apply_quiet_hour_bound};
 use taskforest_core::core::config::{
-    STARTUP_PAGE_PERFORMANCE, STARTUP_PAGE_PROCESSES, STARTUP_PAGE_REMEMBER,
-    WINDOW_DECORATIONS_CUSTOM, WINDOW_DECORATIONS_NATIVE, WINDOW_DECORATIONS_SYSTEM,
+    DeviceVisibilityKey, DeviceVisibilityPreferences, STARTUP_PAGE_PERFORMANCE,
+    STARTUP_PAGE_PROCESSES, STARTUP_PAGE_REMEMBER, WINDOW_DECORATIONS_CUSTOM,
+    WINDOW_DECORATIONS_NATIVE, WINDOW_DECORATIONS_SYSTEM,
 };
 use taskmanager_application::TelemetryInterval;
 use taskmanager_theme::ModePreference;
@@ -85,6 +86,7 @@ pub(super) fn settings_info(
     config: &Config,
     setup_available: bool,
 ) -> SettingsInfo {
+    let visibility = DeviceVisibilityPreferences::from_config(config);
     SettingsInfo {
         language: current_language().code().to_owned(),
         skin: config.skin.clone(),
@@ -108,16 +110,16 @@ pub(super) fn settings_info(
             .policy()
             .quiet_hours
             .map(|hours| (hours.start_minutes, hours.end_minutes)),
-        show_cpu: config.show_cpu,
-        show_memory: config.show_memory,
-        show_disks: config.show_disks,
-        show_network: config.show_network,
-        show_gpus: config.show_gpus,
-        show_network_wired: config.show_network_wired,
-        show_network_wireless: config.show_network_wireless,
-        show_network_vpn: config.show_network_vpn,
-        show_network_virtual: config.show_network_virtual,
-        show_network_other: config.show_network_other,
+        show_cpu: visibility.cpu,
+        show_memory: visibility.memory,
+        show_disks: visibility.disks,
+        show_network: visibility.network,
+        show_gpus: visibility.gpus,
+        show_network_wired: visibility.network_wired,
+        show_network_wireless: visibility.network_wireless,
+        show_network_vpn: visibility.network_vpn,
+        show_network_virtual: visibility.network_virtual,
+        show_network_other: visibility.network_other,
         graph_data_points: config.graph_data_points,
         sliding_graphs: config.sliding_graphs,
         network_dynamic_scaling: config.network_dynamic_scaling,
@@ -397,64 +399,62 @@ impl Session {
         });
     }
 
+    /// Flip one device-category switch through the owner projection.
+    fn toggle_device_visibility(&mut self, key: DeviceVisibilityKey) {
+        let current = DeviceVisibilityPreferences::from_config(&self.config_snapshot);
+        let mut updated = current;
+        updated.set_visible(key, !current.visible(key));
+        self.mutate_config(|config| updated.apply_to(config));
+    }
+
     /// Flip CPU graph/sidebar category visibility.
     pub fn toggle_show_cpu(&mut self) {
-        let next = !self.config_snapshot.show_cpu;
-        self.mutate_config(|config| config.show_cpu = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::Cpu);
     }
 
     /// Flip memory graph/sidebar category visibility.
     pub fn toggle_show_memory(&mut self) {
-        let next = !self.config_snapshot.show_memory;
-        self.mutate_config(|config| config.show_memory = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::Memory);
     }
 
     /// Flip disk graph/sidebar category visibility.
     pub fn toggle_show_disks(&mut self) {
-        let next = !self.config_snapshot.show_disks;
-        self.mutate_config(|config| config.show_disks = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::Disks);
     }
 
     /// Flip network graph/sidebar category visibility.
     pub fn toggle_show_network(&mut self) {
-        let next = !self.config_snapshot.show_network;
-        self.mutate_config(|config| config.show_network = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::Network);
     }
 
     /// Flip GPU graph/sidebar category visibility.
     pub fn toggle_show_gpus(&mut self) {
-        let next = !self.config_snapshot.show_gpus;
-        self.mutate_config(|config| config.show_gpus = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::Gpus);
     }
 
     /// Flip wired-network category visibility.
     pub fn toggle_show_network_wired(&mut self) {
-        let next = !self.config_snapshot.show_network_wired;
-        self.mutate_config(|config| config.show_network_wired = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::NetworkWired);
     }
 
     /// Flip wireless-network category visibility.
     pub fn toggle_show_network_wireless(&mut self) {
-        let next = !self.config_snapshot.show_network_wireless;
-        self.mutate_config(|config| config.show_network_wireless = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::NetworkWireless);
     }
 
     /// Flip VPN-network category visibility.
     pub fn toggle_show_network_vpn(&mut self) {
-        let next = !self.config_snapshot.show_network_vpn;
-        self.mutate_config(|config| config.show_network_vpn = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::NetworkVpn);
     }
 
     /// Flip virtual-network category visibility.
     pub fn toggle_show_network_virtual(&mut self) {
-        let next = !self.config_snapshot.show_network_virtual;
-        self.mutate_config(|config| config.show_network_virtual = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::NetworkVirtual);
     }
 
     /// Flip other-network category visibility.
     pub fn toggle_show_network_other(&mut self) {
-        let next = !self.config_snapshot.show_network_other;
-        self.mutate_config(|config| config.show_network_other = next);
+        self.toggle_device_visibility(DeviceVisibilityKey::NetworkOther);
     }
 
     /// Advance the graph data-points preference to the next rung.

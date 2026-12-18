@@ -10,8 +10,7 @@ impl Session {
     /// other pages and sections fail closed.
     #[must_use]
     pub fn copyable_system_body(&self) -> Option<String> {
-        (self.shell.page() == AppPage::System
-            && self.system_section == SystemPageSection::Hardware)
+        (self.shell.page() == AppPage::System && self.system_section == SystemPageSection::Hardware)
             .then(|| self.view_model().system_body)
             .filter(|body| !body.is_empty())
     }

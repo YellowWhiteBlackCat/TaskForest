@@ -1,7 +1,7 @@
 //! Memory detail-page projection: ordered stat rows and total readout mirroring GPUI `memory_page_stats`.
 
 use super::*;
-use taskmanager_shell::memory::{memory_segments, swap_breakdown, MemSegmentKind};
+use taskmanager_shell::memory::{MemSegmentKind, memory_segments, swap_breakdown};
 
 /// Colorless memory-composition facts shared by the desktop card and the
 /// terminal cell rows. Segment math stays in `taskmanager-shell::memory`;

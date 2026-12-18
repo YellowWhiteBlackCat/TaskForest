@@ -22,17 +22,8 @@ fn every_shape_declares_the_load_tier_axis_exactly_once() {
 #[test]
 fn every_shape_that_paints_a_load_tier_paints_the_shared_band() {
     assert_eq!(
-        load_tier_edges(FrontendShape::Iced),
-        Some(LoadTierEdges::SHARED)
-    );
-    assert_eq!(
         load_tier_edges(FrontendShape::Tui),
         Some(LoadTierEdges::SHARED)
-    );
-    assert_eq!(
-        load_tier_edges(FrontendShape::Bevy),
-        Some(LoadTierEdges::SHARED),
-        "the per-core bar band is the product's load band, not a second one"
     );
     assert_eq!(LoadTierEdges::SHARED.warn, 60.0);
     assert_eq!(LoadTierEdges::SHARED.danger, 85.0);
@@ -52,16 +43,16 @@ fn every_shape_that_paints_a_load_tier_paints_the_shared_band() {
 #[test]
 fn the_shape_without_load_tier_paint_declares_absence_not_a_number() {
     assert_eq!(
-        load_tier_declaration(FrontendShape::Gpui),
+        load_tier_declaration(FrontendShape::Nsh),
         Some(LoadTierDecision::Absent {
-            reason: "the GPUI per-core matrix tints each cell by CPU type \
-                     (performance, efficient and low-power ink) and never by a \
+            reason: "the NSH per-core surface renders through its GPUI host, \
+                     which tints each cell by CPU type and never by a \
                      utilization band"
         })
     );
     // An absent shape can never borrow the fold: it resolves to no band and no tier.
-    assert_eq!(load_tier_edges(FrontendShape::Gpui), None);
-    assert_eq!(load_tier(FrontendShape::Gpui, 99.0), None);
+    assert_eq!(load_tier_edges(FrontendShape::Nsh), None);
+    assert_eq!(load_tier(FrontendShape::Nsh, 99.0), None);
 }
 
 #[test]

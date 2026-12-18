@@ -4,6 +4,9 @@
 //! NSH hosts consume these rows; neither host infers paths or talks to a
 //! provider directly.
 
+use nsh_base::{button, theme};
+use nsh_core::geometry::Points;
+use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use crate::bridge::{PageKind, ViewModel};
@@ -108,56 +111,48 @@ pub fn directory_usage_rows(model: &ViewModel) -> Vec<DirectoryUsageRow> {
     rows
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn action_rows_keep_stable_identity_and_owner_payload() {
-        let scan = DirectoryUsageRow::Scan {
-            root: "/".to_owned(),
-        };
-        assert_eq!(scan.key(), "directory-scan:/");
-        assert_eq!(scan.action(), DirectoryUsageAction::Scan("/".to_owned()));
-        assert_eq!(scan.action().key(), "directory-scan:/");
-
-        let cancel = DirectoryUsageRow::Cancel;
-        assert_eq!(cancel.key(), "directory-cancel");
-        assert_eq!(cancel.action(), DirectoryUsageAction::Cancel);
-        assert_eq!(cancel.action().key(), "directory-cancel");
-
-        let drill = DirectoryUsageRow::Drill {
-            label: "var/log".to_owned(),
-            root: "/var/log".to_owned(),
-        };
-        assert_eq!(drill.key(), "directory-drill:/var/log");
-        assert_eq!(
-            drill.action(),
-            DirectoryUsageAction::Drill("/var/log".to_owned())
-        );
-        assert_eq!(drill.action().key(), "directory-drill:/var/log");
-    }
-
-    #[test]
-    fn action_text_uses_shared_locale_keys() {
-        assert_eq!(
-            DirectoryUsageRow::Scan {
-                root: "/home".to_owned(),
+/// Terminal control row for a projected [`DirectoryUsageRow`].
+pub fn terminal_directory_row(
+    row: Memo<Option<DirectoryUsageRow>>,
+    selected: impl Fn() -> bool + Clone + 'static,
+    height: Points,
+    dispatch: impl Fn(DirectoryUsageAction) + 'static,
+) -> impl IntoElement {
+    let key = row.with_untracked(|entry| {
+        entry
+            .as_ref()
+            .map_or_else(String::new, DirectoryUsageRow::key)
+    });
+    button()
+        .test_id(&format!("nsh-directory-{key}"))
+        .selected(selected.clone())
+        .bg(move || theme().card)
+        .focus_visible(|s| s.border_1().border_color(move || theme().ring))
+        .on_press(move || {
+            if let Some(action) =
+                row.with_untracked(|entry| entry.as_ref().map(DirectoryUsageRow::action))
+            {
+                dispatch(action);
             }
-            .text(),
-            format!("{} /home", t("disk.usage_scan"))
-        );
-        assert_eq!(
-            DirectoryUsageRow::Cancel.text(),
-            t("disk.usage_cancel").to_owned()
-        );
-        assert_eq!(
-            DirectoryUsageRow::Drill {
-                label: "home".to_owned(),
-                root: "/home".to_owned(),
-            }
-            .text(),
-            "▸ home"
-        );
-    }
+        })
+        .h(height)
+        .flex_shrink_0()
+        .child(
+            text(move || {
+                row.with(|entry| {
+                    entry.as_ref().map_or_else(String::new, |directory| {
+                        format!(
+                            "{}{}",
+                            if selected() { "▸ " } else { "  " },
+                            directory.text()
+                        )
+                    })
+                })
+            })
+            .number_of_lines(1),
+        )
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/directory_usage_tests.rs"]
+mod tests;

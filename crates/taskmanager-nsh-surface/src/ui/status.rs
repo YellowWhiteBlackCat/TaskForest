@@ -19,14 +19,21 @@ pub struct Notice {
 /// The session notice is independent of page-owned empty data.
 #[must_use]
 pub fn notice(model: &ViewModel) -> Option<Notice> {
-    let text = match model.status {
+    let base = match model.status {
         SessionStatus::Demo => t("demo.no_host_actions").to_owned(),
         SessionStatus::Waiting => model.warmup_hint().to_owned(),
         SessionStatus::Failed => model
             .error
             .clone()
             .unwrap_or_else(|| t("empty.unavailable_title").to_owned()),
-        SessionStatus::Ready => return None,
+        SessionStatus::Ready => String::new(),
+    };
+    let text = if model.feedback_line.is_empty() {
+        base
+    } else if base.is_empty() {
+        model.feedback_line.clone()
+    } else {
+        format!("{base} · {}", model.feedback_line)
     };
     (!text.is_empty()).then_some(Notice {
         text,

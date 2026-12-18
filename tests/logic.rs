@@ -3,26 +3,11 @@
 // silencing it everywhere.
 #![cfg_attr(target_env = "msvc", allow(linker_messages))]
 
-#[path = "logic/capture_evidence_test.rs"]
-mod capture_evidence_test;
-
 #[path = "logic/frontend_submission_ownership_test.rs"]
 mod frontend_submission_ownership_test;
 
 #[path = "logic/frontend_dependency_closure_test.rs"]
 mod frontend_dependency_closure_test;
-
-#[path = "logic/iced_dependency_coherence_test.rs"]
-mod iced_dependency_coherence_test;
-
-#[path = "logic/process_insights_parity_ledger_test.rs"]
-mod process_insights_parity_ledger_test;
-
-#[path = "logic/four_frontend_parity_ledger_test.rs"]
-mod four_frontend_parity_ledger_test;
-
-#[path = "logic/gpui_interaction_matrix_test.rs"]
-mod gpui_interaction_matrix_test;
 
 #[path = "logic/accessibility_architecture_test.rs"]
 mod accessibility_architecture_test;

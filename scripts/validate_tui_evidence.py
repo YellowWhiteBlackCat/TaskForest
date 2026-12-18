@@ -187,7 +187,7 @@ def self_test() -> None:
         evidence_root.mkdir(parents=True)
         inside = evidence_root / "image.png"
         assert resolve_evidence_path(inside, evidence_root, "image") == inside
-        binary = evidence_root / "bin" / "taskforest-t"
+        binary = evidence_root / "bin" / "taskforest-nt"
         binary.parent.mkdir()
         binary.write_bytes(b"receipt binary")
         repo_root = Path(temporary)
@@ -195,7 +195,7 @@ def self_test() -> None:
             "binary": str(binary.relative_to(repo_root)),
             "binary_sha256": file_sha256(binary),
             "binary_provision": "prebuilt",
-            "binary_source": "target/debug/taskforest-t",
+            "binary_source": "target/debug/taskforest-nt",
             "terminal_scenario": "<manual>",
         }
         assert validate_binary_provenance(
@@ -421,13 +421,13 @@ def validate_binary_provenance(
         raise EvidenceError("run-owned TUI binary is missing or differs from its receipt hash")
     if values["binary_provision"] not in {"capture-build", "prebuilt"}:
         raise EvidenceError("unknown TUI binary provisioning path")
-    if values["binary_source"] != "target/debug/taskforest-t":
-        raise EvidenceError("TUI evidence must use the taskforest-t product binary")
+    if values["binary_source"] != "target/debug/taskforest-nt":
+        raise EvidenceError("TUI evidence must use the taskforest-nt product binary")
     if (
         values["terminal_scenario"] != "<manual>"
         and values["binary_provision"] != "prebuilt"
     ):
-        raise EvidenceError("terminal matrix rows must reuse the prebuilt taskforest-t binary")
+        raise EvidenceError("terminal matrix rows must reuse the prebuilt taskforest-nt binary")
     return binary
 
 

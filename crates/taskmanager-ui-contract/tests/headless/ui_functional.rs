@@ -83,14 +83,14 @@ fn platform_request_intents_name_their_native_capability() {
 
 #[test]
 fn total_reference_declaration_has_no_findings() {
-    let declaration = reference_declaration(FrontendShape::Gpui);
+    let declaration = reference_declaration(FrontendShape::Nsh);
     assert!(functional_drift(&functional_report(&declaration)).is_empty());
     assert!(functional_findings(&declaration).is_empty());
 }
 
 #[test]
 fn missing_and_duplicate_intents_are_drift() {
-    let mut declaration = reference_declaration(FrontendShape::Iced);
+    let mut declaration = reference_declaration(FrontendShape::Tui);
     declaration.entries.pop();
     declaration.entries.push(entry(
         ProductIntent::AlertRuleToggle,
@@ -111,17 +111,16 @@ fn missing_and_duplicate_intents_are_drift() {
 
 #[test]
 fn reference_role_and_explanations_are_enforced() {
-    for frontend in [FrontendShape::Iced, FrontendShape::Tui, FrontendShape::Bevy] {
-        let stolen = reference_declaration(frontend);
-        assert!(
-            functional_findings(&stolen).iter().all(
-                |finding| finding.kind == FunctionalFindingKind::ReferenceOutsideReferenceShape
-            ),
-            "non-reference frontend {frontend:?} must not claim the GPUI reference role"
-        );
-    }
+    let frontend = FrontendShape::Tui;
+    let stolen = reference_declaration(frontend);
+    assert!(
+        functional_findings(&stolen)
+            .iter()
+            .all(|finding| finding.kind == FunctionalFindingKind::ReferenceOutsideReferenceShape),
+        "non-reference frontend {frontend:?} must not claim the NSH reference role"
+    );
 
-    let mut deferred = reference_declaration(FrontendShape::Gpui);
+    let mut deferred = reference_declaration(FrontendShape::Nsh);
     deferred.entries[0] = entry(
         ProductIntent::AlertRuleToggle,
         SurfaceDecision::Unsupported {
@@ -134,7 +133,7 @@ fn reference_role_and_explanations_are_enforced() {
             .any(|finding| { finding.kind == FunctionalFindingKind::ReferenceShapeCannotDefer })
     );
 
-    let mut empty = reference_declaration(FrontendShape::Iced);
+    let mut empty = reference_declaration(FrontendShape::Tui);
     empty.entries[0] = entry(
         ProductIntent::AlertRuleToggle,
         SurfaceDecision::AcceptedDifference {

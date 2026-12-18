@@ -35,17 +35,17 @@ unused_must_use = "deny"
 [workspace.lints.cargo]
 unused_dependencies = "allow"
 
-# The root package is `taskmanager-gates` (ADR-051): the cross-crate
-# conformance host. It ships no binary and no public API — the four frontend
-# products (`taskforest-g`, `taskforest-i`, `taskmanager-tui`, `taskforest-b`)
-# live in their own crates under `crates/`, each with its own `[[bin]]` over
-# the shared `taskmanager-cli` harness. This package hosts the workspace
-# structural gate suites (`tests/logic`, `tests/performance`) and their
-# fixtures. The workspace-level `[patch]`, `[profile.*]`, and feature
-# unification live here because the workspace root lives here.
+# The root package is `taskmanager-gates` (ADR-051/066): the cross-crate
+# conformance host. It ships no binary and no public API — the unified NSH
+# surface (`taskmanager-nsh-surface`) serves both product crates (`taskmanager-nsh`
+# for desktop `taskforest-n` and `taskmanager-nsh-tui` for terminal `taskforest-nt`)
+# under `crates/`, each with its own `[[bin]]` over the shared `taskmanager-cli`
+# harness. This package hosts the workspace structural gate suites (`tests/logic`,
+# `tests/performance`) and their fixtures. The workspace-level `[profile.*]`
+# and feature unification live here because the workspace root lives here.
 [package]
 name = "taskmanager-gates"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
 authors = ["TaskForest contributors"]
 description = "Cross-crate conformance gate host for the TaskForest workspace (no binary)"
@@ -54,8 +54,8 @@ license = "Apache-2.0"
 repository = "https://github.com/YellowWhiteBlackCat/TaskForest"
 publish = false
 rust-version = "1.100.0"
-# The `tests/gui.rs` suite's product target is declared by
-# `taskmanager-gpui` (ADR-051); this host registers only its own suites.
+# Product-scoped suites live in the NSH/TUI product crates; this host
+# registers only its own cross-crate suites.
 autotests = false
 
 # Lint fact source: the workspace table (ADR-056). The gate host is a business
@@ -78,8 +78,7 @@ path = "tests/soak.rs"
 [dev-dependencies]
 # The gate suites compile against real owner types; every workspace fact they
 # touch is imported from its owner crate. Product-scoped tests live in the
-# product crates (the GPUI GUI interaction suite in `taskmanager-gpui`), not
-# here.
+# NSH/TUI product crates, not here.
 crossbeam-channel = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -100,15 +99,14 @@ taskmanager-theme = { path = "crates/taskmanager-theme" }
 zhuge-ui-tokens = { workspace = true }
 taskmanager-accessibility-linux = { path = "crates/taskmanager-accessibility-linux" }
 # The parity ledger's oracle consumes `taskmanager-accessibility-linux`'s
-# 0.25 TreeUpdate, so these must match that crate. Bevy's own a11y edge stays
-# on 0.24 (see taskmanager-bevy-ui); Cargo keeps the majors side by side.
+# 0.25 TreeUpdate, so these must match that crate.
 accesskit = "0.25.2"
 accesskit_consumer = "0.39"
 taskmanager-assets = { path = "crates/taskmanager-assets" }
 # Integration tests construct the platform runtime through the composition
 # edge (ADR-009 reverse dependency firewall) instead of naming an OS crate,
-# so `--test gui` compiles and runs on every supported platform. The shared
-# conformance assertions keep the live-smoke contract host-neutral.
+# so the shared conformance assertions compile and run on every supported
+# platform.
 taskmanager-platform-native = { path = "crates/taskmanager-platform-native" }
 taskmanager-platform-conformance = { path = "crates/taskmanager-platform-conformance" }
 taskmanager-test-support = { path = "crates/taskmanager-test-support" }
@@ -129,36 +127,11 @@ lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
 
-[patch.crates-io]
-# Linux system clipboard must retain the strict Wayland dependency closure.
-bevy_clipboard = { path = "./patches/bevy_clipboard" }
-# Vendored cryoglyph 0.1.0 compatibility patch: its public API is unchanged,
-# but its glyph cache uses the fixed lru 0.18.2 panic-safety implementation.
-cryoglyph = { path = "./patches/cryoglyph" }
-
 [workspace.dependencies]
 
-# TaskForest's GPUI frontend builds on the official `gpui` 0.3.0 release
-# (crates.io, 2026-12-09), succeeding the GPUI Kit 0.13.0 / `gpui-pre`
-# 0.3.16 snapshot lineage. The feature surface stays Wayland-only as
-# before (`default-features = false` + `wayland`); `x11`/`font-kit` are
-# reachable on the official crate and enabling them is a separate
-# decision. NSH's backend chain (`nsh-platform-gpui` 0.9.0 ->
-# `gpui-fast` 0.1.22) still pins the `gpui-pre` 0.3.16 family, so both
-# GPUI lineages resolve in one lockfile until that chain publishes an
-# official-0.3-based release. The two lineages never share types across
-# a crate boundary: each frontend is an independent product crate
-# (ADR-051).
-gpui = { version = "0.3.0", default-features = false, features = ["wayland"] }
-# Official 0.3 split the platform entry point out of `gpui`:
-# `gpui::application()` moved to `gpui_platform::application()`. Only
-# the composition root (`taskmanager-gpui::run`) consumes it, so only
-# that crate depends on this package.
-gpui-platform = { package = "gpui_platform", version = "0.3.0", default-features = false, features = ["wayland"] }
-
 # Shared UI packages from crates.io. Product builds resolve these exact
-# published releases through Cargo.lock registry checksums.
+# published releases through Cargo.lock registry checksums. NSH owns the
+# desktop component tree; TUI owns its terminal rendering. The removed
+# Iced/Bevy kit packages are no longer workspace dependencies (ADR-066).
 zhuge-ui-core = "0.1.19"
 zhuge-ui-tokens = "0.1.2"
-zhuge-ui-kit-iced = "0.3.0"
-zhuge-ui-kit-bevy = "0.4.2"

@@ -8,7 +8,7 @@
 #     产物都落在 `target/`（已被忽略）。
 # 需要更快的 release 产物时手动跑：
 #
-#     bash scripts/pgo.sh product     # 默认：用 parser 基准训练，优化 taskforest-g
+#     bash scripts/pgo.sh product     # 默认：用 parser 基准训练，优化 taskforest-n
 #     bash scripts/pgo.sh list
 #
 # 训练负载：`taskmanager-platform-linux` 的零依赖吞吐基准
@@ -127,9 +127,9 @@ recipe_product() {
   PGO_MANIFEST="$PROJECT_ROOT/Cargo.toml"
   PGO_CARGO_CONFIG=""
   PGO_GEN=(bench -p taskmanager-platform-linux --bench throughput --features test-support)
-  PGO_USE=(build --release -p taskmanager-gpui)
+  PGO_USE=(build --release -p taskmanager-nsh)
   PGO_TRAIN=()                     # `cargo bench` 本身即训练
-  PGO_OUT_BINS=(taskforest-g)
+  PGO_OUT_BINS=(taskforest-n)
   pgo_execute
 }
 
@@ -138,7 +138,7 @@ usage() {
 用法：bash scripts/pgo.sh <recipe>
 
 recipes:
-  product  用 platform-linux 吞吐基准训练，优化 taskforest-g（GPUI 产品二进制）
+  product  用 platform-linux 吞吐基准训练，优化 taskforest-n（NSH 桌面产品二进制）
   list     列出 recipes
 
 环境：PGO_STRICT=1 诊断缺失函数；PGO_KEEP=1 保留 .profraw；CARGO_TARGET_DIR 覆盖 target。

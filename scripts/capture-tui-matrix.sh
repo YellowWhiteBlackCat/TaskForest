@@ -10,7 +10,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 MATRIX="$REPO/scripts/capture_tui_scenarios.tsv"
 CAPTURE="$REPO/scripts/capture-tui.sh"
-BINARY="$REPO/target/debug/taskforest-t"
+BINARY="$REPO/target/debug/taskforest-nt"
 BUILD=1
 DRY_RUN=0
 LIST=0
@@ -21,7 +21,7 @@ usage() {
 usage: bash scripts/capture-tui-matrix.sh [options]
 
   --scenarios a,b       capture only these matrix rows (row name or base scene)
-  --no-build            reuse target/debug/taskforest-t
+  --no-build            reuse target/debug/taskforest-nt
   --dry-run             print the resolved env for each selected row
   --list                list matrix rows with their derived scene token
   -h, --help            show this help
@@ -108,7 +108,7 @@ selected() {
 
 if [ "$LIST" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && [ "$BUILD" -eq 1 ]; then
   printf 'building %s\n' "$BINARY"
-  (cd "$REPO" && cargo build --locked -p taskmanager-tui --bin taskforest-t -j 4)
+  (cd "$REPO" && cargo build --locked -p taskmanager-nsh-tui --bin taskforest-nt -j 4)
 fi
 if [ "$LIST" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
   [ -x "$BINARY" ] || { printf 'missing executable: %s\n' "$BINARY" >&2; exit 2; }

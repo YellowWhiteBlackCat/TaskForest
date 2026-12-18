@@ -63,9 +63,7 @@ pub(crate) fn gpu_vram_composition(g: &GpuMetrics) -> Option<GpuVramComposition>
             if aggregate_total >= total_capacity && aggregate_used >= total_used =>
         {
             let total = aggregate_total.saturating_sub(total_capacity);
-            let used = aggregate_used
-                .saturating_sub(total_used)
-                .min(total);
+            let used = aggregate_used.saturating_sub(total_used).min(total);
             Some(GpuVramOther {
                 used,
                 total,

@@ -49,7 +49,6 @@ fn disabled_shared_user_buttons_are_viewable_but_never_invocable() {
     assert!(session.view_model().overlay.is_none());
 }
 
-
 #[test]
 fn service_action_slots_remain_visible_but_disabled_without_a_row() {
     let mut session = Session::demo();
@@ -60,7 +59,11 @@ fn service_action_slots_remain_visible_but_disabled_without_a_row() {
     let choices = inventory_choices(&session.view_model());
     assert_eq!(choices.len(), 7, "six lifecycle actions plus Details");
     assert!(choices.iter().any(|item| item.id() == "svc.start"));
-    assert!(choices.iter().any(|item| item.id() == "dialog.service_details"));
+    assert!(
+        choices
+            .iter()
+            .any(|item| item.id() == "dialog.service_details")
+    );
     assert!(choices.iter().all(|item| !item.can_invoke()));
 }
 
@@ -68,7 +71,11 @@ fn service_action_slots_remain_visible_but_disabled_without_a_row() {
 fn inventory_action_slots_remain_visible_when_the_list_is_empty() {
     let mut session = Session::demo();
     for (page, first, second) in [
-        (AppPage::Startup, "nsh-startup-enable", "nsh-startup-disable"),
+        (
+            AppPage::Startup,
+            "nsh-startup-enable",
+            "nsh-startup-disable",
+        ),
         (AppPage::Users, "users.disconnect", "users.lock"),
     ] {
         session.act(AppAction::SelectPage(page));

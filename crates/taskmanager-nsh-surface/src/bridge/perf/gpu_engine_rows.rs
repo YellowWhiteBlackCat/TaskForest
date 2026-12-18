@@ -8,18 +8,18 @@
 
 use taskforest_contract::{CapabilityId, CapabilityStatus};
 use taskforest_core::core::identity::DeviceId;
-use taskmanager_application::{AppPage, GpuEngineRowsState};
 use taskmanager_application::i18n::t;
-use taskmanager_shell::{ShellApp, queue_effect};
+use taskmanager_application::{AppPage, GpuEngineRowsState};
 use taskmanager_shell::presentation::gpu_engine_rows::{
     GpuEngineRowsPresentation, present_gpu_engine_rows,
 };
 use taskmanager_shell::presentation::observed_percentage;
 use taskmanager_shell::viewmodel::StatRow;
+use taskmanager_shell::{ShellApp, queue_effect};
 
 use crate::bridge::{Session, ViewModel};
 
-pub use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
+use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
 
 /// The pure action fold shared by the Settings permission row and the
 /// Performance entry. No renderer decides whether a request is safe.
@@ -116,20 +116,11 @@ impl ViewModel {
 /// Existing snapshot rows with the same engine name are replaced by the
 /// accepted request payload; stale or non-matching sessions render only their
 /// typed status and never borrow another device's rows.
-pub(super) fn append_for_gpu(
-    shell: &ShellApp,
-    stats: &mut Vec<StatRow>,
-    device_id: &DeviceId,
-) {
+pub(super) fn append_for_gpu(shell: &ShellApp, stats: &mut Vec<StatRow>, device_id: &DeviceId) {
     let capability = shell
         .projection()
         .capability_status(&CapabilityId::TELEMETRY_GPU_ENGINES);
-    append(
-        stats,
-        shell.gpu_engine_rows_state(),
-        device_id,
-        capability,
-    );
+    append(stats, shell.gpu_engine_rows_state(), device_id, capability);
 }
 
 fn append(
@@ -139,7 +130,7 @@ fn append(
     capability: Option<taskforest_contract::CapabilityStatus>,
 ) {
     match present_gpu_engine_rows(state, device_id, capability) {
-        GpuEngineRowsPresentation::Active(engines) if engines.is_empty() => {
+        GpuEngineRowsPresentation::Active([]) => {
             upsert_status(stats, t("gpu.engines_none_reported"));
         }
         GpuEngineRowsPresentation::Active(engines) => {

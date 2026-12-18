@@ -19,7 +19,6 @@ fn accepted_engine_readout_wins_and_idle_snapshot_is_the_fallback() {
         name: "Render".to_owned(),
         kind: GpuEngineKind::Render,
         usage_pct: 12.0,
-        ..GpuEngine::default()
     }];
     let active = vec![GpuEngineMetric {
         name: "Render".to_owned(),
@@ -31,8 +30,5 @@ fn accepted_engine_readout_wins_and_idle_snapshot_is_the_fallback() {
         current_engine_value("Render", &snapshot, &active),
         Some(88.0)
     );
-    assert_eq!(
-        current_engine_value("Render", &snapshot, &[]),
-        Some(12.0)
-    );
+    assert_eq!(current_engine_value("Render", &snapshot, &[]), Some(12.0));
 }

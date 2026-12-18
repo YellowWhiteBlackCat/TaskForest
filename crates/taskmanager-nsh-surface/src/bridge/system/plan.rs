@@ -1,11 +1,11 @@
 //! Shared System page vocabulary. A row is a fact, a typed control
 //! group or a plot slot; cell viewports and graphical cards spend the
 //! same ordered groups, not separately authored reports.
+use taskforest_core::core::smart::SmartSelfTestKind;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::{
     SystemHistoryWindow, SystemPageSection, TimelineMetric, TimelineSelection, TimelineStatistic,
 };
-use taskforest_core::core::smart::SmartSelfTestKind;
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_ui_contract::presentation::dashboard::MetricPaging;
 
@@ -107,7 +107,11 @@ pub struct SystemChoice {
 }
 
 impl SystemChoice {
-    fn new(id: impl Into<String>, label: impl Into<String>, intent: SystemIntent) -> Self {
+    pub(in crate::bridge) fn new(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        intent: SystemIntent,
+    ) -> Self {
         Self {
             id: id.into(),
             label: label.into(),

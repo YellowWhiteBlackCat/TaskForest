@@ -1,9 +1,8 @@
 //! Bounded document rows that use a shared NSH inspector or chart renderer.
 
 use nsh_core::prelude::*;
-use nsh_base::theme;
+use taskmanager_nsh_surface::ui::performance::directory_usage::terminal_directory_row;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::terminal_gpu_vram_row;
-use taskmanager_nsh_surface::ui::performance::directory_usage::DirectoryUsageRow;
 use taskmanager_nsh_surface::ui::performance::replay::terminal_replay_row;
 use taskmanager_nsh_surface::ui::performance::smart::terminal_smart_row;
 use taskmanager_nsh_surface::ui::performance::terminal_chart_row_with_cursor;
@@ -89,41 +88,14 @@ pub(super) fn special_line(
 
     if line.with_untracked(|row| row.directory.is_some()) {
         let actions = controls.clone();
-        let key = line.with_untracked(|row| {
-            row.directory
-                .as_ref()
-                .map_or_else(String::new, DirectoryUsageRow::key)
-        });
         return Some(
-            nsh_base::button()
-                .test_id(&format!("nsh-directory-{key}"))
-                .selected(move || line.with(|row| row.selected))
-                .bg(move || theme().card)
-                .focus_visible(|s| s.border_1().border_color(move || theme().ring))
-                .on_press(move || {
-                    if let Some(action) = line.with_untracked(|row| {
-                        row.directory.as_ref().map(DirectoryUsageRow::action)
-                    }) {
-                        actions.directory_choice(action);
-                    }
-                })
-                .h(row_height)
-                .flex_shrink_0()
-                .child(
-                    text(move || {
-                        line.with(|row| {
-                            row.directory.as_ref().map_or_else(String::new, |directory| {
-                                format!(
-                                    "{}{}",
-                                    if row.selected { "▸ " } else { "  " },
-                                    directory.text()
-                                )
-                            })
-                        })
-                    })
-                    .number_of_lines(1),
-                )
-                .into_element(),
+            terminal_directory_row(
+                computed(move || line.with(|row| row.directory.clone())),
+                move || line.with(|row| row.selected),
+                row_height,
+                move |action| actions.directory_choice(action),
+            )
+            .into_element(),
         );
     }
     line.with_untracked(|row| row.chart).map(|chart| {

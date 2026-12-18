@@ -8,10 +8,10 @@
 //! badge lands on the second line when not healthy (disks carry only the
 //! effective SMART badge, mirroring GPUI).
 
-use taskforest_core::core::config::Config;
 use taskforest_core::core::config::sidebar::{
     normalize_sidebar_preferences, ordered_indices, visible_with_override,
 };
+use taskforest_core::core::config::{Config, DeviceVisibilityPreferences};
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::t;
@@ -26,9 +26,7 @@ use taskmanager_shell::presentation::optional_wifi_signal_quality_percent;
 use taskmanager_shell::presentation::smart::smart_section_visible;
 
 use super::cells::SidebarDeviceView;
-use super::devices::{
-    DynamicFamily, device_samples, dynamic_samples, network_allows, network_category,
-};
+use super::devices::{DynamicFamily, device_samples, dynamic_samples, network_category};
 use super::projections::sparkline;
 
 /// Visible Performance sidebar devices in persisted order: category
@@ -50,6 +48,7 @@ pub(super) fn sidebar_devices(
 ) -> Vec<SidebarDeviceView> {
     let (order, overrides) =
         normalize_sidebar_preferences(&config.sidebar_order, &config.sidebar_device_overrides);
+    let visibility = DeviceVisibilityPreferences::from_config(config);
     let mut entries: Vec<SidebarEntry> = Vec::new();
     let history = &shell.history.store().system_history;
     let (cpu_title, cpu_cap2) = match snapshot {
@@ -58,7 +57,7 @@ pub(super) fn sidebar_devices(
     };
     entries.push(SidebarEntry {
         key: "cpu".to_owned(),
-        fallback_visible: config.show_cpu,
+        fallback_visible: visibility.cpu,
         title: t("common.cpu").to_owned(),
         cap1: cpu_title,
         cap2: cpu_cap2,
@@ -71,7 +70,7 @@ pub(super) fn sidebar_devices(
     };
     entries.push(SidebarEntry {
         key: "memory".to_owned(),
-        fallback_visible: config.show_memory,
+        fallback_visible: visibility.memory,
         title: t("common.memory").to_owned(),
         cap1: mem_cap1,
         cap2: mem_cap2,
@@ -103,7 +102,7 @@ pub(super) fn sidebar_devices(
             }
             entries.push(SidebarEntry {
                 key: format!("disk:{}", disk.device_id),
-                fallback_visible: config.show_disks,
+                fallback_visible: visibility.disks,
                 title,
                 cap1: disk_activity_caption(disk, units),
                 cap2: disk_cap2,
@@ -122,7 +121,7 @@ pub(super) fn sidebar_devices(
             ));
             entries.push(SidebarEntry {
                 key: format!("network:{}", net.device_id),
-                fallback_visible: network_allows(config, net.adapter_type()),
+                fallback_visible: visibility.network_visible(net.adapter_type()),
                 title: format!(
                     "{} ({})",
                     t(network_category(net.adapter_type())),
@@ -142,7 +141,7 @@ pub(super) fn sidebar_devices(
             ));
             entries.push(SidebarEntry {
                 key: format!("gpu:{}", gpu.device_id),
-                fallback_visible: config.show_gpus,
+                fallback_visible: visibility.gpus,
                 title: {
                     let identity = gpu_display_identity(gpu);
                     identity

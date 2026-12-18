@@ -5,7 +5,7 @@
 # requires zero graphical stack dependencies (no Wayland, Vulkan, or
 # fontconfig; X11 is not supported across TaskForest) and is statically
 # linked against musl libc: zero runtime library dependencies on any host
-# distro. It ships the terminal system monitor binary /usr/bin/taskforest-t
+# distro. It ships the terminal system monitor binary /usr/bin/taskforest-nt
 # alongside its license notices and documentation.
 #
 # Zero X11 packages, zero X11 dependencies.
@@ -142,22 +142,22 @@ else
         bin="$target_src"
     elif [[ -n "${TASKFOREST_T_BIN:-}" && -f "$TASKFOREST_T_BIN" ]]; then
         bin="$TASKFOREST_T_BIN"
-    elif [[ -f "$repo/target/$musl_target/release/taskforest-t" ]]; then
-        bin="$repo/target/$musl_target/release/taskforest-t"
+    elif [[ -f "$repo/target/$musl_target/release/taskforest-nt" ]]; then
+        bin="$repo/target/$musl_target/release/taskforest-nt"
     fi
 
     if [[ -z "$bin" || ! -f "$bin" ]]; then
-        echo "build-deb-tui: release binary not found; building taskforest-t (musl static)..."
+        echo "build-deb-tui: release binary not found; building taskforest-nt (musl static)..."
         rustup target add "$musl_target"
         # mold's static-pie support is not a release gate; the musl link uses
         # the default linker instead of betting the artifact on it.
         RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}}" \
-            cargo build --locked --release -p taskmanager-tui --target "$musl_target" \
+            cargo build --locked --release -p taskmanager-nsh-tui --target "$musl_target" \
             -j "${CARGO_BUILD_JOBS:-4}" 2>/dev/null || \
         RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}}" \
-            cargo build --release -p taskmanager-tui --target "$musl_target" \
+            cargo build --release -p taskmanager-nsh-tui --target "$musl_target" \
             -j "${CARGO_BUILD_JOBS:-4}"
-        bin="$repo/target/$musl_target/release/taskforest-t"
+        bin="$repo/target/$musl_target/release/taskforest-nt"
     fi
 
     if [[ ! -f "$bin" ]]; then
@@ -171,12 +171,11 @@ else
              "$work/usr/share/doc/taskforest-t" \
              "$work/usr/share/licenses/taskforest-t"
 
-    install -m 755 "$bin" "$work/usr/bin/taskforest-t"
-    ln -sf taskforest-t "$work/usr/bin/taskmanager-tui"
+    install -m 755 "$bin" "$work/usr/bin/taskforest-nt"
 
     if command -v strip >/dev/null 2>&1; then
-        strip --strip-unneeded "$work/usr/bin/taskforest-t" 2>/dev/null || \
-        strip -s "$work/usr/bin/taskforest-t" 2>/dev/null || true
+        strip --strip-unneeded "$work/usr/bin/taskforest-nt" 2>/dev/null || \
+        strip -s "$work/usr/bin/taskforest-nt" 2>/dev/null || true
     fi
 
     # Ensure third-party notices exist
@@ -192,8 +191,8 @@ else
         install -m 644 "$repo/target/release/THIRD-PARTY-NOTICES.txt" \
             "$work/usr/share/licenses/taskforest-t/THIRD-PARTY-NOTICES.txt"
     fi
-    if [[ -f "$repo/crates/taskmanager-tui/README.md" ]]; then
-        install -m 644 "$repo/crates/taskmanager-tui/README.md" "$work/usr/share/doc/taskforest-t/README.md"
+    if [[ -f "$repo/crates/taskmanager-nsh-tui/README.md" ]]; then
+        install -m 644 "$repo/crates/taskmanager-nsh-tui/README.md" "$work/usr/share/doc/taskforest-t/README.md"
     elif [[ -f "$repo/README.md" ]]; then
         install -m 644 "$repo/README.md" "$work/usr/share/doc/taskforest-t/README.md"
     fi

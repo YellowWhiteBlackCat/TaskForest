@@ -51,18 +51,111 @@ fn the_unsupported_feature_set_is_pinned() {
     assert_eq!(
         unsupported,
         [
+            "process.scheduler-policy",
+            "process.two-phase-termination",
+            "process.cgroup-resource-limiting",
+            "process.trim-working-set",
+            "process.core-dump",
+            "process.auto-restart-rule",
+            "process.freeze-thaw-control",
+            "process.custom-labels",
+            "memory.smaps-rollup-tiering",
+            "memory.shared-segments-audit",
+            "memory.dirty-page-pressure",
+            "memory.allocator-inference",
+            "memory.windows-commit-pools",
+            "memory.macos-classification",
+            "memory.readonly-string-probing",
+            "memory.vma-snapshot-diff",
+            "memory.code-integrity-audit",
+            "handles.pipe-peer-pid",
+            "handles.uds-peer-association",
+            "handles.device-node-handles",
             "handles.reverse-path-search",
+            "handles.emergency-close-action",
+            "handles.windows-token-audit",
+            "handles.mount-namespace-root",
+            "handles.epoll-subscription-hotspots",
+            "threads.callstack-sampling",
+            "threads.futex-contention",
+            "threads.stack-layout-guard",
+            "threads.nice-affinity",
+            "threads.pool-worker-heuristics",
+            "threads.suspend-resume",
+            "threads.tls-audit",
+            "threads.churn-warning",
+            "threads.cpu-slice",
+            "network.dns-reverse-lookup",
+            "network.geoip-asn-lookup",
+            "network.connection-audit-feed",
+            "network.threat-detection",
+            "network.socket-reset",
+            "network.traffic-shaping",
+            "network.protocol-inference",
+            "network.orphan-socket-leak",
+            "storage.io-priority",
+            "storage.space-depletion-countdown",
+            "storage.io-stall-diagnosis",
+            "storage.raid-pool-topology",
+            "hardware.numa-memory-policy",
+            "hardware.numa-thrashing-alert",
+            "hardware.heterogeneous-interconnect",
             "accelerator.npu-inference",
+            "power.energy-impact-score",
+            "power.process-wakeup-frequency",
+            "power.profiles-integration",
+            "power.sleep-inhibit-locks",
+            "power.display-backlight-power",
+            "power.usb-runtime-pm",
+            "power.session-energy-cost",
+            "security.landlock-rules",
+            "security.binary-signatures",
+            "security.compiler-hardening",
+            "security.windows-integrity-levels",
+            "security.macos-tcc-permissions",
+            "security.privilege-anomaly",
+            "security.masquerading-detection",
+            "security.code-injection-detection",
+            "services.user-units-aggregation",
+            "services.unit-file-drop-ins",
+            "pressure.softirq-saturation",
+            "pressure.filesystem-lock-latency",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
+            "ipc.dbus-traffic-monitoring",
+            "ipc.pipe-graph-visualization",
+            "ipc.windows-named-pipes",
             "ipc.pipe-deadlock",
+            "ipc.kernel-eventfd-signalfd",
+            "ipc.shm-security-audit",
+            "ipc.dbus-activation-latency",
+            "ipc.orphan-ipc-reclamation",
+            "ipc.top-ipc-producers",
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
             "tracing.slow-syscall-trap",
+            "tracing.file-activity-trace",
+            "tracing.socket-lifecycle-stream",
             "tracing.cpu-flame-graph",
+            "tracing.allocation-profiling",
+            "tracing.mutex-contention-profiler",
+            "tracing.page-fault-backtrace",
+            "tracing.context-switch-triggers",
+            "tracing.flight-recording-hook",
+            "tracing.standard-export",
+            "tracing.capability-gate",
             "history.time-travel-scrubber",
+            "history.ghost-processes-capture",
+            "history.snapshot-diff",
+            "history.blackbox-preservation",
+            "history.offline-session-recording",
+            "history.event-bookmarks",
+            "history.leaderboard-rank-evolution",
+            "history.benchmark-ab-diff",
             "history.chart-image-export",
+            "history.variable-speed-replay",
+            "history.enterprise-privacy-redaction",
         ]
     );
 }
@@ -71,7 +164,7 @@ fn the_unsupported_feature_set_is_pinned() {
 /// surfaces, so each one must declare a delivery the committed anchor can
 /// land on.
 #[test]
-fn the_census_features_declare_ported() {
+fn the_census_features_declare_reference() {
     let declaration = feature_coverage_declaration();
     for feature in [
         FeatureId::HandleEnumeration,
@@ -88,8 +181,8 @@ fn the_census_features_declare_ported() {
             .expect("census feature is declared");
         assert_eq!(
             entry.support,
-            CapabilitySupport::Ported,
-            "{}: the anchored census feature must declare Ported",
+            CapabilitySupport::Reference,
+            "{}: the anchored census feature must declare Reference",
             feature.id()
         );
     }
@@ -97,9 +190,9 @@ fn the_census_features_declare_ported() {
 
 /// The process-properties census replicated in Stage 1 (all-engine facet
 /// rows plus the Overview page-fault/THP/OOM fields) backs these sixteen
-/// features with dedicated NSH surfaces, so each declares Ported.
+/// features with dedicated NSH surfaces, so each declares Reference.
 #[test]
-fn the_properties_census_features_declare_ported() {
+fn the_properties_census_features_declare_reference() {
     let declaration = feature_coverage_declaration();
     for feature in [
         FeatureId::MemoryPageFaults,
@@ -126,8 +219,8 @@ fn the_properties_census_features_declare_ported() {
             .expect("census feature is declared");
         assert_eq!(
             entry.support,
-            CapabilitySupport::Ported,
-            "{}: the properties-census feature must declare Ported",
+            CapabilitySupport::Reference,
+            "{}: the properties-census feature must declare Reference",
             feature.id()
         );
     }
@@ -186,9 +279,7 @@ fn the_committed_feature_anchors_produce_the_first_ready_batch_for_this_shape() 
             .is_some_and(|entry| {
                 matches!(
                     entry.support,
-                    CapabilitySupport::Reference
-                        | CapabilitySupport::Ported
-                        | CapabilitySupport::Native { .. }
+                    CapabilitySupport::Reference | CapabilitySupport::Native { .. }
                 )
             });
         assert!(
@@ -296,9 +387,7 @@ fn the_three_axis_gate_rejects_an_untyped_declaration() {
         .find(|entry| {
             matches!(
                 entry.support,
-                CapabilitySupport::Reference
-                    | CapabilitySupport::Ported
-                    | CapabilitySupport::Native { .. }
+                CapabilitySupport::Reference | CapabilitySupport::Native { .. }
             ) && !entry.feature.platform_binding().capabilities().is_empty()
         })
         .expect("a capability-backed delivered entry");
@@ -317,9 +406,9 @@ fn the_three_axis_gate_rejects_an_untyped_declaration() {
 
 /// Stage 4a lock: the Startup rows render the owner impact assessment
 /// (impact + measured/unmeasured evidence) on every row, so the feature
-/// declares Ported instead of the summary-only divergence.
+/// declares Reference instead of a summary-only absence.
 #[test]
-fn startup_impact_assessment_declares_ported() {
+fn startup_impact_assessment_declares_reference() {
     let declaration = feature_coverage_declaration();
     let entry = declaration
         .entries
@@ -327,7 +416,7 @@ fn startup_impact_assessment_declares_ported() {
         .find(|entry| entry.feature == FeatureId::StartupImpactAssessment)
         .expect("startup impact assessment is registered");
     assert!(
-        matches!(entry.support, CapabilitySupport::Ported),
+        matches!(entry.support, CapabilitySupport::Reference),
         "impact renders on dedicated Startup rows: {:?}",
         entry.support
     );
@@ -335,9 +424,9 @@ fn startup_impact_assessment_declares_ported() {
 
 /// Stage 13 audit lock: features NSH now renders through dedicated
 /// surfaces (detail-page stat rows, sidebar enumeration, the service
-/// log section, disk panels) declare Ported, not summary divergence.
+/// log section, disk panels) declare Reference, not summary-only absence.
 #[test]
-fn detail_and_service_surface_features_declare_ported() {
+fn detail_and_service_surface_features_declare_reference() {
     use FeatureId::*;
     let declaration = feature_coverage_declaration();
     for feature in [
@@ -433,7 +522,7 @@ fn detail_and_service_surface_features_declare_ported() {
             .find(|entry| entry.feature == feature)
             .expect("audited feature is registered");
         assert!(
-            matches!(entry.support, CapabilitySupport::Ported),
+            matches!(entry.support, CapabilitySupport::Reference),
             "{feature:?} renders through a dedicated NSH surface: {:?}",
             entry.support
         );

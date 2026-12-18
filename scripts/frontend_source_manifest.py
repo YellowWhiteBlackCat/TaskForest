@@ -20,35 +20,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 FRONTEND_PACKAGES = {
-    "gpui": "taskmanager-gpui",
-    "tui": "taskmanager-tui",
-    "iced": "taskmanager-iced",
-    "bevy": "taskmanager-bevy-ui",
+    "nsh": "taskmanager-nsh",
+    "tui": "taskmanager-nsh-tui",
 }
 SHARED_REGISTRY_PACKAGES = frozenset(
     {
         "zhuge-ui-core",
         "zhuge-ui-tokens",
-        "zhuge-ui-kit-iced",
-        "zhuge-ui-kit-bevy",
     }
 )
 FRONTEND_SCRIPTS = {
-    "gpui": (
-        "scripts/capture-windows.sh",
-        "scripts/capture-niri.sh",
-        "scripts/capture-host-wayland-diagnostic.sh",
-        "scripts/capture_scenarios.tsv",
-        "scripts/private-session.conf",
-        "scripts/receive_kwin_window_receipt.py",
-        "scripts/capture_supervisor.py",
-        "scripts/capture_build.py",
-        "scripts/capture_publish.py",
-        "scripts/capture-reclaim.sh",
-        "scripts/test_capture_isolation.py",
-        "scripts/validate_capture_evidence.py",
-        "scripts/validate_host_wayland_diagnostic.py",
-    ),
+    # NSH's real-device capture route lands with the NSH parity acceptance.
+    # Until then its provenance scope is the product dependency graph only.
+    "nsh": (),
     "tui": (
         "scripts/capture-tui.sh",
         "scripts/capture-tui-matrix.sh",
@@ -66,35 +50,6 @@ FRONTEND_SCRIPTS = {
         "scripts/validate_tui_health_review_events.py",
         "scripts/validate_tui_apps_empty.py",
         "scripts/validate_capture_evidence.py",
-    ),
-    "iced": (
-        "scripts/capture-iced-windows.sh",
-        "scripts/capture-iced.sh",
-        "scripts/capture-iced-matrix.sh",
-        "scripts/private-session.conf",
-        "scripts/capture_supervisor.py",
-        "scripts/capture_build.py",
-        "scripts/capture_publish.py",
-        "scripts/capture-reclaim.sh",
-        "scripts/capture_iced_scenarios.tsv",
-        "scripts/validate_iced_matrix.py",
-        "scripts/validate_iced_windows_capture.py",
-        "scripts/validate_capture_evidence.py",
-        "scripts/validate_tui_evidence.py",
-    ),
-    "bevy": (
-        "scripts/capture-bevy.sh",
-        "scripts/private-session.conf",
-        "scripts/capture_supervisor.py",
-        "scripts/capture_build.py",
-        "scripts/capture_publish.py",
-        "scripts/capture-reclaim.sh",
-        "scripts/capture_bevy_scenarios.tsv",
-        "scripts/validate_bevy_matrix.py",
-        "scripts/validate_capture_evidence.py",
-        "scripts/validate_tui_evidence.py",
-        "scripts/accept-bevy-interactions.sh",
-        "scripts/quality/bevy_frame_performance.py",
     ),
 }
 ROOT_FILES = (
@@ -318,9 +273,9 @@ def self_test() -> int:
         root = Path(directory)
         source = root / "source.rs"
         source.write_text("pub fn current() {}\n", encoding="utf-8")
-        output = root / "clean-target" / "frontend-source-manifests" / "gpui.txt"
+        output = root / "clean-target" / "frontend-source-manifests" / "nsh.txt"
         with patch(__name__ + ".source_paths", return_value=[source]):
-            assert write_manifest(root, "gpui", output) == 0
+            assert write_manifest(root, "nsh", output) == 0
             assert output.read_text(encoding="utf-8") == f"{digest(source)}  source.rs\n"
         sibling = root / "libs" / "shared" / "src.rs"
         sibling.parent.mkdir(parents=True)
@@ -328,11 +283,11 @@ def self_test() -> int:
         product = root / "product"
         product.mkdir()
         with patch(__name__ + ".source_paths", return_value=[sibling]):
-            assert write_manifest(product, "iced", output) == 0
+            assert write_manifest(product, "tui", output) == 0
             original = output.read_text(encoding="utf-8")
             assert original == f"{digest(sibling)}  ../libs/shared/src.rs\n"
             sibling.write_text("pub fn changed() {}\n", encoding="utf-8")
-            assert write_manifest(product, "iced", output) == 0
+            assert write_manifest(product, "tui", output) == 0
             assert original != output.read_text(encoding="utf-8")
         registry_root = root / "registry"
         registry_root.mkdir()
@@ -364,7 +319,7 @@ def self_test() -> int:
             packages = workspace_packages(registry_root)
             assert set(SHARED_REGISTRY_PACKAGES) <= set(packages)
             assert registry_release_paths(registry_root, packages) == [lock]
-            assert source_paths(registry_root, "bevy") == [lock]
+            assert source_paths(registry_root, "nsh") == [lock]
         lock.write_text(lock.read_text(encoding="utf-8").replace('version = "1.0.0"', 'version = "1.0.1"', 1), encoding="utf-8")
         try:
             registry_release_paths(registry_root, packages)
@@ -372,14 +327,12 @@ def self_test() -> int:
             pass
         else:
             raise AssertionError("a stale Cargo.lock release must fail closed")
-    assert FRONTEND_PACKAGES["gpui"] == "taskmanager-gpui"
-    assert FRONTEND_PACKAGES["tui"] != FRONTEND_PACKAGES["iced"]
-    assert FRONTEND_PACKAGES["bevy"] == "taskmanager-bevy-ui"
-    assert "src/gpui_app" not in " ".join(FRONTEND_SCRIPTS["tui"])
+    assert FRONTEND_PACKAGES["nsh"] == "taskmanager-nsh"
+    assert FRONTEND_PACKAGES["tui"] == "taskmanager-nsh-tui"
+    assert FRONTEND_SCRIPTS["nsh"] == ()
     assert "scripts/capture-tui.sh" in FRONTEND_SCRIPTS["tui"]
     assert "scripts/tui_matrix_receipt.py" in FRONTEND_SCRIPTS["tui"]
     assert "scripts/capture-niri.sh" not in FRONTEND_SCRIPTS["tui"]
-    assert "scripts/capture-bevy.sh" in FRONTEND_SCRIPTS["bevy"]
     assert dependency_applies_to_host({"target": None})
     assert dependency_applies_to_host(
         {"target": f'cfg(target_os = "{host_target_os()}")'}

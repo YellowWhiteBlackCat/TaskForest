@@ -21,10 +21,10 @@ use crate::bridge::{
     AlertEventRow, PageKind, Session, SessionStatus, SystemRow, ViewModel, lifecycle_trace_text,
 };
 use crate::ui::app_history::record_text;
-use crate::ui::performance::replay::ReplayCell;
-use crate::ui::performance::smart::SmartRow;
 use crate::ui::performance::directory_usage::DirectoryUsageRow;
 use crate::ui::performance::gpu_composition::GpuVramRow;
+use crate::ui::performance::replay::ReplayCell;
+use crate::ui::performance::smart::SmartRow;
 use crate::ui::service_inspector::ServiceInspectorRow;
 use crate::ui::startup_boot::{BootRow, cell_boot_rows};
 

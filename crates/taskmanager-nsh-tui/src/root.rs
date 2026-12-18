@@ -3,7 +3,9 @@
 
 mod chrome;
 mod controls;
+mod grid;
 mod history;
+mod lookup;
 mod menu;
 mod navigation;
 mod performance;
@@ -18,7 +20,7 @@ use std::rc::Rc;
 use nsh_core::element::cell_size;
 use nsh_core::prelude::*;
 use nsh_platform_tui::{App, CellSize, Root};
-use taskmanager_application::{AppPage, ProcessDetailsSection};
+use taskmanager_application::AppPage;
 use taskmanager_assets::product::NSH_APP_ID;
 use taskmanager_nsh_surface::bridge::chart_cards::{ChartCursor, ChartRow};
 use taskmanager_nsh_surface::bridge::{
@@ -36,24 +38,24 @@ use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
-use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
-    directory_usage_rows, DirectoryUsageAction, DirectoryUsageRow,
+    DirectoryUsageRow, directory_usage_rows,
 };
+use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
 use taskmanager_nsh_surface::ui::performance::replay::ReplayCell;
 use taskmanager_nsh_surface::ui::performance::smart::SmartRow;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 use taskmanager_nsh_surface::ui::process_tree::process_tree_row;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
-use taskmanager_nsh_surface::ui::sidebar_editor::{
-    editor as sidebar_editor, SidebarEditorLayout,
-};
 use taskmanager_nsh_surface::ui::service_inspector::{
     ServiceInspectorRow, ServiceLogLayout, service_log_controls,
 };
 use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
+use taskmanager_nsh_surface::ui::sidebar_editor::{self, SidebarEditorLayout};
 use taskmanager_nsh_surface::ui::startup_boot::BootRow;
 use taskmanager_shell::InventoryRowAnchor;
+
+use grid::{Grid, InspectorHeader};
 
 pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
     App::Rust(
@@ -74,6 +76,11 @@ struct TerminalProps {
 #[component]
 fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let (session, initial) = mount_session(props.demo.get());
+    let initial = if props.demo.get() {
+        apply_session(&session, crate::capture::apply_demo_overrides)
+    } else {
+        initial
+    };
     let model = signal(Rc::new(initial));
     bind_appearance(
         move || model.with(|vm| vm.appearance.clone()),
@@ -83,6 +90,10 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let offset = signal(0);
     let chart_cursor = signal(ChartCursor::Live);
     let directory_cursor = signal(None::<String>);
+    // The shared device editor renders the rows and owns the actions; the
+    // cell host owns which row the keyboard is on, because a cell host has no
+    // pointer focus ring to move between the rows.
+    let sidebar_cursor = signal(None::<String>);
     let grid = computed(move || Grid::measure(&model.get(), editing.get()));
     let frame = computed(move || {
         Frame::plan(
@@ -103,6 +114,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         offset,
         chart_cursor,
         directory_cursor,
+        sidebar_cursor,
     };
     let live = controls.clone();
     drive_session(&session, move |fresh| live.publish(fresh));
@@ -112,6 +124,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         .flex_1()
         .child(controls.navigation_bindings())
         .child(controls.saved_views_bindings())
+        .child(controls.sidebar_editor_bindings())
         .child(controls.search_character_bindings())
         .child(chrome::tabs(controls.clone(), row_height))
         .child(chrome::search(controls.clone(), row_height))
@@ -145,91 +158,6 @@ fn page(controls: Controls, row_height: Points) -> impl IntoElement {
     .otherwise(move || body(controls.clone(), row_height))
 }
 
-/// Resolve the backend's *actual* cell dimensions. Round only at the
-/// character boundary, never scale a desktop layout into a terminal.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Grid {
-    width: u16,
-    body_height: u16,
-    tabs: bool,
-    search: bool,
-    search_input: bool,
-    heading: bool,
-    footer: bool,
-    inspector_header: InspectorHeader,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InspectorHeader {
-    None,
-    Insights,
-    ServiceLog,
-}
-
-impl InspectorHeader {
-    fn fit(model: &ViewModel, width: u16, rows: u16) -> Self {
-        if model.overlay.is_some() || width < 16 || rows < 3 {
-            Self::None
-        } else if model
-            .properties
-            .as_ref()
-            .is_some_and(|doc| doc.section_selected == ProcessDetailsSection::Insights)
-        {
-            Self::Insights
-        } else if model
-            .service_details
-            .as_ref()
-            .is_some_and(|doc| !doc.logs.controls.is_empty())
-        {
-            Self::ServiceLog
-        } else {
-            Self::None
-        }
-    }
-}
-
-impl Grid {
-    fn measure(model: &ViewModel, editing: bool) -> Self {
-        let viewport = window();
-        let fallback = CellSize::default();
-        let (w, h) = cell_size().map_or((fallback.width(), fallback.height()), |cell| {
-            (cell.width, cell.height)
-        });
-        // AppView obtains these dimensions from a Ratatui Rect (u16),
-        // multiplied by the same finite, positive cell size.
-        let width = (viewport.width.0 / w.0).round() as u16;
-        let height = (viewport.height.0 / h.0).round() as u16;
-        let covered = SurfaceScene::from_model(model) != SurfaceScene::Page;
-        let footer = model.overlay.is_none() && height >= 3;
-        let search_input = !covered && width > 0 && height >= 2;
-        // If a terminal shrinks to one line during editing, leave that
-        // line with the focused input. Closing and remounting it here
-        // would leave the host's query slot and the shell out of sync.
-        let search = !covered
-            && width > 0
-            && (if editing {
-                height > 0
-            } else {
-                height >= 2 && !model.search_query.is_empty()
-            });
-        let heading = !covered && height >= 2 + u16::from(search) + u16::from(footer);
-        let tabs = !covered && height >= 5 + u16::from(search) && width >= 20;
-        let body_height =
-            height - u16::from(tabs) - u16::from(search) - u16::from(heading) - u16::from(footer);
-        let inspector_header = InspectorHeader::fit(model, width, body_height);
-        Self {
-            width,
-            body_height: body_height - u16::from(inspector_header != InspectorHeader::None),
-            tabs,
-            search,
-            search_input,
-            heading,
-            footer,
-            inspector_header,
-        }
-    }
-}
-
 #[derive(Clone)]
 struct Controls {
     session: SharedSession,
@@ -243,6 +171,8 @@ struct Controls {
     chart_cursor: Signal<ChartCursor>,
     /// Terminal-only focus identity for shared directory actions.
     directory_cursor: Signal<Option<String>>,
+    /// Terminal-owned cursor over the shared device editor rows.
+    sidebar_cursor: Signal<Option<String>>,
 }
 
 impl Controls {
@@ -262,8 +192,7 @@ impl Controls {
         let reset_cursor = self.model.with_untracked(|current| {
             current.page != fresh.page
                 || current.selected_device != fresh.selected_device
-                || current.performance_replay.is_replay()
-                    != fresh.performance_replay.is_replay()
+                || current.performance_replay.is_replay() != fresh.performance_replay.is_replay()
                 || current.cpu_series.len() > fresh.cpu_series.len()
         }) || matches!(
             self.chart_cursor.get_untracked(),
@@ -285,7 +214,7 @@ impl Controls {
         // is still None.
         let directory_rows = directory_usage_rows(&fresh);
         let directory_cursor = self.directory_cursor.with_untracked(|cursor| {
-            directory_cursor_for_rows(&directory_rows, cursor.as_deref())
+            lookup::directory_cursor_for_rows(&directory_rows, cursor.as_deref())
         });
         self.directory_cursor.set(directory_cursor);
         self.model.set(Rc::new(fresh));
@@ -306,12 +235,7 @@ impl Frame {
         self.lines.iter().any(|line| line.selected)
     }
 
-    fn plan(
-        model: &ViewModel,
-        grid: Grid,
-        offset: usize,
-        directory_cursor: Option<&str>,
-    ) -> Self {
+    fn plan(model: &ViewModel, grid: Grid, offset: usize, directory_cursor: Option<&str>) -> Self {
         let (rows, offset) = body_rows_at(model, grid.width, grid.body_height, offset);
         let document_rows = rows.iter().filter(|row| row.document).count();
         let list_rows = rows
@@ -436,7 +360,7 @@ fn active_device(model: &ViewModel) -> Option<&str> {
 pub(super) struct Line {
     pub(super) index: usize,
     pub(super) text: String,
-    pub(super) hit: Option<Hit>,
+    hit: Option<Hit>,
     pub(super) chart: Option<ChartRow>,
     pub(super) system: Option<SystemRow>,
     pub(super) replay: Option<ReplayCell>,
@@ -549,12 +473,11 @@ fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let preferences = controls.clone();
     let sidebar = controls.clone();
-    let cpus = controls.clone();
     when(
         move || model.with(|vm| vm.settings.is_some() && vm.sidebar_edit),
         move || {
             let controls = sidebar.clone();
-            scroll().min_h_0().flex_1().child(sidebar_editor(
+            scroll().min_h_0().flex_1().child(sidebar_editor::editor(
                 computed(move || model.with(|vm| vm.sidebar_devices.clone())),
                 SidebarEditorLayout::Cells { height: row_height },
                 move |action| controls.sidebar_editor_action(action),
@@ -563,9 +486,12 @@ fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
     )
     .otherwise(move || {
         let controls = preferences.clone();
-        when(
-            move || model.with(|vm| vm.settings.is_some()),
+        let cpus = preferences.clone();
+        let inspector = preferences.clone();
+        when(move || model.with(|vm| vm.settings.is_some()), {
+            let controls = controls.clone();
             move || {
+                let controls = controls.clone();
                 scroll().min_h_0().flex_1().child(settings(
                     computed(move || model.with(|vm| vm.settings.clone())),
                     SettingsLayout::Cells {
@@ -574,13 +500,13 @@ fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
                     },
                     move |action| controls.apply(|session| action.apply(session)),
                 ))
-            },
-        )
+            }
+        })
         .otherwise(move || {
             let cpus = cpus.clone();
-            let controls = controls.clone();
-            when(
-                move || model.with(|vm| vm.affinity.is_some()),
+            let controls = inspector.clone();
+            when(move || model.with(|vm| vm.affinity.is_some()), {
+                let cpus = cpus.clone();
                 move || {
                     let controls = cpus.clone();
                     scroll().min_h_0().flex_1().child(affinity::editor(
@@ -589,8 +515,8 @@ fn editor_or_body(controls: Controls, row_height: Points) -> impl IntoElement {
                         move |action| controls.apply(|session| session.affinity_action(action)),
                         |_| {},
                     ))
-                },
-            )
+                }
+            })
             .otherwise(move || inspector_body(controls.clone(), row_height))
         })
     })
@@ -679,7 +605,7 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                 let controls = controls.clone();
                 if let Hit::Process(at, target) = hit {
                     return process_tree_row(
-                        move || model.with(|vm| model_process_row(vm, at, &target)),
+                        move || model.with(|vm| lookup::model_process_row(vm, at, &target)),
                         move |row, pick, open| controls.pick_process(row, pick, open),
                     )
                     .h(row_height)
@@ -700,69 +626,4 @@ fn body(controls: Controls, row_height: Points) -> impl IntoElement {
                     .into_element()
             },
         ))
-}
-
-fn directory_cursor_for_rows(
-    rows: &[DirectoryUsageRow],
-    cursor: Option<&str>,
-) -> Option<String> {
-    cursor
-        .filter(|key| rows.iter().any(|row| row.key() == key))
-        .map(str::to_owned)
-        .or_else(|| rows.first().map(DirectoryUsageRow::key))
-}
-
-// Callers may inspect the projected row, but only Session validates it at
-// activation; a branch is not authority to act on an OS process.
-fn model_process_row(
-    model: &ViewModel,
-    index: usize,
-    target: &ProcessRowTarget,
-) -> Option<ProcRow> {
-    model
-        .rows
-        .get(index)
-        .filter(|row| row.target().as_ref() == Some(target))
-        .cloned()
-}
-
-
-#[cfg(test)]
-mod directory_cursor_tests {
-    use super::*;
-
-    fn rows() -> Vec<DirectoryUsageRow> {
-        vec![
-            DirectoryUsageRow::Scan {
-                root: "/".to_owned(),
-            },
-            DirectoryUsageRow::Cancel,
-            DirectoryUsageRow::Drill {
-                label: "var/log".to_owned(),
-                root: "/var/log".to_owned(),
-            },
-        ]
-    }
-
-    #[test]
-    fn first_directory_action_is_focused_when_cursor_is_unset() {
-        let rows = rows();
-        assert_eq!(
-            directory_cursor_for_rows(&rows, None).as_deref(),
-            Some("directory-scan:/")
-        );
-    }
-
-    #[test]
-    fn refresh_keeps_valid_focus_and_stale_focus_returns_to_first() {
-        let rows = rows();
-        assert_eq!(
-            directory_cursor_for_rows(&rows, Some("directory-drill:/var/log")).as_deref(),
-            Some("directory-drill:/var/log")
-        );
-        assert_eq!(
-            directory_cursor_for_rows(&rows, Some("missing")).as_deref(),
-            Some("directory-scan:/")
-        );
-    }
 }

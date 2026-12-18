@@ -15,7 +15,7 @@ use taskforest_core::core::history::{
 };
 use taskforest_core::core::time::{LocalTimeRules, LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{HistoryPersistenceShutdownOutcome, NativeAppHost};
-use taskmanager_application::i18n::t;
+use taskmanager_application::i18n::{Language, t, with_language};
 use taskmanager_application::{
     AppAction, AppPage, ApplicationHistoryCapability, HistoryReplayCompletion,
     HistoryReplayCompletionDisposition, HistoryReplayCompletionOutcome, HistoryReplayController,
@@ -305,38 +305,43 @@ fn accepted_fixture() -> (HistoryReplayController, ReplayCards) {
 
 #[test]
 fn failed_generation_keeps_last_good_but_cannot_claim_its_range_or_forge_a_bridge() {
-    let (mut owner, mut accepted) = accepted_fixture();
-    let request = owner
-        .select_window(HistoryWindow::SevenDays)
-        .expect("new replay request");
-    let project = |owner: &HistoryReplayController, cache: &mut ReplayCards| {
-        PerformanceReplayView::project(
-            owner.performance_history_projection(ApplicationHistoryCapability::Available),
-            &time_rules(),
-            cache,
-        )
-    };
-    let reading = project(&owner, &mut accepted);
-    let outcome = HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
-        HistoryReplayErrorKind::Read,
-        "private file location must never be shown",
-    ));
-    owner.complete(HistoryReplayCompletion {
-        request,
-        loaded_at_ms: 6_000,
-        outcome,
-    });
-    let failed = project(&owner, &mut accepted);
-    assert!(failed.read_failed());
-    let status = failed.status().expect("typed read failure");
-    assert!(status.contains("(read)") && !status.contains("private"));
-    assert_eq!(failed.retained_window(), Some(HistoryWindow::OneHour));
-    assert_eq!(failed.loaded_at(), reading.loaded_at());
-    assert!(Arc::ptr_eq(&failed.cards[0], &reading.cards[0]));
-    assert_eq!(failed.cards[0].axis, [-5.0, 3.0]);
-    let trace = render_replay_trace(&failed.cards[0].samples, failed.cards[0].axis, 2);
-    assert!(trace.starts_with(' '), "missing bucket painted: {trace:?}");
-    assert_ne!(trace, "  ");
+    // The host locale owns the copy; the typed read failure is spelled by
+    // the English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let (mut owner, mut accepted) = accepted_fixture();
+        let request = owner
+            .select_window(HistoryWindow::SevenDays)
+            .expect("new replay request");
+        let project = |owner: &HistoryReplayController, cache: &mut ReplayCards| {
+            PerformanceReplayView::project(
+                owner.performance_history_projection(ApplicationHistoryCapability::Available),
+                &time_rules(),
+                cache,
+            )
+        };
+        let reading = project(&owner, &mut accepted);
+        let outcome = HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
+            HistoryReplayErrorKind::Read,
+            "private file location must never be shown",
+        ));
+        owner.complete(HistoryReplayCompletion {
+            request,
+            loaded_at_ms: 6_000,
+            outcome,
+        });
+        let failed = project(&owner, &mut accepted);
+        assert!(failed.read_failed());
+        let status = failed.status().expect("typed read failure");
+        assert!(status.contains("(read)") && !status.contains("private"));
+        assert_eq!(failed.retained_window(), Some(HistoryWindow::OneHour));
+        assert_eq!(failed.loaded_at(), reading.loaded_at());
+        assert!(Arc::ptr_eq(&failed.cards[0], &reading.cards[0]));
+        assert_eq!(failed.cards[0].axis, [-5.0, 3.0]);
+        let trace = render_replay_trace(&failed.cards[0].samples, failed.cards[0].axis, 2);
+        assert!(trace.starts_with(' '), "missing bucket painted: {trace:?}");
+        assert_ne!(trace, "  ");
+    })
 }
 
 fn panel_model() -> ViewModel {
@@ -415,32 +420,36 @@ fn mounted_copy(root: Root, width: f32, height: f32) -> (Vec<String>, Vec<String
 
 #[test]
 fn replay_card_and_window_choices_are_mounted_in_both_hosts() {
-    let (point_ids, point_copy) = mounted_copy(Root::of::<ReplayPanelFixture>(), 480.0, 320.0);
-    let (cell_ids, cell_copy) = mounted_copy(Root::of::<ReplayCellFixture>(), 360.0, 112.0);
-    for ids in [&point_ids, &cell_ids] {
-        assert!(ids.iter().any(|id| id == "nsh-replay-toggle"), "{ids:?}");
-        assert!(ids.iter().any(|id| id == "nsh-replay-24h"), "{ids:?}");
-        assert!(ids.iter().any(|id| id == "nsh-replay-refresh"), "{ids:?}");
-    }
-    assert!(
-        point_copy
-            .iter()
-            .any(|line| line.contains("4 plotted slots")),
-        "{point_copy:?}"
-    );
-    for copy in [&point_copy, &cell_copy] {
+    // The host locale owns the copy; the replay summary is spelled by the
+    // English catalog, so the test pins it instead of following the machine.
+    with_language(Language::En, || {
+        let (point_ids, point_copy) = mounted_copy(Root::of::<ReplayPanelFixture>(), 480.0, 320.0);
+        let (cell_ids, cell_copy) = mounted_copy(Root::of::<ReplayCellFixture>(), 360.0, 112.0);
+        for ids in [&point_ids, &cell_ids] {
+            assert!(ids.iter().any(|id| id == "nsh-replay-toggle"), "{ids:?}");
+            assert!(ids.iter().any(|id| id == "nsh-replay-24h"), "{ids:?}");
+            assert!(ids.iter().any(|id| id == "nsh-replay-refresh"), "{ids:?}");
+        }
         assert!(
-            copy.iter().any(|line| line.contains("cpu-temperature-c")),
-            "{copy:?}"
+            point_copy
+                .iter()
+                .any(|line| line.contains("4 plotted slots")),
+            "{point_copy:?}"
         );
+        for copy in [&point_copy, &cell_copy] {
+            assert!(
+                copy.iter().any(|line| line.contains("cpu-temperature-c")),
+                "{copy:?}"
+            );
+            assert!(
+                copy.iter()
+                    .any(|line| line.contains("3.0") && line.contains("1 gaps")),
+                "{copy:?}"
+            );
+        }
         assert!(
-            copy.iter()
-                .any(|line| line.contains("3.0") && line.contains("1 gaps")),
-            "{copy:?}"
+            cell_copy.iter().any(|line| line.starts_with("▁ ")),
+            "{cell_copy:?}"
         );
-    }
-    assert!(
-        cell_copy.iter().any(|line| line.starts_with("▁ ")),
-        "{cell_copy:?}"
-    );
+    })
 }

@@ -3,13 +3,14 @@
 
 use nsh_core::prelude::*;
 use taskmanager_application::ProcessDetailsSection;
-use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_nsh_surface::bridge::{
-    section_token, EventCenterIntent, PageKind, ProcessAction, Session, ViewModel,
+    EventCenterIntent, PageKind, ProcessAction, Session, ViewModel, section_token,
 };
-use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
+use taskmanager_nsh_surface::ui::performance::directory_usage::directory_usage_rows;
 use taskmanager_nsh_surface::ui::performance::gpu_engine_action_label;
+use taskmanager_nsh_surface::ui::process_tree::view_toggle_label;
 use taskmanager_nsh_surface::ui::{
     navigation::{NavigationLayout, active_page, navigation},
     review::{self, ReviewLayout},
@@ -288,12 +289,7 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 add("i", t("dialog.smart_health"));
                 add("t", t("health.short_test"));
             }
-            if model.page == PageKind::Performance
-                && !taskmanager_nsh_surface::ui::performance::directory_usage::directory_usage_rows(
-                    model,
-                )
-                .is_empty()
-            {
+            if model.page == PageKind::Performance && !directory_usage_rows(model).is_empty() {
                 add("Enter", t("disk.usage_scan"));
             }
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {

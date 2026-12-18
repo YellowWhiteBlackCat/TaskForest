@@ -154,14 +154,7 @@ fn every_native_os_hardware_backend_feature_is_in_the_standard_artifact() {
     let native = read_features(repository.join("crates/taskmanager-platform-native/Cargo.toml"));
     // ADR-051: the release feature matrix lives in every product manifest,
     // not in a root dispatch package.
-    let product_names = [
-        "taskmanager-gpui",
-        "taskmanager-iced",
-        "taskmanager-tui",
-        "taskmanager-bevy-ui",
-        "taskmanager-nsh",
-        "taskmanager-nsh-tui",
-    ];
+    let product_names = ["taskmanager-nsh", "taskmanager-nsh-tui"];
     let products: Vec<_> = product_names
         .iter()
         .map(|name| {
@@ -315,10 +308,6 @@ fn every_optional_native_hardware_dependency_is_reachable_from_hardware_all() {
 #[test]
 fn every_release_composition_edge_rejects_reduced_hardware_profiles() {
     for relative in [
-        "crates/taskmanager-gpui/src/lib.rs",
-        "crates/taskmanager-iced/src/lib.rs",
-        "crates/taskmanager-tui/src/lib.rs",
-        "crates/taskmanager-bevy-ui/src/lib.rs",
         "crates/taskmanager-nsh/src/lib.rs",
         "crates/taskmanager-nsh-tui/src/lib.rs",
         "crates/taskmanager-platform-native/src/lib.rs",

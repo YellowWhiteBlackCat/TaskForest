@@ -11,7 +11,7 @@ use taskmanager_application::i18n::{service_action_label, t};
 use taskmanager_shell::InventoryRowAnchor;
 
 use crate::bridge::{
-    InventoryAction, ListRow, PageKind, ServiceControls, Session, ViewModel,
+    InventoryAction, ListRow, PageKind, ServiceControlBlock, ServiceControls, Session, ViewModel,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,15 +131,20 @@ fn service_choices(model: &ViewModel) -> Vec<InventoryChoice> {
     let controls = &model.service_controls;
     let target = focused_target(model, &model.services, controls.target.as_ref()).cloned();
     // GPUI keeps the six lifecycle buttons and Details mounted while a row is
-    // not selected or a provider is unavailable. Preserve those disabled
-    // slots in the shared catalog; the terminal menu filters them out.
-    let denied = (target.is_none() || controls.blocked.is_some() || controls.actions.is_empty())
-        .then(|| controls.notice().unwrap_or(t("common.disabled")));
-    let actions = if controls.actions.is_empty() {
+    // not selected; those slots stay visible but disabled. A denied
+    // service-control capability is different: the surface would refuse
+    // those actions for good, so the shared catalog offers only the
+    // read-only Details choice instead.
+    let denied_capability = controls.blocked.is_some_and(ServiceControlBlock::is_denied);
+    let actions = if denied_capability {
+        Vec::new()
+    } else if controls.actions.is_empty() {
         ServiceControls::all_actions().to_vec()
     } else {
         controls.actions.to_vec()
     };
+    let denied = (target.is_none() || controls.blocked.is_some() || controls.actions.is_empty())
+        .then(|| controls.notice().unwrap_or(t("common.disabled")));
     actions
         .into_iter()
         .map(Action::Service)
@@ -147,7 +152,13 @@ fn service_choices(model: &ViewModel) -> Vec<InventoryChoice> {
         .map(|action| InventoryChoice {
             action,
             target: target.clone(),
-            denied,
+            // Inspecting a service is read-only: it never needs the denied
+            // lifecycle capability, so the Details choice stays invokable
+            // while every lifecycle slot is gone.
+            denied: match action {
+                Action::Details if denied_capability && target.is_some() => None,
+                _ => denied,
+            },
         })
         .collect()
 }

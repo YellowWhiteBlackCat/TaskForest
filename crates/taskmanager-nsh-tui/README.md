@@ -4,7 +4,7 @@
 
 `taskforest-nt` is TaskForest's NSH terminal product. It runs a Rust NSH
 component on the official `nsh-platform-tui` backend. It does not start
-GPUI and does not replace or wrap the original `taskforest-t`.
+GPUI and is the sole terminal product binary.
 
 From the workspace root:
 
@@ -36,7 +36,11 @@ focus reporting and the alternate screen are scoped to the interactive
 run. On Unix, SIGTERM requests the same cleanup as a normal quit and
 exits with status 143 after restoration. This requires a responsive
 terminal loop; crashes and SIGKILL cannot guarantee restoration.
-Set `NO_COLOR=1` for monochrome output. The shared CLI's
+Set `NO_COLOR=1` for monochrome output. The host resolves its terminal
+profile once at startup: `TERM`, `COLORTERM` and `NO_COLOR` decide the color
+depth the frame is painted at, and a dumb terminal, a non-UTF-8 locale or
+`TM_TUI_GLYPHS=ascii` selects the ASCII cell repertoire, which replaces every
+non-ASCII cell with a one-cell ASCII substitute. The shared CLI's
 `--snapshot [W H]` is the demo body rather than an ANSI recording of the
 interactive tab and command bars.
 
@@ -118,11 +122,14 @@ compositor nor a controlling terminal.
 
 ## Module map
 
-- `src/main.rs`, `src/lib.rs`: product entry and [CLI handlers](../taskmanager-cli/docs/MODES_AND_HANDLERS.md).
-- `src/transport.rs`: terminal installation, restoration and event translation.
+- `src/capture.rs`: opt-in painted-frame receipt and demo cursor/page selection used by the private capture runner.
+- `src/profile.rs`: the terminal profile this host paints under — color depth, glyph repertoire and the ASCII cell pass.
+- `src/main.rs`, `src/lib.rs`, `src/transport.rs`: product entry, [CLI handlers](../taskmanager-cli/docs/MODES_AND_HANDLERS.md), terminal installation, restoration and event translation.
 - `src/root.rs`: session, signals, viewport budgeting and stable row hit keys.
 - `src/root/chrome.rs`: localized route tabs, controlled search input, hints and confirmation key.
-- `src/root/controls.rs`, `src/root/menu.rs`: page navigation, detail scrolling and action review.
-- `src/root/saved_views.rs`: cell layout, key bindings and explicit write-only transfer for shared Saved Views.
-- `src/root/system.rs`: the write-only System Hardware copy action over the shared owner projection.
-- `tests/gui/terminal_tests.rs`: real NSH terminal interaction tests on an in-memory backend.
+- `src/root/controls.rs` (`controls/` lookup, navigation and sidebar lanes), `src/root/menu.rs`: page navigation, detail scrolling and action review.
+- `src/root/grid.rs`: the cell grid the host composes into — band budgets and the inspector header.
+- `src/root/chrome.rs`, `src/root/saved_views.rs`, `src/root/system.rs`: shared chrome, Saved Views and write-only System Hardware copy over the shared owner projection.
+- `src/root/history.rs`, `src/root/performance.rs`, `src/root/lookup.rs`, `src/root/navigation.rs`, `src/root/special_line.rs`: range keys, digit keys, row/cursor lookups and special-line rendering.
+- `src/clipboard.rs`: write-only OSC52 clipboard port.
+- Terminal interaction tests under `tests/gui` run on an in-memory backend.

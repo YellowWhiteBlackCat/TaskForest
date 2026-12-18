@@ -31,7 +31,7 @@ fn bound_and_unbound_entries_carry_their_explicit_status() {
 fn a_known_command_absent_from_the_declaration_is_missing() {
     let known = [CommandId::Refresh, CommandId::Dismiss];
     let decl = declaration(
-        FrontendShape::Gpui,
+        FrontendShape::Nsh,
         vec![BindingEntry::bound(CommandId::Refresh, "F5")],
     );
     let report = coverage_report_over(&decl, &known);
@@ -52,7 +52,7 @@ fn a_known_command_absent_from_the_declaration_is_missing() {
 fn declaring_one_command_twice_is_duplicated() {
     let known = [CommandId::Confirm];
     let decl = declaration(
-        FrontendShape::Iced,
+        FrontendShape::Tui,
         vec![
             BindingEntry::bound(CommandId::Confirm, "Enter"),
             BindingEntry::unbound(CommandId::Confirm),
@@ -91,7 +91,7 @@ fn a_declared_command_outside_the_known_set_is_reported_unknown() {
 
 #[test]
 fn the_contract_report_lists_every_command_in_canonical_order() {
-    let decl = declaration(FrontendShape::Gpui, Vec::new());
+    let decl = declaration(FrontendShape::Nsh, Vec::new());
     let report = coverage_report(&decl);
     let commands: Vec<CommandId> = report.iter().map(|(command, _)| *command).collect();
     assert_eq!(commands, CommandId::ALL.to_vec());
@@ -139,8 +139,5 @@ fn frontend_shape_names_are_distinct_and_stable() {
     for name in names {
         assert!(!name.is_empty());
     }
-    assert_eq!(
-        FrontendShape::ALL.map(FrontendShape::name),
-        ["gpui", "iced", "tui", "bevy", "nsh"]
-    );
+    assert_eq!(FrontendShape::ALL.map(FrontendShape::name), ["nsh", "tui"]);
 }

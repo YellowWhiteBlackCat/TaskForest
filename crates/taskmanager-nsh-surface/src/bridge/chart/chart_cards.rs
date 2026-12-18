@@ -123,11 +123,12 @@ impl ChartCursor {
                 }
             }
             Self::Sample(index) => {
-                let index = index.min(last);
+                let clamped = if index > last { last } else { index };
                 if older {
-                    index.saturating_sub(1)
+                    clamped.saturating_sub(1)
                 } else {
-                    index.saturating_add(1).min(last)
+                    let next = clamped.saturating_add(1);
+                    if next > last { last } else { next }
                 }
             }
         };
@@ -283,8 +284,7 @@ impl<'a> ChartCard<'a> {
     /// completion times stay unlabeled.
     #[must_use]
     pub fn sample_label(&self, offset: usize) -> Option<String> {
-        self.clock
-            .and_then(|clock| clock.offset_time(offset))
+        self.clock.and_then(|clock| clock.offset_time(offset))
     }
 
     #[must_use]

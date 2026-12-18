@@ -137,8 +137,8 @@ fn segment_text(segment: &MemorySegmentView, total: u64, units: UnitPreferences)
 }
 
 fn swap_text(swap: &MemorySwapView, units: UnitPreferences) -> String {
-    let percent = bytes_percent(swap.used_bytes, swap.total_bytes)
-        .map_or_else(missing_value, percent_text);
+    let percent =
+        bytes_percent(swap.used_bytes, swap.total_bytes).map_or_else(missing_value, percent_text);
     let mut text = format!(
         "{}: {} · {}",
         t("mem.swap"),
@@ -154,7 +154,11 @@ fn swap_text(swap: &MemorySwapView, units: UnitPreferences) -> String {
         text.push_str(&format!(" · zram {}", memory_text(zram, units)));
     }
     if let Some(ram) = swap.zram_memory_used_bytes.filter(|bytes| *bytes > 0) {
-        text.push_str(&format!(" · {} {}", t("mem.zram_ram_used"), memory_text(ram, units)));
+        text.push_str(&format!(
+            " · {} {}",
+            t("mem.zram_ram_used"),
+            memory_text(ram, units)
+        ));
     }
     if let Some(ratio) = swap.zram_compression_ratio {
         text.push_str(&format!(" · {} {ratio:.1}:1", t("mem.compression_ratio")));
@@ -165,7 +169,10 @@ fn swap_text(swap: &MemorySwapView, units: UnitPreferences) -> String {
     text
 }
 
-fn document(composition: &MemoryCompositionView, units: UnitPreferences) -> Vec<MemoryCompositionRow> {
+fn document(
+    composition: &MemoryCompositionView,
+    units: UnitPreferences,
+) -> Vec<MemoryCompositionRow> {
     let used = composition
         .used_bytes
         .map_or_else(missing_value, |bytes| memory_text(bytes, units));
@@ -173,7 +180,14 @@ fn document(composition: &MemoryCompositionView, units: UnitPreferences) -> Vec<
     let mut rows = vec![
         MemoryCompositionRow::text_row(
             Slot::Heading,
-            format!("{} · {} {} · {} {}", t("mem.composition"), t("mem.in_use"), used, total, t("mem.total")),
+            format!(
+                "{} · {} {} · {} {}",
+                t("mem.composition"),
+                t("mem.in_use"),
+                used,
+                total,
+                t("mem.total")
+            ),
         ),
         MemoryCompositionRow::bar(
             Slot::Bar,
@@ -183,16 +197,24 @@ fn document(composition: &MemoryCompositionView, units: UnitPreferences) -> Vec<
             }),
         ),
     ];
-    rows.extend(composition.segments.iter().enumerate().filter_map(|(index, segment)| {
-        (segment.bytes > 0).then(|| {
-            MemoryCompositionRow::text_row(
-                Slot::Segment(index),
-                segment_text(segment, composition.total_bytes, units),
-            )
-        })
-    }));
+    rows.extend(
+        composition
+            .segments
+            .iter()
+            .enumerate()
+            .filter(|(_, segment)| segment.bytes > 0)
+            .map(|(index, segment)| {
+                MemoryCompositionRow::text_row(
+                    Slot::Segment(index),
+                    segment_text(segment, composition.total_bytes, units),
+                )
+            }),
+    );
     if let Some(swap) = composition.swap {
-        rows.push(MemoryCompositionRow::text_row(Slot::Swap, swap_text(&swap, units)));
+        rows.push(MemoryCompositionRow::text_row(
+            Slot::Swap,
+            swap_text(&swap, units),
+        ));
         rows.push(MemoryCompositionRow::bar(
             Slot::SwapBar,
             [
@@ -280,11 +302,14 @@ fn composition_line(row: Memo<MemoryCompositionRow>, height: Option<Points>) -> 
                     },
                 ))
         }))
-        .child(when(move || !is_bar(), move || {
-            text(move || row.with(|item| item.text.clone()))
-                .min_w_0()
-                .text_color(move || theme().foreground)
-        }))
+        .child(when(
+            move || !is_bar(),
+            move || {
+                text(move || row.with(|item| item.text.clone()))
+                    .min_w_0()
+                    .text_color(move || theme().foreground)
+            },
+        ))
 }
 
 pub fn memory_composition(model: Signal<ViewModel>) -> impl IntoElement {
@@ -295,21 +320,23 @@ pub fn memory_composition(model: Signal<ViewModel>) -> impl IntoElement {
                 .unwrap_or_default()
         })
     });
-    when(move || !rows.with(Vec::is_empty), move || {
-        view()
-            .test_id("nsh-memory-composition")
-            .flex_col()
-            .flex_shrink_0()
-            .min_w_0()
-            .w_full()
-            .gap_2()
-            .child(each(
-                move || rows.get(),
-                MemoryCompositionRow::key,
-                |row: ReadSignal<MemoryCompositionRow>, _| {
-                    composition_line(computed(move || row.get()), None)
-                },
-            ))
-    })
+    when(
+        move || !rows.with(Vec::is_empty),
+        move || {
+            view()
+                .test_id("nsh-memory-composition")
+                .flex_col()
+                .flex_shrink_0()
+                .min_w_0()
+                .w_full()
+                .gap_2()
+                .child(each(
+                    move || rows.get(),
+                    MemoryCompositionRow::key,
+                    |row: ReadSignal<MemoryCompositionRow>, _| {
+                        composition_line(computed(move || row.get()), None)
+                    },
+                ))
+        },
+    )
 }
-

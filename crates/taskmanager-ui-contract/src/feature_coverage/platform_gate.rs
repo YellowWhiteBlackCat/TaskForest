@@ -25,7 +25,9 @@
 //! conditions. The accepted-debt list for unbound expected capabilities is a
 //! live census: binding one of them, or explicitly declaring it
 //! feature-independent, makes the baseline entry stale and fails G5 until the
-//! baseline shrinks in the same change - the ceiling only moves down.
+//! baseline shrinks in the same change. Missing ceilings are directional
+//! delivery debt; they may only rise in a role-reclassification change that
+//! replaces an invalid support decision with an honest `Unsupported` gap.
 //!
 //! ## Evidence closure (G2)
 //!
@@ -786,15 +788,14 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   to 39; the NSH Stage 68 GPU link readouts lowered it by
 ///   three more to 36, which is the live value.
 ///
-///   Stages 69-79 recorded further lowerings (33 down to 0) that
-///   were bookkeeping errors, not deliveries: each of those stages
-///   moved a `Divergent` declaration to `Ported`, and a `Divergent`
-///   narrowing surfaces as `Partial`, never as a `Missing` cell, so
-///   it cannot move this ceiling. The NSH `Unsupported` set stayed
-///   at twelve features across those stages; twelve features times
-///   the three platform axes are the 36 cells below. The ceiling
-///   drops again only when an `Unsupported` declaration is really
-///   delivered.
+///   ADR-066 made NSH the reference shape. A reference shape cannot
+///   declare `Ported` or `Divergent`; features that previously
+///   reached NSH only through summary text are now honest
+///   `Unsupported` gaps. The 105 unsupported features times the
+///   three platform axes are the 315 cells below. This is a
+///   one-time reclassification to the truthful gap set after the
+///   role change, not a delivery regression. The ceiling drops again
+///   only when an `Unsupported` declaration is really delivered.
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -806,14 +807,12 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   identity; registering one drives the ceiling to zero.
 /// - `unbound_expected_capabilities` is the feature-axis vocabulary gap
 ///   census; it only shrinks.
+///   ADR-066 unified NSH + NSH-TUI over `taskmanager-nsh-surface`:
+///   both product surfaces declare the exact 120 delivered features and
+///   105 honest `Unsupported` gaps (`105 * 3 = 315` missing cells each)
+///   after retiring legacy summary-only claims on `tui`.
 pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateBaseline {
-    missing_by_frontend: &[
-        (FrontendShape::Gpui, 69),
-        (FrontendShape::Iced, 69),
-        (FrontendShape::Tui, 69),
-        (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 36),
-    ],
+    missing_by_frontend: &[(FrontendShape::Nsh, 315), (FrontendShape::Tui, 315)],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,
 };

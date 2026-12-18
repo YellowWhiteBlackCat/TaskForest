@@ -56,7 +56,8 @@ fn the_slide_ramp_answers_finished_for_a_missing_clock() {
     assert_eq!(chart_slide_ramp(9.0), 1.0);
 }
 
-/// The slope this fold replaced was Iced's hand-written ease-in-out. Its two
+/// The slope this fold replaced was a retired frontend's hand-written
+/// ease-in-out. Its two
 /// halves now have one owner; the fixture spells the same arithmetic so a
 /// future curve change fails the test. `powi(2)` is not used in the fixture:
 /// some targets lower it to a different 1-ULP answer than `x * x`, which

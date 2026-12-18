@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-# Assemble a side-by-side TaskForestG.app or TaskForestI.app from a cargo-built
-# frontend binary.
+# Assemble TaskForestN.app from a cargo-built `taskforest-n` binary.
 #
 # Mechanism: the .app is a plain directory tree; macOS LaunchServices reads
 # Contents/Info.plist -> CFBundleIconFile -> Contents/Resources/icon.icns for
-# the Dock/Launchpad icon (see Info.plist header for the gpui-source rationale).
+# the Dock/Launchpad icon (see Info.plist header for the Metal/GPUI rationale).
 # This script needs only coreutils (mkdir/install/cp) + the prebuilt icon.icns
 # that ships next to it. No cargo-bundle, no iconutil, no Xcode.
 #
 # Usage:
-#   packaging/macos/build-app.sh                 # packages target/release/taskforest-g
+#   packaging/macos/build-app.sh                 # packages target/release/taskforest-n
 #   packaging/macos/build-app.sh path/to/bin     # package an explicit binary
-#   TASKFOREST_FRONTEND=iced packaging/macos/build-app.sh
 #   OUT_DIR=dist packaging/macos/build-app.sh    # write the .app somewhere else
 #
 # The binary MUST be a macOS build (cargo build --release --target ...-apple-darwin).
@@ -23,23 +21,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-FRONTEND="${TASKFOREST_FRONTEND:-gpui}"
-case "$FRONTEND" in
-    gpui)
-        APP_NAME="TaskForestG"
-        BIN_NAME="taskforest-g"
-        PLIST_SOURCE="${SCRIPT_DIR}/Info.plist"
-        ;;
-    iced)
-        APP_NAME="TaskForestI"
-        BIN_NAME="taskforest-i"
-        PLIST_SOURCE="${SCRIPT_DIR}/Info-Iced.plist"
-        ;;
-    *)
-        echo "error: TASKFOREST_FRONTEND must be gpui or iced" >&2
-        exit 2
-        ;;
-esac
+APP_NAME="TaskForestN"
+BIN_NAME="taskforest-n"
+PLIST_SOURCE="${SCRIPT_DIR}/Info.plist"
 OUT_DIR="${OUT_DIR:-${REPO_ROOT}/target}"
 BIN_PATH="${1:-${REPO_ROOT}/target/release/${BIN_NAME}}"
 

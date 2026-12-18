@@ -8,8 +8,8 @@ use nsh_core::prelude::*;
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences, bytes_percent};
 use taskmanager_application::i18n::t;
-use taskmanager_theme::tokens;
 use taskmanager_shell::presentation::missing_value;
+use taskmanager_theme::tokens;
 
 use crate::bridge::ViewModel;
 use crate::bridge::perf::{GpuVramComposition, GpuVramOther};
@@ -133,12 +133,7 @@ fn bar_cells(bands: &[Band], columns: usize) -> String {
         remainders.push((scaled % total, index));
         allocated = allocated.saturating_add(width);
     }
-    remainders.sort_by(|left, right| {
-        right
-            .0
-            .cmp(&left.0)
-            .then_with(|| left.1.cmp(&right.1))
-    });
+    remainders.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
     let mut remaining = columns.saturating_sub(allocated);
     for (_, index) in remainders {
         if remaining == 0 {
@@ -153,7 +148,7 @@ fn bar_cells(bands: &[Band], columns: usize) -> String {
             Ink::DedicatedUsed | Ink::SharedUsed | Ink::OtherUsed => '█',
             Ink::DedicatedFree | Ink::SharedFree | Ink::OtherFree => '░',
         };
-        text.extend(std::iter::repeat(glyph).take(width));
+        text.extend(std::iter::repeat_n(glyph, width));
     }
     text
 }
@@ -171,13 +166,7 @@ fn display_totals(composition: &GpuVramComposition) -> (u64, u64, u64) {
     )
 }
 
-fn pair_text(
-    label: &str,
-    used: u64,
-    total: u64,
-    free: u64,
-    units: UnitPreferences,
-) -> String {
+fn pair_text(label: &str, used: u64, total: u64, free: u64, units: UnitPreferences) -> String {
     let pair = units.format_quantity_pair(used, total, QuantityFamily::Memory, false);
     let free = units.format_quantity(free, QuantityFamily::Memory, false);
     let percent = bytes_percent(used, total).map_or_else(String::new, percent_text);
@@ -278,7 +267,15 @@ fn readout(composition: &GpuVramComposition, units: UnitPreferences) -> Vec<GpuV
         Slot::Other,
         other.map_or_else(
             || format!("{}: {}", t("mem.other_reserved"), missing_value()),
-            |other| pair_text(t("mem.other_reserved"), other.used, other.total, other.free, units),
+            |other| {
+                pair_text(
+                    t("mem.other_reserved"),
+                    other.used,
+                    other.total,
+                    other.free,
+                    units,
+                )
+            },
         ),
         Some(Ink::OtherUsed),
     ));
@@ -339,36 +336,39 @@ fn composition_line(row: Memo<GpuVramRow>, height: Option<Points>) -> impl IntoE
                     },
                 ))
         }))
-        .child(when(move || !bar(), move || {
-            let caption = text(move || row.with(|item| item.text.clone()))
-                .min_w_0()
-                .text_color(move || theme().foreground);
-            let caption = if height.is_some() {
-                caption.number_of_lines(1)
-            } else {
-                caption
-            };
-            view()
-                .flex_row()
-                .min_w_0()
-                .items_center()
-                .gap_2()
-                .child(when(
-                    move || height.is_none() && row.with(|item| item.ink.is_some()),
-                    move || {
-                        view()
-                            .w(px(tokens::SPACE_8.0))
-                            .h(px(tokens::SPACE_8.0))
-                            .flex_shrink_0()
-                            .bg(move || {
-                                row.with(|item| {
-                                    item.ink.map_or_else(|| theme().muted, Ink::color)
+        .child(when(
+            move || !bar(),
+            move || {
+                let caption = text(move || row.with(|item| item.text.clone()))
+                    .min_w_0()
+                    .text_color(move || theme().foreground);
+                let caption = if height.is_some() {
+                    caption.number_of_lines(1)
+                } else {
+                    caption
+                };
+                view()
+                    .flex_row()
+                    .min_w_0()
+                    .items_center()
+                    .gap_2()
+                    .child(when(
+                        move || height.is_none() && row.with(|item| item.ink.is_some()),
+                        move || {
+                            view()
+                                .w(px(tokens::SPACE_8.0))
+                                .h(px(tokens::SPACE_8.0))
+                                .flex_shrink_0()
+                                .bg(move || {
+                                    row.with(|item| {
+                                        item.ink.map_or_else(|| theme().muted, Ink::color)
+                                    })
                                 })
-                            })
-                    },
-                ))
-                .child(caption)
-        }))
+                        },
+                    ))
+                    .child(caption)
+            },
+        ))
 }
 
 #[must_use]
@@ -381,22 +381,25 @@ pub fn has_gpu_vram_composition(model: &ViewModel) -> bool {
 
 pub fn gpu_vram_composition(model: Signal<ViewModel>) -> impl IntoElement {
     let rows = computed(move || model.with(document));
-    when(move || !rows.with(Vec::is_empty), move || {
-        view()
-            .test_id("nsh-gpu-vram-composition")
-            .flex_col()
-            .flex_shrink_0()
-            .min_w_0()
-            .w_full()
-            .gap_2()
-            .child(each(
-                move || rows.get(),
-                GpuVramRow::key,
-                |row: ReadSignal<GpuVramRow>, _| {
-                    composition_line(computed(move || row.get()), None)
-                },
-            ))
-    })
+    when(
+        move || !rows.with(Vec::is_empty),
+        move || {
+            view()
+                .test_id("nsh-gpu-vram-composition")
+                .flex_col()
+                .flex_shrink_0()
+                .min_w_0()
+                .w_full()
+                .gap_2()
+                .child(each(
+                    move || rows.get(),
+                    GpuVramRow::key,
+                    |row: ReadSignal<GpuVramRow>, _| {
+                        composition_line(computed(move || row.get()), None)
+                    },
+                ))
+        },
+    )
 }
 
 pub fn terminal_gpu_vram_row(row: Memo<GpuVramRow>, height: Points) -> impl IntoElement {

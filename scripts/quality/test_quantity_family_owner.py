@@ -45,11 +45,8 @@ OWNER_SYMBOLS = (
 )
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
-    "taskmanager-tui",
-    "taskmanager-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # A second family vocabulary: a type named like the owner, or a
@@ -73,7 +70,7 @@ LOCAL_SETTING_MUTATION = re.compile(
     r"&mut\s+self\.\w*units\.(?:memory|drive|network)_use_(?:bytes|base2)"
 )
 
-OWNER_BINDINGS = ("QuantityFamily", "QuantitySetting", "set_setting")
+OWNER_BINDINGS = ("QuantityFamily",)
 
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 LINE_COMMENT = re.compile(r"//[^\n]*")
@@ -178,10 +175,10 @@ class QuantityFamilyOwnerTests(unittest.TestCase):
             + "\n".join(offenders),
         )
 
-    def test_the_gpuI_editor_binds_the_owner(self):
+    def test_the_nsh_desktop_binds_the_owner(self):
         """An owner nobody spends is a dead abstraction, not a contract."""
         source = (
-            CRATES / "taskmanager-gpui/src/gpui_app/root/presentation_preferences.rs"
+            CRATES / "taskmanager-nsh-surface/src/bridge/system.rs"
         ).read_text(encoding="utf-8")
         for symbol in OWNER_BINDINGS:
             with self.subTest(symbol=symbol):

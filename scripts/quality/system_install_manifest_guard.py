@@ -50,7 +50,7 @@ DEB_DESTINATION = re.compile(r'"\$work(/usr/[^"]*)"')
 DEB_LADDER_LOOP = re.compile(r"for\s+size\s+in\s+([0-9 ]+);\s*do")
 DEB_LADDER_SIZE = re.compile(r"\$\{size\}")
 WIX_UI_ARM = re.compile(
-    r'exe_name="taskforest-([gitb])\.exe".*?shortcut_name="TaskForest([GITB])"',
+    r'exe_name="taskforest-([nt])\.exe".*?shortcut_name="TaskForest([NT])"',
     re.S,
 )
 MSI_PROVIDER = "packaging/windows/build-msi.sh ui={ui}"
@@ -73,8 +73,8 @@ COMMON_PACKAGE = "taskforest-common"
 # UI product packages that consume the shared data package: the three that
 # render a desktop entry and therefore the shared hicolor icon set. TUI ships
 # no shared desktop asset and intentionally carries no such dependency.
-COMMON_CONSUMER_CONTROLS = ("control", "control-iced", "control-bevy")
-COMMON_CONSUMER_SPECS = ("taskforest.spec", "taskforest-i.spec", "taskforest-b.spec")
+COMMON_CONSUMER_CONTROLS = ("control-nsh",)
+COMMON_CONSUMER_SPECS = ("taskforest-n.spec",)
 
 
 def load_rows(path: Path) -> list[dict[str, str]]:
@@ -367,8 +367,7 @@ def validate_wiring(root: Path, rows: list[dict[str, str]]) -> list[str]:
 
     required_ids = {
         "DEV-FRONTENDS-STATE",
-        "DEV-GPUI-DESKTOP",
-        "DEV-ICED-DESKTOP",
+        "DEV-NSH-DESKTOP",
         "DEV-ICON",
         "DEV-HICOLOR-INDEX",
     }

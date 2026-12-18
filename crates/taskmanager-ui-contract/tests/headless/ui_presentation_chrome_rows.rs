@@ -26,7 +26,7 @@ fn density() -> DensityPoint {
 #[test]
 fn a_chrome_row_spends_the_ladder_extent_over_its_lines() {
     let row = ChromeRowSpec::from_ladder(
-        FrontendShape::Gpui,
+        FrontendShape::Nsh,
         ChromeRowRole::SectionTabs,
         ControlState::Normal,
         ui_size(),
@@ -38,7 +38,7 @@ fn a_chrome_row_spends_the_ladder_extent_over_its_lines() {
     assert_eq!(row.height(), 38.0);
 
     let wrapped = ChromeRowSpec::from_ladder(
-        FrontendShape::Gpui,
+        FrontendShape::Nsh,
         ChromeRowRole::SectionTabs,
         ControlState::Normal,
         ui_size(),
@@ -60,7 +60,7 @@ fn every_chrome_row_role_spends_the_ladder_control_role() {
     ] {
         assert_eq!(role.control_role(), ControlRole::Tab);
         let row = ChromeRowSpec::from_ladder(
-            FrontendShape::Gpui,
+            FrontendShape::Nsh,
             role,
             ControlState::Normal,
             ui_size(),
@@ -70,7 +70,7 @@ fn every_chrome_row_role_spends_the_ladder_control_role() {
         );
         assert_eq!(
             row.measurement(
-                FrontendShape::Gpui,
+                FrontendShape::Nsh,
                 ControlState::Normal,
                 ui_size(),
                 density()
@@ -92,7 +92,7 @@ fn a_chrome_row_follows_the_theme_axis() {
         renderer_scale: 1.0,
     };
     let row = ChromeRowSpec::from_ladder(
-        FrontendShape::Gpui,
+        FrontendShape::Nsh,
         ChromeRowRole::Paging,
         ControlState::Normal,
         small,
@@ -108,7 +108,7 @@ fn a_chrome_row_follows_the_theme_axis() {
 #[test]
 fn a_readout_never_clips_inside_its_row() {
     let row = ChromeRowSpec::from_ladder(
-        FrontendShape::Gpui,
+        FrontendShape::Nsh,
         ChromeRowRole::WindowControls,
         ControlState::Normal,
         ui_size(),

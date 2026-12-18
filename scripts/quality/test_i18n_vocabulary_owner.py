@@ -25,14 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATES = ROOT / "crates"
 OWNER = CRATES / "taskmanager-application/src/i18n.rs"
 
-# Frontends (and the GPUI component layer) may not own or resolve a
-# vocabulary key: they bind the owner's named resolver instead.
+# Frontends may not own or resolve a vocabulary key: they bind the owner's
+# named resolver instead.
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-tui",
-    "taskmanager-bevy-ui",
-    "taskmanager-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # The owner must export one named resolver per product vocabulary.
@@ -54,15 +51,23 @@ EXPECTED_OWNER_RESOLVERS = (
 # site live in one reviewed file. One consumer, one key map, no fork risk.
 ALLOWED_FRONTEND_VOCABULARIES = (
     {
-        "crate": "taskmanager-gpui",
-        "path": "src/gpui_app/chrome.rs",
-        "symbol": "DecorationOutcomeNotice",
-        "reason": "GPUI-only verdict on a window-decoration preference the "
-        "compositor refused. One consumer (the GPUI root toast), one key map, "
-        "no other frontend renders this fact, so promoting it would create a "
-        "second owner for a single-consumer vocabulary.",
-        "trigger": "A second frontend renders a decoration refusal → move the "
-        "vocabulary to the application i18n owner and drop this entry.",
+        "crate": "taskmanager-nsh",
+        "path": "src/root/bars/proc_menu.rs",
+        "symbol": "process action i18n keys",
+        "reason": "The owner's i18n_key() supplies a stable test id and an "
+        "argument to the owner's t() resolver; no local key map or copy is "
+        "defined in the frontend.",
+        "trigger": "A second frontend composes its own key map or a local "
+        "resolver -> remove this entry and move the vocabulary to i18n.rs.",
+    },
+    {
+        "crate": "taskmanager-nsh",
+        "path": "src/root/bars/properties.rs",
+        "symbol": "process detail section i18n keys",
+        "reason": "The owner's i18n_key() supplies a stable test id only; all "
+        "copy resolves through the application i18n owner.",
+        "trigger": "A local key map or resolver appears -> remove this entry "
+        "and move the vocabulary to i18n.rs.",
     },
 )
 
@@ -120,7 +125,7 @@ class I18nVocabularyOwnerTests(unittest.TestCase):
         )
 
     def test_the_allowlist_stays_a_single_reviewed_entry(self):
-        self.assertEqual(len(ALLOWED_FRONTEND_VOCABULARIES), 1)
+        self.assertEqual(len(ALLOWED_FRONTEND_VOCABULARIES), 2)
         for entry in ALLOWED_FRONTEND_VOCABULARIES:
             with self.subTest(entry=entry["crate"]):
                 self.assertTrue(entry["reason"].strip())
@@ -129,16 +134,14 @@ class I18nVocabularyOwnerTests(unittest.TestCase):
                 self.assertTrue(path.is_file(), path)
 
     def test_a_fork_mutation_fails(self):
-        source = (CRATES / "taskmanager-iced/src/ui/containers.rs").read_text(
-            encoding="utf-8"
-        )
+        source = "fn label() -> &'static str { \"owner\" }\n"
         forked = source.replace(
-            "use taskmanager_application::i18n;",
-            "use taskmanager_application::i18n;\n"
-            "fn forked_label(metric: u32) -> &'static str { metric.i18n_key() }",
+            "fn label() -> &'static str { \"owner\" }",
+            "fn label() -> &'static str { metric.i18n_key() }",
             1,
         )
         self.assertNotEqual(source, forked)
+        self.assertIsNone(CALL_PATTERN.search(source))
         self.assertIsNotNone(CALL_PATTERN.search(forked))
 
 

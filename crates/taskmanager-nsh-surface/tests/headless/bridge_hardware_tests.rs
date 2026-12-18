@@ -464,64 +464,72 @@ fn storage_surface_renders_device_and_partition_topology_when_seeded() {
     use taskforest_core::core::metrics::{
         DiskPartition, DiskPartitionScalarObservations, ScalarObservation,
     };
+    use taskmanager_application::i18n::{Language, with_language};
     use taskmanager_application::system_timeline::SystemPageSection;
     use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
     const GIB: u64 = 1024 * 1024 * 1024;
-    let mut session = Session::demo();
-    let mut snap = (*session
-        .shell
-        .projection()
-        .snapshot
-        .as_ref()
-        .expect("demo snapshot"))
-    .clone();
-    let ts = 1_785_292_800_000;
-    let mut data = DiskPartition::new("nvmedemo0p1");
-    data.mount_point = "/data".to_owned();
-    data.fs_type = "btrfs".to_owned();
-    data.device_state = DeviceState::healthy(ts);
-    data.apply_scalar_observations(DiskPartitionScalarObservations {
-        capacity_bytes: ScalarObservation::available(200 * GIB, ts),
-        used_bytes: ScalarObservation::available(50 * GIB, ts),
-        free_bytes: ScalarObservation::available(150 * GIB, ts),
-    });
-    snap.disks[0].model = "DemoSSD 990".to_owned();
-    snap.disks[0].partitions = vec![data];
-    seed_projection_fact(
-        &mut session.shell,
-        ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
-    );
+    // The host locale owns the copy; the partition line is spelled by the
+    // English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        let mut snap = (*session
+            .shell
+            .projection()
+            .snapshot
+            .as_ref()
+            .expect("demo snapshot"))
+        .clone();
+        let ts = 1_785_292_800_000;
+        let mut data = DiskPartition::new("nvmedemo0p1");
+        data.mount_point = "/data".to_owned();
+        data.fs_type = "btrfs".to_owned();
+        data.device_state = DeviceState::healthy(ts);
+        data.apply_scalar_observations(DiskPartitionScalarObservations {
+            capacity_bytes: ScalarObservation::available(200 * GIB, ts),
+            used_bytes: ScalarObservation::available(50 * GIB, ts),
+            free_bytes: ScalarObservation::available(150 * GIB, ts),
+        });
+        snap.disks[0].model = "DemoSSD 990".to_owned();
+        snap.disks[0].partitions = vec![data];
+        seed_projection_fact(
+            &mut session.shell,
+            ProjectionSeedFact::Snapshot(Box::new(Some(snap))),
+        );
 
-    let disk_key = session
-        .view_model()
-        .sidebar_devices
-        .iter()
-        .find(|row| row.key.starts_with("disk:"))
-        .map(|row| row.key.clone())
-        .expect("demo disk row");
-    session.select_device(&disk_key);
-    let lines = session.view_model().disk_partition_lines;
-    let joined = lines.join("\n");
-    assert!(
-        joined.contains("nvmedemo0p1"),
-        "partition topology line renders the seeded device name:\n{joined}"
-    );
-    assert!(
-        joined.contains("\u{00b7} /data \u{00b7} btrfs"),
-        "partition topology line renders mount point and filesystem:\n{joined}"
-    );
-    assert!(
-        joined.contains("50.0 GiB") && joined.contains("150.0 GiB Free") && joined.contains("25%"),
-        "partition topology line renders capacity facts:\n{joined}"
-    );
+        let disk_key = session
+            .view_model()
+            .sidebar_devices
+            .iter()
+            .find(|row| row.key.starts_with("disk:"))
+            .map(|row| row.key.clone())
+            .expect("demo disk row");
+        session.select_device(&disk_key);
+        let lines = session.view_model().disk_partition_lines;
+        let joined = lines.join("\n");
+        assert!(
+            joined.contains("nvmedemo0p1"),
+            "partition topology line renders the seeded device name:\n{joined}"
+        );
+        assert!(
+            joined.contains("\u{00b7} /data \u{00b7} btrfs"),
+            "partition topology line renders mount point and filesystem:\n{joined}"
+        );
+        assert!(
+            joined.contains("50.0 GiB")
+                && joined.contains("150.0 GiB Free")
+                && joined.contains("25%"),
+            "partition topology line renders capacity facts:\n{joined}"
+        );
 
-    session.set_system_section(SystemPageSection::Hardware);
-    let body = session.view_model().system_body;
-    assert!(
-        body.contains("DemoSSD 990"),
-        "storage section renders the seeded device identity:\n{body}"
-    );
+        session.set_system_section(SystemPageSection::Hardware);
+        let body = session.view_model().system_body;
+        assert!(
+            body.contains("DemoSSD 990"),
+            "storage section renders the seeded device identity:\n{body}"
+        );
+    })
 }
 
 #[test]

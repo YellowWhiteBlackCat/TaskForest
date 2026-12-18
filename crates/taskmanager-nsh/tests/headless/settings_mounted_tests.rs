@@ -71,8 +71,7 @@ fn desktop_settings_apply_real_controls_and_keep_the_inspector_scrollable() {
     let sliding_before = app.mount.checked[&sliding];
     app.click("settings.sliding_graphs");
     assert_ne!(
-        app.mount.checked[&sliding],
-        sliding_before,
+        app.mount.checked[&sliding], sliding_before,
         "desktop Settings must bind the shared sliding-graphs owner axis"
     );
 

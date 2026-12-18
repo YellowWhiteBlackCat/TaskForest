@@ -11,8 +11,8 @@ publish = false
 # Only NSH owns the view tree. Ratatui supplies its cell grid and
 # Crossterm transport, not a dependency on the existing TUI product.
 [dependencies]
-nsh-core = { version = "=0.9.0", default-features = false }
-nsh-platform-tui = { version = "=0.9.0", default-features = false, features = ["run-app"] }
+nsh-core = { version = "=0.10.1", default-features = false }
+nsh-platform-tui = { version = "=0.10.1", default-features = false, features = ["run-app"] }
 crossterm = { version = "0.29", default-features = false, features = ["osc52"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 unicode-width = "0.2"
@@ -23,6 +23,7 @@ taskmanager-assets = { path = "../taskmanager-assets" }
 taskmanager-cli = { path = "../taskmanager-cli" }
 taskmanager-nsh-surface = { path = "../taskmanager-nsh-surface" }
 taskmanager-shell = { path = "../taskmanager-shell" }
+taskmanager-ui-contract = { path = "../taskmanager-ui-contract" }
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = { version = "0.3.18", default-features = false }

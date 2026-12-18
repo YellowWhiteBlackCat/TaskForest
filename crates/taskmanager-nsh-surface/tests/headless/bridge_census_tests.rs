@@ -8,6 +8,7 @@ use taskforest_core::core::services::{
     ServiceDeps, ServiceRelationEdge, ServiceRelationGraph, ServiceRelationKind,
 };
 use taskforest_core::core::{DeviceState, ProcessResourceObservations, ResourceObservation};
+use taskmanager_application::i18n::{Language, with_language};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::process_insights::{
     process_insights_projection_from_snapshot, process_insights_snapshot,
@@ -43,21 +44,26 @@ fn demo_properties_text(session: &Session) -> String {
 
 #[test]
 fn open_files_facet_renders_entries_with_unreadable_marker() {
-    let mut session = Session::demo();
-    seed_demo_insights(&mut session, |_| {});
-    let text = demo_properties_text(&session);
-    assert!(
-        text.contains("/var/log/telemetry.log"),
-        "populated open-files entries render their targets:\n{text}"
-    );
-    assert!(
-        text.contains("/dev/null") && text.contains("socket:[424242]"),
-        "every populated entry renders:\n{text}"
-    );
-    assert!(
-        text.contains("fd 9 [other] → unreadable"),
-        "the unreadable descriptor renders through the owner row formatter:\n{text}"
-    );
+    // The host locale owns the copy; the facet rows are spelled by the
+    // English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        seed_demo_insights(&mut session, |_| {});
+        let text = demo_properties_text(&session);
+        assert!(
+            text.contains("/var/log/telemetry.log"),
+            "populated open-files entries render their targets:\n{text}"
+        );
+        assert!(
+            text.contains("/dev/null") && text.contains("socket:[424242]"),
+            "every populated entry renders:\n{text}"
+        );
+        assert!(
+            text.contains("fd 9 [other] → unreadable"),
+            "the unreadable descriptor renders through the owner row formatter:\n{text}"
+        );
+    })
 }
 
 #[test]
@@ -198,92 +204,102 @@ fn gpu_series_projects_from_demo_timeline() {
 /// appear with the reference spelling on the same fixture projection.
 #[test]
 fn properties_text_replicates_gpui_census() {
-    let mut session = Session::demo();
-    seed_demo_insights(&mut session, |_| {});
-    let text = demo_properties_text(&session);
-    for needle in [
-        // Overview section (GPUI OVERVIEW_FIELDS, in order).
-        "Name: zed",
-        "PID: 4201",
-        "Parent PID:",
-        "Ancestor lineage:",
-        "User:",
-        "Status:",
-        "Threads:",
-        "PSS:",
-        "USS:",
-        "Swap:",
-        "Shared:",
-        "AnonHugePages:",
-        "Scheduling policy:",
-        "OOM score:",
-        "Page faults (minor / major):",
-        "Network:",
-        "Cancelled writes:",
-        "Start time:",
-        // Performance-section current values + Command section fields.
-        "CPU:",
-        "Memory:",
-        "FDs:",
-        "Nice:",
-        "CPU time:",
-        "Disk read:",
-        "Disk write:",
-        "Location:",
-        "Command line:",
-        // Insights facet cards (reference formatters).
-        "Received:",
-        "Sent:",
-        "TCP [ESTABLISHED · EXTERNAL]  127.0.0.1:51842 → 10.20.0.8:443 · RTT 12.4 ms",
-        "UDP6 [UNCONNECTED · LOOPBACK]  [::1]:53535 → [::1]:53",
-        "Usage: 38%",
-        "VRAM:",
-        "render  38%  8.0s",
-        "video  0%  1.5s",
-        "CPU quota: 150%",
-        "Processes: 7 / 64 (11%)",
-        "Sandboxed: Yes",
-        "Container ID: 0123456789abcdef0123456789abcdef",
-        "Security profile: docker-default",
-        "Seccomp: 2",
-        "No new privileges: Yes",
-        "Ptrace scope: 1",
-        "4242  telemetry-main  S  12.5s  18.5%  [poll]",
-        "fd 7 [file] → /var/log/telemetry.log",
-        "PATH /usr/local/bin:/usr/bin:/bin",
-        "Memory map · 3",
-        "Insights: 8/8",
-    ] {
+    // The host locale owns the copy; the GPUI census is spelled by the
+    // English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        seed_demo_insights(&mut session, |_| {});
+        let text = demo_properties_text(&session);
+        for needle in [
+            // Overview section (GPUI OVERVIEW_FIELDS, in order).
+            "Name: zed",
+            "PID: 4201",
+            "Parent PID:",
+            "Ancestor lineage:",
+            "User:",
+            "Status:",
+            "Threads:",
+            "PSS:",
+            "USS:",
+            "Swap:",
+            "Shared:",
+            "AnonHugePages:",
+            "Scheduling policy:",
+            "OOM score:",
+            "Page faults (minor / major):",
+            "Network:",
+            "Cancelled writes:",
+            "Start time:",
+            // Performance-section current values + Command section fields.
+            "CPU:",
+            "Memory:",
+            "FDs:",
+            "Nice:",
+            "CPU time:",
+            "Disk read:",
+            "Disk write:",
+            "Location:",
+            "Command line:",
+            // Insights facet cards (reference formatters).
+            "Received:",
+            "Sent:",
+            "TCP [ESTABLISHED · EXTERNAL]  127.0.0.1:51842 → 10.20.0.8:443 · RTT 12.4 ms",
+            "UDP6 [UNCONNECTED · LOOPBACK]  [::1]:53535 → [::1]:53",
+            "Usage: 38%",
+            "VRAM:",
+            "render  38%  8.0s",
+            "video  0%  1.5s",
+            "CPU quota: 150%",
+            "Processes: 7 / 64 (11%)",
+            "Sandboxed: Yes",
+            "Container ID: 0123456789abcdef0123456789abcdef",
+            "Security profile: docker-default",
+            "Seccomp: 2",
+            "No new privileges: Yes",
+            "Ptrace scope: 1",
+            "4242  telemetry-main  S  12.5s  18.5%  [poll]",
+            "fd 7 [file] → /var/log/telemetry.log",
+            "PATH /usr/local/bin:/usr/bin:/bin",
+            "Memory map · 3",
+            "Insights: 8/8",
+        ] {
+            assert!(
+                text.contains(needle),
+                "missing GPUI-parity line {needle:?}:\n{text}"
+            );
+        }
+        // No fabricated zero and no dropped measured value on the row set.
         assert!(
-            text.contains(needle),
-            "missing GPUI-parity line {needle:?}:\n{text}"
+            !text.contains("NaN") && !text.contains("inf"),
+            "no non-finite spelling may leak into the properties text:\n{text}"
         );
-    }
-    // No fabricated zero and no dropped measured value on the row set.
-    assert!(
-        !text.contains("NaN") && !text.contains("inf"),
-        "no non-finite spelling may leak into the properties text:\n{text}"
-    );
+    })
 }
 
 /// The pending facet renders the shared dash (GPUI shows its loading
 /// panel for the same state); the ready count stays honest.
 #[test]
 fn properties_pending_facet_renders_dash_not_zero() {
-    let mut session = Session::demo();
-    seed_demo_insights(&mut session, |snapshot| {
-        snapshot.network.connections.clear();
-        snapshot.threads.threads.clear();
-    });
-    let text = demo_properties_text(&session);
-    assert!(
-        text.contains("No active connections"),
-        "an empty healthy network facet renders the explicit empty line:\n{text}"
-    );
-    assert!(
-        text.contains("No threads"),
-        "an empty healthy threads facet renders the explicit empty line:\n{text}"
-    );
+    // The host locale owns the copy; the empty facet lines are spelled by
+    // the English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        seed_demo_insights(&mut session, |snapshot| {
+            snapshot.network.connections.clear();
+            snapshot.threads.threads.clear();
+        });
+        let text = demo_properties_text(&session);
+        assert!(
+            text.contains("No active connections"),
+            "an empty healthy network facet renders the explicit empty line:\n{text}"
+        );
+        assert!(
+            text.contains("No threads"),
+            "an empty healthy threads facet renders the explicit empty line:\n{text}"
+        );
+    })
 }
 
 #[test]

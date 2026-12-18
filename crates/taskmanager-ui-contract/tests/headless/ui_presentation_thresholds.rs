@@ -9,16 +9,7 @@ use crate::presentation::thresholds::{
 /// The debt census at the time this contract was introduced. A new debt cell
 /// fails the gate; retiring one requires lowering this baseline in the SAME
 /// change that removes it. The equality is a ratchet, not an allowlist.
-const DEBT_BASELINE: &[LayoutDebtCell] = &[
-    cell(FrontendShape::Iced, LayoutAxis::StackedDetailsMinHeight),
-    cell(FrontendShape::Iced, LayoutAxis::PerformanceStatsMinWidth),
-    cell(FrontendShape::Iced, LayoutAxis::PerformanceStatsMaxWidth),
-    cell(FrontendShape::Iced, LayoutAxis::PerformanceSidebarMinWidth),
-];
-
-const fn cell(frontend: FrontendShape, axis: LayoutAxis) -> LayoutDebtCell {
-    LayoutDebtCell { frontend, axis }
-}
+const DEBT_BASELINE: &[LayoutDebtCell] = &[];
 
 #[test]
 fn every_shape_declares_every_axis_exactly_once() {
@@ -72,7 +63,7 @@ fn every_divergence_carries_a_reason_and_the_reference_shape_spends_the_baseline
         }
     }
     assert_eq!(
-        bands(FrontendShape::Gpui).constrained_content_height,
+        bands(FrontendShape::Nsh).constrained_content_height,
         LayoutAxis::ConstrainedContentHeight
             .baseline()
             .expect("reference shape spends the shared band")
@@ -80,118 +71,90 @@ fn every_divergence_carries_a_reason_and_the_reference_shape_spends_the_baseline
 }
 
 #[test]
-fn the_two_recorded_legacy_differences_are_registered_not_erased() {
+fn the_two_surface_registry_pins_shared_bands_and_terminal_absences() {
     assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::RootChromeSingleRowWidth),
-        1320.0,
-        "1320/1600 is a registered decision, not a coincidental literal"
-    );
-    assert_eq!(
-        optional(FrontendShape::Gpui, LayoutAxis::RootChromeSingleRowWidth),
+        optional(FrontendShape::Nsh, LayoutAxis::RootChromeSingleRowWidth),
         None,
-        "GPUI composes its chrome from measured regions instead of spending this band"
+        "NSH composes its chrome from measured regions instead of spending this band"
     );
     assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::ConstrainedContentHeight),
+        optional(FrontendShape::Tui, LayoutAxis::RootChromeSingleRowWidth),
+        None,
+        "the terminal shape wraps chrome in terminal rows, not a px band"
+    );
+    assert_eq!(
+        number(FrontendShape::Nsh, LayoutAxis::ConstrainedContentHeight),
         640.0
     );
     assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::ConstrainedContentHeight),
-        700.0,
-        "640/700 is registered with the scaffold driver"
-    );
-    assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::GenerousContentHeight),
+        number(FrontendShape::Nsh, LayoutAxis::GenerousContentHeight),
         900.0
     );
     assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::GenerousContentHeight),
-        960.0
-    );
-    assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::ChartsRungContentHeight),
+        number(FrontendShape::Nsh, LayoutAxis::ChartsRungContentHeight),
         520.0
-    );
-    assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::ChartsRungContentHeight),
-        650.0,
-        "the per-core matrix rung keeps its measured Iced band"
     );
     // The bands the frontends bind into their own `const` lengths. Each value
     // used to be restated as a frontend mirror constant, so the registry row
     // is now the only address — and this is where the number is pinned.
     assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::PerformanceStatsMinWidth),
+        number(FrontendShape::Nsh, LayoutAxis::PerformanceStatsMinWidth),
         236.0
     );
     assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::PerformanceStatsMaxWidth),
+        number(FrontendShape::Nsh, LayoutAxis::PerformanceStatsMaxWidth),
         280.0
     );
     assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::PerformanceStatsMinWidth),
-        260.0
-    );
-    assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::PerformanceStatsMaxWidth),
-        320.0
-    );
-    assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::PerformanceSidebarMinWidth),
-        248.0
-    );
-    assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::NavigationHorizontalInset),
+        number(FrontendShape::Nsh, LayoutAxis::NavigationHorizontalInset),
         12.0
     );
     assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::PerformanceSidebarMinWidth),
+        number(FrontendShape::Nsh, LayoutAxis::PerformanceSidebarMinWidth),
         220.0
     );
     assert_eq!(
-        number(FrontendShape::Gpui, LayoutAxis::StackedDetailsMinHeight),
-        520.0,
-        "the reference rail floor the GPUI mirror used to restate"
+        optional(FrontendShape::Nsh, LayoutAxis::StackedDetailsMinHeight),
+        Some(520.0),
+        "NSH spends the reference stacked-details floor"
     );
+    for axis in [
+        LayoutAxis::StackedDetailsMinHeight,
+        LayoutAxis::MinimumWindowWidth,
+        LayoutAxis::MinimumWindowHeight,
+        LayoutAxis::VerticalChromeReserve,
+        LayoutAxis::HorizontalChromeReserve,
+    ] {
+        assert_eq!(
+            optional(FrontendShape::Tui, axis),
+            None,
+            "TUI must not borrow the desktop budget for {}",
+            axis.label()
+        );
+    }
+    let registered = divergent_axes(FrontendShape::Nsh, FrontendShape::Tui);
     assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::VerticalChromeReserve),
-        128.0
+        registered,
+        vec![
+            LayoutAxis::StackedDetailsMinHeight,
+            LayoutAxis::MinimumWindowWidth,
+            LayoutAxis::MinimumWindowHeight,
+        ],
+        "only the optional desktop budgets diverge between NSH and TUI"
     );
-    assert_eq!(
-        number(FrontendShape::Iced, LayoutAxis::HorizontalChromeReserve),
-        20.0
-    );
-    // Bevy's two registered answers: the rail it subtracts before classifying,
-    // and the inset it charges nobody but its own scaffold padding. The
-    // production `RAIL_WIDTH` binds from this row, so 64.0 has one address.
-    assert_eq!(
-        number(FrontendShape::Bevy, LayoutAxis::HorizontalChromeReserve),
-        64.0
-    );
-    assert_eq!(
-        number(FrontendShape::Bevy, LayoutAxis::NavigationHorizontalInset),
-        0.0,
-        "the shape subtracts only the rail: charging the shared inset would double-count \
-         the page padding it already spends"
-    );
-    let registered = divergent_axes(FrontendShape::Gpui, FrontendShape::Iced);
     for axis in [
         LayoutAxis::ConstrainedContentHeight,
         LayoutAxis::GenerousContentHeight,
         LayoutAxis::ChartsRungContentHeight,
-        LayoutAxis::RootChromeSingleRowWidth,
         LayoutAxis::PerformanceStatsMinWidth,
         LayoutAxis::PerformanceStatsMaxWidth,
         LayoutAxis::PerformanceSidebarMinWidth,
         LayoutAxis::SidebarPreferenceWidth,
         LayoutAxis::NavigationHorizontalInset,
-        LayoutAxis::VerticalChromeReserve,
-        LayoutAxis::HorizontalChromeReserve,
-        LayoutAxis::StackedDetailsMinHeight,
     ] {
         assert!(
-            registered.contains(&axis),
-            "{} must be a registered explanation for a differing verdict",
+            !registered.contains(&axis),
+            "{} must not diverge: both shapes resolve the shared baseline",
             axis.label()
         );
     }
@@ -220,22 +183,20 @@ fn the_debt_census_is_exact_and_never_grows() {
 
 #[test]
 fn registry_mutations_are_detected_by_the_findings_gate() {
-    let gpui = declaration_for(FrontendShape::Gpui);
-    let iced = declaration_for(FrontendShape::Iced);
-    let bevy = declaration_for(FrontendShape::Bevy);
+    let nsh = declaration_for(FrontendShape::Nsh);
     let tui = declaration_for(FrontendShape::Tui);
 
-    let without_one_axis: Vec<LayoutThresholdEntry> = iced
+    let without_one_axis: Vec<LayoutThresholdEntry> = tui
         .entries
         .iter()
         .copied()
         .filter(|entry| entry.axis != LayoutAxis::ConstrainedContentHeight)
         .collect();
-    let duplicated_axis: Vec<LayoutThresholdEntry> = gpui
+    let duplicated_axis: Vec<LayoutThresholdEntry> = nsh
         .entries
         .iter()
         .copied()
-        .chain(gpui.entries.iter().copied().take(1))
+        .chain(nsh.entries.iter().copied().take(1))
         .collect();
     let empty_reason: Vec<LayoutThresholdEntry> = tui
         .entries
@@ -245,7 +206,7 @@ fn registry_mutations_are_detected_by_the_findings_gate() {
             decision: AxisDecision::Absent { reason: "" },
         })
         .collect();
-    let redundant_own: Vec<LayoutThresholdEntry> = bevy
+    let redundant_own: Vec<LayoutThresholdEntry> = nsh
         .entries
         .iter()
         .map(|entry| {
@@ -262,7 +223,7 @@ fn registry_mutations_are_detected_by_the_findings_gate() {
             }
         })
         .collect();
-    let shared_without_baseline: Vec<LayoutThresholdEntry> = iced
+    let shared_without_baseline: Vec<LayoutThresholdEntry> = tui
         .entries
         .iter()
         .map(|entry| {
@@ -277,50 +238,40 @@ fn registry_mutations_are_detected_by_the_findings_gate() {
         })
         .collect();
 
-    let mutated = [
-        LayoutThresholdDeclaration {
-            frontend: FrontendShape::Gpui,
-            entries: &duplicated_axis,
-        },
-        LayoutThresholdDeclaration {
-            frontend: FrontendShape::Iced,
-            entries: &without_one_axis,
-        },
-        LayoutThresholdDeclaration {
-            frontend: FrontendShape::Bevy,
-            entries: &redundant_own,
-        },
-        LayoutThresholdDeclaration {
-            frontend: FrontendShape::Tui,
-            entries: &empty_reason,
-        },
-        LayoutThresholdDeclaration {
-            frontend: FrontendShape::Nsh,
-            entries: declaration_for(FrontendShape::Nsh).entries,
-        },
-    ];
-    let findings = declaration_findings(&mutated);
-    assert_eq!(
-        findings.len(),
-        LayoutAxis::ALL.len() + 3,
-        "every TUI axis loses its reason, one Iced axis goes missing, one GPUI axis is \
-         duplicated, one Bevy axis restates the baseline"
-    );
-    assert!(findings.iter().any(|finding| {
-        finding.frontend == FrontendShape::Iced
+    let duplicate_findings = declaration_findings(&[LayoutThresholdDeclaration {
+        frontend: FrontendShape::Nsh,
+        entries: &duplicated_axis,
+    }]);
+    assert!(duplicate_findings.iter().any(|finding| {
+        finding.frontend == FrontendShape::Nsh
+            && finding.kind == LayoutThresholdFindingKind::DuplicateAxis
+    }));
+
+    let missing_findings = declaration_findings(&[LayoutThresholdDeclaration {
+        frontend: FrontendShape::Tui,
+        entries: &without_one_axis,
+    }]);
+    assert!(missing_findings.iter().any(|finding| {
+        finding.frontend == FrontendShape::Tui
             && finding.axis == LayoutAxis::ConstrainedContentHeight
             && finding.kind == LayoutThresholdFindingKind::MissingAxis
     }));
-    assert!(findings.iter().any(|finding| {
-        finding.frontend == FrontendShape::Gpui
-            && finding.kind == LayoutThresholdFindingKind::DuplicateAxis
-    }));
-    assert!(findings.iter().any(|finding| {
-        finding.frontend == FrontendShape::Bevy
+
+    let redundant_findings = declaration_findings(&[LayoutThresholdDeclaration {
+        frontend: FrontendShape::Nsh,
+        entries: &redundant_own,
+    }]);
+    assert!(redundant_findings.iter().any(|finding| {
+        finding.frontend == FrontendShape::Nsh
             && finding.kind == LayoutThresholdFindingKind::RedundantOwn
     }));
+
+    let empty_findings = declaration_findings(&[LayoutThresholdDeclaration {
+        frontend: FrontendShape::Tui,
+        entries: &empty_reason,
+    }]);
     assert!(
-        findings
+        empty_findings
             .iter()
             .filter(|finding| finding.kind == LayoutThresholdFindingKind::EmptyReason)
             .count()
@@ -328,7 +279,7 @@ fn registry_mutations_are_detected_by_the_findings_gate() {
     );
 
     let shared_only = [LayoutThresholdDeclaration {
-        frontend: FrontendShape::Iced,
+        frontend: FrontendShape::Tui,
         entries: &shared_without_baseline,
     }];
     let shared_findings = declaration_findings(&shared_only);
@@ -351,70 +302,61 @@ fn declaration_for(frontend: FrontendShape) -> &'static LayoutThresholdDeclarati
 /// `Shared` while setting no minimum at all makes the registry describe a
 /// product that does not exist.
 ///
-/// This pins both directions. The shapes that DO spend it (the GPUI and Iced
-/// windows set a minimum and clamp to it) declare the shared baseline, so
-/// their bindings resolve to 720x480; the shapes that spend none (the terminal
-/// owns its viewport, the Bevy window takes the compositor's size) resolve to
-/// `None`. A shape that flipped to `Absent` while still binding the number —
-/// or to `Shared` while spending nothing — fails here.
+/// This pins both directions. NSH sets a minimum and clamps to it, so it
+/// declares the shared baseline and resolves to 720x480. TUI owns no window:
+/// the terminal emulator does, so it declares the axis absent and resolves to
+/// `None`. A shape that flipped its answer fails here.
 #[test]
 fn the_window_floor_is_declared_by_the_shapes_that_actually_spend_it() {
     use crate::presentation::thresholds::AxisDecision;
 
-    for shape in [FrontendShape::Gpui, FrontendShape::Iced] {
-        assert_eq!(
-            decision(shape, LayoutAxis::MinimumWindowWidth),
-            Some(AxisDecision::Shared),
-            "{} sets a window minimum, so it must declare the shared floor",
-            shape.name()
-        );
-        assert_eq!(
-            decision(shape, LayoutAxis::MinimumWindowHeight),
-            Some(AxisDecision::Shared),
-            "{} sets a window minimum, so it must declare the shared floor",
-            shape.name()
-        );
-        assert_eq!(
-            number(shape, LayoutAxis::MinimumWindowWidth),
-            720.0,
-            "{} binds the shared window floor, so the registry is the only address",
-            shape.name()
-        );
-        assert_eq!(
-            number(shape, LayoutAxis::MinimumWindowHeight),
-            480.0,
-            "{} binds the shared window floor, so the registry is the only address",
-            shape.name()
-        );
-    }
+    let shape = FrontendShape::Nsh;
+    assert_eq!(
+        decision(shape, LayoutAxis::MinimumWindowWidth),
+        Some(AxisDecision::Shared),
+        "{} sets a window minimum, so it must declare the shared floor",
+        shape.name()
+    );
+    assert_eq!(
+        decision(shape, LayoutAxis::MinimumWindowHeight),
+        Some(AxisDecision::Shared),
+        "{} sets a window minimum, so it must declare the shared floor",
+        shape.name()
+    );
+    assert_eq!(
+        number(shape, LayoutAxis::MinimumWindowWidth),
+        720.0,
+        "{} binds the shared window floor, so the registry is the only address",
+        shape.name()
+    );
+    assert_eq!(
+        number(shape, LayoutAxis::MinimumWindowHeight),
+        480.0,
+        "{} binds the shared window floor, so the registry is the only address",
+        shape.name()
+    );
 
-    for shape in [FrontendShape::Tui, FrontendShape::Bevy] {
-        assert_eq!(
-            optional(shape, LayoutAxis::MinimumWindowWidth),
-            None,
-            "{} sets no window minimum, so it must not claim the shared floor",
-            shape.name()
-        );
-        assert_eq!(
-            optional(shape, LayoutAxis::MinimumWindowHeight),
-            None,
-            "{} sets no window minimum, so it must not claim the shared floor",
-            shape.name()
-        );
-    }
+    let shape = FrontendShape::Tui;
+    assert_eq!(
+        optional(shape, LayoutAxis::MinimumWindowWidth),
+        None,
+        "{} sets no window minimum, so it must not claim the shared floor",
+        shape.name()
+    );
+    assert_eq!(
+        optional(shape, LayoutAxis::MinimumWindowHeight),
+        None,
+        "{} sets no window minimum, so it must not claim the shared floor",
+        shape.name()
+    );
 }
 
-/// The floor is the same number for every shape that spends it, so the two
-/// desktop windows cannot drift apart by one editing its own copy.
+/// The floor is one number for the only shape that spends it.
 #[test]
 fn every_shape_that_spends_the_window_floor_spends_the_same_one() {
-    let widths: Vec<f32> = [FrontendShape::Gpui, FrontendShape::Iced]
+    let widths: Vec<f32> = [FrontendShape::Nsh]
         .iter()
         .map(|shape| number(*shape, LayoutAxis::MinimumWindowWidth))
         .collect();
-    assert_eq!(
-        widths,
-        vec![720.0, 720.0],
-        "the shapes that set a window minimum share one floor"
-    );
+    assert_eq!(widths, vec![720.0], "NSH spends the shared floor");
 }

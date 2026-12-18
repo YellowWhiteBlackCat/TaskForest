@@ -17,10 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATES = ROOT / "crates"
 OWNER = CRATES / "taskmanager-application/src/platform/facets/integration.rs"
 FRONTENDS = (
-    CRATES / "taskmanager-gpui/src",
-    CRATES / "taskmanager-iced/src",
-    CRATES / "taskmanager-bevy-ui/src",
-    CRATES / "taskmanager-tui/src",
+    CRATES / "taskmanager-nsh/src",
+    CRATES / "taskmanager-nsh-tui/src",
+    CRATES / "taskmanager-nsh-surface/src",
 )
 LOCAL_GATES = ROOT / "scripts/quality/local-gates.sh"
 
@@ -61,9 +60,8 @@ class CommandLaunchOwnerTests(unittest.TestCase):
                     bindings.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [])
         self.assertTrue(
-            any("taskmanager-gpui" in path for path in bindings)
-            and any("taskmanager-iced" in path for path in bindings),
-            "both command-launch frontends must bind the shared fold",
+            any("taskmanager-nsh" in path for path in bindings),
+            "the NSH desktop surface must bind the shared command-launch fold",
         )
 
     def test_the_detector_bites_a_fork(self):

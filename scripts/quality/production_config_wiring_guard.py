@@ -27,9 +27,9 @@ must keep enforcing it:
     neutralised with ``continue-on-error``.
 ``.github/workflows/portability.yml`` (``macos`` job)
     exactly one live ``run:`` step must invoke
-    ``bash scripts/quality/production-config-check.sh iced tui bevy`` and must
+    ``bash scripts/quality/production-config-check.sh nsh tui`` and must
     not be neutralised with ``continue-on-error``; that job is the only native
-    macOS compile of the Iced/TUI/Bevy product configurations, so losing the
+    macOS compile of the NSH/TUI product configurations, so losing the
     step would silently restore the ``test-support`` blind spot on that host.
 
 The question this guard answers is "is the gate still enforced", not "is the
@@ -177,7 +177,7 @@ PORTABILITY_HOST = RunStepHost(
     site=PORTABILITY_SITE,
     missing_detail=(
         f"job '{PORTABILITY_JOB}' has no live `run:` step invoking {GATE_SCRIPT}; "
-        "the macOS lane no longer enforces the Iced/TUI/Bevy product configurations"
+        "the macOS lane no longer enforces the NSH/TUI product configurations"
     ),
 )
 
@@ -866,7 +866,7 @@ SYNTHETIC_CI_TWO_INVOCATIONS = "\n".join(
         "  lint:",
         "    steps:",
         "      - run: bash scripts/quality/production-config-check.sh",
-        "      - run: timeout 60 bash scripts/quality/production-config-check.sh gpui",
+        "      - run: timeout 60 bash scripts/quality/production-config-check.sh nsh",
     ]
 )
 
@@ -883,9 +883,9 @@ SYNTHETIC_PORTABILITY_OK = "\n".join(
         "  macos:",
         "    steps:",
         "      - uses: actions/checkout@v7",
-        "      - run: cargo build --locked -p taskmanager-gpui --bin taskforest-g",
-        "      - name: Check Iced, TUI, and Bevy product configs on macOS",
-        "        run: bash scripts/quality/production-config-check.sh iced tui bevy",
+        "      - run: cargo build --locked -p taskmanager-nsh --bin taskforest-n",
+        "      - name: Check NSH and TUI product configs on macOS",
+        "        run: bash scripts/quality/production-config-check.sh nsh tui",
     ]
 )
 
@@ -894,8 +894,8 @@ SYNTHETIC_PORTABILITY_COMMENTED_OUT = "\n".join(
         "jobs:",
         "  macos:",
         "    steps:",
-        "      - run: cargo build --locked -p taskmanager-gpui --bin taskforest-g",
-        "      # - run: bash scripts/quality/production-config-check.sh iced tui bevy",
+        "      - run: cargo build --locked -p taskmanager-nsh --bin taskforest-n",
+        "      # - run: bash scripts/quality/production-config-check.sh nsh tui",
     ]
 )
 
@@ -905,7 +905,7 @@ SYNTHETIC_PORTABILITY_CONTINUE_ON_ERROR = "\n".join(
         "  macos:",
         "    steps:",
         "      - continue-on-error: true",
-        "        run: bash scripts/quality/production-config-check.sh iced tui bevy",
+        "        run: bash scripts/quality/production-config-check.sh nsh tui",
     ]
 )
 
@@ -915,7 +915,7 @@ SYNTHETIC_PORTABILITY_SWALLOWED = "\n".join(
         "  macos:",
         "    steps:",
         "      - run: bash scripts/quality/production-config-check.sh "
-        "iced tui bevy || true",
+        "nsh tui || true",
     ]
 )
 
@@ -924,8 +924,8 @@ SYNTHETIC_PORTABILITY_TWO_INVOCATIONS = "\n".join(
         "jobs:",
         "  macos:",
         "    steps:",
-        "      - run: bash scripts/quality/production-config-check.sh iced tui bevy",
-        "      - run: bash scripts/quality/production-config-check.sh gpui",
+        "      - run: bash scripts/quality/production-config-check.sh nsh tui",
+        "      - run: bash scripts/quality/production-config-check.sh nsh",
     ]
 )
 
@@ -934,7 +934,7 @@ SYNTHETIC_PORTABILITY_NO_MACOS_JOB = "\n".join(
         "jobs:",
         "  windows:",
         "    steps:",
-        "      - run: cargo check --locked -p taskmanager-bevy-ui -j 4",
+        "      - run: cargo check --locked -p taskmanager-tui -j 4",
     ]
 )
 
@@ -944,10 +944,10 @@ SYNTHETIC_LOCAL_OK = "\n".join(
         "",
         "# ---- standard ----",
         "if maybe production-config; then",
-        "    production_config_frontends=(gpui iced tui bevy)",
+        "    production_config_frontends=(nsh tui)",
         '    case "$scope" in',
         "    all) ;;",
-        '    gpui | iced | tui | bevy) production_config_frontends=("$scope") ;;',
+        '    nsh | tui) production_config_frontends=("$scope") ;;',
         "    core)",
         "        production_config_frontends=()",
         '        echo "SKIP production-config (scope=core: no frontend product crate)"',
@@ -987,7 +987,7 @@ SYNTHETIC_LOCAL_DIRECT_CALL = "\n".join(
     [
         '[[ "$tier" == "quick" ]] && exit "$((failures > 0))"',
         "if maybe production-config; then",
-        "    bash scripts/quality/production-config-check.sh gpui iced tui bevy",
+        "    bash scripts/quality/production-config-check.sh nsh tui",
         "fi",
     ]
 )

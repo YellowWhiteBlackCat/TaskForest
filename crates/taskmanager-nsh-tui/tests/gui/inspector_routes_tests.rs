@@ -3,8 +3,9 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use taskmanager_application::i18n::t;
+use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::{AppAction, AppPage};
-use taskmanager_nsh_surface::bridge::Session;
+use taskmanager_nsh_surface::bridge::{Session, section_label_key};
 use unicode_width::UnicodeWidthStr;
 
 use super::Screen;
@@ -71,7 +72,14 @@ fn about_uses_the_shared_copy_and_system_information_controls() {
     assert!(!refused.contains(t("hint.copied")));
     assert!(screen.osc52.is_empty());
     click_caption(&mut screen, t("about.system_information"));
-    assert!(screen.showing("▸ Hardware details").contains("Demo data"));
+    // The section marker and the demo notice are owner copy, not literals:
+    // a host locale must not decide whether this assertion holds.
+    let hardware = format!("▸ {}", t(section_label_key(SystemPageSection::Hardware)));
+    assert!(
+        screen
+            .showing(&hardware)
+            .contains(t("demo.no_host_actions"))
+    );
 }
 
 #[test]

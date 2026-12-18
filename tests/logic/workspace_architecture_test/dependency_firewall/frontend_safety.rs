@@ -40,7 +40,7 @@ fn process_connections_split_transport_family_endpoint_and_provider_token_shapes
 
     let ui = read_source(
         &repository,
-        "crates/taskmanager-gpui/src/gpui_app/process_insights/view.rs",
+        "crates/taskmanager-nsh-surface/src/bridge/properties/facets.rs",
     );
     assert!(!ui.contains("ConnectionProtocol"));
 }
@@ -51,31 +51,38 @@ fn frontend_sources_import_domain_owners_directly() {
     // Frontends import those owners directly; no application/model facade or
     // frontend-local `crate::core` forwarding module is allowed to grow back.
     let repository = repository();
-    let (gpui, tui) = frontend_sources(&repository);
+    let (nsh, tui, surface) = frontend_sources(&repository);
     assert!(
         !repository
             .join("crates/taskmanager-application/src/model.rs")
             .exists(),
         "the retired application model forwarding facade must not return"
     );
-    for forbidden in ["taskmanager_platform_linux", "taskmanager_ebpf"] {
-        assert!(
-            !gpui.contains(forbidden),
-            "GPUI frontend reached a forbidden platform implementation: {forbidden}"
-        );
+    for (name, source) in [("NSH Desktop", &nsh), ("NSH TUI", &tui)] {
+        for forbidden in [
+            "taskmanager_platform_linux",
+            "taskmanager_platform_provider",
+            "taskmanager_platform_runtime",
+            "taskmanager_telemetry_store",
+            "taskmanager_history_store",
+            "taskmanager_ebpf",
+        ] {
+            assert!(
+                !source.contains(forbidden),
+                "{name} frontend reached a forbidden platform implementation: {forbidden}"
+            );
+        }
     }
-
     for forbidden in [
         "taskmanager_platform_linux",
         "taskmanager_platform_provider",
         "taskmanager_platform_runtime",
-        "taskmanager_telemetry_store",
         "taskmanager_history_store",
         "taskmanager_ebpf",
     ] {
         assert!(
-            !tui.contains(forbidden),
-            "TUI frontend reached a forbidden platform implementation: {forbidden}"
+            !surface.contains(forbidden),
+            "NSH surface reached a forbidden platform implementation: {forbidden}"
         );
     }
 
@@ -86,12 +93,11 @@ fn frontend_sources_import_domain_owners_directly() {
         ("Shared CLI", "crates/taskmanager-cli/src"),
         ("Application", "crates/taskmanager-application/src"),
         ("App host", "crates/taskmanager-app-host/src"),
-        ("GPUI", "crates/taskmanager-gpui/src"),
-        ("Iced", "crates/taskmanager-iced/src"),
+        ("NSH Desktop", "crates/taskmanager-nsh/src"),
+        ("NSH Surface", "crates/taskmanager-nsh-surface/src"),
         ("Platform contract", "crates/taskforest-contract/src"),
         ("Platform native", "crates/taskmanager-platform-native/src"),
-        ("TUI", "crates/taskmanager-tui/src"),
-        ("Bevy", "crates/taskmanager-bevy-ui/src"),
+        ("NSH TUI", "crates/taskmanager-nsh-tui/src"),
     ] {
         let code = rust_code_without_line_comments(&repository.join(root));
         assert!(
@@ -111,9 +117,9 @@ fn frontend_sources_import_domain_owners_directly() {
 fn frontend_production_sources_own_no_history_storage_primitive() {
     let repository = repository();
     for (name, root) in [
-        ("GPUI", "crates/taskmanager-gpui/src"),
-        ("Iced", "crates/taskmanager-iced/src"),
-        ("TUI", "crates/taskmanager-tui/src"),
+        ("NSH Desktop", "crates/taskmanager-nsh/src"),
+        ("NSH Surface", "crates/taskmanager-nsh-surface/src"),
+        ("NSH TUI", "crates/taskmanager-nsh-tui/src"),
     ] {
         let code = rust_code_without_line_comments(&repository.join(root));
         for forbidden in [
@@ -143,17 +149,7 @@ fn frontend_production_sources_own_no_history_storage_primitive() {
 /// added, and it missed the same sink living under a different directory
 /// (`runtime/frame_timing.rs` vs `app/frame_timing.rs`). Every entry names
 /// the exact module path, so a new sink is an explicit, reviewable decision.
-const EVIDENCE_CHANNEL_MODULES: &[(&str, &str)] = &[
-    ("crates/taskmanager-gpui/src", "frame_timing.rs"),
-    ("crates/taskmanager-gpui/src", "capture.rs"),
-    ("crates/taskmanager-iced/src", "app/frame_timing.rs"),
-    ("crates/taskmanager-iced/src", "capture.rs"),
-    ("crates/taskmanager-tui/src", "runtime/frame_timing.rs"),
-    ("crates/taskmanager-tui/src", "capture.rs"),
-    ("crates/taskmanager-bevy-ui/src", "frame_timing.rs"),
-    ("crates/taskmanager-bevy-ui/src", "window/frame_capture.rs"),
-    ("crates/taskmanager-bevy-ui/src", "capture.rs"),
-];
+const EVIDENCE_CHANNEL_MODULES: &[(&str, &str)] = &[];
 
 /// Concatenate a frontend's production Rust sources, skipping capture-only
 /// modules. Capture plumbing (marker/manifest writes) is enabled exclusively
@@ -206,10 +202,9 @@ fn frontends_execute_no_native_commands_and_read_no_native_paths() {
     // but must never read platform files or spawn native commands itself.
     let repository = repository();
     for (name, root) in [
-        ("GPUI", "crates/taskmanager-gpui/src/gpui_app"),
-        ("Iced", "crates/taskmanager-iced/src"),
-        ("TUI", "crates/taskmanager-tui/src"),
-        ("Bevy", "crates/taskmanager-bevy-ui/src"),
+        ("NSH Desktop", "crates/taskmanager-nsh/src"),
+        ("NSH Surface", "crates/taskmanager-nsh-surface/src"),
+        ("NSH TUI", "crates/taskmanager-nsh-tui/src"),
     ] {
         let code =
             without_line_comments(&frontend_shell_sources(&repository, &repository.join(root)));
@@ -223,15 +218,11 @@ fn frontends_execute_no_native_commands_and_read_no_native_paths() {
             !contains_command_constructor(&code),
             "{name} frontend selected a native command with an independent `Command::new` call"
         );
+        assert!(
+            !code.contains("std::fs::"),
+            "{name} frontend must not perform filesystem I/O"
+        );
     }
-    let gpui = without_line_comments(&frontend_shell_sources(
-        &repository,
-        &repository.join("crates/taskmanager-gpui/src/gpui_app"),
-    ));
-    assert!(
-        !gpui.contains("std::fs::"),
-        "GPUI frontend must not perform filesystem I/O"
-    );
 }
 
 #[test]

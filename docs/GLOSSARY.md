@@ -60,29 +60,26 @@
 
 ## 前端与 UI
 
-- **四端 / 对等前端（peer frontends）**：GPUI（当前发布形态）、Iced、TUI、Bevy 共享
-  同一应用投影，互不拥有业务事实（[ARCH](ARCH.md)）。
-- **平权 / 对等（parity）**：包含前端轴与平台轴两根独立维度。**平台轴**：Linux、Windows、macOS 对同一 feature 各自给出 typed 结果——真实可用，或 `Unsupported`、`PermissionRequired`、`RequiresEscalation`、`MissingDependency`、`TemporarilyUnavailable`（均为 `platform-contract::CapabilityStatus` 的真实变体名）；`PermissionDenied` 属失败原因轴 `FailureKind`，与能力级 `PermissionRequired` 分属两轴。平台按 typed 原因诚实降级是 parity 的达成形态。**前端轴（一碗水端平）**：包含三个不可替代的递进层级：
-  1. *数据契约平权*：共享数据模型，由 `feature_evidence.tsv` 验证 50 个 feature ID 在四端各自的 headless 锚点（共 200 格）；
-  2. *场景交互深度平权*：完整提供同等的交互分支（进程详情诊断 Tab、二次确认弹窗、错误与提权态、搜索高亮）；
-  3. *视觉像素实证平权*：四端接入自动化无感截屏流水线，在 `capture_*_scenarios.tsv` 矩阵中输出经过哈希与几何校验的真实像素回执。
-  Headless 单测仅证明数据契约层，不能作为全量端平的依据。当视觉场景矩阵存在非对称时，前端仍处于对齐推进中。不得表述为四端「跨平台功能完全对等」或 Linux-only 能力「跨平台可用」，缺口不得用 `0`、空值或静态占位表示（[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、[ARCH §8](ARCH.md)）。
+- **双产品面（product surfaces）**：NSH 桌面（`taskforest-n`，GPUI 仅作为宿主）与 TUI
+  终端（`taskforest-nt`）共享同一应用投影，互不拥有业务事实（ADR-066、
+  [ARCH](ARCH.md)）。GPUI 不是独立产品面。
+- **平权 / 对等（parity）**：包含产品面轴与平台轴两根独立维度。**平台轴**：Linux、Windows、macOS 对同一 feature 各自给出 typed 结果——真实可用，或 `Unsupported`、`PermissionRequired`、`RequiresEscalation`、`MissingDependency`、`TemporarilyUnavailable`（均为 `platform-contract::CapabilityStatus` 的真实变体名）；`PermissionDenied` 属失败原因轴 `FailureKind`，与能力级 `PermissionRequired` 分属两轴。平台按 typed 原因诚实降级是 parity 的达成形态。**产品面轴**：NSH 是桌面参考面，TUI 是终端面；CORE-04 要求每个产品意图都对两端给出显式裁决，`feature_evidence.tsv` 只登记 `nsh | tui` 的真实 nextest 锚点。视觉证据按表面能力成立：TUI 走终端 capture 矩阵，NSH 的真实主机 capture 随 parity 收口落地，未取得回执只能报 `SKIP`。不得表述为两端「像素完全一致」或 Linux-only 能力「跨平台可用」，缺口不得用 `0`、空值或静态占位表示（[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、[ARCH §8](ARCH.md)）。
 - **Ready（静态来源承诺）**：对等/覆盖账本中"平台 × 前端"格子的就绪状态，表示该组合声明
   的来源与前端语义入口均已具备；这是**静态来源承诺**，不是运行时实测 `Available`——运行时
   可用性由 catalog 的 typed 状态（真实观测、typed 缺席或 typed 降级）承载，并在真机
-  conformance 核验。不得把 Ready 读作四端"功能对等"或"跨平台可用"
+  conformance 核验。不得把 Ready 读作两端"功能对等"或"跨平台可用"
   （[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、ADR-053）。生命周期状态机中的
   同名 `Ready`（request session / ECS work）另见 [STATE_OWNERSHIP](STATE_OWNERSHIP.md)。
 - **同异律**：五条跨前端定律——语义完备、映射穷尽、同一、语义平价、折叠
   （[ARCH §8](ARCH.md)）。
-- **折叠律**：渲染入口只回放数据层折叠，不重算（"一次折叠，四端渲染"）。
+- **折叠律**：渲染入口只回放数据层折叠，不重算（"一次折叠，两端渲染"）。
 - **触碰迁移律**：存量平台词汇或内联折叠在触碰时中性化、下沉到共享层
   （[ARCH §8.3](ARCH.md)）。
 - **CORE-04 注册表**：`taskmanager-ui-contract::functional` 中产品意图 × 前端的显式
   surface decision 清单（shared/local/accepted-difference/typed-unsupported）。
 - **surface role**：app-host 发布的窗口角色（Standalone / LayerShell）；per-surface 而
   非全局模式（[HOST_ARCHITECTURE](HOST_ARCHITECTURE.md)）。
-- **FrameBudget / ContentBudget**：GPUI 每帧不可变布局预算（ADR-038）。
+- **FrameBudget / ContentBudget**：NSH 经 GPUI 宿主取得的每帧不可变布局预算（ADR-038）。
 - **page family**：共享 PageScaffold 的数据页族（ADR-042）；图表页组合根在 ADR-039。
 
 ## 验证

@@ -33,16 +33,16 @@ crates/*/docs/*.md       crate 专题章程：单个 crate 的深层细节，由
 | 改平台采集 / 新增数据源 | [CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、[TELEMETRY_MANIFEST](TELEMETRY_MANIFEST.md) 对应能力行、[platform-contract](../crates/taskforest-contract/README.md)、对应平台 adapter README | 006 007 009 010 011 013 043 044 |
 | 改调度 / 并发 / 事件投递 | [STATE_OWNERSHIP](STATE_OWNERSHIP.md)、[platform-runtime README](../crates/taskmanager-platform-runtime/README.md) | 008 033 |
 | 改历史 / 图表数据 | [STATE_OWNERSHIP](STATE_OWNERSHIP.md)、[telemetry-store](../crates/taskmanager-telemetry-store/README.md)、[history-store](../crates/taskmanager-history-store/README.md) | 014 036 055 |
-| 改前端交互 / UI 组件 | [ARCH](ARCH.md) §8、[UI_COMPONENT_ARCHITECTURE](UI_COMPONENT_ARCHITECTURE.md)、[SHARED_UI_PACKAGES](SHARED_UI_PACKAGES.md)、shell / ui / ui-contract / 对应前端 README | 017 020 026 027 028 038 039 042 046 051 |
+| 改前端交互 / UI 组件 | [ARCH](ARCH.md) §8、[UI_COMPONENT_ARCHITECTURE](UI_COMPONENT_ARCHITECTURE.md)、[SHARED_UI_PACKAGES](SHARED_UI_PACKAGES.md)、shell / ui-contract / NSH / TUI README | 017 020 026 027 038 039 042 063 064 065 066 |
 | 改弹性布局 / 密集详情 / 响应式预算 | [ELASTIC_LAYOUT_PLAYBOOK](ELASTIC_LAYOUT_PLAYBOOK.md)、[UI_COMPONENT_ARCHITECTURE](UI_COMPONENT_ARCHITECTURE.md)、[QUALITY_GATES](QUALITY_GATES.md) | 038 039 |
 | 动权限 / unsafe / helper | [PERMISSION_MODEL](PERMISSION_MODEL.md)、[escalation](../crates/taskmanager-escalation/README.md) 与对应 helper README | 018 019 022 023 024 025 031 035 048 049 055 056 |
 | 改宿主组合 / 窗口 / 托盘 | [HOST_ARCHITECTURE](HOST_ARCHITECTURE.md)、[STATE_OWNERSHIP](STATE_OWNERSHIP.md)、[app-host](../crates/taskmanager-app-host/README.md)、[platform-native](../crates/taskmanager-platform-native/README.md) | 029 032 037 040 051 |
 | 改配置 / saved-view / 启动流程 | [STATE_OWNERSHIP](STATE_OWNERSHIP.md)、[application README](../crates/taskmanager-application/README.md) | 036 040 |
 | 改文案 / 多语言 / `locales/*` | [application README](../crates/taskmanager-application/README.md)、[ADR-063](../adr/063-public-resource-single-authority.md)、[QUALITY_GATES](QUALITY_GATES.md)、对应前端 README（`i18n` 是唯一解析器与 `Language` owner） | 051 063 |
 | 改主题设定 / 字体集合 / 字号 / 字重 | [theme README](../crates/taskmanager-theme/README.md) 与 [TOKEN_NEUTRALITY](../crates/taskmanager-theme/docs/TOKEN_NEUTRALITY.md)（轴 token 编解码、字型阶梯与 `TM_SKIN` 覆盖词表的唯一 owner）、[ADR-063](../adr/063-public-resource-single-authority.md)、[QUALITY_GATES](QUALITY_GATES.md) | 026 051 063 |
-| 改打包 / 安装 / 发布 | [RELEASE](RELEASE.md)、[SYSTEM_INSTALL_MANIFEST](SYSTEM_INSTALL_MANIFEST.md)、[PRODUCT_IDENTITY](PRODUCT_IDENTITY.md) | 006 044 045 051 |
-| 新增前端 / 改产品组合 | [ARCH](ARCH.md) §2/§6、[taskmanager-cli README](../crates/taskmanager-cli/README.md)、对应前端 README | 051 |
-| 四端语义对等与验收 | [ARCH.md](ARCH.md)、[UI_PARITY_AUDIT.md](UI_PARITY_AUDIT.md)、[QUALITY_GATES.md](QUALITY_GATES.md) | 016 027 051 053 054 |
+| 改打包 / 安装 / 发布 | [RELEASE](RELEASE.md)、[SYSTEM_INSTALL_MANIFEST](SYSTEM_INSTALL_MANIFEST.md)、[PRODUCT_IDENTITY](PRODUCT_IDENTITY.md) | 006 044 045 066 |
+| 新增前端 / 改产品组合 | [ARCH](ARCH.md) §2/§6、[taskmanager-cli README](../crates/taskmanager-cli/README.md)、对应产品 README | 066 |
+| NSH/TUI 语义对等与验收 | [ARCH.md](ARCH.md)、[UI_COMPONENT_ARCHITECTURE.md](UI_COMPONENT_ARCHITECTURE.md)、[QUALITY_GATES.md](QUALITY_GATES.md) | 016 027 053 054 064 066 |
 | 新增测试 / 改测试布局 | [TEST_LAYOUT](TEST_LAYOUT.md)、[STANDARDS](STANDARDS.md) §3 | — |
 | 改文档 / 流程 / 门禁 | 本页、[QUALITY_GATES](QUALITY_GATES.md) | 056 057 058 |
 
@@ -65,11 +65,10 @@ crates/*/docs/*.md       crate 专题章程：单个 crate 的深层细节，由
 | Wire 与领域事实边界 | [WIRE_DOMAIN_BOUNDARIES.md](WIRE_DOMAIN_BOUNDARIES.md) |
 | 跨产品共享 UI 包扩展与升级 | [SHARED_UI_PACKAGES.md](SHARED_UI_PACKAGES.md) |
 | UI 组件 | [UI_COMPONENT_ARCHITECTURE.md](UI_COMPONENT_ARCHITECTURE.md) |
-| Iced 能力登记表入口 | [PARITY_REGISTRY.md](PARITY_REGISTRY.md) |
+| 能力登记表入口 | [PARITY_REGISTRY.md](PARITY_REGISTRY.md) |
 | 弹性布局流程 | [ELASTIC_LAYOUT_PLAYBOOK.md](ELASTIC_LAYOUT_PLAYBOOK.md) |
-| 前端章程与专有指南 | [bevy-ui 章程](../crates/taskmanager-bevy-ui/docs/BEVY_UI_FRONTEND.md)、[bevy-ui 指南](../crates/taskmanager-bevy-ui/docs/UI_GUIDE_BEVY_UI.md)、[GPUI 指南](../crates/taskmanager-gpui/docs/UI_GUIDE_GPUI.md)、[Iced 指南](../crates/taskmanager-iced/docs/UI_GUIDE_ICED.md)、[TUI 指南](../crates/taskmanager-tui/docs/UI_GUIDE_TUI.md)（crate 专属文档下沉在各前端 crate 的 `docs/`，由其 README 引用） |
+| 前端章程与专有指南 | [NSH README](../crates/taskmanager-nsh/README.md)、[NSH TUI README](../crates/taskmanager-nsh-tui/README.md)（crate 专属文档下沉在各前端 crate 的 `docs/` 或 README，由其 README 引用） |
 | 术语表 | [GLOSSARY.md](GLOSSARY.md) |
-| 跨前端场景平权审计 | [UI_PARITY_AUDIT.md](UI_PARITY_AUDIT.md) |
 | 产品和桌面身份 | [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md) |
 | 安装文件边界 | [SYSTEM_INSTALL_MANIFEST.md](SYSTEM_INSTALL_MANIFEST.md) |
 | 公开截图政策 | [screenshots/README.md](screenshots/README.md) |

@@ -8,9 +8,16 @@ compile_error!(
      vendor-specific TaskForest artifacts are not supported"
 );
 
+mod capture;
 mod clipboard;
+pub mod feature_coverage;
+mod functional;
+mod profile;
 mod root;
 mod transport;
+
+pub use feature_coverage::feature_coverage_declaration;
+pub use functional::functional_declaration;
 
 use taskmanager_cli::{FrontendHandlers, FrontendHost, run};
 use taskmanager_nsh_surface::snapshot::snapshot_text;
@@ -34,7 +41,6 @@ pub fn run_cli(binary_name: &'static str) {
             host: FrontendHost::Terminal,
             run_gui: run_terminal,
             snapshot_text: Some(snapshot_text),
-            capture_window: None,
         },
     );
 }

@@ -10,27 +10,28 @@ TaskForest 是 Linux、Windows、macOS 三平台系统监视器；数据存在�
 暂时失败、权限不足和不支持必须可区分。
 
 显示服务器体系：**Linux (Wayland) + Windows (Win32) + macOS (Cocoa/Metal)**。
-Linux 上图形前端（GPUI、Iced、Bevy-UI、NSH）以 Wayland 为会话面；前三者不支持也不
-链接 X11（NSH 的 gpui-fast 双显示偏差见 ADR-065）。`taskforest-t` 和 `taskforest-nt`
-均面向终端，包括 SSH 和无图形会话的控制台。
+Linux 上唯一的图形产品面 NSH 以 Wayland 为会话面；`nsh-platform-gpui` / gpui-fast
+在 Linux 上携带 X11 传递依赖的已记录偏差见 ADR-065，但 NSH 不宣称 X11 会话支持。
+纯文本终端产品 `taskforest-nt`（NSH/Tui）作为跨全终端环境（含无头控制台、SSH、容器）
+的通用基石。
 
-`taskmanager-nsh-surface::ui` 是两端实际挂载的同一套 NSH 组件，宿主只适配窗口或
-字符格、输入和绘制。`taskforest-n` 用 GPUI Fast，`taskforest-nt` 用 NSH TUI，
-两者不互相依赖，也不运行时切换。文本快照不替代原生实机；已发行的四端保持不变。
-两个 NSH 宿主在各自通过验收前均不进入发行包矩阵（ADR-051、ADR-065）。
+两个产品面是两个独立产品：NSH（`taskforest-n`，GPUI 仅作为宿主）与 TUI
+（`taskforest-nt`）各自是一个产品 crate 加一个二进制（ADR-066），消费同一应用投影，
+不拥有独立业务事实。两者都纳入官方发布流水线矩阵。
 
 ## 2. 单向依赖与数据流
 
-产品轴在分层之上。每个产品通过 `taskmanager-cli` 注入宿主类型和可选能力；
-不使用前端 feature 开关，也不按程序名推断图形依赖。
+产品轴在分层之上：两个产品 crate（`taskmanager-nsh`、`taskmanager-nsh-tui`）各自是
+"前端 crate + 共享 CLI 组合边（`taskmanager-cli`）"，没有第三种产品形态，也没有任何
+feature 开关（ADR-066）：
 
 ```text
-taskforest-g  taskforest-i  taskforest-t  taskforest-b  taskforest-n  taskforest-nt
-  └─────────────── 每个产品一个 [[bin]]，能力以值注入 ───────────────┘
+taskforest-n  taskforest-nt  ← 产品 bin
+  └──── 每个产品一个 [[bin]]，能力以值注入 ────┘
                           │
         taskmanager-cli（共享 CLI：解析 / 中性模式 / help / tracing）
                           │
-frontend (taskmanager-gpui / -iced / -tui / -bevy-ui / -nsh / -nsh-tui)
+frontend (taskmanager-nsh / taskmanager-nsh-tui)
    │ commands / render intent
    ▼
 application ───────► core / shell
@@ -149,13 +150,13 @@ OS → platform adapter → runtime → application reducer → cached projectio
    语义的 label 折叠同理一份。守门：`shared_fold_write_boundary`（dBm 折叠、
    saved-view 传输协议、shell 选择字段的写入口）、`control_semantic_parity`
    （tier label 折叠）。
-4. **语义平价律**：同一投影、同一控制命令在四端三平台渲染与执行的语义必须相同——
+4. **语义平价律**：同一投影、同一控制命令在 NSH 与 TUI 三平台渲染与执行的语义必须相同——
    标签、缺失性、行序、行为后果；像素与交互手势允许不同，语义不同即缺陷。这里「语义相同」
    指 typed **结果语义**（真实值或 typed 原因）相同，不指事实可用性相同；某平台没有合格来源
    或原生实现时，该 feature 必须以 typed 原因呈现缺席（能力级真实词为 `CapabilityStatus` 的
    `Unsupported`/`PermissionRequired`/`RequiresEscalation`/`MissingDependency`/`TemporarilyUnavailable`；`PermissionDenied` 属失败原因轴），而非伪装成可用或静默消失。
    缺席身份由产品期望面（`CapabilityId::EXPECTED_SURFACE`）声明，并由 catalog 兜底 typed 缺席 descriptor 机械保证（ADR-053）；守门：`dual_track_policy_parity`、`renderer_fold_boundary`、`control_semantic_parity`。
-5. **折叠律**：渲染入口只回放数据层折叠（"一次折叠，四端渲染"），渲染模块不得重算
+5. **折叠律**：渲染入口只回放数据层折叠（"一次折叠，两宿主渲染"），渲染模块不得重算
    数据折叠。
 
 ### 8.2 存异边界
@@ -175,14 +176,14 @@ OS → platform adapter → runtime → application reducer → cached projectio
   存量平台词汇或内联折叠在触碰时中性化、下沉（触碰迁移律）。
 - 声称跨前端 parity 的行为必须由行为测试钉住同一矩阵定义；无测试支撑的 parity 注释或
   文档视为缺陷。
-- 修改共享语义必须四端同批落地，或显式登记未落端与原因。
+- 修改共享语义必须在 NSH 与 TUI 同批落地，或显式登记未落端与原因。
 - `taskmanager-ui-contract` 拥有语义快照和行输入；前端只投影 CORE-02 现有 Applications 行，
   不扩展到 Services、Startup、Users。TUI 发布终端语义但不注册 AT-SPI 树（Linux 屏幕阅读器
-  读取终端模拟器原生树）。GPUI/Iced/Bevy 回执须有目标平台的真实 AT consumer；headless、
+  读取终端模拟器原生树）。NSH 回执须有目标平台的真实 AT consumer；headless、
   bridge `Ready` 或 `Detached` 都不算回执（[ADR-054](../adr/054-terminal-semantics-and-gui-accessibility-receipts.md)）。
 - toolkit 窗口/widget/scene/事件和原生无障碍类型留在 frontend/platform adapter；共享层无 toolkit
   类型。唯一例外是 `taskmanager-platform-runtime` 的内部 Bevy 调度内核（[ADR-033](../adr/033-bevy-ecs-runtime-scheduling-kernel.md)）。
-- `taskmanager-ui-contract` 的 CORE-04 注册表统一声明产品意图 owner、生命周期、身份及四端表面裁决；
+- `taskmanager-ui-contract` 的 CORE-04 注册表统一声明产品意图 owner、生命周期、身份及两端表面裁决；
   每个目标前端显式选择 shared/local/accepted-difference/typed-unsupported，新增意图不能只增表面路径。
 
 ## 9. 安装与发布边界
@@ -191,7 +192,6 @@ Linux DEB/RPM/系统包从同一 staged 安装树构造，Windows MSI 清单由 
 先进入 [SYSTEM_INSTALL_MANIFEST.md](SYSTEM_INSTALL_MANIFEST.md)。正式 tag 须同时生成
 amd64/arm64 DEB、x86_64/aarch64 RPM、x64/arm64 MSI；任一失败即发布失败，见
 [RELEASE.md](RELEASE.md)。
-
 ## 10. 验证原则
 
 最低成本的长期回归靠近事实所有者。CI 检查格式、lint、依赖、行为、文档、安装树、

@@ -272,7 +272,7 @@ pub struct ProductIntentSpec {
 /// One frontend's explicit execution decision for a product intent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceDecision {
-    /// The GPUI reference surface owns the reference execution.
+    /// The NSH reference surface owns the reference execution.
     Reference { route: &'static str },
     /// The shape uses the shared route/projection without semantic reshaping.
     Shared { route: &'static str },
@@ -284,8 +284,7 @@ pub enum SurfaceDecision {
     /// intent, owner layer, lifecycle discipline, and platform safety guarantees
     /// remain 100% identical, while the visual and interaction presentation is
     /// fulfilled through a toolkit-native quality baseline (e.g. TUI Braille
-    /// Sparkline 8-dot resolution and footer activity line, Iced TEA single-row
-    /// compact ribbons and pure virtual lists, Bevy pure ECS declarative scenes).
+    /// Sparkline 8-dot resolution and footer activity line).
     AcceptedDifference {
         route: &'static str,
         reason: &'static str,
@@ -474,12 +473,12 @@ pub fn functional_findings(declaration: &FrontendFunctionalDeclaration) -> Vec<F
 }
 
 impl FrontendShape {
-    /// GPUI is the product reference shape for CORE-04, just as it is for the
+    /// NSH is the product reference shape for CORE-04, just as it is for the
     /// component registry. Other shapes declare ports or deliberate surface
     /// decisions; they cannot silently claim reference ownership.
     #[must_use]
     pub const fn is_functional_reference_shape(self) -> bool {
-        matches!(self, Self::Gpui)
+        matches!(self, Self::Nsh)
     }
 }
 

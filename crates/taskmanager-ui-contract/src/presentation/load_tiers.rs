@@ -1,15 +1,10 @@
 //! The load-tier axis: the utilization band edges a per-core paint reads, and
 //! the clamp-and-bucket fold every tier paint shares.
 //!
-//! Iced's per-core matrix and the TUI grid each carried a private copy of the
-//! same `60`/`85` band with inclusive edges — one fact at two addresses. Bevy
-//! painted its per-core sidebar bars with a wider `80`/`95` band whose edges
-//! were exclusive, so the same core read as a warning in one shape and as
-//! calm in another: the band is one product fact — when a core's load reads
-//! as a warning — and it now has one answer for every shape that paints it.
-//! GPUI tints per-core cells by CPU type and never by a utilization band, so it
-//! declares the axis absent with the mechanism that replaces it instead of
-//! silently spending someone else's number.
+//! The TUI grid paints the shared `60`/`85` band. NSH renders through its GPUI
+//! host, which tints per-core cells by CPU type and never by a utilization
+//! band, so it declares the axis absent with the mechanism that replaces it
+//! instead of silently spending someone else's number.
 //!
 //! Declared here as data, exactly like [`crate::presentation::thresholds`]
 //! declares layout bands: the band edges, and the rule that an edge value
@@ -64,23 +59,7 @@ pub struct LoadTierDeclaration {
 /// its band here and never restates a number.
 pub const DECLARATIONS: &[LoadTierDeclaration] = &[
     LoadTierDeclaration {
-        frontend: FrontendShape::Gpui,
-        decision: LoadTierDecision::Absent {
-            reason: "the GPUI per-core matrix tints each cell by CPU type \
-                     (performance, efficient and low-power ink) and never by a \
-                     utilization band",
-        },
-    },
-    LoadTierDeclaration {
-        frontend: FrontendShape::Iced,
-        decision: LoadTierDecision::Shared,
-    },
-    LoadTierDeclaration {
         frontend: FrontendShape::Tui,
-        decision: LoadTierDecision::Shared,
-    },
-    LoadTierDeclaration {
-        frontend: FrontendShape::Bevy,
         decision: LoadTierDecision::Shared,
     },
     LoadTierDeclaration {

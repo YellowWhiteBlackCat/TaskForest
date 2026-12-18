@@ -1,6 +1,6 @@
 # ADR-028: Iced frontend — the third peer frontend
 
-Status: accepted — architecture/first-slice scope
+Status: superseded by ADR-066 — the Iced product surface is removed
 
 ## Context
 

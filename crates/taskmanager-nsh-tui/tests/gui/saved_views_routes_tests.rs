@@ -34,6 +34,19 @@ fn showing_selected(screen: &mut Screen, name: &str) -> String {
     })
 }
 
+fn showing_preset(screen: &mut Screen, name: &str) -> String {
+    screen.until(name, |frame, _| {
+        frame.lines().any(|line| line.contains(name))
+    })
+}
+
+fn showing_armed_paste(screen: &mut Screen) -> String {
+    let armed = t("saved_views.paste_json");
+    screen.until(armed, |frame, _| {
+        frame.lines().any(|line| line.trim() == armed)
+    })
+}
+
 #[test]
 fn saved_views_from_settings_use_the_same_save_controls_and_keep_builtins() {
     let mut screen = Screen::demo(116, 22);
@@ -42,11 +55,12 @@ fn saved_views_from_settings_use_the_same_save_controls_and_keep_builtins() {
     heading(&mut screen, "tab.settings");
     open(&mut screen);
     let built_in = t("saved_views.cpu_hotspots");
-    screen.showing(built_in);
     screen.key(KeyCode::Delete);
     screen.key(KeyCode::F(2));
     let first = preset_label(1);
-    assert!(screen.showing(&first).contains(built_in));
+    screen.terminal.backend_mut().resize(140, 22);
+    let first_review = showing_preset(&mut screen, &first);
+    assert!(first_review.contains(built_in));
     click_caption(&mut screen, t("saved_views.save_current"));
     let second = preset_label(2);
     showing_selected(&mut screen, &second);
@@ -73,9 +87,13 @@ fn saved_views_import_requires_an_armed_local_paste_and_preserves_the_query() {
     screen.key(KeyCode::Char('/'));
     screen.showing(t("search.processes"));
     screen.send(Event::Paste("zed".to_owned()));
-    screen.showing("4201");
+    screen.until("zed query committed", |frame, _| {
+        frame.lines().any(|line| line.trim() == "zed")
+    });
     screen.key(KeyCode::Enter);
-    screen.showing("/ zed");
+    screen.until("zed query closed", |frame, _| {
+        frame.contains("/ zed") && !frame.contains(t("search.processes"))
+    });
 
     let name = "TTY import probe";
     let json = export_saved_views_json(&[SavedViewPreset::restored(
@@ -93,15 +111,17 @@ fn saved_views_import_requires_an_armed_local_paste_and_preserves_the_query() {
     // Paste has no import authority until the user arms it with F6.
     screen.send(Event::Paste(json.clone()));
     screen.key(KeyCode::F(6));
-    screen.showing(t("saved_views.paste_json"));
+    showing_armed_paste(&mut screen);
     screen.key(KeyCode::Esc);
-    screen.showing("/ zed");
+    screen.until("/ zed after closing the import field", |frame, _| {
+        frame.lines().any(|line| line.trim() == "/ zed")
+    });
     let reopened = open(&mut screen);
     assert!(!reopened.contains(name));
     assert!(screen.osc52.is_empty());
 
     screen.key(KeyCode::F(6));
-    screen.showing(t("saved_views.paste_json"));
+    showing_armed_paste(&mut screen);
     screen.send(Event::Paste(json));
     assert!(screen.showing(&report).contains(name));
     assert!(!screen.view.exit_requested());

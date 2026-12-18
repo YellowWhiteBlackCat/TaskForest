@@ -25,13 +25,13 @@ Wayland/X11、安装方式。TaskForest 是跨平台系统监视器，环境差�
 
 ```bash
 eval "$(scripts/agent-workdir.sh enter local-check)"
-cargo check --locked -p taskmanager-tui --all-targets -j 4
-cargo nextest run --locked -p taskmanager-tui --lib -j 4 -E 'test(process_properties)'
+cargo check --locked -p taskmanager-nsh-tui --all-targets -j 4
+cargo nextest run --locked -p taskmanager-nsh-tui --lib -j 4 -E 'test(process_properties)'
 ```
 
 需要查看调试器中的变量和类型时，针对所调试的产品单次开启完整符号，例如
-`CARGO_PROFILE_DEV_DEBUG=2 cargo build --locked -p taskmanager-tui -j 4`；测试二进制
-使用 `CARGO_PROFILE_TEST_DEBUG=2 cargo nextest run --locked -p taskmanager-tui -j 4`。
+`CARGO_PROFILE_DEV_DEBUG=2 cargo build --locked -p taskmanager-nsh-tui -j 4`；测试二进制
+使用 `CARGO_PROFILE_TEST_DEBUG=2 cargo nextest run --locked -p taskmanager-nsh-tui -j 4`。
 符号设置变化会重建相关依赖，避免在日常验证中反复切换。完整符号仅按需保留，必要时
 用 `cargo clean --profile dev` 清理开发产物。
 

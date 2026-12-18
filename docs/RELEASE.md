@@ -6,60 +6,50 @@
 
 ## 发布面
 
-当前官方发布矩阵已实现四个独立前端产品（TaskForest-G、TaskForest-I、TaskForest-T、TaskForest-B）四端发行物与
-前端语义同权（即「四端平权」）：Linux 同时提供四端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
-`taskforest-common` 与可选服务包 `taskforest-daemon` 的同架构 DEB/RPM；Windows 同时提供四端的 x64/arm64 MSI 安装包；macOS 在 PR/main 上由 portability workflow 阻塞执行原生编译与库测试，打包、签名、公证和真实设备视觉验证仍暂缓。
-该平权仅指四端发行物与前端语义同权，不含「跨平台功能对等」；平台能力边界见下方说明。
+当前官方发布矩阵只有两个产品面（ADR-066）：NSH 桌面（TaskForest-N，GPUI 仅作为 NSH 宿主）与
+TUI 终端（TaskForest-T）。Linux 提供两端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
+`taskforest-common` 与可选服务包 `taskforest-daemon` 的同架构 DEB/RPM；Windows 提供两端的 x64/arm64 MSI 安装包；
+macOS 在 PR/main 上由 portability workflow 阻塞执行原生编译与库测试，打包、签名、公证和真实设备视觉验证仍暂缓。
+v0.6.1 是 TaskForest-G / TaskForest-I / TaskForest-B 的最后一个发行版，完整历史保存在私有归档仓库。
 
 ### 发行面与平价矩阵
 
-正式发行面已扩展至全前端全格式产品体系：Linux 发布流水线原生构建与发布四端（GPUI、Iced、TUI、Bevy）全量 DEB 与
-RPM 安装包；Windows 原生流水线构建与发布四端全量 MSI。GPUI、Iced、Bevy 的产品前端 Linux normal closure 不启用 X11
-feature，也不链接 X11；`Cargo.lock` 是跨 target 的统一解析结果，可能保留其他 target 或可选上游路径的 X11 传递包，锁文件出现 X11 crate 不等于 Linux 产品闭包链接 X11。TUI 为零图形栈终端渲染，不依赖任何显示服务器（X11 同样不受支持）。
+正式发行面是两个产品面的全格式体系：Linux 发布流水线原生构建与发布 NSH/TUI 全量 DEB 与 RPM 安装包；
+Windows 原生流水线构建与发布 NSH/TUI 全量 MSI。NSH 的 Linux normal closure 通过 `nsh-platform-gpui` 携带
+gpui-fast 宿主；`Cargo.lock` 是跨 target 的统一解析结果，可能保留其他 target 或可选上游路径的 X11 传递包，
+锁文件出现 X11 crate 不等于 Linux 产品闭包主动支持 X11。TUI 为零图形栈终端渲染，不依赖任何显示服务器。
 
-四端须实现同一产品合同的入口、事实与控制结果；toolkit 的布局和手势可以不同。三个平台的系统级能力按来源分别判定。
+两端须实现同一产品合同的入口、事实与控制结果；宿主布局和手势可以不同。三个平台的系统级能力按来源分别判定。
 发行面内没有合格数据源、授权或原生实现的能力，必须继续以 typed 能力状态作答（五种 `CapabilityStatus` 不可用变体与
 两轴规则见 [GLOSSARY](GLOSSARY.md)），不得用空值、静态占位或未接线按钮把它写成正式版功能。能力身份承诺面
 （`CapabilityId::EXPECTED_SURFACE`）的作答机制见 [TELEMETRY_MANIFEST](TELEMETRY_MANIFEST.md) 与
 [ADR-053](../adr/053-product-expected-capability-surface.md)。
 
 只有推送与根 `Cargo.toml` 版本逐字一致的 `vX.Y.Z` 或 `vX.Y.Z-rcN` tag，才会创建对应 Release（预发布 tag 自动标记为
-GitHub prerelease）并生成 32 项构建产物（四端各 x64/arm64 DEB、RPM 与 MSI，`taskforest-common` 与
-`taskforest-daemon` 各 x64/arm64 DEB/RPM）加 4 份 sha256 校验清单，共 36 个发布附件。所有发布产物遵循统一命名
-`TaskForest-<UI>-<版本>-<平台>.<格式>`（UI 对应为 `G`、`I`、`T`、`B`，共享数据包用 `Common`，服务包用 `Daemon`，平台为 `x64`/`arm64`）；权威定义见 [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md)。
+GitHub prerelease）并生成 20 项构建产物（两端各 x64/arm64 DEB、RPM 与 MSI，`taskforest-common` 与
+`taskforest-daemon` 各 x64/arm64 DEB/RPM）加 4 份 sha256 校验清单，共 24 个发布附件。所有发布产物遵循统一命名
+`TaskForest-<UI>-<版本>-<平台>.<格式>`（UI 对应为 `N`、`T`，共享数据包用 `Common`，服务包用 `Daemon`，平台为 `x64`/`arm64`）；权威定义见 [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md)。
 
 | 平台 | 架构 | 产物 | 包内 arch | 构建入口 |
 |---|---|---|---|---|
-| Linux | x64 | `TaskForest-G-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb.sh` |
-| Linux | arm64 | `TaskForest-G-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb.sh` |
-| Linux | x64 | `TaskForest-I-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb-iced.sh` |
-| Linux | arm64 | `TaskForest-I-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-iced.sh` |
+| Linux | x64 | `TaskForest-N-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb-nsh.sh` |
+| Linux | arm64 | `TaskForest-N-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-nsh.sh` |
 | Linux | x64 | `TaskForest-T-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb-tui.sh` |
 | Linux | arm64 | `TaskForest-T-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-tui.sh` |
-| Linux | x64 | `TaskForest-B-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb-bevy.sh` |
-| Linux | arm64 | `TaskForest-B-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-bevy.sh` |
-| Linux | x64 | `TaskForest-G-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... G` |
-| Linux | arm64 | `TaskForest-G-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... G` |
-| Linux | x64 | `TaskForest-I-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... I` |
-| Linux | arm64 | `TaskForest-I-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... I` |
+| Linux | x64 | `TaskForest-N-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... N` |
+| Linux | arm64 | `TaskForest-N-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... N` |
 | Linux | x64 | `TaskForest-T-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... T` |
 | Linux | arm64 | `TaskForest-T-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... T` |
-| Linux | x64 | `TaskForest-B-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... B` |
-| Linux | arm64 | `TaskForest-B-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... B` |
 | Linux | x64 | `TaskForest-Common-<ver>-x64.deb` | `amd64` | `packaging/debian/build-deb-common.sh` |
 | Linux | arm64 | `TaskForest-Common-<ver>-arm64.deb` | `arm64` | `packaging/debian/build-deb-common.sh` |
 | Linux | x64 | `TaskForest-Common-<ver>-x64.rpm` | `x86_64` | `packaging/rpm/build-rpm.sh ... C` |
 | Linux | arm64 | `TaskForest-Common-<ver>-arm64.rpm` | `aarch64` | `packaging/rpm/build-rpm.sh ... C` |
 | Linux | x64 | `TaskForest-Daemon-<ver>-x64.deb`, `TaskForest-Daemon-<ver>-x64.rpm` | `amd64` / `x86_64` | `build-deb-daemon.sh` / `build-rpm.sh ... Daemon` |
 | Linux | arm64 | `TaskForest-Daemon-<ver>-arm64.deb`, `TaskForest-Daemon-<ver>-arm64.rpm` | `arm64` / `aarch64` | `build-deb-daemon.sh` / `build-rpm.sh ... Daemon` |
-| Windows | x64 | `TaskForest-G-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... G` |
-| Windows | arm64 | `TaskForest-G-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... G` |
-| Windows | x64 | `TaskForest-I-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... I` |
-| Windows | arm64 | `TaskForest-I-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... I` |
+| Windows | x64 | `TaskForest-N-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... N` |
+| Windows | arm64 | `TaskForest-N-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... N` |
 | Windows | x64 | `TaskForest-T-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... T` |
 | Windows | arm64 | `TaskForest-T-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... T` |
-| Windows | x64 | `TaskForest-B-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... B` |
-| Windows | arm64 | `TaskForest-B-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... B` |
 
 任一 DEB、RPM 或 MSI 架构缺失或验证失败，发布必须失败。Windows 不再是可选或
 `continue-on-error` 平台。
@@ -75,7 +65,7 @@ Linux amd64/arm64 和 Windows x64/arm64 均使用对应的 GitHub-hosted 原生 
 
 1. `packaging/linux/stage-release-tree.sh` 从该布局生成 staged tree；
 2. DEB 和 RPM 构建器只叠加格式元数据；共享图标资产由数据包 `taskforest-common`
-   独占，四端包从自身文件清单移除这些路径并声明对该包的依赖；
+   独占，两端包从自身文件清单移除这些路径并声明对该包的依赖；
 3. `packaging/arch/stage-package-sim.sh` 检查 manifest、权限和 polkit `exec.path`；
 4. 桌面安装包包含对应前端与系统安装树；后台持久化服务 `taskforest-daemon` 作为可选独立服务包分发（安装可选，但发布附件与 sha256 清单必需），便携单文件暂不进发行面。
 
@@ -94,16 +84,16 @@ Linux amd64/arm64 和 Windows x64/arm64 均使用对应的 GitHub-hosted 原生 
   Packages」）；`taskforest-i`/`taskforest-b` 的 RPM spec 首见于未发布的 0.1.4 树、从未发布过 RPM，拆分起其 RPM 又移除
   公共路径，所以不列；也不使用 `Obsoletes`，因为它会删除前端产品而非升级；
 - MSI：不涉及拆包；`MajorUpgrade` 配合 `AllowSameVersionUpgrades` 与固定的 `UpgradeCode`/组件 GUID 已覆盖代际替换，
-  四端各持独立 `UpgradeCode` 以并存。
+  NSH 与 TUI 各持独立 `UpgradeCode` 以并存。
 
-`taskforest-t` 从未承载共享路径，不列入；Arch 为单体包，自带图标，无拆包。
+`taskforest-nt` 从未承载共享路径，不列入；Arch 为单体包，自带图标，无拆包。
 
 ## Windows MSI
 
-WiX 文件 `packaging/windows/taskforest.wxs` 是 MSI 文件清单权威。该文件对四端参数化，每个 `TaskForest-<UI>` MSI
-安装所选前端的可执行文件（`G`/`I`/`T`/`B`）、同目录的身份校验 UAC process-control helper、LICENSE、
+WiX 文件 `packaging/windows/taskforest.wxs` 是 MSI 文件清单权威。该文件对两端参数化，每个 `TaskForest-<UI>` MSI
+安装所选前端的可执行文件（`N`/`T`）、同目录的身份校验 UAC process-control helper、LICENSE、
 THIRD-PARTY-NOTICES 和开始菜单入口，不安装后台历史服务或 autostart。Linux 专用 helper 和 polkit policy 不进入 MSI。
-共享的 helper、LICENSE、notices 与安装标记使用四端一致的组件 GUID，由 Windows Installer 引用计数，只在最后一个产品
+共享的 helper、LICENSE、notices 与安装标记使用两端一致的组件 GUID，由 Windows Installer 引用计数，只在最后一个产品
 卸载时移除；不设单独的 common MSI。
 
 MSI 的 `ProductVersion` 属性受 Windows Installer 硬性限制只能为数字段 `X.Y.Z`；完整版本（含 `rcN`）出现在文件名、MSI
@@ -138,8 +128,7 @@ CI 构建后通过 WiX 反编译实际 MSI、提取载荷，校验版本、安�
 1. workspace `Cargo.lock`（依赖版本与补丁解析结果）；
 2. `rust-toolchain.toml` 声明的 1.100.0 工具链；
 3. 根 `Cargo.toml` 的 `rust-version` 下限；
-4. `[patch.crates-io]` 中的 `bevy_clipboard` 0.20.1 与 `cryoglyph` 0.1.0 补丁版本
-   （官方 `gpui` 0.3.0 走 crates.io，不再有本地副本）；
+4. `[patch.crates-io]` 中的共享 UI kit 补丁版本（如存在；NSH 宿主链走已发布 crate）；
 5. 目标平台 SDK 与系统库版本；
 6. 打包与签名工具版本。
 

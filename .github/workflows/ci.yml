@@ -7,7 +7,7 @@
 #
 #   local standard tier: clippy, workspace nextest, doctests, rustdoc, the
 #       per-product fallback builds, the nvidia fallback matrix, cargo deny,
-#       the release build, and (--with-gui) the GPUI interaction matrix.
+#       the release build, and the NSH/TUI headless suites.
 #   local extended tier: llvm-cov with the configured workspace floors plus
 #       per-crate floors, mutation testing of the core/application diff,
 #       Miri on the three audited unsafe crates, fuzz-target build/runs,
@@ -23,8 +23,8 @@
 #
 # Removed from the PR path to save quota:
 #   - coverage job      -> local extended (same llvm-cov invocation)
-#   - ui-shapes matrix  -> local standard (shape-tui / shape-iced stages)
-#   - gpui interaction  -> local standard --with-gui (needs a live session)
+#   - ui-shapes matrix  -> local standard (shape-tui stage)
+#   - gpui interaction  -> retired with legacy frontends (ADR-066)
 #   - macOS             -> .github/workflows/portability.yml (PR/main compile
 #       and library tests; packaging and real-device visual validation remain
 #       deferred)
@@ -67,7 +67,7 @@
 # - `taskmanager-application` owns toolkit-neutral commands, reducers, and ports.
 # - `taskmanager-platform-linux` exclusively owns `/proc`, `/sys`, command, control,
 #   hardware, process, service, startup, session, SMART, sensor, and storage providers.
-# - GPUI and Ratatui consume the shared contracts and compose the Linux adapter at
+# - NSH and Ratatui consume the shared contracts and compose the Linux adapter at
 #   their runtime edge. Architecture tests block provider code from returning to core.
 #
 # Linux is the blocking product gate.
@@ -215,17 +215,8 @@ jobs:
         with:
           cache-workspace-crates: true
       - run: cargo nextest run --locked --workspace --all-targets --features test-support --profile ci -j 4 -E 'not binary(throughput)'
-      # Keep an explicit package-filtered product gate in addition to the
-      # broad workspace run: all four frontend products must be discovered and
-      # pass their own headless suites before this job can merge.
-      - name: Four frontend product nextest gate
-        run: timeout --kill-after=30s 3600s bash scripts/quality/four-frontends-nextest.sh
       # nextest does not execute doctests on stable Rust.
       - run: cargo test --locked --doc --workspace -j 4
-      # The GPUI product advertises --demo; keep its actual composition path
-      # covered separately from the broad workspace suite. This default gate
-      # is headless and performs no host I/O or visible desktop action.
-      - run: timeout --kill-after=10s 1800s bash scripts/accept-gpui-demo.sh --headless
 
   docs:
     name: Linux (rustdoc)
@@ -377,5 +368,5 @@ jobs:
         run: timeout --kill-after=30s 3600s scripts/quality/release-smoke.sh
       # Isolate the vendor backend only as a development/fallback matrix. The
       # standard tests above already include it through default hardware-all.
-      # ADR-051: the vendor matrix runs against the GPUI product only.
-      - run: cargo nextest run --locked -p taskmanager-gpui --lib --features hardware-all,nvidia --profile ci -j 4
+      # ADR-066: the vendor matrix runs against the NSH desktop product only.
+      - run: cargo nextest run --locked -p taskmanager-nsh --lib --features hardware-all,nvidia --profile ci -j 4

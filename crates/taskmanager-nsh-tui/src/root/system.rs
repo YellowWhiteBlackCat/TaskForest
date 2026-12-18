@@ -1,18 +1,14 @@
 //! Terminal-only host actions for the shared System projection.
 
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
-use taskmanager_nsh_surface::bridge::{section_token, PageKind, SystemIntent, ViewModel};
+use taskmanager_nsh_surface::bridge::{PageKind, SystemIntent, ViewModel, section_token};
 
 use super::Controls;
 
 /// Preserve the 0.6.x System Dashboard range shortcuts. The System rows
 /// already expose these windows as shared choices for pointer/NSH focus; the
 /// terminal's bare digits are only a keyboard adapter for that same intent.
-pub(super) fn select_history_digit(
-    controls: &Controls,
-    model: &ViewModel,
-    key: &str,
-) -> bool {
+pub(super) fn select_history_digit(controls: &Controls, model: &ViewModel, key: &str) -> bool {
     if model.page != PageKind::System
         || model.system_section != section_token(SystemPageSection::Dashboard)
     {

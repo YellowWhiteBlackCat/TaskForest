@@ -1,18 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  TaskForestG.app bundle descriptor.
+  TaskForestN.app bundle descriptor.
 
-  Mechanism (verified from GPUI source, lineage carried into official
-  gpui 0.3.0): gpui's macOS backend calls
-  NSApplication::setActivationPolicy(Regular) in did_finish_launching
-  (gpui_platform_macos/src/platform.rs), which gives the process a Dock tile
-  and menu bar. gpui NEVER calls setApplicationIconImage, so the Dock /
-  Launchpad icon is supplied entirely by LaunchServices: at launch time it
-  reads CFBundleIconFile from this plist and resolves it against
-  Contents/Resources/<value>.icns. No gpui code change is required; the icon
-  appears whenever the app is launched *as a bundle* (Finder / `open` /
-  Launchpad). A bare `taskforest-g` binary run from a shell gets no bundle icon.
+  Mechanism: the NSH GPUI host runs on macOS via Metal/AppKit and relies on
+  LaunchServices reading CFBundleIconFile from this plist
+  (Contents/Resources/<value>.icns) for the Dock/Launchpad icon whenever the
+  app is launched as a bundle (Finder / `open` / Launchpad). A bare
+  `taskforest-n` binary run from a shell gets no bundle icon.
 -->
 <plist version="1.0">
 <dict>
@@ -20,22 +15,22 @@
     <string>en</string>
 
     <key>CFBundleDisplayName</key>
-    <string>TaskForestG</string>
+    <string>TaskForestN</string>
 
     <key>CFBundleExecutable</key>
-    <string>taskforest-g</string>
+    <string>taskforest-n</string>
 
     <key>CFBundleIconFile</key>
     <string>icon</string>
 
     <key>CFBundleIdentifier</key>
-    <string>io.github.YellowWhiteBlackCat.TaskForestG</string>
+    <string>io.github.YellowWhiteBlackCat.TaskForestN</string>
 
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
 
     <key>CFBundleName</key>
-    <string>TaskForestG</string>
+    <string>TaskForestN</string>
 
     <key>CFBundlePackageType</key>
     <string>APPL</string>

@@ -1,6 +1,7 @@
 use super::projections::sparkline;
 use super::{GlobalPanel, PageKind, Session, SessionStatus};
 use crate::theme_binding::{font_availability, next_font_choice};
+use taskmanager_application::i18n::{Language, with_language};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::edit_processes;
 use taskmanager_ui_contract::{COLUMN_WIDTH_MAX, PROCESS_COLUMNS};
@@ -671,19 +672,24 @@ fn diagnostic_bar_previews_and_confirms_through_the_session() {
 fn header_sort_switches_column_and_toggles_direction() {
     use taskmanager_shell::SortCol;
 
-    let mut session = Session::demo();
-    let initial = session.view_model().sort_text.clone();
-    session.sort_by_column(SortCol::Name);
-    let by_name = session.view_model().sort_text.clone();
-    assert!(
-        by_name.contains("Name"),
-        "sort label names the column: {by_name}"
-    );
-    assert_ne!(by_name, initial);
-    session.sort_by_column(SortCol::Name);
-    let toggled = session.view_model().sort_text.clone();
-    assert!(toggled.contains("Name"));
-    assert_ne!(toggled, by_name, "same-column click flips the arrow");
+    // The host locale owns the copy; the sort label is spelled by the
+    // English catalog, so the test pins it instead of following the
+    // machine.
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        let initial = session.view_model().sort_text.clone();
+        session.sort_by_column(SortCol::Name);
+        let by_name = session.view_model().sort_text.clone();
+        assert!(
+            by_name.contains("Name"),
+            "sort label names the column: {by_name}"
+        );
+        assert_ne!(by_name, initial);
+        session.sort_by_column(SortCol::Name);
+        let toggled = session.view_model().sort_text.clone();
+        assert!(toggled.contains("Name"));
+        assert_ne!(toggled, by_name, "same-column click flips the arrow");
+    })
 }
 
 #[test]
@@ -701,6 +707,10 @@ fn run_task_bar_rejects_empty_draft_and_demo_submit_stays_open() {
     assert!(
         session.view_model().run_task_active,
         "demo has no platform client, so the submission is rejected typed"
+    );
+    assert!(
+        session.view_model().run_error.is_some(),
+        "demo submission surfaces typed unavailability feedback"
     );
     session.close_run_task();
     assert!(!session.view_model().run_task_active);
@@ -970,11 +980,11 @@ mod hardware_tests;
 #[path = "bridge_settings_tests.rs"]
 mod settings_tests;
 
+#[path = "bridge_sidebar_edit_tests.rs"]
+mod sidebar_edit_tests;
 #[cfg(test)]
 #[path = "bridge_sidebar_tests.rs"]
 mod sidebar_tests;
-#[path = "bridge_sidebar_edit_tests.rs"]
-mod sidebar_edit_tests;
 
 #[cfg(test)]
 #[path = "bridge_detail_tests.rs"]

@@ -12,7 +12,7 @@ documentation = "https://docs.rs/taskmanager-ui-contract"
 [dependencies]
 taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
 taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.6.2" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.7.0" }
 
 [lib]
 name = "taskmanager_ui_contract"

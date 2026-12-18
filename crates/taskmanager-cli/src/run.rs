@@ -11,16 +11,11 @@
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
-use std::path::Path;
 
 use taskmanager_app_host::NativeAppHost;
 
 use crate::cli::{self, CliArgError, CliCapabilities, CliMode};
 use taskmanager_application::ConfigStore;
-
-/// Window-capture handler: write the product's own capture evidence into
-/// `out` (Windows GPUI product only).
-pub type CaptureHandler = fn(&Path) -> Result<(), String>;
 
 /// The interactive transport, independent of product name or headless modes.
 /// A desktop app can offer a text snapshot without becoming a terminal app.
@@ -41,11 +36,10 @@ impl FrontendHost {
 
 /// The shape-owned handlers a frontend product contributes to the shared CLI.
 ///
-/// `run_gui` is required (every product has a UI); the optional capabilities
-/// follow the products: `snapshot_text` is a headless demo
-/// text-frame renderer, `capture_window` the Windows GPUI product's
-/// self-capture evidence mode. Absent capabilities print an honest
-/// unsupported message instead of silently doing nothing.
+/// `run_gui` is required (every product has a UI); the optional capability
+/// `snapshot_text` provides a headless demo text-frame renderer. Absent
+/// capabilities print an honest unsupported message instead of silently doing
+/// nothing.
 pub struct FrontendHandlers {
     pub host: FrontendHost,
     /// Launch the product's UI. `app_id` is the already-validated desktop
@@ -54,8 +48,6 @@ pub struct FrontendHandlers {
     pub run_gui: fn(Option<String>, demo: bool),
     /// Render one headless demo text frame within the requested dimensions.
     pub snapshot_text: Option<fn(u16, u16) -> String>,
-    /// Capture the product's own window once into `out` (Windows GPUI only).
-    pub capture_window: Option<CaptureHandler>,
 }
 
 impl FrontendHandlers {
@@ -65,7 +57,6 @@ impl FrontendHandlers {
     pub const fn capabilities(&self) -> CliCapabilities {
         CliCapabilities {
             snapshot_text: self.snapshot_text.is_some(),
-            capture_window: self.capture_window.is_some(),
         }
     }
 }
@@ -173,20 +164,6 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
                 std::process::exit(2);
             }
         },
-        CliMode::CaptureWindow { out } => {
-            // Windows+GPUI evidence mode: the frontend composition edge owns
-            // the real window, so only a product that carries the capability
-            // can run it.
-            let capture = handlers.capture_window.unwrap_or(|_| {
-                Err("--capture-window is a Windows GPUI evidence mode; run the \
-                     taskforest-g product on Windows"
-                    .to_owned())
-            });
-            if let Err(error) = capture(&out) {
-                eprintln!("{binary_name} --capture-window: {error}");
-                std::process::exit(1);
-            }
-        }
         CliMode::ExportDiagnosticBundle { path } => {
             let host = NativeAppHost::production();
             let mut client = match host.spawn_client() {
@@ -215,7 +192,7 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
             {
                 eprintln!(
                     "error: {binary_name} requires a Wayland compositor session (WAYLAND_DISPLAY is not set).\n\
-                     hint: for non-Wayland or console environments, use the terminal product `taskforest-t`."
+                     hint: for non-Wayland or console environments, use the terminal product `taskforest-nt`."
                 );
                 std::process::exit(1);
             }

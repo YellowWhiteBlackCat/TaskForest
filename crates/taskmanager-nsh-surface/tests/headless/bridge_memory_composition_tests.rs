@@ -4,7 +4,8 @@
 
 use taskmanager_application::{AppAction, AppPage};
 
-use super::{Session, memory_composition};
+use super::memory_composition;
+use crate::bridge::Session;
 
 #[test]
 fn selected_memory_projects_segments_and_swap_from_typed_facts() {

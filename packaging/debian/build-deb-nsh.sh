@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Build the TaskForestN (NSH frontend) .deb package.
+# Build the TaskForestN (NSH desktop frontend) .deb package.
 #
-# Unlike the GPUI package which replayed the multi-helper PKGBUILD release tree,
-# this script packages the standalone NSH frontend product (`taskforest-n`)
-# along with its desktop entry, AppStream metainfo, and license notices. The
-# shared hicolor icon set belongs to taskforest-common, which this package
-# depends on; polkit helpers are shared across frontends under
-# /usr/libexec/taskforest-* and can be installed via the primary taskforest
-# package or standalone scripts.
+# Packages the unified NSH desktop product (`taskforest-n`) along with its
+# desktop entry, AppStream metainfo, polkit helpers, and license notices from
+# the PKGBUILD staging tree. The shared hicolor icon set belongs to
+# taskforest-common, which this package depends on.
 #
 # Strict Wayland-only: A Wayland session is required and X11 is not supported.
 # Zero X11 packages, zero X11 dependencies.

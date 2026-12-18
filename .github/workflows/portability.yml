@@ -61,10 +61,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
-      # Build the GUI product natively on macOS — the workspace root is the
-      # no-binary taskmanager-gates host after ADR-051; the product lives in
-      # its own crate and pulls in `macos-blade` (Metal) on this target.
-      - run: cargo build --locked -p taskmanager-gpui --bin taskforest-g
+      # Build the NSH desktop product natively on macOS — the workspace root is
+      # the no-binary taskmanager-gates host; the product lives in its own
+      # crate and pulls in the NSH GPUI host's Metal backend on this target.
+      - run: cargo build --locked -p taskmanager-nsh --bin taskforest-n
       # Only compile libraries relevant to this native target. The Linux and
       # Windows adapters carry target-specific lib tests and are intentionally
       # excluded from the macOS portability lane.
@@ -79,21 +79,19 @@ jobs:
       - run: cargo nextest run --locked -p taskmanager-platform-macos --profile ci -j 4
       # Reduced debug builds remain useful for fallback tests; releases reject
       # them and always use the default hardware-all profile.
-      - run: cargo check --locked -p taskmanager-gpui --lib --no-default-features
-      # macOS product-config parity for the three non-GPUI products. Until this
-      # step, iced/tui/bevy were compiled on macOS only through test/clippy
-      # layers that carry the dev-only `test-support` wiring, so `cfg` code
-      # reachable only in their product configurations stayed invisible here —
-      # the same blind-spot class as the 2026-09-22 incident. Reuse the shared
-      # helper script instead of copying three commands so these product
-      # configurations cannot drift from the Linux lint job and the local
-      # standard gate. macOS runner images ship no GNU `timeout`/`gtimeout`,
-      # so the script prints "no external timeout available" and runs each
-      # command unbounded; this job's `timeout-minutes: 120` stays the outer
-      # bound. `gpui` is omitted on purpose: the two steps above already
-      # compile its production bin and its no-default-features lib.
-      - name: Check Iced, TUI, and Bevy product configs on macOS
-        run: bash scripts/quality/production-config-check.sh iced tui bevy
+      - run: cargo check --locked -p taskmanager-nsh --lib --no-default-features
+      # macOS product-config parity for NSH and TUI. Until this step, product
+      # configurations were compiled on macOS only through test/clippy layers
+      # that carry the dev-only `test-support` wiring, so `cfg` code reachable
+      # only in their product configurations stayed invisible here — the same
+      # blind-spot class as the 2026-09-22 incident. Reuse the shared helper
+      # script instead of copying commands so these product configurations
+      # cannot drift from the Linux lint job and the local standard gate. macOS
+      # runner images ship no GNU `timeout`/`gtimeout`, so the script prints "no
+      # external timeout available" and runs each command unbounded; this job's
+      # `timeout-minutes: 120` stays the outer bound.
+      - name: Check NSH and TUI product configs on macOS
+        run: bash scripts/quality/production-config-check.sh nsh tui
       # Structural lint parity with the Linux clippy job (ci.yml) and the local
       # standard gate (scripts/quality/local-gates.sh): both `-W` lints are
       # allow-by-default (restriction / pedantic), so `-D warnings` alone never
@@ -134,9 +132,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
-      # Build the GUI product natively on Windows (MSVC) — the gpui crate's
-      # target-conditional gpui dep pulls in `windows-manifest` additively here.
-      - run: cargo build --locked -j 4 -p taskmanager-gpui --bin taskforest-g
+      # Build the NSH desktop product natively on Windows (MSVC) — the NSH GPUI
+      # host pulls in `windows-manifest` additively here.
+      - run: cargo build --locked -j 4 -p taskmanager-nsh --bin taskforest-n
       # Run the boundary and adapter's complete native test surface, including
       # the Known Folder, exact-process, WTS, registry and config receipts.
       - name: Execute native boundary receipt
@@ -181,14 +179,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - frontend: iced
-            command: cargo check --locked -p taskmanager-iced -j 4
+          - frontend: nsh
+            command: cargo check --locked -p taskmanager-nsh -j 4
           - frontend: tui
-            command: cargo check --locked -p taskmanager-tui -j 4
-          - frontend: bevy
-            command: cargo check --locked -p taskmanager-bevy-ui -j 4
-          - frontend: gpui-fallback
-            command: cargo check --locked -p taskmanager-gpui --lib --no-default-features -j 4
+            command: cargo check --locked -p taskmanager-nsh-tui -j 4
+          - frontend: nsh-fallback
+            command: cargo check --locked -p taskmanager-nsh --lib --no-default-features -j 4
     defaults:
       run:
         shell: bash

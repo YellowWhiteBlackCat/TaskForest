@@ -56,20 +56,6 @@ fn parse_args_dispatches_flag_modes() {
     assert_eq!(parse_args(["--json".into()]), Ok(CliMode::JsonSnapshot));
     assert_eq!(parse_args(["-j".into()]), Ok(CliMode::JsonSnapshot));
     assert_eq!(
-        parse_args(["--capture-window".into(), "target/win-evidence".into()]),
-        Ok(CliMode::CaptureWindow {
-            out: std::path::PathBuf::from("target/win-evidence")
-        })
-    );
-    assert_eq!(
-        parse_args(["--capture-window".into()]),
-        Err(CliArgError::MissingCaptureOutput)
-    );
-    assert_eq!(
-        parse_args(["--capture-window".into(), "target".into(), "extra".into()]),
-        Err(CliArgError::UnknownArgument)
-    );
-    assert_eq!(
         parse_args(["--suggest-thresholds".into()]),
         Ok(CliMode::SuggestThresholds)
     );
@@ -179,10 +165,9 @@ fn help_and_unknown_argument_hint_list_every_mode_flag() {
     // modes appear exactly when the product injects the capability (ADR-051).
     let full = CliCapabilities {
         snapshot_text: true,
-        capture_window: true,
     };
     let mut help = Vec::new();
-    print_help_to(&mut help, "taskforest-g", full).expect("help renders to the buffer");
+    print_help_to(&mut help, "taskforest-n", full).expect("help renders to the buffer");
     let help = String::from_utf8(help).expect("help output is UTF-8");
     let hint = CliArgError::UnknownArgument.to_string();
     for flag in [
@@ -195,7 +180,6 @@ fn help_and_unknown_argument_hint_list_every_mode_flag() {
         "--package-power",
         "--msr",
         "--snapshot",
-        "--capture-window",
         "--help",
     ] {
         assert!(help.contains(flag), "--help must list {flag}");
@@ -207,15 +191,11 @@ fn help_and_unknown_argument_hint_list_every_mode_flag() {
 
     // A product without a capability does not advertise the mode.
     let mut minimal = Vec::new();
-    print_help_to(&mut minimal, "taskforest-g", CliCapabilities::default())
+    print_help_to(&mut minimal, "taskforest-n", CliCapabilities::default())
         .expect("help renders to the buffer");
     let minimal = String::from_utf8(minimal).expect("help output is UTF-8");
     assert!(
         !minimal.contains("--snapshot"),
-        "absent capability must not be listed"
-    );
-    assert!(
-        !minimal.contains("--capture-window"),
         "absent capability must not be listed"
     );
     assert!(
@@ -503,7 +483,7 @@ fn error_message_and_code_for_missing_diagnostic_bundle_path() {
 #[test]
 fn help_output_lists_export_diagnostic_bundle() {
     let mut buffer = Vec::new();
-    print_help_to(&mut buffer, "taskforest-g", CliCapabilities::default())
+    print_help_to(&mut buffer, "taskforest-n", CliCapabilities::default())
         .expect("print help to buffer");
     let text = String::from_utf8(buffer).expect("valid utf-8");
     assert!(

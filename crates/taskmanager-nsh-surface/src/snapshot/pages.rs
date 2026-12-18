@@ -146,21 +146,19 @@ impl Frame {
             .into_iter()
             .filter(|id| *id != ChartId::Headline)
             .map(ChartRow::main);
-        let chart_lines = directions
-            .chain(supporting)
-            .map(|row| FrameRow {
-                text: row.resolve(model, width).text().trim_end().to_owned(),
-                target: None,
-                document: true,
-                chart: Some(row),
-                system: None,
-                replay: None,
-                boot: None,
-                service: None,
-                smart: None,
-                gpu_vram: None,
-                directory: None,
-            });
+        let chart_lines = directions.chain(supporting).map(|row| FrameRow {
+            text: row.resolve(model, width).text().trim_end().to_owned(),
+            target: None,
+            document: true,
+            chart: Some(row),
+            system: None,
+            replay: None,
+            boot: None,
+            service: None,
+            smart: None,
+            gpu_vram: None,
+            directory: None,
+        });
         let vram_rows = cell_gpu_vram_rows(model, width)
             .into_iter()
             .map(|row| FrameRow {

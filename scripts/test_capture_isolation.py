@@ -281,7 +281,7 @@ def process_tree(root_pid: int) -> set[int]:
 
 
 def find_run_root(repo_root: Path, launcher_pids: set[int]) -> Path | None:
-    base = repo_root / "target" / "host-wayland-diagnostic" / "runs"
+    base = repo_root / "target" / "tui-evidence" / "runs"
     if not base.is_dir():
         return None
     for metadata_path in sorted(base.glob("*/supervisor.json")):
@@ -341,7 +341,7 @@ def run_failure(
             pieces.append(f"child_exit_code={payload.get('exit_code')}")
         except (OSError, json.JSONDecodeError):
             pass
-        for name in ("runner-failure.txt", "stdout.log"):
+        for name in ("runner-failure.txt", "stdout.log", "tui-capture-manifest.tsv"):
             path = run_root / name
             try:
                 text = path.read_text(encoding="utf-8", errors="replace").strip()
@@ -408,7 +408,7 @@ def wait_for_receipt(repo_root: Path, process: subprocess.Popen[str]) -> RunRece
     except (OSError, json.JSONDecodeError) as error:
         raise IsolationError(f"invalid supervisor receipt: {run_root}") from error
     metadata = {key: str(value) for key, value in supervisor_payload.items()}
-    validation = run_root / "validation.json"
+    validation = run_root / "tui-capture-validation.json"
     validation_deadline = time.monotonic() + VALIDATION_BUDGET_SECONDS
     for _poll in range(budget_polls(VALIDATION_BUDGET_SECONDS)):
         if validation.is_file():
@@ -417,7 +417,7 @@ def wait_for_receipt(repo_root: Path, process: subprocess.Popen[str]) -> RunRece
             except json.JSONDecodeError as error:
                 raise IsolationError(f"invalid validation receipt: {validation}") from error
             if payload.get("status") == "pass":
-                metadata.update(read_metadata(run_root / "metadata.txt"))
+                metadata.update(read_metadata(run_root / "tui-capture-metadata.txt"))
                 return RunReceipt(process=process, run_root=run_root, metadata=metadata)
             validation_outcome(payload, run_root)
         if process.poll() is not None:
@@ -444,14 +444,12 @@ def launch(repo_root: Path, test_root: Path, label: str) -> subprocess.Popen[str
     environment.update(
         {
             "TM_CAPTURE_NIRI_BACKGROUND": "1",
-            "TM_HOST_WAYLAND_PRIVATE_KWIN": "1",
-            "TM_HOST_WAYLAND_SCENARIO": "standard",
             "TM_CAPTURE_ISOLATION_HOLD_SECONDS": "30",
         }
     )
     handle = log.open("w", encoding="utf-8")
     process = subprocess.Popen(
-        ["bash", "scripts/capture-host-wayland-diagnostic.sh"],
+        ["bash", "scripts/capture-tui.sh"],
         cwd=repo_root,
         env=environment,
         stdin=subprocess.DEVNULL,
@@ -470,16 +468,16 @@ CAPTURE_BUILD_COMMAND = [
     "--locked",
     "--quiet",
     "-p",
-    "taskmanager-gpui",
+    "taskmanager-nsh-tui",
     "--bin",
-    "taskforest-g",
+    "taskforest-nt",
 ]
 # The capture path snapshots exactly this command into every receipt
-# (`scripts/capture-host-wayland-diagnostic.sh`, recorded as
-# `build_command` in `metadata.txt`); the prewarm must be the same build,
+# (`scripts/capture-tui.sh`, recorded as
+# `command` in `tui-capture-metadata.txt`); the prewarm must be the same build,
 # not a lookalike.
 # The pair itself costs about 50 s on a warm target directory; a full cold
-# compile of the GPUI capture binary does not belong in the quick tier at all,
+# compile of the TUI capture binary does not belong in the quick tier at all,
 # so the budget is a capacity bound rather than a build-size promise. Exceeding
 # it means "this host cannot run the stage now", never "the code is broken".
 PREWARM_BUDGET_SECONDS = float(os.environ.get("TM_CAPTURE_PREWARM_SECONDS", "300"))
@@ -600,7 +598,7 @@ def assert_run_identity(run: RunReceipt, other: RunReceipt) -> None:
     for field in ("run_uuid", "run_root", "runtime_root", "cgroup_path"):
         if own.get(field) == foreign.get(field):
             raise IsolationError(f"A/B share {field}: {own.get(field)!r}")
-    window_info = (run.run_root / "window-info.txt").read_text(encoding="utf-8")
+    window_info = (run.run_root / "windows.json").read_text(encoding="utf-8")
     if own.get("app_pid") not in window_info:
         raise IsolationError(f"{run.run_root}: KWin receipt lacks its own app PID")
     if foreign.get("app_pid") in window_info:

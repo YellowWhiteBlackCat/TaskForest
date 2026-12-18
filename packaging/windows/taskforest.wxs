@@ -73,7 +73,7 @@
                     Icon="TaskForest.ico"
                     WorkingDirectory="INSTALLFOLDER" />
         </Component>
-        <!-- Family install markers shared by all four products. The fixed GUID
+        <!-- Family install markers shared by both product surfaces. The fixed GUID
              is deliberately identical in every TaskForest MSI so Windows
              Installer reference-counts this component: the markers and the
              Start Menu folder are removed only when the last product leaves,

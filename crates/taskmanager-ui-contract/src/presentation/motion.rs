@@ -303,7 +303,7 @@ impl ForbiddenAnimation {
     }
 }
 
-/// The four shapes' declared motion binding. `Native` means the shape uses its
+/// The two shapes' declared motion binding. `Native` means the shape uses its
 /// own engine to realize the shared roles; `CellRepaint` is TUI's honest
 /// terminal binding; a shape that does not bind a role is a finding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -329,15 +329,6 @@ impl MotionBinding {
 #[must_use]
 pub fn binding(frontend: FrontendShape, role: MotionRole) -> Option<MotionBinding> {
     match (frontend, role) {
-        (FrontendShape::Gpui, _) => Some(MotionBinding::Native {
-            engine: "taskmanager-ui::primitives::motion",
-        }),
-        (FrontendShape::Iced, _) => Some(MotionBinding::Native {
-            engine: "taskmanager-iced::app::motion + iced::Animation",
-        }),
-        (FrontendShape::Bevy, _) => Some(MotionBinding::Native {
-            engine: "taskmanager-bevy-ui::widgets::switch + ECS tween",
-        }),
         (FrontendShape::Nsh, _) => Some(MotionBinding::Native {
             engine: "nsh-core::element::animated + nsh-platform-gpui",
         }),

@@ -282,16 +282,9 @@ class PercentReadoutOwnerTests(unittest.TestCase):
         )
 
     def test_a_fork_mutation_fails(self):
-        source = (CRATES / "taskmanager-iced/src/ui/fan.rs").read_text(encoding="utf-8")
-        forked = source.replace(
-            't("fan.pwm")',
-            't("fan.pwm")',
-        )
-        mutated = (
-            forked.replace(
-                "Some(percent_text(pwm))",
-                'Some(format!("{pwm:.0}%"))',
-            )
+        forked = "let a = 1; let x = Some(percent_text(pwm));"
+        mutated = forked.replace(
+            "Some(percent_text(pwm))", 'Some(format!("{pwm:.0}%"))'
         )
         self.assertNotEqual(forked, mutated)
         self.assertTrue(local_percent_strings(mutated))

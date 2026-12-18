@@ -14,30 +14,21 @@ use taskmanager_application::CommandId;
 /// Which product frontend shape a binding declaration describes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FrontendShape {
-    /// The GPUI desktop frontend.
-    Gpui,
-    /// The Iced desktop frontend.
-    Iced,
-    /// The Ratatui terminal frontend.
+    /// The NSH terminal host surface (`taskmanager-nsh-tui` / `taskforest-nt`).
     Tui,
-    /// The Bevy desktop frontend.
-    Bevy,
-    /// The NSH desktop frontend (GPUI-hosted, ADR-065).
+    /// The NSH desktop host surface (`taskmanager-nsh` / `taskforest-n`, ADR-066).
     Nsh,
 }
 
 impl FrontendShape {
     /// Every frontend shape governed by the shared contract.
-    pub const ALL: [Self; 5] = [Self::Gpui, Self::Iced, Self::Tui, Self::Bevy, Self::Nsh];
+    pub const ALL: [Self; 2] = [Self::Nsh, Self::Tui];
 
     /// Stable report-friendly name for gates and diagnostics.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Gpui => "gpui",
-            Self::Iced => "iced",
             Self::Tui => "tui",
-            Self::Bevy => "bevy",
             Self::Nsh => "nsh",
         }
     }

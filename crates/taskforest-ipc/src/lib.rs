@@ -4,7 +4,7 @@
 //!
 //! Provides structured, framed, and bounded inter-process communication between the
 //! background `taskforest-daemon` service and multiple frontend client instances
-//! (`taskforest-g`, `taskforest-i`, `taskmanager-tui`, `taskforest-b`).
+//! (`taskforest-n`, `taskforest-nt`).
 //!
 //! # Safety & Invariants
 //!

@@ -4,7 +4,7 @@ High-performance compact binary IPC protocol and cross-platform transport for Ta
 
 ## Role
 
-Provides structured, bounded, and framed inter-process communication between the background `taskforest-daemon` service and multiple frontend client instances (`taskforest-g`, `taskforest-i`, `taskmanager-tui`, `taskforest-b`).
+Provides structured, bounded, and framed inter-process communication between the background `taskforest-daemon` service and the product clients (`taskforest-n`, `taskforest-nt`).
 
 ## Boundary
 

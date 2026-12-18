@@ -82,7 +82,17 @@ pub fn search(
                         .min_w_0()
                         .label(move || SharedString::from(hint()))
                         .placeholder(move || hint().to_owned())
-                        .on_focus(move || field.editing.set(true))
+                        .on_focus(move || {
+                            // The desktop field is always mounted: its focus
+                            // event is what marks the page as editing. The
+                            // terminal host owns the editing flag instead
+                            // (it opens and closes the field), so a focus
+                            // event that lands after the host closed the
+                            // field must not resurrect it.
+                            if matches!(layout, SearchLayout::Points(_)) {
+                                field.editing.set(true)
+                            }
+                        })
                         .on_blur(move || close(finish.as_ref()))
                         .on_submit(move |_: &str| {
                             close(submitted.as_ref());

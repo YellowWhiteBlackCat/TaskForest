@@ -2,33 +2,34 @@
 //! navigation. A text input, confirmation or detail panel owns its keys
 //! exclusively. No terminal handler submits an OS operation directly.
 
+mod lookup;
+mod navigation;
+mod sidebar;
+
+use lookup::{directory_action_for_key, filter, types_search_character};
 use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
-use nsh_core::keymap::{OverFocused, When};
+use nsh_core::keymap::When;
 use nsh_core::prelude::{IntoElement, when};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
-use taskmanager_application::{AppAction, AppPage, ProcessDetailsSection, ProcessInsightFacet};
-use taskmanager_nsh_surface::bridge::chart_cards::ChartCursor;
+use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
     GlobalAction, InsightDirection, PageKind, ProcRow, ProcessPick, ProcessProperties, ProcessView,
-    PropertiesAction, PropertiesLease, SYSTEM_SECTIONS, ServiceDetailsLease, ServiceFilter,
-    ServiceLogAction, ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, ViewModel,
-    section_token,
+    PropertiesAction, PropertiesLease, ServiceDetailsLease, ServiceLogAction,
+    ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, ViewModel, section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
-    directory_usage_rows, DirectoryUsageAction,
+    DirectoryUsageAction, directory_usage_rows,
 };
-use taskmanager_nsh_surface::ui::sidebar_editor::SidebarEditorAction;
 use taskmanager_nsh_surface::ui::search::search_label;
-use taskmanager_shell::{ProcessStatusFilter, StartupStatusFilter};
 
 use taskmanager_nsh_surface::bridge::app_history::HistoryAction;
 
-use super::menu::Menu;
 use super::history::history_window_for_key;
-use super::{Controls, Hit, active_device, inventory};
+use super::menu::Menu;
 use super::navigation::{adjacent_page, step};
+use super::{Controls, Hit, active_device, inventory};
 
 impl Controls {
     pub(super) fn bind(&self) {
@@ -365,10 +366,7 @@ impl Controls {
         // Match the desktop Performance action bar's short SMART test.
         // The shared session revalidates the selected disk and only arms a
         // generation-bound confirmation; the provider is never called here.
-        if key == "t"
-            && model.page == PageKind::Performance
-            && model.smart_entry.is_some()
-        {
+        if key == "t" && model.page == PageKind::Performance && model.smart_entry.is_some() {
             self.apply(Session::request_smart_test);
             return;
         }
@@ -392,7 +390,8 @@ impl Controls {
             }
 
             "c" if model.page == PageKind::System
-                && model.system_section == section_token(SystemPageSection::Hardware) => {
+                && model.system_section == section_token(SystemPageSection::Hardware) =>
+            {
                 self.copy_system_body();
             }
 
@@ -481,36 +480,6 @@ impl Controls {
         }
     }
 
-    pub(super) fn sidebar_editor_action(&self, action: SidebarEditorAction) {
-        match action {
-            SidebarEditorAction::Close => self.apply(Session::toggle_sidebar_edit),
-            SidebarEditorAction::ToggleVisibility(key) => {
-                self.apply(move |session| session.toggle_device_override(&key));
-            }
-            SidebarEditorAction::Move { key, up } => {
-                self.apply(move |session| session.move_device(&key, up));
-            }
-            SidebarEditorAction::Select(key) => {
-                let visible = self.model.with_untracked(|vm| {
-                    vm.sidebar_devices
-                        .iter()
-                        .find(|device| device.key == key)
-                        .is_some_and(|device| device.visible)
-                });
-                if !visible {
-                    return;
-                }
-                self.offset.set(0);
-                self.apply(move |session| {
-                    session.close_settings();
-                    session.act(AppAction::SelectPage(AppPage::Performance));
-                    session.select_device(&key);
-                    session.toggle_sidebar_edit();
-                });
-            }
-        }
-    }
-
     pub(super) fn service_log_choice(&self, lease: ServiceDetailsLease, action: ServiceLogAction) {
         let mut copied = None;
         self.apply(|session| copied = session.service_log_action_for(&lease, action));
@@ -574,9 +543,7 @@ impl Controls {
             "right" | "tab" => Some(PropertiesAction::Section(section.next())),
             "f5" | "r" => Some(PropertiesAction::Refresh),
             _ if section != ProcessDetailsSection::Insights => None,
-            "e"
-                if properties.insight.facet == ProcessInsightFacet::Network =>
-            {
+            "e" if properties.insight.facet == ProcessInsightFacet::Network => {
                 properties.network_escalation_action()
             }
             "[" => properties.insight.page_action(InsightDirection::Previous),
@@ -651,10 +618,8 @@ impl Controls {
             return None;
         }
         let rows = directory_usage_rows(model);
-        let action = directory_action_for_key(
-            &rows,
-            self.directory_cursor.get_untracked().as_deref(),
-        )?;
+        let action =
+            directory_action_for_key(&rows, self.directory_cursor.get_untracked().as_deref())?;
         self.directory_cursor.set(Some(action.key()));
         Some(action)
     }
@@ -673,161 +638,8 @@ impl Controls {
         self.directory_cursor.set(Some(rows[next].key()));
         true
     }
-
-    fn navigate(&self, model: &ViewModel, key: &str) {
-        if matches!(key, "pageup" | "pagedown")
-            && matches!(model.page, PageKind::Performance | PageKind::System)
-        {
-            return self.scroll(key);
-        }
-        self.offset.set(0);
-        let slots = self.frame.with_untracked(|f| f.list_rows.max(1));
-        self.apply(|session| match model.page {
-            PageKind::Applications if model.process_view == ProcessView::Tree => {
-                if let Some(key) = shell_motion(key) {
-                    session.navigate_process_tree(key, slots);
-                }
-            }
-            PageKind::Applications if matches!(key, "pageup" | "pagedown") => {
-                session.page_processes_by(key == "pagedown", slots);
-            }
-            PageKind::Applications => {
-                let Some(key) = shell_motion(key) else { return };
-                session.handle_key(key, false, false, false, false);
-            }
-            PageKind::System => {
-                let current = SYSTEM_SECTIONS
-                    .iter()
-                    .position(|s| section_token(*s) == model.system_section)
-                    .unwrap_or_default();
-                let index = match key {
-                    "up" => (current + SYSTEM_SECTIONS.len() - 1) % SYSTEM_SECTIONS.len(),
-                    "down" => (current + 1) % SYSTEM_SECTIONS.len(),
-                    _ => step(current, key, slots, SYSTEM_SECTIONS.len()),
-                };
-                session.system_intent(SystemIntent::Section(SYSTEM_SECTIONS[index]));
-            }
-            PageKind::Performance => {
-                let rows = &model.sidebar_devices;
-                let current = rows
-                    .iter()
-                    .position(|row| Some(row.key.as_str()) == active_device(model));
-                let index = current.map_or(0, |at| step(at, key, slots, rows.len()));
-                if let Some(device) = rows.get(index) {
-                    session.select_device(&device.key);
-                }
-            }
-            PageKind::Startup | PageKind::Users | PageKind::Services => {
-                if let Some(key) = shell_motion(key) {
-                    session.navigate_inventory(key, slots);
-                }
-            }
-            PageKind::AppHistory | PageKind::Other => {}
-        });
-    }
-
-    fn scroll(&self, key: &str) {
-        let (at, slots) = self
-            .frame
-            .with_untracked(|f| (f.offset, f.document_rows.max(1)));
-        self.offset.set(step(at, key, slots, usize::MAX));
-    }
-}
-
-fn directory_action_for_key(
-    rows: &[DirectoryUsageRow],
-    cursor: Option<&str>,
-) -> Option<DirectoryUsageAction> {
-    rows.iter()
-        .find(|row| cursor.map_or(true, |key| row.key() == key))
-        .or_else(|| rows.first())
-        .map(DirectoryUsageRow::action)
-}
-
-#[cfg(test)]
-mod directory_tests {
-    use super::*;
-
-    #[test]
-    fn keyboard_focus_routes_scan_cancel_and_drill_by_stable_key() {
-        let rows = vec![
-            DirectoryUsageRow::Scan {
-                root: "/".to_owned(),
-            },
-            DirectoryUsageRow::Cancel,
-            DirectoryUsageRow::Drill {
-                label: "var/log".to_owned(),
-                root: "/var/log".to_owned(),
-            },
-        ];
-        assert_eq!(
-            directory_action_for_key(&rows, None),
-            Some(DirectoryUsageAction::Scan("/".to_owned()))
-        );
-        assert_eq!(
-            directory_action_for_key(&rows, Some("directory-cancel")),
-            Some(DirectoryUsageAction::Cancel)
-        );
-        assert_eq!(
-            directory_action_for_key(&rows, Some("directory-drill:/var/log")),
-            Some(DirectoryUsageAction::Drill("/var/log".to_owned()))
-        );
-    }
-}
-
-fn types_search_character(binding: Shortcut) -> bool {
-    matches!(binding.action, GlobalAction::Help | GlobalAction::Columns) && !binding.while_editing
 }
 
 pub(super) fn shortcut() -> KeyOptions {
-    KeyOptions {
-        when: When::NotEditing,
-        over_focused: OverFocused::Always,
-        ..KeyOptions::default()
-    }
-}
-
-fn shell_motion(key: &str) -> Option<&'static str> {
-    Some(match key {
-        "up" => "ArrowUp",
-        "down" => "ArrowDown",
-        "home" => "Home",
-        "end" => "End",
-        "pageup" => "PageUp",
-        "pagedown" => "PageDown",
-        _ => return None,
-    })
-}
-
-fn filter(session: &mut Session, model: &ViewModel) {
-    match model.page {
-        PageKind::Applications => session.set_process_status_filter(next(
-            &ProcessStatusFilter::ALL,
-            &model.proc_status_filter,
-            ProcessStatusFilter::key,
-        )),
-        PageKind::Services => {
-            session.set_service_filter(next(
-                &ServiceFilter::ALL,
-                &model.service_filter,
-                ServiceFilter::id_str,
-            ));
-        }
-        PageKind::Startup => {
-            session.set_startup_filter(next(
-                &StartupStatusFilter::ALL,
-                &model.startup_filter,
-                StartupStatusFilter::key,
-            ));
-        }
-        _ => {}
-    }
-}
-
-fn next<T: Copy + Default>(values: &[T], current: &str, token: fn(T) -> &'static str) -> T {
-    let at = values
-        .iter()
-        .position(|v| token(*v) == current)
-        .map_or(0, |at| at + 1);
-    values.get(at).copied().unwrap_or_default()
+    lookup::shortcut()
 }

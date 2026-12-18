@@ -128,10 +128,9 @@ const ACTION_QUEUE_CAPACITY: usize = 64;
 /// Real Linux AT-SPI accessibility bridge.
 ///
 /// Construct one per application (typically alongside the main window's
-/// [`RootView`](../../taskmanager-gpui/gpui_app/root/struct.RootView.html)) and call
-/// [`AccessibilityBridge::try_publish`] on each semantic revision. The bridge is
-/// `Send + Sync`: the adapter is guarded by a `Mutex` and the cross-thread state
-/// by `Arc<Mutex<..>>`.
+/// NSH session root) and call [`AccessibilityBridge::try_publish`] on each
+/// semantic revision. The bridge is `Send + Sync`: the adapter is guarded by a
+/// `Mutex` and the cross-thread state by `Arc<Mutex<..>>`.
 pub struct LinuxAccessKitBridge {
     adapter: Mutex<Adapter>,
     shared: Arc<Mutex<SharedState>>,

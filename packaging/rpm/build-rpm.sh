@@ -22,24 +22,16 @@ fi
 staged=$1
 version=$2
 output=$3
-ui=${4:-G}
+ui=${4:-N}
 
 case "$ui" in
-    G|g)
-        spec_file="$script_dir/taskforest.spec"
-        ui_tag="G"
-        ;;
-    I|i)
-        spec_file="$script_dir/taskforest-i.spec"
-        ui_tag="I"
+    N|n)
+        spec_file="$script_dir/taskforest-n.spec"
+        ui_tag="N"
         ;;
     T|t)
         spec_file="$script_dir/taskforest-t.spec"
         ui_tag="T"
-        ;;
-    B|b)
-        spec_file="$script_dir/taskforest-b.spec"
-        ui_tag="B"
         ;;
     C|c|common)
         spec_file="$script_dir/taskforest-common.spec"
@@ -49,7 +41,7 @@ case "$ui" in
         spec_file="$script_dir/taskforest-daemon.spec"
         ui_tag="Daemon"
         ;;
-    *) echo "build-rpm: unknown UI target '$ui' (expected G, I, T, B, C, or Daemon)" >&2; exit 1 ;;
+    *) echo "build-rpm: unknown UI target '$ui' (expected N, T, C, or Daemon)" >&2; exit 1 ;;
 esac
 
 # RPM's Version field forbids dashes; a Cargo prerelease like 0.1.0-rc5
@@ -79,36 +71,22 @@ topdir="$work/rpmbuild"
 mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 
 # Prepare the UI-specific staged tree.
-# For GPUI (G), the PKGBUILD release tree ($staged) contains the full layout authority.
-# For Iced, TUI, and Bevy, if the provided staged tree does not have the frontend binary,
-# generate its dedicated standalone staging tree using the respective build-deb-*.sh --stage-only.
+# For NSH desktop (N), the PKGBUILD release tree ($staged) contains the full layout authority.
+# For NSH TUI (T), if the provided staged tree does not have the terminal binary,
+# generate its dedicated standalone staging tree using build-deb-tui.sh --stage-only.
 target_staged="$staged"
 case "$ui_tag" in
-    G)
-        [[ -f "$target_staged/usr/bin/taskforest-g" ]] || {
-            echo "build-rpm: $target_staged is missing /usr/bin/taskforest-g" >&2
+    N)
+        [[ -f "$target_staged/usr/bin/taskforest-n" ]] || {
+            echo "build-rpm: $target_staged is missing /usr/bin/taskforest-n" >&2
             exit 1
         }
         ;;
-    I)
-        if [[ ! -f "$target_staged/usr/bin/taskforest-i" ]]; then
-            mkdir -p "$work/stage-i"
-            "$repo/packaging/debian/build-deb-iced.sh" --stage-only "$work/stage-i" >/dev/null
-            target_staged="$work/stage-i"
-        fi
-        ;;
     T)
-        if [[ ! -f "$target_staged/usr/bin/taskforest-t" ]]; then
+        if [[ ! -f "$target_staged/usr/bin/taskforest-nt" ]]; then
             mkdir -p "$work/stage-t"
             "$repo/packaging/debian/build-deb-tui.sh" --stage-only "$work/stage-t" >/dev/null
             target_staged="$work/stage-t"
-        fi
-        ;;
-    B)
-        if [[ ! -f "$target_staged/usr/bin/taskforest-b" ]]; then
-            mkdir -p "$work/stage-b"
-            "$repo/packaging/debian/build-deb-bevy.sh" --stage-only "$work/stage-b" >/dev/null
-            target_staged="$work/stage-b"
         fi
         ;;
     C)

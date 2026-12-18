@@ -13,7 +13,9 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use crate::bridge::chart_cards::{ChartCard, ChartCursor, ChartRow};
-use crate::bridge::{ChartKind, GpuEngineRowsAction, ViewModel};
+use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
+
+use crate::bridge::{ChartKind, ViewModel};
 
 /// Label the action offered by the shared GPU request presentation.
 #[must_use]
@@ -169,9 +171,8 @@ pub fn terminal_chart_row_with_cursor(
     available_columns: impl Fn() -> usize + 'static,
     row_height: Points,
 ) -> impl IntoElement {
-    let parts = computed(move || {
-        model.with(|vm| row.resolve_at(vm, available_columns(), cursor()))
-    });
+    let parts =
+        computed(move || model.with(|vm| row.resolve_at(vm, available_columns(), cursor())));
     let caption = computed(move || ChartCaption {
         title: parts.with(|p| p.heading.clone()),
         ..ChartCaption::default()

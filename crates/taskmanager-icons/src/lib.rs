@@ -11,10 +11,10 @@
 //! - [`status_icon`] — the one semantic glyph a transient status severity
 //!   wears, shared by every frontend.
 //!
-//! Toolkit rendering adapters are frontend-owned (ADR-051): the GPUI SVG/
-//! image builders live in `taskmanager-ui::icons_binding`, the Bevy raster
-//! fallback in `taskmanager-bevy-ui`, and the iced frontend resolves bytes
-//! directly. This crate compiles zero toolkit code on every target.
+//! Toolkit rendering adapters live in the unified NSH UI layer
+//! (`taskmanager-nsh-surface::ui`) over the GPUI desktop host (`taskmanager-nsh`),
+//! while the terminal NSH host (`taskmanager-nsh-tui`) projects text labels for
+//! the same controls. This crate compiles zero toolkit code on every target.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::wildcard_imports)]

@@ -5,7 +5,6 @@
 
 use taskmanager_ui_contract::presentation::vocabulary::PERFORMANCE_SIDEBAR_MAX_WIDTH;
 
-use taskforest_core::core::config::Config;
 use taskforest_core::core::config::sidebar::{move_sidebar_order, set_sidebar_override};
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::NetworkAdapterType;
@@ -22,6 +21,7 @@ use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::window_capture::WindowCaptureSession;
 use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
 use taskmanager_shell::{ShellApp, queue_effect};
@@ -66,12 +66,9 @@ impl Session {
             .map(|row| row.key)
             .collect();
         let delta = if up { -1 } else { 1 };
-        let Some(order) = move_sidebar_order(
-            &live,
-            &self.config_snapshot.sidebar_order,
-            key,
-            delta,
-        ) else {
+        let Some(order) =
+            move_sidebar_order(&live, &self.config_snapshot.sidebar_order, key, delta)
+        else {
             return;
         };
         self.mutate_config(|config| config.sidebar_order = order);
@@ -136,6 +133,10 @@ impl Session {
                     .snapshot_export_client()
                     .ok()
                     .map(SnapshotExportSession::new);
+                let mut window_capture = super::window_capture::NshWindowCaptureRuntime::default();
+                if let Ok(client) = host.window_capture_client() {
+                    window_capture.install_with(|| WindowCaptureSession::new(client));
+                }
                 let mut first_run = FirstRunController::from_observation(None);
                 first_run.observe(Some(&mut platform), unix_millis(SystemTime::now()));
                 queue_effect(
@@ -154,6 +155,7 @@ impl Session {
                 session.diag_session = diag_session;
                 session.service_log_export = service_log_export;
                 session.snapshot_export = snapshot_export;
+                session.window_capture = window_capture;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();
                 session
@@ -216,20 +218,6 @@ impl Session {
             self.mutate_config(|config| config.sidebar_width = width);
         }
     }
-}
-
-pub(super) fn network_allows(config: &Config, adapter: NetworkAdapterType) -> bool {
-    use NetworkAdapterType;
-    config.show_network
-        && match adapter {
-            NetworkAdapterType::Ethernet => config.show_network_wired,
-            NetworkAdapterType::WiFi => config.show_network_wireless,
-            NetworkAdapterType::Vpn => config.show_network_vpn,
-            NetworkAdapterType::Virtual => config.show_network_virtual,
-            NetworkAdapterType::Unknown
-            | NetworkAdapterType::Loopback
-            | NetworkAdapterType::Other => config.show_network_other,
-        }
 }
 
 pub(super) fn network_category(adapter: NetworkAdapterType) -> &'static str {
