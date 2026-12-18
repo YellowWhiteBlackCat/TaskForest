@@ -222,6 +222,11 @@ pub enum DashboardDestination {
     Memory,
     Processes,
     Events,
+    /// Open the same alert-rules manager that the legacy Dashboard header
+    /// exposed as a first-class action.
+    AlertRules,
+    /// Open the shared Saved Views document from the Dashboard action row.
+    SavedViews,
 }
 
 impl DashboardDestination {

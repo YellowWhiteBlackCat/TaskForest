@@ -120,6 +120,59 @@ fn dashboard_card_windows_keep_visible_readout_and_directions_on_owner_data() {
 }
 
 #[test]
+fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
+    let plan = SystemPlan::build(&system().view_model());
+    let actions = plan
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find_map(|row| match row {
+            SystemRow::Choices(choices)
+                if choices
+                    .iter()
+                    .any(|choice| choice.id == "dashboard-alert-rules") =>
+            {
+                Some(choices)
+            }
+            _ => None,
+        })
+        .expect("Dashboard header action choices");
+
+    assert!(actions.iter().any(|choice| {
+        choice.id == "dashboard-alert-rules"
+            && choice.intent
+                == SystemIntent::DashboardDestination(DashboardDestination::AlertRules)
+    }));
+    assert!(actions.iter().any(|choice| {
+        choice.id == "dashboard-event-center"
+            && choice.intent == SystemIntent::DashboardDestination(DashboardDestination::Events)
+    }));
+    assert!(actions.iter().any(|choice| {
+        choice.id == "dashboard-saved-views"
+            && choice.intent
+                == SystemIntent::DashboardDestination(DashboardDestination::SavedViews)
+    }));
+
+    let mut rules = system();
+    rules.system_intent(SystemIntent::DashboardDestination(
+        DashboardDestination::AlertRules,
+    ));
+    assert!(rules.view_model().alert_rules.is_some());
+
+    let mut events = system();
+    events.system_intent(SystemIntent::DashboardDestination(
+        DashboardDestination::Events,
+    ));
+    assert!(events.view_model().event_center.is_some());
+
+    let mut views = system();
+    views.system_intent(SystemIntent::DashboardDestination(
+        DashboardDestination::SavedViews,
+    ));
+    assert!(views.view_model().saved_views.is_some());
+}
+
+#[test]
 fn an_empty_card_keeps_its_labels_but_never_paints_a_zero_measurement() {
     let mut model = system().view_model();
     model.dashboard = Some(DashboardView::build(

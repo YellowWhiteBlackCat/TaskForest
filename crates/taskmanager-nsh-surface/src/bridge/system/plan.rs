@@ -68,6 +68,8 @@ impl Session {
                     self.act(AppAction::SelectPage(AppPage::Applications))
                 }
                 DashboardDestination::Events => self.open_alert_events(),
+                DashboardDestination::AlertRules => self.open_alert_rules(),
+                DashboardDestination::SavedViews => self.open_saved_views(),
             },
         }
     }
@@ -328,6 +330,39 @@ fn dashboard_groups(model: &DashboardView, unread: usize) -> Vec<SystemGroup> {
             choice
         })
         .collect();
+    // Keep the three legacy GPUI Dashboard header actions on the shared
+    // System tree. The summary Events card remains a navigation card; this
+    // action row is the direct Alert Rules / Event Center / Saved Views
+    // surface both hosts can render with their own point/cell geometry.
+    let actions = [
+        (
+            DashboardDestination::AlertRules,
+            "dashboard-alert-rules",
+            "alerts.manage",
+        ),
+        (
+            DashboardDestination::Events,
+            "dashboard-event-center",
+            "events.title",
+        ),
+        (
+            DashboardDestination::SavedViews,
+            "dashboard-saved-views",
+            "saved_views.title",
+        ),
+    ]
+    .into_iter()
+    .map(|(destination, id, label)| {
+        let mut choice = SystemChoice::new(id, t(label), destination.intent());
+        if destination == DashboardDestination::Events {
+            choice.value = Some(format!("({unread})"));
+            if model.active_alerts > 0 {
+                choice.tone = SystemTone::Warning;
+            }
+        }
+        choice
+    })
+    .collect();
     let windows = SystemHistoryWindow::ALL
         .into_iter()
         .map(|window| {
@@ -359,6 +394,10 @@ fn dashboard_groups(model: &DashboardView, unread: usize) -> Vec<SystemGroup> {
     let mut groups = vec![
         SystemGroup {
             rows: vec![SystemRow::Choices(summaries)],
+            ..SystemGroup::default()
+        },
+        SystemGroup {
+            rows: vec![SystemRow::Choices(actions)],
             ..SystemGroup::default()
         },
         SystemGroup::report(
