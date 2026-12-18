@@ -48,3 +48,18 @@ fn disabled_shared_user_buttons_are_viewable_but_never_invocable() {
     lock.invoke(&mut session);
     assert!(session.view_model().overlay.is_none());
 }
+
+
+#[test]
+fn service_action_slots_remain_visible_but_disabled_without_a_row() {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::Services));
+    // Force the owner selection into its explicit Lost state. The shared
+    // catalog still mirrors the old GPUI action bar's disabled slots.
+    session.select_list_row(usize::MAX);
+    let choices = inventory_choices(&session.view_model());
+    assert_eq!(choices.len(), 7, "six lifecycle actions plus Details");
+    assert!(choices.iter().any(|item| item.id() == "svc.start"));
+    assert!(choices.iter().any(|item| item.id() == "dialog.service_details"));
+    assert!(choices.iter().all(|item| !item.can_invoke()));
+}

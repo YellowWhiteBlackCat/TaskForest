@@ -135,6 +135,12 @@ impl ServiceControls {
         ServiceAction::ReloadDaemon,
     ];
 
+    /// Full lifecycle order used by desktop action bars even when the
+    /// current row is unavailable. Hosts may filter disabled choices.
+    pub(crate) const fn all_actions() -> &'static [ServiceAction] {
+        Self::ROW_ACTIONS
+    }
+
     #[must_use]
     pub fn notice(&self) -> Option<&'static str> {
         self.blocked.map(ServiceControlBlock::label)

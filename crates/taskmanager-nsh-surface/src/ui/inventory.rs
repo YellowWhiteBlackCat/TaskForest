@@ -10,7 +10,9 @@ use taskforest_core::core::services::ServiceAction;
 use taskmanager_application::i18n::{service_action_label, t};
 use taskmanager_shell::InventoryRowAnchor;
 
-use crate::bridge::{InventoryAction, ListRow, PageKind, Session, ViewModel};
+use crate::bridge::{
+    InventoryAction, ListRow, PageKind, ServiceControls, Session, ViewModel,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
@@ -128,19 +130,25 @@ pub fn inventory_choices(model: &ViewModel) -> Vec<InventoryChoice> {
 
 fn service_choices(model: &ViewModel) -> Vec<InventoryChoice> {
     let controls = &model.service_controls;
-    let Some(target) = focused_target(model, &model.services, controls.target.as_ref()) else {
-        return Vec::new();
+    let target = focused_target(model, &model.services, controls.target.as_ref()).cloned();
+    // GPUI keeps the six lifecycle buttons and Details mounted while a row is
+    // not selected or a provider is unavailable. Preserve those disabled
+    // slots in the shared catalog; the terminal menu filters them out.
+    let denied = (target.is_none() || controls.blocked.is_some() || controls.actions.is_empty())
+        .then(|| controls.notice().unwrap_or(t("common.disabled")));
+    let actions = if controls.actions.is_empty() {
+        ServiceControls::all_actions().to_vec()
+    } else {
+        controls.actions.to_vec()
     };
-    controls
-        .actions
-        .iter()
-        .copied()
+    actions
+        .into_iter()
         .map(Action::Service)
         .chain(std::iter::once(Action::Details))
         .map(|action| InventoryChoice {
             action,
-            target: Some(target.clone()),
-            denied: None,
+            target: target.clone(),
+            denied,
         })
         .collect()
 }
