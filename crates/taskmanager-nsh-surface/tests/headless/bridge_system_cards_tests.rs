@@ -152,6 +152,16 @@ fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
             && choice.intent
                 == SystemIntent::DashboardDestination(DashboardDestination::SavedViews)
     }));
+    let first_dashboard_choices = plan
+        .groups
+        .first()
+        .and_then(|group| group.rows.first())
+        .and_then(|row| match row {
+            SystemRow::Choices(choices) => choices.first(),
+            _ => None,
+        })
+        .expect("header actions precede summary cards");
+    assert_eq!(first_dashboard_choices.id, "dashboard-alert-rules");
 
     let mut rules = system();
     rules.system_intent(SystemIntent::DashboardDestination(
