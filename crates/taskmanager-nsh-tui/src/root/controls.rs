@@ -775,7 +775,7 @@ mod directory_tests {
     }
 }
 
-fn types_search_character(binding: Shortcut) {
+fn types_search_character(binding: Shortcut) -> bool {
     matches!(binding.action, GlobalAction::Help | GlobalAction::Columns) && !binding.while_editing
 }
 
