@@ -58,6 +58,7 @@ interactive tab and command bars.
 | f | Cycle the status filter on Apps, Services or Startup. |
 | m, Shift+↑ / Shift+↓ | Toggle the focused mark or extend the process selection by keyboard. Ctrl/Cmd-click or Shift-click does the same with the mouse. |
 | Enter | Open process properties or service details; on Performance or System advance to the next device or section. In properties, Left/Right or Tab/Shift+Tab choose Overview, Performance, Command or Insights. |
+| ↑ / ↓ / Home / End and Enter on Performance disk usage rows | Focus the first visible Scan/Cancel/Drill action on entry, move between stable directory rows, then submit the focused owner-validated action. |
 | 1…8, [ / ], r in Properties Insights | Choose a process-insight facet, page through its accepted rows, or refresh the frozen target. PgUp/PgDn scroll within the current page. |
 | Esc | Close a detail panel or cancel a pending action. |
 | g | Cycle available chart metrics on a selected GPU. |
