@@ -1,5 +1,6 @@
 use super::{
-    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session, SystemIntent,
+    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session, SystemHardwareAction,
+    SystemIntent,
     SystemPlan, SystemRow,
 };
 use crate::bridge::PageKind;
@@ -180,6 +181,40 @@ fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
         DashboardDestination::SavedViews,
     ));
     assert!(views.view_model().saved_views.is_some());
+}
+
+#[test]
+fn hardware_diagnostics_choice_reuses_shared_owner_route() {
+    let mut session = system();
+    session.system_intent(SystemIntent::Section(SystemPageSection::Hardware));
+    let plan = SystemPlan::build(&session.view_model());
+    let choice = plan
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find_map(|row| match row {
+            SystemRow::Choices(choices) => choices
+                .iter()
+                .find(|choice| choice.id == "system-diagnostics"),
+            _ => None,
+        })
+        .expect("Hardware diagnostics action choice");
+    assert_eq!(choice.label, t("diagnostics.action"));
+    assert_eq!(
+        choice.intent,
+        SystemIntent::HardwareAction(SystemHardwareAction::Diagnostics)
+    );
+
+    session.system_intent(choice.intent.clone());
+    assert!(session.view_model().diagnostic.is_some());
+    session.close_diagnostic();
+    assert!(session.view_model().diagnostic.is_none());
+
+    let mut dashboard = system();
+    dashboard.system_intent(SystemIntent::HardwareAction(
+        SystemHardwareAction::Diagnostics,
+    ));
+    assert!(dashboard.view_model().diagnostic.is_none());
 }
 
 #[test]

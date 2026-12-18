@@ -16,12 +16,18 @@ use crate::bridge::alert_events::unread_text;
 use crate::bridge::{Session, SessionStatus, ViewModel};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SystemHardwareAction {
+    Diagnostics,
+}
+
 pub enum SystemIntent {
     Section(SystemPageSection),
     Window(SystemHistoryWindow),
     Readout(TimelineSelection),
     MetricPage(MetricPaging),
     DashboardDestination(DashboardDestination),
+    HardwareAction(SystemHardwareAction),
     SmartSelfTest {
         lease: crate::bridge::SmartLease,
         kind: SmartSelfTestKind,
@@ -41,6 +47,11 @@ impl Session {
             SystemIntent::SmartSelfTest { lease, kind } => {
                 if self.system_section == SystemPageSection::Health {
                     self.arm_system_smart_test(lease, kind);
+                }
+            }
+            SystemIntent::HardwareAction(SystemHardwareAction::Diagnostics) => {
+                if self.system_section == SystemPageSection::Hardware {
+                    self.open_diagnostic();
                 }
             }
             _ if self.system_section != SystemPageSection::Dashboard => {}
@@ -243,7 +254,15 @@ impl SystemPlan {
                 if let Some(badge) = &hw.hero_badge {
                     hero.push(SystemRow::note(badge, SystemTone::Normal));
                 }
-                let mut groups = vec![SystemGroup::report(&hw.hero_title, hero)];
+                let mut groups = vec![SystemGroup {
+                    rows: vec![SystemRow::Choices(vec![SystemChoice::new(
+                        "system-diagnostics",
+                        t("diagnostics.action"),
+                        SystemIntent::HardwareAction(SystemHardwareAction::Diagnostics),
+                    )])],
+                    ..SystemGroup::default()
+                }];
+                groups.push(SystemGroup::report(&hw.hero_title, hero));
                 if !hw.tiles.is_empty() {
                     groups.push(SystemGroup::report(
                         t("system.title"),
