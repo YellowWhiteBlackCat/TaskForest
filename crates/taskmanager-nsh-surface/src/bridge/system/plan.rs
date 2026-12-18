@@ -15,12 +15,12 @@ use super::{
 use crate::bridge::alert_events::unread_text;
 use crate::bridge::{Session, SessionStatus, ViewModel};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemHardwareAction {
     Diagnostics,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SystemIntent {
     Section(SystemPageSection),
     Window(SystemHistoryWindow),

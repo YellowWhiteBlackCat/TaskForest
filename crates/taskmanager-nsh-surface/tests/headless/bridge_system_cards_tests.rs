@@ -1,6 +1,6 @@
 use super::{
-    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session, SystemHardwareAction,
-    SystemIntent,
+    dmi_identity_rows, DashboardDestination, DashboardView, MetricPaging, Session,
+    SystemHardwareAction, SystemIntent,
     SystemPlan, SystemRow,
 };
 use crate::bridge::PageKind;

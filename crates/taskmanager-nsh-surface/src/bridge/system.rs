@@ -47,7 +47,9 @@ mod plan;
 mod tests;
 
 pub use dashboard::{DashboardCard, DashboardDestination, DashboardView};
-pub use plan::{SystemChoice, SystemGroup, SystemIntent, SystemPlan, SystemRow, SystemTone};
+pub use plan::{
+    SystemChoice, SystemGroup, SystemHardwareAction, SystemIntent, SystemPlan, SystemRow, SystemTone,
+};
 use taskmanager_shell::presentation::{
     gigahertz, health_score_for_snapshot, health_score_summary, kernel_error_summary,
     missing_value, observed_percentage, smbios_memory_inventory_rows,
