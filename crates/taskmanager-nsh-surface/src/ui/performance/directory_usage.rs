@@ -19,6 +19,18 @@ pub enum DirectoryUsageAction {
     Drill(String),
 }
 
+impl DirectoryUsageAction {
+    /// Stable identity used by each host's transient focus state.
+    #[must_use]
+    pub fn key(&self) -> String {
+        match self {
+            Self::Scan(root) => format!("directory-scan:{root}"),
+            Self::Cancel => "directory-cancel".to_owned(),
+            Self::Drill(root) => format!("directory-drill:{root}"),
+        }
+    }
+}
+
 /// One actionable cell in the shared directory-usage panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DirectoryUsageRow {
@@ -34,11 +46,7 @@ impl DirectoryUsageRow {
     /// Stable identity used by terminal list reconciliation and hit testing.
     #[must_use]
     pub fn key(&self) -> String {
-        match self {
-            Self::Scan { root } => format!("directory-scan:{root}"),
-            Self::Cancel => "directory-cancel".to_owned(),
-            Self::Drill { root, .. } => format!("directory-drill:{root}"),
-        }
+        self.action().key()
     }
 
     /// Localized one-line fallback text for snapshots and terminal cells.
@@ -111,10 +119,12 @@ mod tests {
         };
         assert_eq!(scan.key(), "directory-scan:/");
         assert_eq!(scan.action(), DirectoryUsageAction::Scan("/".to_owned()));
+        assert_eq!(scan.action().key(), "directory-scan:/");
 
         let cancel = DirectoryUsageRow::Cancel;
         assert_eq!(cancel.key(), "directory-cancel");
         assert_eq!(cancel.action(), DirectoryUsageAction::Cancel);
+        assert_eq!(cancel.action().key(), "directory-cancel");
 
         let drill = DirectoryUsageRow::Drill {
             label: "var/log".to_owned(),
@@ -125,6 +135,7 @@ mod tests {
             drill.action(),
             DirectoryUsageAction::Drill("/var/log".to_owned())
         );
+        assert_eq!(drill.action().key(), "directory-drill:/var/log");
     }
 
     #[test]

@@ -37,7 +37,9 @@ use taskmanager_nsh_surface::ui::lifecycle::{
 };
 use taskmanager_nsh_surface::ui::navigation::active_page;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::GpuVramRow;
-use taskmanager_nsh_surface::ui::performance::directory_usage::DirectoryUsageRow;
+use taskmanager_nsh_surface::ui::performance::directory_usage::{
+    directory_usage_rows, DirectoryUsageAction, DirectoryUsageRow,
+};
 use taskmanager_nsh_surface::ui::performance::replay::ReplayCell;
 use taskmanager_nsh_surface::ui::performance::smart::SmartRow;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
@@ -80,8 +82,16 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let editing = signal(false);
     let offset = signal(0);
     let chart_cursor = signal(ChartCursor::Live);
+    let directory_cursor = signal(None::<String>);
     let grid = computed(move || Grid::measure(&model.get(), editing.get()));
-    let frame = computed(move || Frame::plan(&model.get(), grid.get(), offset.get()));
+    let frame = computed(move || {
+        Frame::plan(
+            &model.get(),
+            grid.get(),
+            offset.get(),
+            directory_cursor.get().as_deref(),
+        )
+    });
     let controls = Controls {
         session: session.clone(),
         owner: Owner::current(),
@@ -92,6 +102,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         menu: signal(None),
         offset,
         chart_cursor,
+        directory_cursor,
     };
     let live = controls.clone();
     drive_session(&session, move |fresh| live.publish(fresh));
@@ -230,6 +241,8 @@ struct Controls {
     menu: Signal<Option<menu::Menu>>,
     offset: Signal<usize>,
     chart_cursor: Signal<ChartCursor>,
+    /// Terminal-only focus identity for shared directory actions.
+    directory_cursor: Signal<Option<String>>,
 }
 
 impl Controls {
@@ -265,6 +278,16 @@ impl Controls {
         {
             self.menu.set(None);
         }
+        let directory_cursor_valid = self.directory_cursor.with_untracked(|cursor| {
+            cursor.as_deref().is_some_and(|key| {
+                directory_usage_rows(&fresh)
+                    .iter()
+                    .any(|row| row.key() == key)
+            })
+        });
+        if !directory_cursor_valid {
+            self.directory_cursor.set(None);
+        }
         self.model.set(Rc::new(fresh));
     }
 }
@@ -283,10 +306,18 @@ impl Frame {
         self.lines.iter().any(|line| line.selected)
     }
 
-    fn plan(model: &ViewModel, grid: Grid, offset: usize) -> Self {
+    fn plan(
+        model: &ViewModel,
+        grid: Grid,
+        offset: usize,
+        directory_cursor: Option<&str>,
+    ) -> Self {
         let (rows, offset) = body_rows_at(model, grid.width, grid.body_height, offset);
         let document_rows = rows.iter().filter(|row| row.document).count();
-        let list_rows = rows.iter().filter(|row| row.target.is_some()).count();
+        let list_rows = rows
+            .iter()
+            .filter(|row| row.target.is_some() || row.directory.is_some())
+            .count();
         let lines = rows
             .into_iter()
             .enumerate()
@@ -304,8 +335,12 @@ impl Frame {
                     directory,
                     ..
                 } = row;
-                let hit = target.and_then(|at| Hit::at(model, at));
-                let selected = hit.as_ref().is_some_and(|hit| hit.selected(model));
+                let hit = target
+                    .and_then(|at| Hit::at(model, at))
+                    .or_else(|| directory.as_ref().map(|row| Hit::Directory(row.key())));
+                let selected = hit
+                    .as_ref()
+                    .is_some_and(|hit| hit.selected(model, directory_cursor));
                 Line {
                     index,
                     text,
@@ -360,6 +395,7 @@ enum Hit {
     Process(usize, ProcessRowTarget),
     Device(String),
     List(AppPage, usize, String, Option<InventoryKey>),
+    Directory(String),
 }
 
 impl Hit {
@@ -379,11 +415,12 @@ impl Hit {
         }
     }
 
-    fn selected(&self, model: &ViewModel) -> bool {
+    fn selected(&self, model: &ViewModel, directory_cursor: Option<&str>) -> bool {
         match self {
             Self::Process(at, _) => model.rows.get(*at).is_some_and(|r| r.focused),
             Self::Device(key) => active_device(model) == Some(key.as_str()),
             Self::List(_, at, ..) => model.list_cursor == *at,
+            Self::Directory(key) => directory_cursor == Some(key.as_str()),
         }
     }
 }

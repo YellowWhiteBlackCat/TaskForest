@@ -337,6 +337,13 @@ impl Controls {
             self.replay_key(key);
             return;
         }
+        if model.page == PageKind::Performance
+            && matches!(key, "up" | "down" | "home" | "end")
+            && self.directory_cursor.get_untracked().is_some()
+            && self.move_directory_cursor(&model, key)
+        {
+            return;
+        }
         // The terminal has no pointer hover. On the CPU headline, the bare
         // horizontal keys therefore move the shared sample cursor instead of
         // changing the selected sidebar device. Other devices keep the
@@ -532,6 +539,7 @@ impl Controls {
         if !valid {
             return;
         }
+        self.directory_cursor.set(Some(action.key()));
         self.offset.set(0);
         self.apply(move |session| match action {
             DirectoryUsageAction::Scan(root) | DirectoryUsageAction::Drill(root) => {
@@ -622,6 +630,12 @@ impl Controls {
 
     fn open(&self, model: &ViewModel) {
         self.offset.set(0);
+        if model.page == PageKind::Performance
+            && let Some(action) = self.directory_action_for_open(model)
+        {
+            self.directory_choice(action);
+            return;
+        }
         match model.page {
             PageKind::Applications => self.apply(Session::activate_focused_process),
             PageKind::Services if model.list_cursor < model.services.len() => {
@@ -630,6 +644,34 @@ impl Controls {
             PageKind::Performance | PageKind::System => self.navigate(model, "down"),
             _ => {}
         }
+    }
+
+    fn directory_action_for_open(&self, model: &ViewModel) -> Option<DirectoryUsageAction> {
+        if model.page != PageKind::Performance {
+            return None;
+        }
+        let rows = directory_usage_rows(model);
+        let action = directory_action_for_key(
+            &rows,
+            self.directory_cursor.get_untracked().as_deref(),
+        )?;
+        self.directory_cursor.set(Some(action.key()));
+        Some(action)
+    }
+
+    fn move_directory_cursor(&self, model: &ViewModel, key: &str) -> bool {
+        let rows = directory_usage_rows(model);
+        if rows.is_empty() {
+            return false;
+        }
+        let current = self
+            .directory_cursor
+            .get_untracked()
+            .and_then(|cursor| rows.iter().position(|row| row.key() == cursor))
+            .unwrap_or_default();
+        let next = step(current, key, 1, rows.len());
+        self.directory_cursor.set(Some(rows[next].key()));
+        true
     }
 
     fn navigate(&self, model: &ViewModel, key: &str) {
@@ -692,7 +734,48 @@ impl Controls {
     }
 }
 
-fn types_search_character(binding: Shortcut) -> bool {
+fn directory_action_for_key(
+    rows: &[DirectoryUsageRow],
+    cursor: Option<&str>,
+) -> Option<DirectoryUsageAction> {
+    rows.iter()
+        .find(|row| cursor.map_or(true, |key| row.key() == key))
+        .or_else(|| rows.first())
+        .map(DirectoryUsageRow::action)
+}
+
+#[cfg(test)]
+mod directory_tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_focus_routes_scan_cancel_and_drill_by_stable_key() {
+        let rows = vec![
+            DirectoryUsageRow::Scan {
+                root: "/".to_owned(),
+            },
+            DirectoryUsageRow::Cancel,
+            DirectoryUsageRow::Drill {
+                label: "var/log".to_owned(),
+                root: "/var/log".to_owned(),
+            },
+        ];
+        assert_eq!(
+            directory_action_for_key(&rows, None),
+            Some(DirectoryUsageAction::Scan("/".to_owned()))
+        );
+        assert_eq!(
+            directory_action_for_key(&rows, Some("directory-cancel")),
+            Some(DirectoryUsageAction::Cancel)
+        );
+        assert_eq!(
+            directory_action_for_key(&rows, Some("directory-drill:/var/log")),
+            Some(DirectoryUsageAction::Drill("/var/log".to_owned()))
+        );
+    }
+}
+
+fn types_search_character(binding: Shortcut) {
     matches!(binding.action, GlobalAction::Help | GlobalAction::Columns) && !binding.while_editing
 }
 

@@ -1,6 +1,7 @@
 //! Bounded document rows that use a shared NSH inspector or chart renderer.
 
 use nsh_core::prelude::*;
+use nsh_base::theme;
 use taskmanager_nsh_surface::ui::performance::gpu_composition::terminal_gpu_vram_row;
 use taskmanager_nsh_surface::ui::performance::directory_usage::DirectoryUsageRow;
 use taskmanager_nsh_surface::ui::performance::replay::terminal_replay_row;
@@ -88,9 +89,17 @@ pub(super) fn special_line(
 
     if line.with_untracked(|row| row.directory.is_some()) {
         let actions = controls.clone();
+        let key = line.with_untracked(|row| {
+            row.directory
+                .as_ref()
+                .map_or_else(String::new, DirectoryUsageRow::key)
+        });
         return Some(
-            view()
-                .h(row_height)
+            nsh_base::button()
+                .test_id(&format!("nsh-directory-{key}"))
+                .selected(move || line.with(|row| row.selected))
+                .bg(move || theme().card)
+                .focus_visible(|s| s.border_1().border_color(move || theme().ring))
                 .on_press(move || {
                     if let Some(action) = line.with_untracked(|row| {
                         row.directory.as_ref().map(DirectoryUsageRow::action)
@@ -98,12 +107,18 @@ pub(super) fn special_line(
                         actions.directory_choice(action);
                     }
                 })
+                .h(row_height)
+                .flex_shrink_0()
                 .child(
                     text(move || {
                         line.with(|row| {
-                            row.directory
-                                .as_ref()
-                                .map_or_else(String::new, DirectoryUsageRow::text)
+                            row.directory.as_ref().map_or_else(String::new, |directory| {
+                                format!(
+                                    "{}{}",
+                                    if row.selected { "▸ " } else { "  " },
+                                    directory.text()
+                                )
+                            })
                         })
                     })
                     .number_of_lines(1),
