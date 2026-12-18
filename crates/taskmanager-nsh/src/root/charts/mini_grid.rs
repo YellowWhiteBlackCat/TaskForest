@@ -4,7 +4,10 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    ProcRow, SharedSession, UsageEntryView, ViewModel, borrow_session,
+    ProcRow, SharedSession, ViewModel, borrow_session,
+};
+use taskmanager_nsh_surface::ui::performance::directory_usage::{
+    directory_usage_rows, DirectoryUsageAction, DirectoryUsageRow,
 };
 
 use super::publish;
@@ -39,7 +42,7 @@ fn scan_button(
     bar_model: Signal<ViewModel>,
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
-) -> impl IntoElement {
+) -> AnyElement {
     nsh_base::button()
         .on_press({
             let press_session = bar_session.clone();
@@ -52,12 +55,30 @@ fn scan_button(
             }
         })
         .child(text(label).text_color(move || theme().foreground))
+        .into_element()
 }
 
-/// Directory-usage panel: header plus the projected scan body lines
-/// (mounts, status, totals, bounded entries), mount scan pills, the
-/// cancel pill while scanning, and per-entry drill buttons (GPUI
-/// `directory_usage_panel` interaction parity in text form).
+fn cancel_button(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> AnyElement {
+    nsh_base::button()
+        .on_press({
+            let press_session = bar_session.clone();
+            move || {
+                {
+                    let mut guard = borrow_session(&press_session);
+                    guard.cancel_directory_scan();
+                }
+                publish(&press_session, bar_model, bar_rows, bar_search);
+            }
+        })
+        .child(text(t("disk.usage_cancel")).text_color(move || theme().foreground))
+        .into_element()
+}
+
 pub(super) fn directory_usage_panel(
     bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
@@ -71,21 +92,13 @@ pub(super) fn directory_usage_panel(
                 && !panel_model.get().disk_usage_lines.is_empty()
         },
         {
-            let mounts_session = bar_session.clone();
-            let mounts_model = bar_model;
-            let mounts_rows = bar_rows;
-            let mounts_search = bar_search;
-            let cancel_session = bar_session.clone();
-            let cancel_model = bar_model;
-            let cancel_rows = bar_rows;
-            let cancel_search = bar_search;
-            let drill_session = bar_session.clone();
-            let drill_model = bar_model;
-            let drill_rows = bar_rows;
-            let drill_search = bar_search;
+            let rows_session = bar_session.clone();
+            let rows_model = bar_model;
+            let rows_rows = bar_rows;
+            let rows_search = bar_search;
             let lines_model = bar_model;
             move || {
-                let mounts_model_inner = mounts_model;
+                let rows_model_inner = rows_model;
                 view()
                     .flex_col()
                     .gap_2()
@@ -95,70 +108,43 @@ pub(super) fn directory_usage_panel(
                             .text_color(move || theme().foreground),
                     )
                     .child(each(
-                        move || mounts_model_inner.get().disk_usage_mounts.clone(),
-                        |mount: &String| mount.clone(),
+                        move || directory_usage_rows(&rows_model_inner.get()),
+                        |row: &DirectoryUsageRow| row.key(),
                         {
-                            let press_session = mounts_session.clone();
-                            move |item: ReadSignal<String>, _index: ReadSignal<usize>| {
-                                let mount = item.get();
-                                scan_button(
-                                    mount.clone(),
-                                    mount,
-                                    press_session.clone(),
-                                    mounts_model,
-                                    mounts_rows,
-                                    mounts_search,
-                                )
-                            }
-                        },
-                    ))
-                    .child(when(move || cancel_model.get().disk_usage_scanning, {
-                        let press_session = cancel_session.clone();
-                        move || {
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = press_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.cancel_directory_scan();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            cancel_model,
-                                            cancel_rows,
-                                            cancel_search,
-                                        );
+                            let press_session = rows_session.clone();
+                            move |item: ReadSignal<DirectoryUsageRow>, _index: ReadSignal<usize>| {
+                                let row = item.get();
+                                let action = row.action();
+                                match action {
+                                    DirectoryUsageAction::Scan(root) => scan_button(
+                                        root.clone(),
+                                        root,
+                                        press_session.clone(),
+                                        rows_model,
+                                        rows_rows,
+                                        rows_search,
+                                    ),
+                                    DirectoryUsageAction::Cancel => cancel_button(
+                                        press_session.clone(),
+                                        rows_model,
+                                        rows_rows,
+                                        rows_search,
+                                    ),
+                                    DirectoryUsageAction::Drill(root) => {
+                                        let label = match &row {
+                                            DirectoryUsageRow::Drill { label, .. } => label.clone(),
+                                            _ => root.clone(),
+                                        };
+                                        scan_button(
+                                            format!("▸ {label}"),
+                                            root,
+                                            press_session.clone(),
+                                            rows_model,
+                                            rows_rows,
+                                            rows_search,
+                                        )
                                     }
-                                })
-                                .child(
-                                    text(t("disk.usage_cancel"))
-                                        .text_color(move || theme().foreground),
-                                )
-                        }
-                    }))
-                    .child(each(
-                        move || {
-                            drill_model
-                                .get()
-                                .disk_usage_entries
-                                .into_iter()
-                                .filter(|entry| entry.drill_root.is_some())
-                                .collect::<Vec<UsageEntryView>>()
-                        },
-                        |entry: &UsageEntryView| entry.drill_root.clone().unwrap_or_default(),
-                        {
-                            let press_session = drill_session.clone();
-                            move |item: ReadSignal<UsageEntryView>, _index: ReadSignal<usize>| {
-                                let entry = item.get();
-                                scan_button(
-                                    format!("▸ {}", entry.label),
-                                    entry.drill_root.clone().unwrap_or_default(),
-                                    press_session.clone(),
-                                    drill_model,
-                                    drill_rows,
-                                    drill_search,
-                                )
+                                }
                             }
                         },
                     ))
