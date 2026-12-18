@@ -66,6 +66,7 @@ pub struct SettingsInfo {
     pub drive_use_base2: bool,
     pub network_use_bytes: bool,
     pub network_use_base2: bool,
+    pub setup_available: bool,
     pub privileges: Vec<PrivilegeRowView>,
 }
 
@@ -79,7 +80,11 @@ pub struct PrivilegeRowView {
 }
 
 /// Settings surface projection from the shell + owner config snapshot.
-pub(super) fn settings_info(shell: &ShellApp, config: &Config) -> SettingsInfo {
+pub(super) fn settings_info(
+    shell: &ShellApp,
+    config: &Config,
+    setup_available: bool,
+) -> SettingsInfo {
     SettingsInfo {
         language: current_language().code().to_owned(),
         skin: config.skin.clone(),
@@ -122,6 +127,7 @@ pub(super) fn settings_info(shell: &ShellApp, config: &Config) -> SettingsInfo {
         drive_use_base2: config.drive_use_base2,
         network_use_bytes: config.network_use_bytes,
         network_use_base2: config.network_use_base2,
+        setup_available,
         privileges: PrivilegeCenterInputs::from_shell(shell)
             .rows()
             .into_iter()

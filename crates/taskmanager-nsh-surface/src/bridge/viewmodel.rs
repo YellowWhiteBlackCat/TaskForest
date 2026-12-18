@@ -135,7 +135,13 @@ impl Session {
                 .map_or_else(String::new, system::DashboardView::text),
         };
         let settings = (self.local_bar == LocalBar::Settings)
-            .then(|| super::settings_axes::settings_info(&self.shell, &self.config_snapshot));
+            .then(|| {
+                super::settings_axes::settings_info(
+                    &self.shell,
+                    &self.config_snapshot,
+                    self.first_run.view().info.is_some(),
+                )
+            });
         let history = &self.shell.history;
         let chart_capacity = history.capacity();
         let lane_tail = |samples: &[f32]| latest_samples(samples, chart_capacity).to_vec();

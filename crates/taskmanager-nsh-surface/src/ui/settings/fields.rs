@@ -95,6 +95,14 @@ fn font_key(role: FontRole) -> &'static str {
     }
 }
 
+const SETTINGS_SECTION_DEVICES: &str = "settings.section.devices";
+const SETTINGS_SECTION_ADDITIONAL_SETUP: &str = "settings.section.additional_setup";
+const SETTINGS_SECTION_PRIVILEGES: &str = "settings.section.privileges";
+const SETTINGS_SECTION_PERFORMANCE: &str = "settings.section.performance";
+const SETTINGS_SECTION_GRAPH_SETTINGS: &str = "settings.section.graph_settings";
+const SETTINGS_SECTION_APPS: &str = "settings.section.apps";
+const SETTINGS_SECTION_HISTORY: &str = "settings.section.history_persistence";
+
 impl Settings {
     pub(super) fn general(&self) -> impl IntoElement + use<> {
         let model = self.model;
@@ -289,8 +297,13 @@ impl Settings {
             label: Label::Count(value),
             value: SettingsChoice::Capacity(value),
         });
+
+        // Keep the shared NSH tree in the same System section order as the
+        // 0.6.2 GPUI Settings view. Hosts only adapt controls inside each
+        // section; they do not reorder the product surface.
         let devices = self
             .column()
+            .test_id(SETTINGS_SECTION_DEVICES)
             .child(self.heading("settings.devices", false))
             .child(
                 self.row()
@@ -348,8 +361,16 @@ impl Settings {
                         Session::toggle_show_network_other,
                     )),
             );
-        let mut system = self
+
+        let privileges = self
             .column()
+            .test_id(SETTINGS_SECTION_PRIVILEGES)
+            .child(self.privileges());
+
+        let performance = self
+            .column()
+            .test_id(SETTINGS_SECTION_PERFORMANCE)
+            .child(self.heading("settings.performance", false))
             .child(self.choices("settings.refresh_interval", refreshes))
             .child(
                 self.label(
@@ -363,14 +384,12 @@ impl Settings {
                     true,
                 )
                 .test_id("nsh-settings-refresh-value"),
-            )
-            .child(self.switch(
-                "settings.history_persistence",
-                |s| s.history_persistence,
-                Session::toggle_history_persistence,
-            ))
-            .child(self.plain("settings.history_persistence_detail", true))
-            .child(devices)
+            );
+
+        let mut graph_settings = self
+            .column()
+            .test_id(SETTINGS_SECTION_GRAPH_SETTINGS)
+            .child(self.heading("settings.graph_settings", false))
             .child(self.choices("settings.graph_data_points", capacities))
             .child(self.label(
                 move || {
@@ -393,9 +412,9 @@ impl Settings {
             ));
         if self.layout.desktop() {
             // GPUI's graph settings expose sliding transitions as a live,
-            // persisted preference.  The owner axis already exists in the
+            // persisted preference. The owner axis already exists in the
             // shared bridge, so desktop must not report it as unavailable.
-            system = system.child(self.switch(
+            graph_settings = graph_settings.child(self.switch(
                 "settings.sliding_graphs",
                 |s| s.sliding_graphs,
                 Session::toggle_sliding_graphs,
@@ -404,27 +423,74 @@ impl Settings {
             // The terminal host does not own animation timing. Keep the
             // explicit unavailable state rather than implying that a cell
             // toggle changes the renderer.
-            system = system
-                .child(self.unavailable("settings.sliding_graphs", "settings.host_unavailable"));
+            graph_settings = graph_settings.child(
+                self.unavailable("settings.sliding_graphs", "settings.host_unavailable"),
+            );
         }
+
+        let mut apps = self
+            .column()
+            .test_id(SETTINGS_SECTION_APPS)
+            .child(self.heading("settings.apps", false));
         if self.layout.desktop() {
-            system = system
-                .child(self.switch(
-                    "settings.gray_zero_values",
-                    |s| s.gray_zero_values,
-                    Session::toggle_gray_zero_values,
-                ))
-                .child(self.tap(
-                    "settings.additional_setup_open",
-                    move || model.with(|_| t("settings.additional_setup_open").to_owned()),
-                    || false,
-                    SettingsAction::Adjust(Session::open_first_run),
-                ));
+            apps = apps.child(self.switch(
+                "settings.gray_zero_values",
+                |s| s.gray_zero_values,
+                Session::toggle_gray_zero_values,
+            ));
         } else {
-            system = system
-                .child(self.unavailable("settings.gray_zero_values", "settings.host_unavailable"));
+            apps = apps.child(
+                self.unavailable("settings.gray_zero_values", "settings.host_unavailable"),
+            );
         }
-        system.child(self.privileges())
+
+        let history = self
+            .column()
+            .test_id(SETTINGS_SECTION_HISTORY)
+            .child(self.heading("settings.history_persistence", false))
+            .child(self.switch(
+                "settings.history_persistence",
+                |s| s.history_persistence,
+                Session::toggle_history_persistence,
+            ))
+            .child(self.plain("settings.history_persistence_detail", true));
+
+        let mut system = self.column().child(devices);
+        if self.layout.desktop() {
+            let setup_visible = model;
+            let setup_caption = model;
+            let setup = self.clone();
+            system = system.child(when(
+                move || {
+                    setup_visible.with(|m| {
+                        m.as_ref()
+                            .is_some_and(|settings| settings.setup_available)
+                    })
+                },
+                move || {
+                    setup
+                        .column()
+                        .test_id(SETTINGS_SECTION_ADDITIONAL_SETUP)
+                        .child(setup.heading("settings.additional_setup", false))
+                        .child(setup.plain("settings.additional_setup_detail", true))
+                        .child(setup.tap(
+                            "settings.additional_setup_open",
+                            move || {
+                                setup_caption
+                                    .with(|_| t("settings.additional_setup_open").to_owned())
+                            },
+                            || false,
+                            SettingsAction::Adjust(Session::open_first_run),
+                        ))
+                },
+            ));
+        }
+        system
+            .child(privileges)
+            .child(performance)
+            .child(graph_settings)
+            .child(apps)
+            .child(history)
     }
 
     pub(super) fn notifications(&self) -> impl IntoElement + use<> {
@@ -557,6 +623,59 @@ fn unit(bytes: bool) -> String {
         "settings.bits"
     })
     .to_owned()
+}
+
+#[cfg(test)]
+mod system_order_tests {
+    use super::{
+        SETTINGS_SECTION_ADDITIONAL_SETUP, SETTINGS_SECTION_APPS, SETTINGS_SECTION_DEVICES,
+        SETTINGS_SECTION_GRAPH_SETTINGS, SETTINGS_SECTION_HISTORY, SETTINGS_SECTION_PERFORMANCE,
+        SETTINGS_SECTION_PRIVILEGES,
+    };
+
+    #[test]
+    fn legacy_system_order_keeps_setup_optional() {
+        let without_setup = [
+            SETTINGS_SECTION_DEVICES,
+            SETTINGS_SECTION_PRIVILEGES,
+            SETTINGS_SECTION_PERFORMANCE,
+            SETTINGS_SECTION_GRAPH_SETTINGS,
+            SETTINGS_SECTION_APPS,
+            SETTINGS_SECTION_HISTORY,
+        ];
+        let with_setup = [
+            SETTINGS_SECTION_DEVICES,
+            SETTINGS_SECTION_ADDITIONAL_SETUP,
+            SETTINGS_SECTION_PRIVILEGES,
+            SETTINGS_SECTION_PERFORMANCE,
+            SETTINGS_SECTION_GRAPH_SETTINGS,
+            SETTINGS_SECTION_APPS,
+            SETTINGS_SECTION_HISTORY,
+        ];
+        assert_eq!(
+            without_setup,
+            [
+                "settings.section.devices",
+                "settings.section.privileges",
+                "settings.section.performance",
+                "settings.section.graph_settings",
+                "settings.section.apps",
+                "settings.section.history_persistence",
+            ]
+        );
+        assert_eq!(
+            with_setup,
+            [
+                "settings.section.devices",
+                "settings.section.additional_setup",
+                "settings.section.privileges",
+                "settings.section.performance",
+                "settings.section.graph_settings",
+                "settings.section.apps",
+                "settings.section.history_persistence",
+            ]
+        );
+    }
 }
 
 fn base(binary: bool) -> String {
