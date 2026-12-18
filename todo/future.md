@@ -103,7 +103,9 @@
   Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
   偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
   Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
-  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页/事件面板未接）。
+  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页当时未接；
+  事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard 头部直达 action
+  由 `b1b429f` 补齐）。
   Stage 12 已完成告警规则管理器（Alerts 面 Manage 入口、规则行：启停/
   严重度循环/删除、阈值±5、持续±5s、迟滞±1 步进、磁盘目标循环、
   默认规则新增，全部经 shell 托管规则编辑缝；规则导入/导出未接）。
@@ -113,7 +115,8 @@
   CPU 频率/缓存拓扑/异构核、换页吞吐速率——均有专用行/通道/面板面渲染）。
   Stage 14 已完成 Dashboard 指标窗口与统计选择（每页 2 指标的 owner
   分页规则、上一页/下一页 pill、每图 Latest/Peak 选择 pill；读数行
-  随窗口收敛；事件面板/已保存视图未接）。
+  随窗口收敛；事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard
+  头部直达 action 由 `b1b429f` 补齐）。
   Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
   经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
   Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
@@ -123,7 +126,11 @@
   VM 暴露 key token；为已保存视图提供状态维度）。
   Stage 18 已完成已保存视图面板（内置三预设 + 自定义保存/应用/删除、
   状态过滤/排序/隐藏列恢复、剪贴板 JSON 导入导出、配置快照恢复
-  与回写，Alerts 面入口）。
+  与回写，Alerts 面入口）。Dashboard header follow-up（`b1b429f`）已将旧 GPUI
+  `render_system_header` 的 Alert Rules / Event Center / Saved Views 三个直达入口
+  接入共享 `DashboardDestination` / `SystemIntent`；GPUI/TUI 共用 action row 与
+  owner panel route，并以 headless typed-route 回归锁定。Cargo/runtime/native
+  仍待复验.
   Stage 19 已完成 Hardware 分区事实行（owner 分组之后追加 GPUI
   Device 额外事实/CPU 身份与时钟缓存/Memory 模块事实/Storage/
   Graphics 清单，GPUI 行序与拼写；图形 hero/tiles、SMBIOS 内存
