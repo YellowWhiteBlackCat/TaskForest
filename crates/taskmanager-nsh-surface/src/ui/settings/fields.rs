@@ -8,7 +8,9 @@ use taskforest_core::core::config::{
 use taskmanager_application::i18n::{Language, t};
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_theme::tokens::{RowDensity, UiSize};
-use taskmanager_theme::{FontChoice, FontPreference, FontRole, LightDark, ModePreference, Skin, resolve_fonts};
+use taskmanager_theme::{
+    resolve_fonts, FontChoice, FontPreference, FontRole, LightDark, ModePreference, Skin,
+};
 use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
 
 use super::{Choice, Label, Settings, SettingsLayout};
@@ -717,7 +719,6 @@ fn base(binary: bool) -> String {
     })
     .to_owned()
 }
-
 
 #[cfg(test)]
 mod effective_font_summary_tests {
