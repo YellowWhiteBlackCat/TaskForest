@@ -101,14 +101,6 @@ impl Settings {
         let layout = self.layout;
         self.column()
             .child(self.choices("settings.language", Language::ALL.map(lang_choice)))
-            .child(self.choices(
-                "settings.startup_page",
-                StartupPreference::ALL.map(|value| Choice {
-                    token: value.label_key(),
-                    label: Label::Key(value.label_key()),
-                    value: SettingsChoice::Startup(value),
-                }),
-            ))
             .child(
                 self.column()
                     .child(self.heading("settings.keyboard", false))
@@ -131,6 +123,14 @@ impl Settings {
                         SettingsAction::OpenShortcuts,
                     )),
             )
+            .child(self.choices(
+                "settings.startup_page",
+                StartupPreference::ALL.map(|value| Choice {
+                    token: value.label_key(),
+                    label: Label::Key(value.label_key()),
+                    value: SettingsChoice::Startup(value),
+                }),
+            ))
     }
 
     pub(super) fn appearance(&self) -> impl IntoElement + use<> {
