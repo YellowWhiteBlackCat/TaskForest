@@ -81,22 +81,27 @@ pub(super) fn page_body(model: &ViewModel) -> String {
                 format!("{}: {}", t("svc.total"), model.list_page.total)
             }
         }
-        PageKind::Startup | PageKind::Users => {
+        PageKind::Startup => {
             if let Some(empty) = &model.inventory_empty {
-                if model.startup_source_notice.is_some() && model.page == PageKind::Startup
-                    || model.sessions_source_notice.is_some() && model.page == PageKind::Users
-                {
+                if model.startup_source_notice.is_some() {
                     String::new()
                 } else {
                     empty.clone()
                 }
             } else {
-                let label = if model.page == PageKind::Startup {
-                    "tab.startup"
-                } else {
-                    "users.sessions_title"
-                };
-                format!("{}: {}", t(label), model.list_page.total)
+                format!("{}: {}", t("tab.startup"), model.list_page.total)
+            }
+        }
+        PageKind::Users => {
+            // GPUI keeps the session count header mounted even when the
+            // provider reports no rows. Keep the same owner count and
+            // lower-case noun for the NSH empty/source-notice states.
+            let summary = format!("{} {}", model.list_page.total, t("users.sessions"));
+            match &model.inventory_empty {
+                Some(empty) if model.sessions_source_notice.is_none() => {
+                    format!("{summary}\n{empty}")
+                }
+                _ => summary,
             }
         }
         PageKind::AppHistory => model.history.notice.clone().unwrap_or_default(),
@@ -117,4 +122,40 @@ pub(super) fn page_list(model: &ViewModel) -> Vec<(usize, ListRow)> {
         &[]
     };
     rows.iter().chain(devices).cloned().enumerate().collect()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use taskmanager_application::{AppAction, AppPage};
+    use taskmanager_application::i18n::t;
+    use taskmanager_nsh_surface::bridge::Session;
+
+    #[test]
+    fn users_summary_keeps_gpui_count_for_rows_and_empty_state() {
+        let mut session = Session::demo();
+        session.act(AppAction::SelectPage(AppPage::Users));
+        let model = session.view_model();
+        assert_eq!(
+            page_body(&model),
+            format!("{} {}", model.list_page.total, t("users.sessions"))
+        );
+
+        let mut empty = model.clone();
+        empty.sessions.clear();
+        empty.list_page.total = 0;
+        empty.list_cursor = usize::MAX;
+        empty.inventory_empty = Some(t("users.no_sessions").to_owned());
+        empty.sessions_source_notice = None;
+        let body = page_body(&empty);
+        assert!(body.starts_with(&format!("0 {}", t("users.sessions"))));
+        assert!(body.contains(t("users.no_sessions")));
+
+        empty.sessions_source_notice = Some("session provider unavailable".to_owned());
+        assert_eq!(
+            page_body(&empty),
+            format!("0 {}", t("users.sessions"))
+        );
+    }
 }
