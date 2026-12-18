@@ -111,9 +111,8 @@ pub fn inventory_choices(model: &ViewModel) -> Vec<InventoryChoice> {
         PageKind::Users => &model.sessions,
         _ => return Vec::new(),
     };
-    if model.inventory_empty.is_some() {
-        return Vec::new();
-    }
+    // The old GPUI action bars keep their slots mounted while an inventory
+    // is empty; the shared target check renders the same controls disabled.
     let controls = &model.inventory_controls;
     let target = focused_target(model, rows, controls.target.as_ref());
     controls

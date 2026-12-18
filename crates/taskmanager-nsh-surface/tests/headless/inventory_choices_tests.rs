@@ -63,3 +63,22 @@ fn service_action_slots_remain_visible_but_disabled_without_a_row() {
     assert!(choices.iter().any(|item| item.id() == "dialog.service_details"));
     assert!(choices.iter().all(|item| !item.can_invoke()));
 }
+
+#[test]
+fn inventory_action_slots_remain_visible_when_the_list_is_empty() {
+    let mut session = Session::demo();
+    for (page, first, second) in [
+        (AppPage::Startup, "nsh-startup-enable", "nsh-startup-disable"),
+        (AppPage::Users, "users.disconnect", "users.lock"),
+    ] {
+        session.act(AppAction::SelectPage(page));
+        let mut model = session.view_model();
+        model.inventory_empty = Some("empty".to_owned());
+        model.inventory_controls.target = None;
+        let choices = inventory_choices(&model);
+        assert_eq!(choices.len(), 2);
+        assert!(choices.iter().any(|item| item.id() == first));
+        assert!(choices.iter().any(|item| item.id() == second));
+        assert!(choices.iter().all(|item| !item.can_invoke()));
+    }
+}
