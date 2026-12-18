@@ -533,6 +533,7 @@ impl Settings {
                 |s| s.notify_enabled,
                 Session::toggle_notifications,
             ))
+            .child(self.plain("settings.desktop_notifications_hint", true))
             .child(
                 self.row()
                     .child(self.adjust(
