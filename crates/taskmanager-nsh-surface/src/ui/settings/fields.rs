@@ -8,7 +8,7 @@ use taskforest_core::core::config::{
 use taskmanager_application::i18n::{Language, t};
 use taskmanager_shell::presentation::missing_value;
 use taskmanager_theme::tokens::{RowDensity, UiSize};
-use taskmanager_theme::{FontChoice, FontRole, LightDark, ModePreference, Skin};
+use taskmanager_theme::{FontChoice, FontPreference, FontRole, LightDark, ModePreference, Skin, resolve_fonts};
 use taskmanager_ui_contract::presentation::settings::{CAPACITY_CHOICES, REFRESH_CHOICES_MS};
 
 use super::{Choice, Label, Settings, SettingsLayout};
@@ -93,6 +93,28 @@ fn font_key(role: FontRole) -> &'static str {
         FontRole::Ui => "settings.font_ui",
         FontRole::Mono => "settings.font_mono",
     }
+}
+
+/// Resolve the same concrete families that the configured NSH theme binds.
+/// The settings row reports the owner-resolved family, not the persisted
+/// system/bundled token, matching the GPUI effective-font summary.
+fn effective_font_summary_tokens(
+    ui_token: &str,
+    mono_token: &str,
+    skin_token: &str,
+) -> String {
+    let availability = font_availability();
+    let preference =
+        FontPreference::from_config_tokens(ui_token, mono_token, availability);
+    let skin = Skin::from_config_token(skin_token).unwrap_or(Skin::Gnome);
+    let resolved = resolve_fonts(preference, skin, availability);
+    t("settings.font_effective")
+        .replace("{ui}", resolved.ui)
+        .replace("{mono}", resolved.mono)
+}
+
+fn effective_font_summary(info: &SettingsInfo) -> String {
+    effective_font_summary_tokens(&info.ui_font, &info.mono_font, &info.skin)
 }
 
 const SETTINGS_SECTION_DEVICES: &str = "settings.section.devices";
@@ -274,6 +296,15 @@ impl Settings {
                 fonts = fonts.child(self.column().child(self.heading(key, false)).child(select));
             }
             fonts = fonts.child(self.plain("settings.font_hint", true));
+            fonts = fonts.child(self.label(
+                move || {
+                    model.with(|info| {
+                        info.as_ref()
+                            .map_or_else(String::new, effective_font_summary)
+                    })
+                },
+                true,
+            ));
         } else {
             fonts = fonts
                 .child(self.unavailable("settings.font_ui", "settings.font_terminal_hint"))
@@ -685,4 +716,23 @@ fn base(binary: bool) -> String {
         "settings.base_10"
     })
     .to_owned()
+}
+
+
+#[cfg(test)]
+mod effective_font_summary_tests {
+    use super::{effective_font_summary_tokens, FontRole};
+
+    #[test]
+    fn resolves_bundled_roles_into_the_localized_summary() {
+        let summary = effective_font_summary_tokens(
+            FontRole::Ui.bundled_family(),
+            FontRole::Mono.bundled_family(),
+            "GNOME",
+        );
+        assert!(summary.contains(FontRole::Ui.bundled_family()));
+        assert!(summary.contains(FontRole::Mono.bundled_family()));
+        assert!(!summary.contains("{ui}"));
+        assert!(!summary.contains("{mono}"));
+    }
 }
