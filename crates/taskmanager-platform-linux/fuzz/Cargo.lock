@@ -1541,14 +1541,14 @@ dependencies = [
 
 [[package]]
 name = "taskforest-contract"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "taskforest-core",
 ]
 
 [[package]]
 name = "taskforest-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1557,14 +1557,14 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-afpacket"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-application"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "atomicwrites",
  "crossbeam-channel",
@@ -1577,28 +1577,28 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-escalation"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "taskmanager-fd-bridge",
 ]
 
 [[package]]
 name = "taskmanager-fd-bridge"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-perf-ioctl"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-platform-linux"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bitflags",
  "crossbeam-channel",
@@ -1637,7 +1637,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-portable"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "nix 0.32.0",
  "starship-battery",
@@ -1648,7 +1648,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-provider"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -1656,7 +1656,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-runtime"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
@@ -1668,7 +1668,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-smbios-tables"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "tempfile"

@@ -26,6 +26,8 @@ pub type CgroupMembership = ResourceGroupMembership;
 pub enum CgroupLimitFile {
     #[serde(rename = "memory_max")]
     Memory,
+    #[serde(rename = "memory_high")]
+    MemoryHigh,
     #[serde(rename = "cpu_max")]
     Cpu,
     #[serde(rename = "pids_max")]
@@ -37,6 +39,7 @@ impl CgroupLimitFile {
     fn file_name(self) -> &'static str {
         match self {
             Self::Memory => "memory.max",
+            Self::MemoryHigh => "memory.high",
             Self::Cpu => "cpu.max",
             Self::Pids => "pids.max",
         }
@@ -52,6 +55,7 @@ pub struct CgroupCpuLimit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct CgroupLimitRequest {
     pub memory_max: Option<LimitValue>,
+    pub memory_high: Option<LimitValue>,
     pub cpu_max: Option<CgroupCpuLimit>,
     pub pids_max: Option<LimitValue>,
 }
@@ -171,6 +175,12 @@ pub fn plan_cgroup_limits(
     if let Some(value) = request.memory_max {
         operations.push(CgroupLimitOperation {
             target: CgroupLimitFile::Memory,
+            value: format_limit(value),
+        });
+    }
+    if let Some(value) = request.memory_high {
+        operations.push(CgroupLimitOperation {
+            target: CgroupLimitFile::MemoryHigh,
             value: format_limit(value),
         });
     }

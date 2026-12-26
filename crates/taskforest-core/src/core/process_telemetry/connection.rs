@@ -637,6 +637,90 @@ impl<'de> Deserialize<'de> for ProcessConnection {
     }
 }
 
+/// Application-layer protocol inferred from a connection's destination port
+/// and transport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplicationProtocol {
+    Http,
+    Https,
+    Ssh,
+    Dns,
+    Redis,
+}
+
+impl ApplicationProtocol {
+    /// Stable protocol spelling used by renderers.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Http => "HTTP",
+            Self::Https => "HTTPS",
+            Self::Ssh => "SSH",
+            Self::Dns => "DNS",
+            Self::Redis => "Redis",
+        }
+    }
+}
+
+/// One inferred application protocol and the number of connections matched
+/// to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplicationProtocolCount {
+    /// The inferred application-layer protocol.
+    pub protocol: ApplicationProtocol,
+    /// Number of connections inferred as this protocol.
+    pub connections: u32,
+}
+
+/// Infer an application-layer protocol from an unambiguous destination-port
+/// and transport mapping.
+///
+/// Only the fixed well-known mappings are inferred (TCP 80/443/22/6379, and
+/// DNS on TCP or UDP 53); unknown ports, local or opaque endpoints, and
+/// listen-side remote endpoints with no port yield `None` rather than a
+/// guessed protocol.
+#[must_use]
+pub fn infer_application_protocol(connection: &ProcessConnection) -> Option<ApplicationProtocol> {
+    let port = connection.remote.as_socket_addr()?.port();
+    match &connection.transport {
+        ConnectionTransport::Tcp => match port {
+            80 => Some(ApplicationProtocol::Http),
+            443 => Some(ApplicationProtocol::Https),
+            22 => Some(ApplicationProtocol::Ssh),
+            53 => Some(ApplicationProtocol::Dns),
+            6379 => Some(ApplicationProtocol::Redis),
+            _ => None,
+        },
+        ConnectionTransport::Udp if port == 53 => Some(ApplicationProtocol::Dns),
+        _ => None,
+    }
+}
+
+/// Count inferred application protocols across a connection inventory,
+/// ordered by the fixed protocol vocabulary. Connections without an
+/// unambiguous inference are omitted rather than counted as unknown.
+#[must_use]
+pub fn application_protocol_census(
+    connections: &[ProcessConnection],
+) -> Vec<ApplicationProtocolCount> {
+    let mut counts: Vec<ApplicationProtocolCount> = Vec::new();
+    for connection in connections {
+        let Some(protocol) = infer_application_protocol(connection) else {
+            continue;
+        };
+        match counts.iter_mut().find(|item| item.protocol == protocol) {
+            Some(item) => item.connections = item.connections.saturating_add(1),
+            None => counts.push(ApplicationProtocolCount {
+                protocol,
+                connections: 1,
+            }),
+        }
+    }
+    counts.sort_by_key(|item| item.protocol);
+    counts
+}
+
 /// Host TCP open/retransmit counters sampled alongside a process's socket
 /// table. They are intentionally labeled as host counters: procfs can prove
 /// socket ownership and endpoints, but it cannot attribute these aggregate

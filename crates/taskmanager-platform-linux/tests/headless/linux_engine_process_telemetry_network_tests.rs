@@ -346,3 +346,83 @@ fn tcp_connection_counter_parser_preserves_short_lived_connection_evidence() {
     assert_eq!(counters.passive_opens, Some(23));
     assert_eq!(counters.retransmitted_segments, None);
 }
+
+#[test]
+#[ignore = "host-dependent: reads the live /proc/self socket table"]
+fn live_socket_delta_feeds_connection_audit_tracker() {
+    use std::net::{TcpListener, TcpStream};
+    use taskforest_core::core::device_state::DeviceStatus;
+    use taskforest_core::core::process_telemetry::{
+        ConnectionAuditEventKind, ConnectionEndpoint, ProcessIdentity, SocketConnectionAuditTracker,
+    };
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind loopback listener");
+    let address = listener.local_addr().expect("listener address");
+    let stream = TcpStream::connect(address).expect("connect loopback client");
+    let (accepted, _) = listener.accept().expect("accept loopback client");
+    let client_port = stream.local_addr().expect("client local address").port();
+    let identity = ProcessIdentity {
+        pid: std::process::id(),
+        start_token: 1,
+    };
+    let mut tracker = SocketConnectionAuditTracker::default();
+
+    let first = collect_from_proc_dir(Path::new("/proc/self"), 1_000);
+    assert_eq!(first.state.status, DeviceStatus::Healthy);
+    let client_key = first
+        .connections
+        .iter()
+        .find_map(|connection| match &connection.local {
+            ConnectionEndpoint::Ip(addr) if addr.port() == client_port => {
+                connection.provider_key.clone()
+            }
+            _ => None,
+        })
+        .expect("live process connection table contains the connected client socket");
+    let baseline = tracker
+        .observe(identity, &first)
+        .expect("live baseline produces an audit history");
+    assert_eq!(baseline.sampled_observations, 1);
+    assert!(!baseline.has_events());
+
+    drop(stream);
+    let second = collect_from_proc_dir(Path::new("/proc/self"), 2_000);
+    assert!(
+        second
+            .connections
+            .iter()
+            .all(|connection| connection.provider_key.as_ref() != Some(&client_key)),
+        "closing the client fd removes its socket from the next live snapshot"
+    );
+    let closed = tracker
+        .observe(identity, &second)
+        .expect("live close delta projects");
+    assert!(
+        closed.events.iter().any(|event| {
+            event.kind == ConnectionAuditEventKind::Closed
+                && event.connection.provider_key.as_ref() == Some(&client_key)
+        }),
+        "live close event attributes the vanished socket: {closed:?}"
+    );
+
+    let next = TcpStream::connect(address).expect("connect second loopback client");
+    let (_next_accepted, _) = listener.accept().expect("accept second loopback client");
+    let next_port = next.local_addr().expect("second client address").port();
+    let third = collect_from_proc_dir(Path::new("/proc/self"), 3_000);
+    let opened = tracker
+        .observe(identity, &third)
+        .expect("live open delta projects");
+    assert!(
+        opened.events.iter().any(|event| {
+            event.kind == ConnectionAuditEventKind::Opened
+                && event
+                    .connection
+                    .local
+                    .as_socket_addr()
+                    .is_some_and(|addr| addr.port() == next_port)
+        }),
+        "live open event attributes the new client socket: {opened:?}"
+    );
+    drop(next);
+    drop(accepted);
+}

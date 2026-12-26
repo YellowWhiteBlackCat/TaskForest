@@ -16,7 +16,9 @@ use std::sync::Arc;
 use taskforest_contract::{CapabilityId, CapabilityStatus};
 use taskforest_core::config::Config;
 use taskforest_core::core::failure::FailureKind;
-use taskforest_core::core::process::{FrozenProcessIdentity, ProcessItem, ProcessLiveKey};
+use taskforest_core::core::process::{
+    FrozenProcessIdentity, ProcessItem, ProcessLiveKey, process_custom_label_for,
+};
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::{process_details_section_label, t};
 use taskmanager_application::process_details_vm::{
@@ -32,6 +34,7 @@ use taskmanager_shell::presentation::{
 };
 
 use super::Session;
+use super::process_labels::{ProcessLabelEditorState, properties_title};
 use super::projections::sparkline;
 use crate::text::one_line;
 
@@ -39,6 +42,12 @@ mod demo;
 mod facets;
 mod insights;
 pub use insights::{InsightDirection, InsightPage, InsightState, ProcessInsightView};
+
+/// Seed the same demo insights projection for an editor that uses the
+/// shared per-process resources facet (never a second fixture path).
+pub(super) fn seed_demo_process_insights(shell: &mut ShellApp, target: FrozenProcessIdentity) {
+    demo::seed(shell, target);
+}
 
 /// The GPUI Overview section's field order (label keys + VM fields),
 /// mirroring `OVERVIEW_FIELDS` in the GPUI chrome renderer one for one.
@@ -76,12 +85,13 @@ const OVERVIEW_FIELDS: [(ProcessDetailsField, &str); 18] = [
 /// absent here. The container badge and the cumulative disk totals are
 /// the only VM fields no GPUI section paints as a value row today; they
 /// are included so the text surface never hides a fact the VM folded.
-const PERFORMANCE_FIELDS: [(ProcessDetailsField, &str); 10] = [
+const PERFORMANCE_FIELDS: [(ProcessDetailsField, &str); 11] = [
     (ProcessDetailsField::Container, "proc.container"),
     (ProcessDetailsField::Cpu, "common.cpu"),
     (ProcessDetailsField::Memory, "common.memory"),
     (ProcessDetailsField::Fds, "proc.fds"),
     (ProcessDetailsField::Nice, "proc.nice"),
+    (ProcessDetailsField::IoPriority, "proc.io_priority"),
     (ProcessDetailsField::CpuTime, "proc.cpu_time"),
     (ProcessDetailsField::DiskReadRate, "proc.disk_read"),
     (ProcessDetailsField::DiskWriteRate, "proc.disk_write"),
@@ -96,8 +106,8 @@ const COMMAND_FIELDS: [(ProcessDetailsField, &str); 2] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PropertiesLease {
-    target: ProcessLiveKey,
-    opening: u64,
+    pub(super) target: ProcessLiveKey,
+    pub(super) opening: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,10 +125,11 @@ pub enum PropertiesAction {
 }
 
 pub(super) struct PropertiesState {
-    opening: u64,
+    pub(super) opening: u64,
     section: ProcessDetailsSection,
     facet: ProcessInsightFacet,
     page: usize,
+    pub(super) custom_label: ProcessLabelEditorState,
 }
 
 impl Default for PropertiesState {
@@ -128,6 +139,7 @@ impl Default for PropertiesState {
             section: ProcessDetailsSection::Overview,
             facet: ProcessInsightFacet::Network,
             page: 0,
+            custom_label: ProcessLabelEditorState::default(),
         }
     }
 }
@@ -153,6 +165,8 @@ pub struct ProcessProperties {
     pub title: String,
     pub section_selected: ProcessDetailsSection,
     pub insight: ProcessInsightView,
+    /// Per-process custom alias/category/highlight editor state.
+    pub custom_label: super::process_labels::ProcessLabelEditorView,
     network_requires_escalation: bool,
     network_escalation: Option<NetworkEscalationState>,
     overview: String,
@@ -215,12 +229,15 @@ impl ProcessProperties {
 
 impl Session {
     pub(super) fn process_properties_opened(&mut self) {
-        let Some((target, _)) = self.properties_target() else {
+        let Some((target, item)) = self.properties_target() else {
             return;
         };
         let fixture = (self.demo && self.platform.is_none()).then(|| target.clone());
+        let custom_label =
+            ProcessLabelEditorState::load(item, &self.config_snapshot.process_custom_labels);
         self.details = PropertiesState {
             opening: self.details.opening.saturating_add(1),
+            custom_label,
             ..PropertiesState::default()
         };
         if let Some(target) = fixture {
@@ -308,7 +325,7 @@ impl Session {
         }
     }
 
-    fn properties_target(&self) -> Option<(&FrozenProcessIdentity, &ProcessItem)> {
+    pub(super) fn properties_target(&self) -> Option<(&FrozenProcessIdentity, &ProcessItem)> {
         let target = self.shell.process_properties_target()?;
         let key = target.live_key()?;
         let mut candidates = self
@@ -430,8 +447,30 @@ impl Session {
             ));
         }
         let projection = self.insights_for(target);
-        let insight = insights::project(projection, self.details.facet, self.details.page, prefs);
-        let snapshot_insights = insights::summary(projection, &insight, prefs);
+        let listening = self
+            .shell
+            .projection()
+            .snapshot
+            .as_ref()
+            .map_or(&[][..], |snapshot| snapshot.listening_sockets.as_slice());
+        let vma_state = self.shell.projection().vma_snapshot_state();
+        let mutex_projection = self.shell.projection().mutex_contention_projection();
+        let connection_audit = self.shell.projection().connection_audit_history();
+        let insight_context = insights::InsightContext {
+            prefs,
+            listening,
+            vma_state,
+            mutex_projection,
+            connection_audit,
+            local_pid: Some(target.pid),
+        };
+        let insight = insights::project(
+            projection,
+            self.details.facet,
+            self.details.page,
+            insight_context,
+        );
+        let snapshot_insights = insights::summary(projection, &insight, insight_context);
         let network_requires_escalation =
             projection.is_some_and(|projection| match &projection.network {
                 ProcessInsightFacetState::Current(snapshot) => {
@@ -443,14 +482,18 @@ impl Session {
                 _ => false,
             });
         let network_escalation = self.network_escalation_owner_state();
+        let custom_label =
+            process_custom_label_for(item, &self.config_snapshot.process_custom_labels);
+        let label_editor = self.process_label_editor_view(target, item);
         Some(Arc::new(ProcessProperties {
             lease: PropertiesLease {
                 target: target.live_key()?,
                 opening: self.details.opening,
             },
-            title: one_line(&target.name).into_owned(),
+            title: properties_title(&target.name, custom_label.as_ref()),
             section_selected: self.details.section,
             insight,
+            custom_label: label_editor,
             network_requires_escalation,
             network_escalation,
             overview: rows(&OVERVIEW_FIELDS),

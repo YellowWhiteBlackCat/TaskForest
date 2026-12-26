@@ -33,8 +33,15 @@ DIRECT_TEST = re.compile(r"\bcargo" + CARGO_GLOBAL + r"\s+(?:llvm-cov\s+)?test\b
 DIRECT_NEXTEST = re.compile(r"\bcargo" + CARGO_GLOBAL + r"\s+nextest\s+run\b")
 COVERAGE_NEXTEST = re.compile(r"\bcargo" + CARGO_GLOBAL + r"\s+llvm-cov\s+nextest\b")
 MUTANTS = re.compile(r"\bcargo" + CARGO_GLOBAL + r"\s+mutants\b")
+# The four-job policy accepts the literal `-j 4` and the default-4 variable
+# form `-j "${TM_NEXTTEST_JOBS:-4}"`: the gate scripts default nextest test
+# parallelism to four but let budget-capped machines override it, because a
+# machine cargo-admission budget can cap nextest `-j` below the build-job
+# cap. A default other than 4, or a bare variable with no pinned default,
+# is not the four-job policy and still fails.
 JOBS_FOUR = re.compile(
-    r"(?<![\w-])(?:-j|--jobs|--test-threads)(?:\s*=?\s*)4(?!\d)"
+    r"(?<![\w-])(?:-j|--jobs|--test-threads)(?:\s*=?\s*)"
+    r"(?:4(?!\d)|[\"']?\$\{?[A-Za-z_][A-Za-z0-9_]*(?::-)?4\}?[\"']?)"
 )
 
 
@@ -221,6 +228,11 @@ def validate_text(
         for match, tail in command_segments(line):
             command = match.group(0)
             if DIRECT_TEST.fullmatch(command):
+                if "--no-run" in tail:
+                    # nextest's list phase builds test binaries with
+                    # `cargo test --no-run`; it compiles and never executes
+                    # a test, matching the machine gate's exemption.
+                    continue
                 if "--doc" not in tail:
                     findings.append(
                         Finding(
@@ -286,6 +298,7 @@ cargo nextest run --locked --workspace -j 4
 cargo llvm-cov nextest --workspace --profile ci --test-threads=4
 cargo mutants --test-tool nextest -j 4
 cargo test --locked --doc --workspace -j 4
+cargo test --no-run -p package
 """
     assert not validate_text("sample", compliant)
 
@@ -311,6 +324,30 @@ cargo test --locked --doc --workspace -j 4
         "TEST002",
     ]
     assert not validate_text("sample", "cargo nextest list --workspace")
+    # Default-4 variable form is the four-job policy; default-2, a bare
+    # variable, and a literal smaller count are not.
+    assert not validate_text(
+        "sample", 'cargo nextest run --workspace -j "${TM_NEXTTEST_JOBS:-4}"'
+    )
+    assert not validate_text(
+        "sample", "cargo nextest run --workspace -j ${TM_NEXTTEST_JOBS:-4}"
+    )
+    assert [
+        item.code
+        for item in validate_text(
+            "sample", 'cargo nextest run --workspace -j "${TM_NEXTTEST_JOBS:-2}"'
+        )
+    ] == ["TEST003"]
+    assert [
+        item.code
+        for item in validate_text(
+            "sample", "cargo nextest run --workspace -j $TM_NEXTTEST_JOBS"
+        )
+    ] == ["TEST003"]
+    assert [
+        item.code
+        for item in validate_text("sample", "cargo nextest run --workspace -j 2")
+    ] == ["TEST003"]
     assert not validate_text(
         "sample",
         "cargo nextest run --workspace \\\n+--features test-support -j 4",

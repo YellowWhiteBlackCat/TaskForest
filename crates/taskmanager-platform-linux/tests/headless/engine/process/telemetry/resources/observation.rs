@@ -48,6 +48,7 @@ impl Fixture {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("memory.current"), memory_current).unwrap();
         fs::write(dir.join("memory.max"), "max\n").unwrap();
+        fs::write(dir.join("memory.high"), "max\n").unwrap();
         fs::write(dir.join("cpu.max"), "0 100000\n").unwrap();
         fs::write(dir.join("pids.current"), "0\n").unwrap();
         fs::write(dir.join("pids.max"), "max\n").unwrap();
@@ -83,6 +84,10 @@ fn v2_zero_unlimited_and_source_truth_are_current() {
 
     assert_eq!(snapshot.current_memory_usage_bytes(), Some(0));
     assert_eq!(snapshot.current_memory_limit(), Some(LimitValue::Unlimited));
+    assert_eq!(
+        snapshot.current_memory_high_limit(),
+        Some(LimitValue::Unlimited)
+    );
     assert_eq!(
         snapshot.current_cpu_time_quota_micros(),
         Some(LimitValue::Value(0))
@@ -140,6 +145,11 @@ fn v1_controller_files_preserve_zero_and_unlimited() {
         snapshot.current_process_limit(),
         Some(LimitValue::Unlimited)
     );
+    assert_eq!(
+        snapshot.current_memory_high_limit(),
+        None,
+        "cgroup v1 has no memory.high ceiling"
+    );
 }
 
 #[test]
@@ -172,6 +182,10 @@ fn one_missing_file_does_not_erase_other_current_fields() {
 
     assert_eq!(snapshot.current_memory_usage_bytes(), Some(7));
     assert_eq!(snapshot.current_memory_limit(), None);
+    assert_eq!(
+        snapshot.current_memory_high_limit(),
+        Some(LimitValue::Unlimited)
+    );
     assert_eq!(snapshot.current_process_count(), Some(0));
     let memory_source = snapshot
         .sources()

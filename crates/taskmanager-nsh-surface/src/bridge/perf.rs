@@ -11,13 +11,13 @@
 //! The CPU kinds additionally project the live-stats rows, the static
 //! specification rows, and the per-core cell labels.
 
-use taskforest_core::core::hardware::HardwareInfo;
+use taskforest_core::core::hardware::{CpuType, HardwareInfo};
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::metrics::{
     CpuFrequencySource, CpuMetrics, DiskDiscardReadout, DiskMetrics, FdPoolReadout,
     FileLockReadout, GpuClientProcess, GpuLinkReadout, GpuMetrics, GpuResetReadout,
     ListeningSocket, MemoryMetrics, MessageQueueInventory, NetworkAdapterType, NetworkMetrics,
-    SemaphoreInventory, SystemSnapshot, SysvShmSegment,
+    PosixShmSegment, SemaphoreInventory, SystemPressureSnapshot, SystemSnapshot, SysvShmSegment,
 };
 use taskforest_core::core::percent::percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
@@ -31,13 +31,18 @@ use taskmanager_shell::presentation::smart::{
 };
 use taskmanager_shell::presentation::{
     GraphSummaryItem, cpu_idle_state_summary, cpu_interrupt_summary, cpu_power_limits_summary,
-    cpu_thermal_throttle_summary, cpu_topology_summary, device_action_i18n_key,
-    device_status_i18n_key, effective_smart_status, finite_max_floored, gigahertz,
+    cpu_softirq_rows, cpu_thermal_throttle_summary, cpu_topology_summary, device_action_i18n_key,
+    device_status_i18n_key, display_backlight_audit_rows, display_backlight_audit_summary,
+    effective_smart_status, filesystem_lock_latency_rows, finite_max_floored, gigahertz,
     gpu_display_identity, graph_summary, graph_summary_item_label, graph_summary_text,
     has_smart_fields, ipc_buffer_saturation, load_average_basis_summary,
     load_average_values_compact_summary, memory_usage_rate_is_visible, missing_value,
-    observed_percentage, oom_imminent_warning, pressure_window_values_compact_summary,
-    temperature_c, wifi_signal_quality_percent,
+    numa_thrashing_rows, numa_thrashing_summary, observed_percentage, oom_imminent_warning,
+    orphan_ipc_reclamation_rows, orphan_ipc_reclamation_summary,
+    pressure_window_values_compact_summary, shared_memory_cross_audit_rows,
+    shared_memory_cross_audit_summary, shared_memory_exposure_rows, shared_memory_security_summary,
+    sleep_inhibit_audit_rows, sleep_inhibit_audit_summary, storage_io_stall_rows, temperature_c,
+    usb_runtime_pm_rows, usb_runtime_pm_summary, wifi_signal_quality_percent,
 };
 use taskmanager_shell::viewmodel::StatRow;
 
@@ -59,6 +64,9 @@ pub struct PerfDetailView {
     pub footer: Option<String>,
     /// Per-core cell labels (CPU detail only; empty elsewhere).
     pub core_labels: Vec<String>,
+    /// Per-logical-CPU topology class from `hardware.cpu_types` (CPU detail
+    /// only; empty on non-CPU pages or homogeneous systems without metadata).
+    pub core_types: Vec<CpuType>,
     /// Complete dedicated/shared GPU memory composition, when the provider
     /// supplied both pairs. A missing family never becomes a fabricated zero.
     pub(crate) gpu_vram: Option<GpuVramComposition>,
@@ -71,6 +79,7 @@ pub struct PerfDetailView {
 mod cpu;
 mod disk;
 pub(crate) mod dynamic;
+pub(crate) mod fact_icon;
 mod gpu_engine_rows;
 use taskmanager_shell::presentation::gpu_engine_rows::GpuEngineRowsAction;
 mod gpu;
@@ -85,8 +94,8 @@ pub(super) use self::disk::disk_detail;
 pub(super) use self::disk::{directory_usage_controls, directory_usage_lines};
 pub(super) use self::dynamic::{battery_detail, fan_detail};
 pub(crate) use self::gpu::{GpuVramComposition, GpuVramOther, gpu_detail};
-pub(super) use self::memory::memory_detail;
 pub(crate) use self::memory::{MemoryCompositionView, MemorySegmentView, MemorySwapView};
+pub(super) use self::memory::{MemoryDetailInventories, memory_detail};
 pub(super) use self::network::network_detail;
 pub(super) use self::network::network_link_speed_graph_max;
 pub(super) use self::partition::{filesystem_space_text, partition_lines};
@@ -112,11 +121,15 @@ pub(super) fn perf_detail(
             Some(memory_detail(
                 &snap.memory,
                 units,
-                &snap.sysv_shm_segments,
-                snap.fd_pool,
-                &snap.msg_queues,
-                &snap.semaphores,
-                &snap.file_locks,
+                MemoryDetailInventories {
+                    sysv_shm: &snap.sysv_shm_segments,
+                    posix_shm: &snap.posix_shm_segments,
+                    fd_pool: snap.fd_pool,
+                    msg_queues: &snap.msg_queues,
+                    semaphores: &snap.semaphores,
+                    file_locks: &snap.file_locks,
+                    shared_memory_cross_audit: &snap.shared_memory_cross_audit,
+                },
             ))
         }
         "disk" => {
@@ -127,7 +140,14 @@ pub(super) fn perf_detail(
                 .find(|disk| format!("disk:{}", disk.device_id) == key)?;
             let temp_samples =
                 disk_temperature_samples(shell, &disk.device_id, disk.device_generation.get());
-            Some(disk_detail(disk, units, &temp_samples, &snap.disk_discards))
+            let pressure = snap.pressure.unwrap_or_default();
+            Some(disk_detail(
+                disk,
+                units,
+                &temp_samples,
+                &snap.disk_discards,
+                &pressure,
+            ))
         }
         "network" => {
             let snap = snapshot?;
@@ -215,6 +235,7 @@ pub(super) fn detail(
         stats,
         footer,
         core_labels: Vec::new(),
+        core_types: Vec::new(),
         gpu_vram: None,
         memory_composition: None,
         gpu_engine_action: None,

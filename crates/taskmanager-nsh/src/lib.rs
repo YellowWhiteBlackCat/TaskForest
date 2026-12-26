@@ -14,6 +14,7 @@ compile_error!(
      vendor-specific TaskForest artifacts are not supported"
 );
 
+mod capture;
 pub mod feature_coverage;
 mod functional;
 mod root;

@@ -11,15 +11,17 @@ use nsh_core::prelude::*;
 use taskmanager_application::ProcessDetailsSection;
 use taskmanager_application::i18n::{process_details_section_label, t};
 use taskmanager_nsh_surface::bridge::{
-    InsightDirection, ProcRow, ProcessProperties, PropertiesAction, PropertiesLease, SharedSession,
-    ViewModel, borrow_session,
+    InsightDirection, ProcRow, ProcessLabelAction, ProcessProperties, PropertiesAction,
+    PropertiesLease, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::process_labels;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
 
 use super::publish;
 
 type Document = Memo<Option<Arc<ProcessProperties>>>;
 type Apply = Rc<dyn Fn(PropertiesAction)>;
+type LabelApply = Rc<dyn Fn(ProcessLabelAction)>;
 
 pub(crate) fn properties_bar(
     session: SharedSession,
@@ -40,19 +42,33 @@ pub(crate) fn properties_bar(
         |lease| *lease,
         move |lease: ReadSignal<PropertiesLease>, _| {
             let lease = lease.get_untracked();
-            let session = session.clone();
+            let apply_session = session.clone();
             let apply: Apply = Rc::new(move |action| {
-                let changed = borrow_session(&session).apply_process_properties(lease, action);
+                let changed =
+                    borrow_session(&apply_session).apply_process_properties(lease, action);
                 if changed {
-                    publish(&session, model, rows, search);
+                    publish(&apply_session, model, rows, search);
                 }
             });
-            body(document, lease, apply)
+            let labels_session = session.clone();
+            let label_apply: LabelApply = Rc::new(move |action| {
+                let changed =
+                    borrow_session(&labels_session).apply_process_label_action(lease, action);
+                if changed {
+                    publish(&labels_session, model, rows, search);
+                }
+            });
+            body(document, lease, apply, label_apply)
         },
     )
 }
 
-fn body(document: Document, lease: PropertiesLease, apply: Apply) -> impl IntoElement {
+fn body(
+    document: Document,
+    lease: PropertiesLease,
+    apply: Apply,
+    label_apply: LabelApply,
+) -> impl IntoElement {
     let scroll_body = element_ref();
     let position = computed(move || {
         document.with(|doc| {
@@ -99,6 +115,7 @@ fn body(document: Document, lease: PropertiesLease, apply: Apply) -> impl IntoEl
                 ),
         );
     }
+    let composition = use_context::<crate::root::CompositionState>();
     let refresh = apply.clone();
     let close = apply.clone();
     view()
@@ -144,18 +161,34 @@ fn body(document: Document, lease: PropertiesLease, apply: Apply) -> impl IntoEl
                 .flex_1()
                 .bg(move || theme().card)
                 .child(
-                    text(move || {
-                        document.with(|doc| {
-                            doc.as_ref().map_or_else(String::new, |doc| {
-                                doc.section(doc.section_selected).to_owned()
+                    view()
+                        .flex_col()
+                        .gap_2()
+                        .p_2()
+                        .min_w_0()
+                        .child(process_labels::editor(
+                            document,
+                            lease,
+                            move |action| label_apply(action),
+                            move |editing| {
+                                if let Some(state) = composition {
+                                    state.0.set(editing);
+                                }
+                            },
+                        ))
+                        .child(
+                            text(move || {
+                                document.with(|doc| {
+                                    doc.as_ref().map_or_else(String::new, |doc| {
+                                        doc.section(doc.section_selected).to_owned()
+                                    })
+                                })
                             })
-                        })
-                    })
-                    .min_w_0()
-                    .p_2()
-                    .test_id("nsh-properties-body")
-                    .selectable(true)
-                    .text_color(move || theme().foreground),
+                            .min_w_0()
+                            .test_id("nsh-properties-body")
+                            .selectable(true)
+                            .text_color(move || theme().foreground),
+                        ),
                 ),
         )
 }

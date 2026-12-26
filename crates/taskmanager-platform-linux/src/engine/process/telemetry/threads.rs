@@ -10,7 +10,9 @@ use std::path::Path;
 
 use taskforest_core::core::device_state::DeviceStatus;
 use taskforest_core::{
-    FailureKind, ProcessIdentity, ProcessThreadInfo, ProcessThreads, ThreadState, ThreadWaitKind,
+    CpuAffinityList, FailureKind, FutexWaitParameters, ProcessIdentity, ProcessThreadInfo,
+    ProcessThreads, ThreadChurn, ThreadLocalStorageSizing, ThreadState, ThreadWaitKind,
+    parse_elf_pt_tls, parse_futex_syscall, process_wakeup_frequency,
 };
 
 use super::{state_for_status, status_from_io_error};
@@ -19,10 +21,27 @@ use super::{state_for_status, status_from_io_error};
 /// the identity-bound provider path uses the live `sysconf(_SC_CLK_TCK)` value.
 pub const PROC_CLK_TCK: u64 = 100;
 
+/// The futex(2) syscall number on this target architecture, when known.
+/// A missing entry means futex wait parameters stay typed-absent rather than
+/// misread from an unrelated syscall number.
+#[cfg(target_arch = "x86_64")]
+const FUTEX_SYSCALL: Option<u64> = Some(202);
+#[cfg(target_arch = "aarch64")]
+const FUTEX_SYSCALL: Option<u64> = Some(98);
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+const FUTEX_SYSCALL: Option<u64> = None;
+
 #[derive(Debug, Clone, Copy)]
 struct ThreadCounterPoint {
     ticks: u64,
+    voluntary_switches: Option<u64>,
     observed_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct ThreadSampleRates {
+    cpu_percent: Option<f32>,
+    wakeups_per_second: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,17 +50,19 @@ struct ThreadRateKey {
     tid: u32,
 }
 
-/// Identity-bound per-thread CPU rate state. It is deliberately private to
-/// the Linux collector: the shared model receives only the measured option,
-/// never procfs paths or a provider-specific baseline map.
+/// Identity-bound per-thread CPU and wakeup rate state. It is deliberately
+/// private to the Linux collector: the shared model receives only the measured
+/// options, never procfs paths or a provider-specific baseline map.
 #[derive(Debug, Default)]
 pub(super) struct ThreadCpuRateTracker {
     baselines: HashMap<ThreadRateKey, ThreadCounterPoint>,
+    previous_tids: HashMap<ProcessIdentity, HashSet<u32>>,
 }
 
 impl ThreadCpuRateTracker {
     fn activate_process(&mut self, process: ProcessIdentity) {
         self.baselines.retain(|key, _| key.process == process);
+        self.previous_tids.retain(|key, _| *key == process);
     }
 
     fn observe(
@@ -49,9 +70,10 @@ impl ThreadCpuRateTracker {
         process: ProcessIdentity,
         tid: u32,
         ticks: u64,
+        voluntary_switches: Option<u64>,
         observed_at_ms: u64,
         clock_ticks: &Result<u64, FailureKind>,
-    ) -> Option<f32> {
+    ) -> ThreadSampleRates {
         let Some(ticks_per_second) = clock_ticks
             .as_ref()
             .ok()
@@ -59,22 +81,44 @@ impl ThreadCpuRateTracker {
             .filter(|value| *value > 0)
         else {
             self.reset_process(process);
-            return None;
+            return ThreadSampleRates::default();
         };
         let key = ThreadRateKey { process, tid };
         let previous = self.baselines.insert(
             key,
             ThreadCounterPoint {
                 ticks,
+                voluntary_switches,
                 observed_at_ms,
             },
         );
-        let previous = previous?;
-        let elapsed_ms = observed_at_ms.checked_sub(previous.observed_at_ms)?;
-        let delta_ticks = ticks.checked_sub(previous.ticks)?;
-        let percentage =
-            (delta_ticks as f64 * 100_000.0) / (ticks_per_second as f64 * elapsed_ms as f64);
-        (percentage.is_finite() && percentage >= 0.0).then_some(percentage as f32)
+        let Some(previous) = previous else {
+            return ThreadSampleRates::default();
+        };
+        let Some(elapsed_ms) = observed_at_ms.checked_sub(previous.observed_at_ms) else {
+            return ThreadSampleRates::default();
+        };
+        if elapsed_ms == 0 {
+            return ThreadSampleRates::default();
+        }
+        let cpu_percent = ticks.checked_sub(previous.ticks).and_then(|delta_ticks| {
+            let percentage =
+                (delta_ticks as f64 * 100_000.0) / (ticks_per_second as f64 * elapsed_ms as f64);
+            (percentage.is_finite() && percentage >= 0.0).then_some(percentage as f32)
+        });
+        let wakeups_per_second = match (previous.voluntary_switches, voluntary_switches) {
+            (Some(previous), Some(current)) => {
+                current.checked_sub(previous).and_then(|delta_switches| {
+                    let rate = delta_switches as f64 * 1000.0 / elapsed_ms as f64;
+                    (rate.is_finite() && rate >= 0.0).then_some(rate as f32)
+                })
+            }
+            _ => None,
+        };
+        ThreadSampleRates {
+            cpu_percent,
+            wakeups_per_second,
+        }
     }
 
     fn retain(&mut self, process: ProcessIdentity, tids: &HashSet<u32>) {
@@ -84,6 +128,30 @@ impl ThreadCpuRateTracker {
 
     fn reset_process(&mut self, process: ProcessIdentity) {
         self.baselines.retain(|key, _| key.process != process);
+        self.previous_tids.remove(&process);
+    }
+
+    /// Differ the observed thread set against the previous frame for the same
+    /// process identity. The first frame stores the baseline but carries no
+    /// churn observation; an empty observed set is a race, not a mass exit.
+    fn track_churn(
+        &mut self,
+        process: ProcessIdentity,
+        seen: &HashSet<u32>,
+    ) -> Option<ThreadChurn> {
+        if seen.is_empty() {
+            return None;
+        }
+        let churn = self.previous_tids.get(&process).map(|previous| {
+            let spawned = seen.iter().filter(|tid| !previous.contains(tid)).count();
+            let exited = previous.iter().filter(|tid| !seen.contains(tid)).count();
+            ThreadChurn {
+                spawned: spawned as u32,
+                exited: exited as u32,
+            }
+        });
+        self.previous_tids.insert(process, seen.clone());
+        churn
     }
 }
 
@@ -98,6 +166,9 @@ pub struct ThreadStatFields {
     pub utime: u64,
     /// Field 15: kernel-mode CPU time in clock ticks.
     pub stime: u64,
+    /// Field 19: the thread's nice priority. `None` when the field is absent
+    /// or unparseable; never a fabricated default.
+    pub nice: Option<i16>,
 }
 
 impl ThreadStatFields {
@@ -125,11 +196,13 @@ pub fn parse_thread_stat(text: &str) -> Option<ThreadStatFields> {
     let state_char = tail.first()?.chars().next()?;
     let utime: u64 = tail.get(11)?.parse().ok()?;
     let stime: u64 = tail.get(12)?.parse().ok()?;
+    let nice = tail.get(16).and_then(|value| value.parse::<i16>().ok());
     Some(ThreadStatFields {
         comm,
         state_char,
         utime,
         stime,
+        nice,
     })
 }
 
@@ -185,6 +258,7 @@ fn collect_threads_from_proc_dir_inner<'a>(
     };
 
     let mut threads = Vec::new();
+    let mut wakeup_rates = Vec::new();
     for entry in entries.flatten() {
         let Some(tid) = entry
             .file_name()
@@ -206,12 +280,23 @@ fn collect_threads_from_proc_dir_inner<'a>(
             continue;
         };
         seen_tids.insert(tid);
-        let cpu_percent = match (identity, clock_ticks, rates.as_deref_mut()) {
-            (Some(identity), Some(clock_ticks), Some(rates)) => {
-                rates.observe(identity, tid, cpu_ticks, now_ms, clock_ticks)
-            }
-            _ => None,
+        let (voluntary_context_switches, involuntary_context_switches) =
+            read_context_switches(&task_dir.join(tid.to_string()).join("status"));
+        let sample = match (identity, clock_ticks, rates.as_deref_mut()) {
+            (Some(identity), Some(clock_ticks), Some(rates)) => rates.observe(
+                identity,
+                tid,
+                cpu_ticks,
+                voluntary_context_switches,
+                now_ms,
+                clock_ticks,
+            ),
+            _ => ThreadSampleRates::default(),
         };
+        let cpu_percent = sample.cpu_percent;
+        if let Some(rate) = sample.wakeups_per_second {
+            wakeup_rates.push(rate);
+        }
         let cpu_time_secs = match clock_ticks {
             None => Some(cpu_ticks as f64 / PROC_CLK_TCK as f64),
             Some(Ok(ticks_per_second)) if *ticks_per_second > 0 => {
@@ -230,8 +315,8 @@ fn collect_threads_from_proc_dir_inner<'a>(
             wchan.as_deref(),
             run_queue_wait_ns,
         );
-        let (voluntary_context_switches, involuntary_context_switches) =
-            read_context_switches(&task_dir.join(tid.to_string()).join("status"));
+        let cpu_affinity = read_cpu_affinity(&task_dir.join(tid.to_string()).join("status"));
+        let futex_wait = read_futex_wait(&task_dir.join(tid.to_string()).join("syscall"));
         threads.push(ProcessThreadInfo {
             tid,
             comm: fields.comm,
@@ -243,14 +328,24 @@ fn collect_threads_from_proc_dir_inner<'a>(
             wait_kind,
             voluntary_context_switches,
             involuntary_context_switches,
+            nice: fields.nice,
+            cpu_affinity,
+            futex_wait,
         });
     }
 
-    if let (Some(identity), Some(rates)) = (identity, rates) {
-        rates.retain(identity, &seen_tids);
-    }
+    let churn = match (identity, rates) {
+        (Some(identity), Some(rates)) => {
+            rates.retain(identity, &seen_tids);
+            rates.track_churn(identity, &seen_tids)
+        }
+        _ => None,
+    };
 
     threads.sort_by_key(|thread| thread.tid);
+    let tls = read_static_tls_sizing(proc_dir);
+    let active_timers = read_active_timer_count(proc_dir);
+    let wakeup_frequency = process_wakeup_frequency(&wakeup_rates, active_timers);
 
     ProcessThreads {
         // An empty thread list on a live process is still a healthy read: the
@@ -258,7 +353,46 @@ fn collect_threads_from_proc_dir_inner<'a>(
         // raced and will be repopulated on the next sample).
         state: state_for_status(DeviceStatus::Healthy, now_ms),
         threads,
+        tls,
+        churn,
+        wakeup_frequency,
     }
+}
+
+/// Read the executable's static TLS block sizing from its ELF `PT_TLS`
+/// program header. The `/proc/<pid>/exe` link names the executable (possibly
+/// with a ` (deleted)` suffix); a non-ELF, unreadable, or vanished image
+/// yields `None` rather than a fabricated sizing.
+fn read_static_tls_sizing(proc_dir: &Path) -> Option<ThreadLocalStorageSizing> {
+    let exe = std::fs::read_link(proc_dir.join("exe")).ok()?;
+    let exe_str = exe.to_string_lossy();
+    let path_str = exe_str.strip_suffix(" (deleted)").unwrap_or(&exe_str);
+    read_elf_tls_from_path(Path::new(path_str))
+}
+
+/// Read the executable's `PT_TLS` sizing from the ELF header and program
+/// header table at `path`. Only the header and the bounded program-header
+/// table are read; a non-ELF or short image yields `None`.
+fn read_elf_tls_from_path(path: &Path) -> Option<ThreadLocalStorageSizing> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut header = [0u8; 64];
+    file.read_exact(&mut header).ok()?;
+    if header.get(..4)? != b"\x7fELF" || header[4] != 2 || header[5] != 1 {
+        return None;
+    }
+    let phoff = u64::from_le_bytes(header.get(32..40)?.try_into().ok()?);
+    let entry_size = usize::from(u16::from_le_bytes(header.get(54..56)?.try_into().ok()?));
+    let entry_count = usize::from(u16::from_le_bytes(header.get(56..58)?.try_into().ok()?));
+    if !(56..=1_024).contains(&entry_size) || entry_count == 0 || entry_count > 4_096 {
+        return None;
+    }
+    let table_len = entry_size.checked_mul(entry_count)?;
+    file.seek(SeekFrom::Start(phoff)).ok()?;
+    let mut table = vec![0u8; table_len];
+    file.read_exact(&mut table).ok()?;
+    parse_elf_pt_tls(&header, &table)
 }
 
 /// Read the scheduler run-queue delay (the second field of schedstat). The
@@ -270,6 +404,18 @@ fn read_run_queue_wait_ns(path: &Path) -> Option<u64> {
         .split_whitespace()
         .nth(1)
         .and_then(|value| value.parse::<u64>().ok())
+}
+
+/// Read the active POSIX timer count from `/proc/<pid>/timers`. Each timer
+/// entry begins with an `ID:` line; an empty file is a measured zero and a
+/// missing or unreadable file stays `None` rather than fabricating a count.
+fn read_active_timer_count(proc_dir: &Path) -> Option<u32> {
+    let content = std::fs::read_to_string(proc_dir.join("timers")).ok()?;
+    let count = content
+        .lines()
+        .filter(|line| line.trim_start().starts_with("ID:"))
+        .count();
+    u32::try_from(count).ok()
 }
 
 /// Read the cumulative voluntary/involuntary context-switch counters
@@ -289,6 +435,29 @@ fn read_context_switches(path: &Path) -> (Option<u64>, Option<u64>) {
         }
     }
     (voluntary, involuntary)
+}
+
+/// Read the thread's CPU affinity from its `Cpus_allowed_list` status line.
+/// An absent file, line, or malformed list yields `None`; a missing affinity
+/// is never rendered as an unrestricted core set.
+fn read_cpu_affinity(path: &Path) -> Option<CpuAffinityList> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return None;
+    };
+    text.lines().find_map(|line| {
+        let value = line.strip_prefix("Cpus_allowed_list:")?.trim();
+        CpuAffinityList::parse(value)
+    })
+}
+
+/// Read the thread's blocked futex wait parameters from its procfs `syscall`
+/// file. A running thread, an unreadable or permission-denied file, a
+/// non-futex syscall, or an architecture without a known futex syscall
+/// number yields `None`; absent parameters are never fabricated.
+fn read_futex_wait(path: &Path) -> Option<FutexWaitParameters> {
+    let futex_syscall = FUTEX_SYSCALL?;
+    let text = std::fs::read_to_string(path).ok()?;
+    parse_futex_syscall(&text, futex_syscall)
 }
 
 #[cfg(test)]

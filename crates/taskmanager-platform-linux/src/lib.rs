@@ -141,6 +141,8 @@ pub use engine::storage_health::{
     collect_filesystem_health, collect_filesystem_health_from, parse_btrfs_error_stats,
     parse_mountinfo, parse_xfs_health_output,
 };
+#[cfg(feature = "test-support")]
+pub use engine::storage_pools::{collect_storage_pools, parse_mdstat_pools};
 pub use platform_handle::{LinuxPlatformRuntime, NativePlatformRuntime};
 pub use provider::capability_surface;
 

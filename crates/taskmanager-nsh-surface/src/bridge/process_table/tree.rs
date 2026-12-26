@@ -22,8 +22,8 @@ use taskmanager_shell::{
 };
 
 use super::{ProcessPage, ProcessPick, proc_cells, sparkline};
+use crate::bridge::process_labels::process_row_name;
 use crate::bridge::{LocalBar, MAX_ROWS, ProcRow, Session};
-use crate::text::one_line;
 
 mod motion;
 
@@ -404,6 +404,9 @@ impl Session {
                     Some(aggregate) => aggregate_cells(aggregate, units),
                     None => proc_cells(item?, units, &self.local_time_rules),
                 };
+                let label = item
+                    .filter(|_| !entry.row.is_group())
+                    .and_then(|process| self.process_custom_label(process));
                 Some(ProcRow {
                     index,
                     anchor: entry.identity.map(|identity| {
@@ -414,7 +417,7 @@ impl Session {
                         .identity
                         .is_some_and(|key| self.shell.selected_identities().contains(&key)),
                     pid: item.filter(|_| !entry.row.is_group()).map_or(0, |p| p.pid),
-                    name: one_line(name).into_owned(),
+                    name: process_row_name(name, label.as_ref()),
                     cells,
                     zero,
                     spark: item

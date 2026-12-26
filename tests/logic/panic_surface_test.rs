@@ -111,6 +111,11 @@ const ALLOWED_PANIC_SITES: &[(&str, &str, &str)] = &[
          clamps thresholds to a finite sane range and from_samples drops non-finite input); \
          to_string_pretty cannot fail — same infallible-export category as format.rs",
     ),
+    (
+        "crates/taskmanager-shell/src/fixture/dynamic.rs",
+        "deterministic demo sensor observation",
+        "synthetic fixture constants are validated during construction; this is a build-time fixture failure",
+    ),
 ];
 
 fn repository() -> PathBuf {

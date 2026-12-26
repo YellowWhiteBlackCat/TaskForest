@@ -934,7 +934,7 @@ SYNTHETIC_PORTABILITY_NO_MACOS_JOB = "\n".join(
         "jobs:",
         "  windows:",
         "    steps:",
-        "      - run: cargo check --locked -p taskmanager-tui -j 4",
+        "      - run: cargo check --locked -p taskmanager-nsh-tui -j 4",
     ]
 )
 

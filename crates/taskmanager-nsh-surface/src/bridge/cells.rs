@@ -163,6 +163,22 @@ pub(super) fn selected_detail_text(item: &ProcessItem, units: UnitPreferences) -
     )
 }
 
+/// Which of a device row's two caption lines carries its primary reading.
+///
+/// The reference GPUI row keeps the reading in the family's own place: the
+/// aggregate channels (`cpu`, `memory`) read on their SECOND line (the
+/// brand above, the measurement below), while the concrete devices
+/// (`disk`, `network`) read on their FIRST (the measurement above, the
+/// identity below). The renderer honours that order, so the rail reads like
+/// the reference; the marker only says which line may NOT be truncated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarReadingLine {
+    /// The FIRST caption line carries the reading.
+    First,
+    /// The SECOND caption line carries the reading.
+    Second,
+}
+
 /// One Performance sidebar device row (owner key format shared with
 /// GPUI: `cpu`, `memory`, `disk:<id>`, `network:<id>`, `gpu:<id>`).
 #[derive(Clone, Debug, PartialEq)]
@@ -175,9 +191,24 @@ pub struct SidebarDeviceView {
     /// badge, when the device is not healthy, is appended here — the
     /// same line the GPUI row paints dimmed.
     pub cap2: String,
+    /// The row's PRIMARY READING: the measurement a reader scans the rail
+    /// for (the processor's usage and clock, the memory's share, a disk's
+    /// activity, a link's rates, a GPU's utilization).
+    ///
+    /// The owner bounds it HERE, at the projection, because only the owner
+    /// knows which part of a formatted caption is the measurement and which
+    /// is a trailing qualifier (the processor's per-core temperature
+    /// spread). The renderer paints this string on the reading line so that
+    /// it is never ELLIPSIZED: the measurement comes first, so a rail too
+    /// narrow for the whole line loses its tail, never the number.
+    pub reading: String,
+    /// Which caption line the reading belongs to.
+    pub reading_line: SidebarReadingLine,
     /// Unicode sparkline of the device's recent samples (empty when
     /// the correlated ring has no measured points yet).
     pub spark: String,
+    /// Recent raw samples for graphical mini-waveforms (empty when uncollected).
+    pub samples: Vec<f32>,
     /// Effective visibility after override/category resolution.
     pub visible: bool,
 }

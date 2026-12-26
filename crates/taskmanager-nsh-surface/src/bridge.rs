@@ -24,11 +24,14 @@ mod devices;
 mod event_fixture;
 mod global;
 mod health;
+pub use health::{ContainerRow, ContainerSurface};
 use panels::LocalBar;
 mod hardware_tiles;
 mod hardware_view;
+mod history_bookmarks;
 mod input;
 mod inventory;
+mod leaderboard_evolution;
 use inventory::ListSelection;
 pub use inventory::{
     InventoryAction, InventoryActionItem, InventoryColumn, InventoryControlBlock,
@@ -39,16 +42,19 @@ pub mod overlay;
 mod panels;
 pub(crate) mod perf;
 pub mod performance_replay;
+mod process_labels;
 mod process_menu;
 mod process_sort;
 mod process_table;
 mod projections;
 mod properties;
+pub mod resource_limits;
 mod saved_views;
 mod series;
 mod service_details;
 pub mod settings_axes;
 mod signal_review;
+mod snapshot_diff;
 mod startup;
 mod system;
 mod system_copy;
@@ -63,11 +69,13 @@ pub use alert_events::{
     EventFilter, lifecycle_trace_text,
 };
 pub use alert_rules::{AlertRuleRowView, RuleAdjustment};
-pub use cells::SidebarDeviceView;
+pub use cells::{SidebarDeviceView, SidebarReadingLine};
 pub use chart::chart_cards;
 pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
 pub use columns::{ColumnPickerAction, ColumnToggleView};
 pub use hardware_view::HardwareView;
+pub use history_bookmarks::{HistoryBookmarkRow, PerformanceBookmarkAction};
+pub use leaderboard_evolution::{LeaderboardAction, LeaderboardEvolutionView};
 use overlay::OverlayInfo;
 pub use perf::PerfDetailView;
 pub use perf::UsageEntryView;
@@ -75,6 +83,7 @@ use perf::smart::SmartInspectTarget;
 pub use perf::smart::{
     SmartAction, SmartDetails, SmartEvidence, SmartFact, SmartFactKind, SmartLease, SmartTone,
 };
+pub use process_labels::{ProcessLabelAction, ProcessLabelEditorView};
 pub use process_menu::{
     ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
     ProcessActionMenu, ProcessActionOutcome, ProcessCopy, ProcessCopyStatus,
@@ -99,6 +108,7 @@ pub use service_details::{
     ServiceLogLine, ServiceLogSource, ServiceLogView, ServicesSourceNotice,
 };
 use settings_axes::SettingsInfo;
+pub use snapshot_diff::{SnapshotDiffAction, SnapshotDiffView};
 pub use startup::{BootComparison, BootSegmentView, StartupEvidenceView};
 pub use system::{
     DashboardCard, DashboardView, SYSTEM_SECTIONS, SystemChoice, SystemGroup, SystemIntent,
@@ -106,9 +116,11 @@ pub use system::{
 };
 
 use crate::theme_binding::AppearanceBinding;
+use crate::ui::toast::ToastReceipt;
 use affinity::{AffinityStamp, AffinityView};
 use app_history::HistoryView;
 use performance_replay::{PerformancePresentation, PerformanceReplayView};
+use resource_limits::{ResourceLimitsDrafts, ResourceLimitsStamp, ResourceLimitsView};
 
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -120,6 +132,8 @@ use taskforest_core::core::process::{ProcessBatchAction, ProcessBatchHistory};
 use taskforest_core::core::services::ServiceStatus;
 use taskforest_core::core::startup::BootTimeline;
 use taskforest_core::core::units::UnitPreferences;
+use taskmanager_application::leaderboard_evolution::LeaderboardEvolutionController;
+use taskmanager_application::snapshot_diff::SnapshotDiffController;
 use taskmanager_shell::presentation::gpu_chart_metric::GpuChartMetricProjection;
 use taskmanager_shell::{InfoSortCol, InventoryRowAnchor, SortDir};
 
@@ -318,6 +332,8 @@ pub struct ViewModel {
     pub about: Option<String>,
     /// Durable replay status and rows; unobserved peaks remain missing.
     pub history: Arc<HistoryView>,
+    pub snapshot_diff: Arc<SnapshotDiffView>,
+    pub leaderboard_evolution: Arc<LeaderboardEvolutionView>,
     pub performance_replay: Arc<PerformanceReplayView>,
     /// Settings surface state while the frontend-local Settings bar is
     /// open; `None` when closed.
@@ -340,6 +356,12 @@ pub struct ViewModel {
     /// (`None` closed; GPUI columns-dropdown parity).
     pub column_toggles: Option<Vec<ColumnToggleView>>,
     /// Total table content width in points for the horizontal band.
+    ///
+    /// This is the band's FLOOR: every visible column at its content width,
+    /// with the identity column at its own floor. A host that knows how much
+    /// room its table slot has flexes the identity column into the remainder
+    /// (see [`columns::ColumnBand`]), so the painted band grows with the slot
+    /// while the fixed columns keep their content widths.
     pub table_width: f32,
     /// Dim typed-zero numeric cells (owner `gray_zero_values` pref).
     pub gray_zero_values: bool,
@@ -366,8 +388,13 @@ pub struct ViewModel {
     /// Disk chart currently shows a selected device's activity %
     /// (peak 100) instead of the aggregate MiB/s rate.
     pub disk_peak100: bool,
+    /// The shell's active point-of-action feedback notice, projected once
+    /// so the floating desktop toast does not re-derive its severity.
+    pub feedback_toast: Option<ToastReceipt>,
     /// Containers surface text while its bar is open.
     pub containers: Option<String>,
+    /// The containers surface's typed rows while its bar is open.
+    pub container_surface: Option<ContainerSurface>,
     /// System-health surface text while its bar is open.
     pub health: Option<String>,
     /// Present only while the frozen target is still live.
@@ -408,6 +435,7 @@ pub struct ViewModel {
     pub run_draft: String,
     pub run_error: Option<String>,
     pub affinity: Option<AffinityView>,
+    pub resource_limits: Option<ResourceLimitsView>,
     pub selected_pid: Option<u32>,
     pub selected_summary: Option<String>,
     pub selected_detail: Option<String>,
@@ -504,11 +532,14 @@ pub struct Session {
     demo: bool,
     warmup_started: Instant,
     feedback_tick: Instant,
+    replay_tick: Instant,
     failed: Option<String>,
     list_selection: ListSelection,
     appearance: DesktopAppearance,
     history: HistoryFrontendRuntime,
     history_page: usize,
+    snapshot_diff: SnapshotDiffController,
+    leaderboard_evolution: LeaderboardEvolutionController,
     performance_presentation: PerformancePresentation,
     smart_inspect: Option<SmartInspectTarget>,
     config: Option<ConfigClient>,
@@ -518,6 +549,7 @@ pub struct Session {
     run_draft: String,
     run_error: Option<String>,
     affinity_draft: Option<(AffinityStamp, String)>,
+    resource_limits_drafts: Option<(ResourceLimitsStamp, ResourceLimitsDrafts)>,
     details: PropertiesState,
     process_tree: ProcessTreeState,
     first_run: FirstRunController,
@@ -573,11 +605,14 @@ impl Session {
             demo,
             warmup_started: Instant::now(),
             feedback_tick: Instant::now(),
+            replay_tick: Instant::now(),
             failed,
             list_selection: ListSelection::Position(0),
             appearance: DesktopAppearance::default(),
             history: HistoryFrontendRuntime::default(),
             history_page: 0,
+            snapshot_diff: SnapshotDiffController::default(),
+            leaderboard_evolution: LeaderboardEvolutionController::default(),
             performance_presentation: PerformancePresentation::default(),
             smart_inspect: None,
             config: None,
@@ -587,6 +622,7 @@ impl Session {
             run_draft: String::new(),
             run_error: None,
             affinity_draft: None,
+            resource_limits_drafts: None,
             details: PropertiesState::default(),
             process_tree: ProcessTreeState::default(),
             first_run: FirstRunController::from_observation(None),
@@ -641,10 +677,23 @@ impl Session {
         }
     }
 
+    fn advance_replay_tick(&mut self, now: Instant) {
+        let elapsed = now.saturating_duration_since(self.replay_tick);
+        self.replay_tick = now;
+        if elapsed.is_zero() {
+            return;
+        }
+        let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+        self.advance_replay_playback(elapsed_ms);
+        self.advance_leaderboard_playback(elapsed_ms);
+    }
+
     /// Fold every pending platform batch into the shell. Live mode only;
     /// bounded and non-blocking by construction (`try_drain`).
     pub fn drain(&mut self) {
-        self.advance_process_receipt_tick(Instant::now());
+        let now = Instant::now();
+        self.advance_process_receipt_tick(now);
+        self.advance_replay_tick(now);
         if let Some(result) = self
             .diag_session
             .as_mut()
@@ -700,6 +749,7 @@ impl Session {
         self.drain_alert_notifications();
         self.record_completed_batch();
         self.poll_service_log_follow();
+        self.record_snapshot_history();
     }
 
     fn close_bar(&mut self, bar: LocalBar) {

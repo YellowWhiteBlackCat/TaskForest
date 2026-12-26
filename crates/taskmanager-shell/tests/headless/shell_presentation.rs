@@ -1027,3 +1027,96 @@ fn use_bottleneck_summary_names_the_dominant_stall_resource() {
         "unobserved pressure yields no fabricated attribution"
     );
 }
+
+#[test]
+fn compiler_hardening_summary_renders_flags_and_unknowns() {
+    use taskforest_core::core::process_telemetry::{CompilerHardeningAudit, RelroProtection};
+    use taskmanager_application::i18n::t;
+
+    let full = CompilerHardeningAudit {
+        pie: Some(true),
+        nx_stack: Some(true),
+        relro: Some(RelroProtection::Full),
+        stack_canary: Some(true),
+    };
+    assert_eq!(
+        compiler_hardening_summary(&full),
+        format!(
+            "{} {} · {} {} · {} {} · {} {}",
+            t("proc_insights.pie"),
+            t("common.yes"),
+            t("proc_insights.nx_stack"),
+            t("common.yes"),
+            t("proc_insights.relro"),
+            t("proc_insights.relro_full"),
+            t("proc_insights.stack_canary"),
+            t("common.yes"),
+        )
+    );
+    let partial = CompilerHardeningAudit {
+        pie: Some(false),
+        nx_stack: Some(false),
+        relro: Some(RelroProtection::Partial),
+        stack_canary: None,
+    };
+    assert_eq!(
+        compiler_hardening_summary(&partial),
+        format!(
+            "{} {} · {} {} · {} {} · {} {}",
+            t("proc_insights.pie"),
+            t("common.no"),
+            t("proc_insights.nx_stack"),
+            t("common.no"),
+            t("proc_insights.relro"),
+            t("proc_insights.relro_partial"),
+            t("proc_insights.stack_canary"),
+            t("proc_insights.unknown"),
+        ),
+        "an unproven canary renders unknown rather than absent"
+    );
+}
+
+#[test]
+fn mount_root_summary_renders_typed_root_boundaries_and_divergence() {
+    use taskforest_core::core::process_telemetry::{MountNamespaceRoot, MountRootEntry};
+    use taskmanager_application::i18n::t;
+
+    let diverged = MountNamespaceRoot {
+        state: taskforest_core::core::device_state::DeviceState::healthy(1),
+        root_path: Some("/".into()),
+        namespace_inode: Some(2001),
+        host_namespace_inode: Some(1001),
+        root_mount: Some(MountRootEntry {
+            fs_type: "overlay".into(),
+            source: "overlay".into(),
+            fs_root: "/".into(),
+        }),
+        host_root_mount: Some(MountRootEntry {
+            fs_type: "btrfs".into(),
+            source: "/dev/nvme0n1p6".into(),
+            fs_root: "/@".into(),
+        }),
+    };
+    let summary = mount_root_summary(&diverged);
+    assert!(summary.contains(&format!("{} /", t("proc_insights.mount_root_path"))));
+    assert!(summary.contains("overlay / (overlay)"));
+    assert!(summary.contains("btrfs /@ (/dev/nvme0n1p6)"));
+    assert!(summary.contains(t("proc_insights.mount_diverges")));
+
+    let unknown = MountNamespaceRoot::default();
+    let summary = mount_root_summary(&unknown);
+    assert!(
+        !summary.contains("overlay") && !summary.contains("btrfs"),
+        "absent facts never fabricate a host or container root: {summary}"
+    );
+    for key in [
+        "proc_insights.mount_root_path",
+        "proc_insights.root_mount",
+        "proc_insights.host_root_mount",
+    ] {
+        assert!(
+            summary.contains(&format!("{} —", t(key))),
+            "absent {key} renders the shared missing marker: {summary}"
+        );
+    }
+}

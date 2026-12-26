@@ -11,9 +11,9 @@ use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::{ProcessRowAnchor, ProcessRowId};
 
 use super::cells::proc_cells;
+use super::process_labels::process_row_name;
 use super::projections::sparkline;
 use super::{MAX_ROWS, ProcRow, Session};
-use crate::text::one_line;
 
 mod tree;
 pub(super) use tree::ProcessTreeState;
@@ -92,6 +92,7 @@ impl Session {
                 let item = store.processes_slice().get(*visible.get(index)?)?;
                 let (cells, zero) = proc_cells(item, units, &self.local_time_rules);
                 let focused = selected.is_some() && index == self.shell.selected;
+                let label = self.process_custom_label(item);
                 Some(ProcRow {
                     index,
                     anchor: ProcessRowId::from_process(item)
@@ -99,7 +100,7 @@ impl Session {
                     focused,
                     marked: self.shell.is_process_selected(item),
                     pid: item.pid,
-                    name: one_line(&item.name).into_owned(),
+                    name: process_row_name(&item.name, label.as_ref()),
                     cells,
                     zero,
                     spark: sparkline(&item.cpu_history),

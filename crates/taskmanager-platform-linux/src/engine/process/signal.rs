@@ -7,6 +7,7 @@ use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 
 use taskforest_core::FailureKind;
+use taskmanager_perf_ioctl::set_process_io_priority;
 use tracing::{info, warn};
 
 use super::ProcessManager;
@@ -59,6 +60,17 @@ impl ProcessManager {
         rustix::process::setpriority_process(rustix_pid, nice_val).map_err(|err| {
             warn!("Failed to set nice value for PID {}: {}", pid, err);
             classify_rustix_process_errno(err)
+        })
+    }
+
+    /// Sets the packed Linux I/O scheduling priority via `ioprio_set(2)`.
+    /// The syscall remains inside the audited boundary crate and failures stay
+    /// typed at this process-control seam.
+    #[cfg(target_os = "linux")]
+    pub fn set_process_io_priority(pid: u32, priority: u16) -> Result<(), FailureKind> {
+        set_process_io_priority(pid, priority).map_err(|error| {
+            warn!("Failed to set I/O priority for PID {}: {}", pid, error);
+            classify_io_priority_error(&error)
         })
     }
 
@@ -124,6 +136,12 @@ impl ProcessManager {
     pub fn set_process_nice(_pid: u32, _nice_val: i32) -> Result<(), FailureKind> {
         Err(FailureKind::Unsupported)
     }
+    /// Non-Linux stub: I/O priority adjustment is unsupported.
+    #[cfg(not(target_os = "linux"))]
+    pub fn set_process_io_priority(_pid: u32, _priority: u16) -> Result<(), FailureKind> {
+        Err(FailureKind::Unsupported)
+    }
+
     /// Non-Unix stub: affinity query is unsupported.
     #[cfg(not(unix))]
     pub fn get_process_affinity(_pid: u32) -> Result<Vec<u32>, FailureKind> {
@@ -178,6 +196,17 @@ pub(crate) fn cpus_to_cpuset(cpus: &[u32]) -> Result<rustix::thread::CpuSet, Fai
         set.set(cpu);
     }
     Ok(set)
+}
+
+#[cfg(target_os = "linux")]
+fn classify_io_priority_error(error: &std::io::Error) -> FailureKind {
+    match error.kind() {
+        std::io::ErrorKind::PermissionDenied => FailureKind::PermissionDenied,
+        std::io::ErrorKind::InvalidInput => FailureKind::Rejected,
+        std::io::ErrorKind::NotFound => FailureKind::IdentityChanged,
+        std::io::ErrorKind::Unsupported => FailureKind::Unsupported,
+        _ => FailureKind::ProviderFault,
+    }
 }
 
 fn validated_raw_pid(pid: u32) -> Result<i32, FailureKind> {

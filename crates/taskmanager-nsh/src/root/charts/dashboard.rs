@@ -2,20 +2,23 @@
 //! window and physical units are owned by DashboardCard.
 use nsh_base::theme;
 use nsh_core::MouseEvent;
-use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::TimelineMetric;
 use taskmanager_nsh_surface::bridge::ViewModel;
 use taskmanager_nsh_surface::bridge::chart_cards::Traces;
 use taskmanager_nsh_surface::ui::performance::chart_ink;
+use taskmanager_nsh_surface::ui::primitives::{
+    chrome_metrics_context, resolve_color, scaled_extent,
+};
 
-use super::paint::TracePaint;
+use super::paint::{TracePaint, draw_backdrop};
 
 pub(in crate::root) fn dashboard_plot(
     model: Signal<ViewModel>,
     metric: TimelineMetric,
 ) -> impl IntoElement {
+    let metrics = chrome_metrics_context();
     let bounds = signal((0.0_f32, 0.0_f32));
     let pointer = signal(None::<f32>);
     let hover = computed(move || {
@@ -35,10 +38,49 @@ pub(in crate::root) fn dashboard_plot(
                 })
         })
     });
+    let ink = move || {
+        chart_ink(model.with(|vm| {
+            vm.dashboard
+                .as_ref()
+                .and_then(|view| view.card(metric))
+                .map(|card| card.ink())
+        }))
+    };
     view()
         .relative()
         .w_full()
         .min_w_0()
+        .rounded(move || theme().radius)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().background)
+        .overflow_hidden()
+        .child(
+            canvas(move || {
+                model.with(|vm| {
+                    let Some(view) = &vm.dashboard else {
+                        return Painter::new();
+                    };
+                    let Some(card) = view.card(metric) else {
+                        return Painter::new();
+                    };
+                    let (width, height) = bounds.get();
+                    draw_backdrop(
+                        Traces::single(&card.samples),
+                        [0.0, card.y_ceiling()],
+                        width,
+                        height,
+                        card.samples.len(),
+                        resolve_color(chart_ink(Some(card.ink()))),
+                        0.0,
+                    )
+                })
+            })
+            .absolute()
+            .inset_0()
+            .pointer_events(PointerEvents::None)
+            .text_color(ink),
+        )
         .child(
             canvas(move || {
                 model.with(|vm| {
@@ -70,16 +112,9 @@ pub(in crate::root) fn dashboard_plot(
             })
             .test_id(&format!("nsh-system-plot-{}", metric.id()))
             .w_full()
-            .h(px(96.0))
+            .h(move || scaled_extent(metrics, 140.0))
             .min_w_0()
-            .text_color(move || {
-                chart_ink(model.with(|vm| {
-                    vm.dashboard
-                        .as_ref()
-                        .and_then(|view| view.card(metric))
-                        .map(|card| card.ink())
-                }))
-            })
+            .text_color(ink)
             .on_layout(move |frame: &Bounds<Points>| {
                 bounds.set((frame.size.width.0, frame.size.height.0))
             })

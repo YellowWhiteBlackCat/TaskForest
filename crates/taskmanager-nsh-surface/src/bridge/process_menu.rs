@@ -8,7 +8,7 @@ use std::sync::Arc;
 use taskforest_contract::{CapabilityId, CapabilityStatus};
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::process::{
-    PriorityTier, ProcessBatchAction, ProcessItem, ProcessLiveKey, ProcessSignal,
+    PriorityTier, ProcessBatchAction, ProcessIoPriority, ProcessItem, ProcessLiveKey, ProcessSignal,
 };
 use taskmanager_application::i18n::{control_error_detail, t};
 use taskmanager_shell::ProcessControlAvailability;
@@ -24,6 +24,7 @@ pub enum ProcessAction {
     Batch(ProcessBatchAction),
     Properties,
     Affinity,
+    ResourceLimits,
     Reveal,
     SearchOnline,
     Copy(ProcCopyField),
@@ -36,7 +37,8 @@ impl ProcessAction {
     #[must_use]
     pub const fn i18n_key(self) -> &'static str {
         use ProcessBatchAction::{
-            End, EndProcessTree, Kill, Resume, SetEfficiencyMode, SetPriority, Suspend,
+            End, EndProcessTree, Kill, Resume, SetEfficiencyMode, SetIoPriority, SetPriority,
+            Suspend,
         };
         match self {
             Self::End | Self::Batch(End) => "proc.end_task",
@@ -45,8 +47,23 @@ impl ProcessAction {
             Self::Batch(Suspend) => "proc.suspend",
             Self::Batch(Resume) => "proc.resume",
             Self::Batch(SetPriority(tier)) => priority_tier_tooltip_key(tier),
+            Self::Batch(SetIoPriority(priority)) => match priority.class {
+                taskforest_core::core::process::ProcessIoPriorityClass::RealTime => {
+                    "proc.io_priority_realtime"
+                }
+                taskforest_core::core::process::ProcessIoPriorityClass::BestEffort => {
+                    "proc.io_priority_best_effort"
+                }
+                taskforest_core::core::process::ProcessIoPriorityClass::Idle => {
+                    "proc.io_priority_idle"
+                }
+                taskforest_core::core::process::ProcessIoPriorityClass::None => {
+                    "proc.io_priority_none"
+                }
+            },
             Self::Batch(SetEfficiencyMode(_)) => "proc.efficiency_mode",
             Self::Affinity => "proc.affinity",
+            Self::ResourceLimits => "proc.resource_limits",
             Self::Properties => "dialog.properties",
             Self::Reveal => "proc.open_location",
             Self::SearchOnline => "proc.search_online",
@@ -79,7 +96,9 @@ impl ProcessAction {
                 | ProcessBatchAction::Suspend
                 | ProcessBatchAction::Resume,
             ) => ProcessActionGroup::Control,
-            Self::Batch(_) | Self::Affinity => ProcessActionGroup::Scheduling,
+            Self::Batch(_) | Self::Affinity | Self::ResourceLimits => {
+                ProcessActionGroup::Scheduling
+            }
             Self::Signal(_) => ProcessActionGroup::Signals,
             Self::Properties | Self::Reveal | Self::SearchOnline => ProcessActionGroup::Details,
             Self::Copy(_) => ProcessActionGroup::Copy,
@@ -99,8 +118,16 @@ const ACTIONS: &[ProcessAction] = &[
     ProcessAction::Batch(ProcessBatchAction::SetPriority(PriorityTier::High)),
     ProcessAction::Batch(ProcessBatchAction::SetPriority(PriorityTier::Normal)),
     ProcessAction::Batch(ProcessBatchAction::SetPriority(PriorityTier::Low)),
+    ProcessAction::Batch(ProcessBatchAction::SetIoPriority(
+        ProcessIoPriority::REALTIME,
+    )),
+    ProcessAction::Batch(ProcessBatchAction::SetIoPriority(
+        ProcessIoPriority::BEST_EFFORT,
+    )),
+    ProcessAction::Batch(ProcessBatchAction::SetIoPriority(ProcessIoPriority::IDLE)),
     ProcessAction::Batch(ProcessBatchAction::SetEfficiencyMode(true)),
     ProcessAction::Affinity,
+    ProcessAction::ResourceLimits,
     #[cfg(target_os = "linux")]
     ProcessAction::Signal(ProcessSignal::Hangup),
     #[cfg(target_os = "linux")]
@@ -313,13 +340,17 @@ impl Session {
             | ProcessAction::EndTree
             | ProcessAction::Batch(_)
             | ProcessAction::Affinity
+            | ProcessAction::ResourceLimits
             | ProcessAction::Signal(_)
                 if !capability.allows_request() =>
             {
                 capability
             }
             ProcessAction::End => ProcessActionAvailability::Review,
-            ProcessAction::EndTree | ProcessAction::Affinity | ProcessAction::Signal(_)
+            ProcessAction::EndTree
+            | ProcessAction::Affinity
+            | ProcessAction::ResourceLimits
+            | ProcessAction::Signal(_)
                 if count != 1 =>
             {
                 ProcessActionAvailability::SingleOnly
@@ -339,6 +370,15 @@ impl Session {
                 let read = self.optional_process_capability(&CapabilityId::PROCESS_AFFINITY);
                 if read.allows_request() {
                     self.optional_process_capability(&CapabilityId::PROCESS_AFFINITY_CONTROL)
+                } else {
+                    read
+                }
+            }
+            ProcessAction::ResourceLimits => {
+                let read =
+                    self.optional_process_capability(&CapabilityId::PROCESS_INSIGHTS_RESOURCES);
+                if read.allows_request() {
+                    self.optional_process_capability(&CapabilityId::PROCESS_RESOURCE_CONTROL)
                 } else {
                     read
                 }
@@ -416,6 +456,7 @@ impl Session {
             ProcessAction::Batch(action) => self.request_process_batch(action),
             ProcessAction::Properties => self.open_properties(),
             ProcessAction::Affinity => self.open_affinity(),
+            ProcessAction::ResourceLimits => self.open_resource_limits(),
             ProcessAction::Reveal => self.request_reveal_selected(),
             ProcessAction::SearchOnline => self.request_search_online_selected(),
             #[cfg(target_os = "linux")]

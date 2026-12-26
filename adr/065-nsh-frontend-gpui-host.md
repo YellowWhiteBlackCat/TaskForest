@@ -33,7 +33,7 @@ the GPUI product is removed and GPUI remains the NSH host)
    workspace lints, `#![forbid(unsafe_code)]`, `run_gui` only
    (`snapshot_text`/`capture_window` absent, honestly unsupported).
 2. **GPUI serves NSH.** The host backend is `nsh-platform-gpui` pinned
-   exactly (`=0.9.0`, same-day-release pin precedent of Iced's 0.14.0)
+   exactly (`=0.11.0`, same-day-release pin precedent of Iced's 0.14.0)
    with `default-features = false`: no JS engine, webview, dev server,
    updater, sound, or video feature compiles in — the root is a
    pure-Rust NSH component. The gpui-fast application owns window and

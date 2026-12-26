@@ -198,6 +198,51 @@ fn switching_pages_replaces_rows_and_pointer_ownership_in_both_locales() {
     }
 }
 
+/// Each device row in the terminal leads with its READING: the one number a
+/// reader scans for, whichever caption the owner put it on.
+#[test]
+fn every_device_row_leads_with_its_reading() {
+    let mut session = Session::demo();
+    // The demo opens on Applications; the device rail lives on Performance.
+    session.act(AppAction::SelectPage(AppPage::Performance));
+    let model = session.view_model();
+    // Wide enough that no row is clipped: this test is about the ORDER of a
+    // row's facts, not about how much of it a narrow terminal keeps.
+    let rows = frame_rows(&model, 200, 40);
+    for (index, device) in model.sidebar_devices.iter().enumerate() {
+        if device.reading.is_empty() {
+            continue;
+        }
+        // The rail's own row is the one the frame targets at this device's
+        // index; the detail panel beside it repeats the title but is not a
+        // navigation target.
+        let row = rows
+            .iter()
+            .find(|row| row.target == Some(index))
+            .unwrap_or_else(|| panic!("no terminal row for {}: {rows:?}", device.key));
+        let reading = row.text.find(&device.reading).unwrap_or_else(|| {
+            panic!(
+                "the {} row dropped its reading {:?}: {}",
+                device.key, device.reading, row.text
+            )
+        });
+        // The reading comes before the row's other caption, if that one
+        // fits at all.
+        let other = match device.reading_line {
+            crate::bridge::SidebarReadingLine::First => &device.cap2,
+            crate::bridge::SidebarReadingLine::Second => &device.cap1,
+        };
+        if let Some(other_at) = row.text.find(other.as_str()) {
+            assert!(
+                reading < other_at,
+                "the {} row leads with its caption: {}",
+                device.key,
+                row.text
+            );
+        }
+    }
+}
+
 #[test]
 fn performance_scroll_keeps_the_selected_device_and_system_changes_the_document() {
     let mut session = Session::demo();
@@ -360,4 +405,45 @@ fn confirmation_preserves_each_frozen_preview_line_and_charges_it_to_the_budget(
             .iter()
             .all(|line| line.target.is_none() && !line.document)
     );
+}
+
+#[test]
+fn resource_limits_panel_projects_into_the_cell_body_instead_of_the_page() {
+    let mut session = Session::demo();
+    session.focus_demo_leaf(4201);
+    session.open_resource_limits();
+    let model = session.view_model();
+    assert!(
+        model.resource_limits.is_some(),
+        "the process action opens the shared resource-limits editor"
+    );
+    let rows = frame_rows(&model, 80, 24);
+    assert_bounds(&rows, 80, 24);
+    let text = rows
+        .iter()
+        .map(|row| row.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains(t("proc.resource_limits")));
+    assert!(text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
+    assert!(text.contains(&format!("{}: ", t("proc.resource_cpu_max"))));
+    assert!(text.contains(t("common.close")));
+    assert!(
+        !text.contains(t("proc.pid")),
+        "the page body is not painted beneath the panel"
+    );
+    // The terminal body uses the same Content-mode projection, with no
+    // floating layer and no extra status band (ADR-066).
+    let (content, offset) = super::body_rows_at(&model, 80, 24, 0);
+    assert_eq!(offset, 0);
+    let content_text = content
+        .iter()
+        .map(|row| row.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(content_text.contains(t("proc.resource_limits")));
+    assert!(content_text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
+    assert!(!content_text.contains(t("proc.pid")));
+    session.dismiss_panel();
+    assert!(session.view_model().resource_limits.is_none());
 }

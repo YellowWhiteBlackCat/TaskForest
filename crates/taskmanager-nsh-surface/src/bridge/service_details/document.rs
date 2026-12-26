@@ -324,6 +324,9 @@ impl Session {
             fact("svc.active_state", &service.active_state),
             fact("svc.sub_state", &service.sub_state),
         ];
+        if let Some(scope) = service.scope {
+            facts.insert(1, fact("svc.scope", super::service_scope_label(scope)));
+        }
         facts.extend(
             service_diagnostics_rows(service.diagnostics())
                 .into_iter()

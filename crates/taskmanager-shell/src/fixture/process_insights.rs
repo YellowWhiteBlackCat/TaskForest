@@ -12,13 +12,16 @@ use taskmanager_application::{
 
 use taskforest_core::core::identity::ProviderId;
 use taskforest_core::core::process_telemetry::{
-    ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
-    IsolationKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind, MemoryRegion,
-    NamespaceAuditEntry, NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities,
-    ProcessConnection, ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice,
-    ProcessGpuSnapshot, ProcessIdentity, ProcessIsolation, ProcessMemoryMaps,
-    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot,
-    ProcessThreadInfo, ProcessThreads, ResourceGroupMembership, ThreadState,
+    CompilerHardeningAudit, ConnectionAddressFamily, ConnectionEndpoint, ConnectionState,
+    ConnectionTransport, CpuAffinityList, EpollSubscription, FutexWaitParameters, IsolationKind,
+    KernelEventNotifier, KernelNotifierKind, LimitValue, LinuxNamespaceAudit, LinuxNamespaceKind,
+    MemoryRegion, MemoryRollup, MountNamespaceRoot, MountRootEntry, NamespaceAuditEntry,
+    NamespaceAuditStatus, OpenFileEntry, OpenFileKind, ProcessCapabilities, ProcessConnection,
+    ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice, ProcessGpuSnapshot,
+    ProcessIdentity, ProcessIsolation, ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles,
+    ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads,
+    RelroProtection, ResourceGroupMembership, ThreadLocalStorageSizing, ThreadState,
+    ThreadWaitKind,
 };
 
 use taskforest_core::core::device_state::DeviceState;
@@ -29,6 +32,7 @@ use taskforest_core::core::{
 
 pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
     let now_ms = 42_000;
+    let mib = 1024 * 1024;
     ProcessTelemetrySnapshot {
         identity: ProcessIdentity {
             pid: 4242,
@@ -43,7 +47,7 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     family: ConnectionAddressFamily::Ipv4,
                     local: SocketAddr::from(([127, 0, 0, 1], 51_842)).into(),
                     remote: SocketAddr::from(([10, 20, 0, 8], 443)).into(),
-                    state: ConnectionState::Established,
+                    state: ConnectionState::CloseWait,
                     provider_key: Some(424_242.into()),
                     rtt_ms: Some(12.4),
                     send_queue_bytes: Some(4_096),
@@ -118,8 +122,9 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     now_ms,
                 ),
                 memory_usage_bytes: ResourceObservation::current(384 * 1024 * 1024, now_ms),
-                memory_limit: ResourceObservation::current(
-                    LimitValue::Value(1024 * 1024 * 1024),
+                memory_limit: ResourceObservation::current(LimitValue::Value(1024 * mib), now_ms),
+                memory_high_limit: ResourceObservation::current(
+                    LimitValue::Value(768 * mib),
                     now_ms,
                 ),
                 cpu_time_quota_micros: ResourceObservation::current(
@@ -143,12 +148,13 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
             child_subreaper: Some(false),
             security_profile: Some("docker-default".into()),
             yama_ptrace_scope: Some(1),
+            tracing_gate: None,
             capabilities: Some(ProcessCapabilities::from_masks(
                 DeviceState::healthy(now_ms),
                 Some(0),
-                Some(1 << 10),
-                Some(1 << 10),
-                Some(1 << 10),
+                Some((1 << 10) | (1 << 12) | (1 << 21)),
+                Some((1 << 10) | (1 << 21)),
+                Some((1 << 10) | (1 << 12) | (1 << 21)),
                 Some(0),
             )),
             namespaces: Some(LinuxNamespaceAudit::from_entries(
@@ -171,6 +177,28 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     })
                     .collect(),
             )),
+            mount_root: Some(MountNamespaceRoot {
+                state: DeviceState::healthy(now_ms),
+                root_path: Some("/".into()),
+                namespace_inode: Some(2001),
+                host_namespace_inode: Some(1001),
+                root_mount: Some(MountRootEntry {
+                    fs_type: "overlay".into(),
+                    source: "overlay".into(),
+                    fs_root: "/".into(),
+                }),
+                host_root_mount: Some(MountRootEntry {
+                    fs_type: "btrfs".into(),
+                    source: "/dev/nvme0n1p6".into(),
+                    fs_root: "/@".into(),
+                }),
+            }),
+            hardening: Some(CompilerHardeningAudit {
+                pie: Some(true),
+                nx_stack: Some(true),
+                relro: Some(RelroProtection::Full),
+                stack_canary: Some(true),
+            }),
             root_uid_host: None,
             rootfs_read_only: None,
             sandbox_confinement: None,
@@ -180,13 +208,7 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
             state: DeviceState::healthy(now_ms),
             unreadable_count: 1,
             entries: vec![
-                OpenFileEntry {
-                    fd: 0,
-                    kind: OpenFileKind::File,
-                    target: Some("/dev/null".into()),
-                    deleted: false,
-                    seals: None,
-                },
+                OpenFileEntry::new(0, OpenFileKind::File, Some("/dev/null".into()), false),
                 OpenFileEntry {
                     fd: 3,
                     kind: OpenFileKind::Socket,
@@ -215,7 +237,98 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     deleted: true,
                     seals: Some(0x7),
                 },
+                OpenFileEntry {
+                    fd: 12,
+                    kind: OpenFileKind::Device,
+                    target: Some("/dev/dri/card0".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 13,
+                    kind: OpenFileKind::Device,
+                    target: Some("/dev/dri/renderD128".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 14,
+                    kind: OpenFileKind::Device,
+                    target: Some("/dev/kvm".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 15,
+                    kind: OpenFileKind::Eventfd,
+                    target: Some("anon_inode:[eventfd]".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 16,
+                    kind: OpenFileKind::Signalfd,
+                    target: Some("anon_inode:[signalfd]".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 17,
+                    kind: OpenFileKind::Timerfd,
+                    target: Some("anon_inode:[timerfd]".into()),
+                    deleted: false,
+                    seals: None,
+                },
+                OpenFileEntry {
+                    fd: 18,
+                    kind: OpenFileKind::Epoll,
+                    target: Some("anon_inode:[eventpoll]".into()),
+                    deleted: false,
+                    seals: None,
+                },
             ],
+            notifiers: vec![
+                KernelEventNotifier {
+                    fd: 15,
+                    kind: KernelNotifierKind::Eventfd,
+                    eventfd_count: Some(7),
+                    eventfd_semaphore: Some(false),
+                    signal_mask: None,
+                    timer_clock_id: None,
+                },
+                KernelEventNotifier {
+                    fd: 16,
+                    kind: KernelNotifierKind::Signalfd,
+                    eventfd_count: None,
+                    eventfd_semaphore: None,
+                    signal_mask: Some(0x0000_0000_0000_0001),
+                    timer_clock_id: None,
+                },
+                KernelEventNotifier {
+                    fd: 17,
+                    kind: KernelNotifierKind::Timerfd,
+                    eventfd_count: None,
+                    eventfd_semaphore: None,
+                    signal_mask: None,
+                    timer_clock_id: Some(1),
+                },
+            ],
+            epoll_subscriptions: vec![
+                EpollSubscription {
+                    epoll_fd: 18,
+                    watched_fd: 3,
+                    events: 0x005,
+                    data: Some(4242),
+                },
+                EpollSubscription {
+                    epoll_fd: 18,
+                    watched_fd: 7,
+                    events: 0x004,
+                    data: None,
+                },
+            ],
+            pipe_peer_links: Vec::new(),
+            uds_peer_links: Vec::new(),
         },
         environment: ProcessEnvironment {
             state: DeviceState::healthy(now_ms),
@@ -266,7 +379,7 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     end: 0x7f00_0020_0000,
                     readable: true,
                     writable: true,
-                    executable: false,
+                    executable: true,
                     shared: true,
                     file_offset: 0,
                     inode: 777,
@@ -274,6 +387,20 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                 },
             ],
             truncated_count: 0,
+            rollup: Some(MemoryRollup {
+                rss_bytes: Some(128 * 1024 * 1024),
+                pss_bytes: Some(64 * 1024 * 1024),
+                shared_clean_bytes: Some(8 * 1024 * 1024),
+                shared_dirty_bytes: Some(8 * 1024 * 1024),
+                private_clean_bytes: Some(24 * 1024 * 1024),
+                private_dirty_bytes: Some(24 * 1024 * 1024),
+                referenced_bytes: Some(100 * 1024 * 1024),
+                anonymous_bytes: Some(40 * 1024 * 1024),
+                anon_huge_pages_bytes: Some(12 * 1024 * 1024),
+                swap_bytes: Some(2 * 1024 * 1024),
+                locked_bytes: Some(0),
+            }),
+            string_probe: None,
         },
         threads: ProcessThreads {
             state: DeviceState::healthy(now_ms),
@@ -289,6 +416,11 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wait_kind: None,
                     voluntary_context_switches: Some(1_234),
                     involuntary_context_switches: Some(56),
+                    nice: Some(0),
+                    cpu_affinity: Some(CpuAffinityList {
+                        cores: vec![0, 1, 2, 3, 4, 5, 6, 7],
+                    }),
+                    futex_wait: None,
                 },
                 ProcessThreadInfo {
                     tid: 4243,
@@ -301,8 +433,39 @@ pub fn process_insights_snapshot() -> ProcessTelemetrySnapshot {
                     wait_kind: None,
                     voluntary_context_switches: Some(77),
                     involuntary_context_switches: None,
+                    nice: Some(-5),
+                    cpu_affinity: Some(CpuAffinityList {
+                        cores: vec![0, 2, 4, 5],
+                    }),
+                    futex_wait: None,
+                },
+                ProcessThreadInfo {
+                    tid: 4244,
+                    comm: "pool-idle".into(),
+                    state: ThreadState::Sleep,
+                    cpu_time_secs: Some(3.2),
+                    cpu_percent: Some(0.0),
+                    wchan: None,
+                    run_queue_wait_ns: None,
+                    wait_kind: Some(ThreadWaitKind::KernelLock),
+                    voluntary_context_switches: Some(12),
+                    involuntary_context_switches: Some(0),
+                    nice: Some(10),
+                    cpu_affinity: None,
+                    futex_wait: Some(FutexWaitParameters {
+                        uaddr: 0x7f5c0a32e400,
+                        op: 0x189,
+                        value: 2,
+                    }),
                 },
             ],
+            tls: Some(ThreadLocalStorageSizing {
+                static_block_bytes: Some(96),
+                initialized_bytes: Some(64),
+                align_bytes: Some(16),
+            }),
+            churn: super::insight_seeds::thread_churn_seed(),
+            wakeup_frequency: super::insight_seeds::wakeup_frequency_seed(),
         },
     }
 }

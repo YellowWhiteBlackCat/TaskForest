@@ -513,6 +513,12 @@ pub struct CpuInterruptSnapshot {
     pub per_logical_cpu: Vec<u64>,
 }
 
+mod softirq;
+pub use softirq::{
+    CpuSoftirqSnapshot, SOFTIRQ_CONCENTRATION_THRESHOLD_PCT, SoftirqSaturation, SoftirqVector,
+    diagnose_softirq_saturation,
+};
+
 /// Global CPU Metrics & Cache Info
 #[derive(Debug, Clone, Default)]
 pub struct CpuMetrics {
@@ -559,6 +565,8 @@ pub struct CpuMetrics {
     pub idle_states: Vec<CpuIdleState>,
     /// Cumulative interrupt distribution by logical CPU, when exposed.
     pub interrupts: Option<CpuInterruptSnapshot>,
+    /// Cumulative software-interrupt counters per vector kind, when exposed.
+    pub softirqs: Option<CpuSoftirqSnapshot>,
 }
 
 /// Compatibility-only outer CPU shape. Live values are always projected from
@@ -609,6 +617,8 @@ struct CpuMetricsWire {
     idle_states: Vec<CpuIdleState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     interrupts: Option<CpuInterruptSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    softirqs: Option<CpuSoftirqSnapshot>,
 }
 
 impl Serialize for CpuMetrics {
@@ -645,6 +655,7 @@ impl Serialize for CpuMetrics {
             packages: self.packages.clone(),
             idle_states: self.idle_states.clone(),
             interrupts: self.interrupts.clone(),
+            softirqs: self.softirqs.clone(),
         }
         .serialize(serializer)
     }
@@ -732,6 +743,7 @@ impl<'de> Deserialize<'de> for CpuMetrics {
             packages: wire.packages,
             idle_states: wire.idle_states,
             interrupts: wire.interrupts,
+            softirqs: wire.softirqs,
         })
     }
 }
@@ -883,6 +895,12 @@ impl CpuMetrics {
     #[must_use]
     pub const fn interrupts(&self) -> Option<&CpuInterruptSnapshot> {
         self.interrupts.as_ref()
+    }
+
+    /// Read-only access to cumulative per-vector softirq counters.
+    #[must_use]
+    pub const fn softirqs(&self) -> Option<&CpuSoftirqSnapshot> {
+        self.softirqs.as_ref()
     }
 
     /// Replace canonical live truth in one operation.

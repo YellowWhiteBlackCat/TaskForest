@@ -116,6 +116,9 @@ pub fn reduce(state: &mut AppState, action: AppAction) -> Reduction {
         // its own page or overlay); the reducer only acknowledges the action,
         // mirroring `CopySelectedRow`.
         AppAction::OpenAlerts => Reduction::default(),
+        // Containers and System Health are likewise frontend-owned surfaces.
+        AppAction::OpenContainers => Reduction::default(),
+        AppAction::OpenHealth => Reduction::default(),
     }
 }
 

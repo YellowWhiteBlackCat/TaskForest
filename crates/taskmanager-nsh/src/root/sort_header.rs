@@ -6,20 +6,25 @@ use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_nsh_surface::bridge::columns::{COLUMN_GAP, SELECTION_WIDTH};
 use taskmanager_nsh_surface::bridge::{ColView, borrow_session};
+use taskmanager_nsh_surface::ui::primitives::{chrome_metrics_context, read_metrics};
 use taskmanager_shell::saved_views::sort_from_token;
 
 use super::table::Table;
 
 pub(super) fn header_row(table: Table) -> impl IntoElement {
     let frame = table.ui.frame;
+    let metrics = chrome_metrics_context();
     view()
         .test_id("nsh-process-header")
         .flex_row()
         .items_center()
         .flex_none()
-        .h(move || px(frame.get().row))
+        .h(move || px(frame.get().table_row))
+        .text_size(move || read_metrics(metrics).table_header_font)
         .gap(px(COLUMN_GAP))
         .bg(move || theme().secondary)
+        .border_b_1()
+        .border_color(move || theme().border)
         .child(view().flex_none().w(px(SELECTION_WIDTH)))
         .child(each(
             table.columns,
@@ -49,6 +54,7 @@ pub(super) fn header_row(table: Table) -> impl IntoElement {
                             })
                             .child(
                                 text(move || column.with(|col| col.heading.clone()))
+                                    .text_size(move || read_metrics(metrics).table_header_font)
                                     .truncate()
                                     .text_color(move || {
                                         if column.with(|col| col.sorted) {

@@ -139,6 +139,7 @@ pub fn parse_systemctl_show_inventory(
         match key {
             "Id" if valid_systemd_unit_name(value) => current = value.to_owned(),
             "UnitFileState" => diagnostics.unit_file_state = nonempty(value),
+            "DropInPaths" => diagnostics.drop_in_paths = path_list(value),
             "Result" => diagnostics.result = nonempty(value),
             "ExecMainCode" => diagnostics.exec_main_code = nonempty(value),
             "ExecMainStatus" => diagnostics.exec_main_status = value.parse().ok(),
@@ -217,6 +218,14 @@ fn parse_systemd_bytes(value: &str) -> Option<u64> {
         return None;
     }
     value.parse::<u64>().ok()
+}
+
+fn path_list(value: &str) -> Vec<String> {
+    value
+        .split_whitespace()
+        .filter(|path| path.starts_with('/') && path.len() > 1)
+        .map(ToOwned::to_owned)
+        .collect()
 }
 
 fn unit_list(value: &str) -> Vec<String> {

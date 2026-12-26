@@ -7,7 +7,7 @@ use zhuge_ui_core::row_page::page_count;
 use super::cells::{clip, one_line, padded, wrap};
 use super::{Frame, FrameRow, viewport};
 use crate::bridge::chart_cards::{ChartId, ChartRow, Lane, PerformanceCharts};
-use crate::bridge::{SystemPlan, SystemRow, SystemTone, ViewModel};
+use crate::bridge::{SidebarReadingLine, SystemPlan, SystemRow, SystemTone, ViewModel};
 use crate::ui::performance::directory_usage::directory_usage_rows;
 use crate::ui::performance::gpu_composition::cell_gpu_vram_rows;
 use crate::ui::performance::memory_composition::cell_memory_composition_rows;
@@ -89,7 +89,10 @@ impl Frame {
             let device = &devices[index];
             let title = padded(&device.title, title_width, false);
             let marker = if active == Some(index) { '▸' } else { ' ' };
-            let (first, second) = if matches!(device.key.as_str(), "cpu" | "memory") {
+            // The owner marks which caption carries the reading, so the
+            // terminal puts the measurement FIRST — the same fact the
+            // desktop rail paints on the reading line.
+            let (first, second) = if device.reading_line == SidebarReadingLine::Second {
                 (&device.cap2, &device.cap1)
             } else {
                 (&device.cap1, &device.cap2)
@@ -112,13 +115,30 @@ impl Frame {
         }
         let mut facts = String::new();
         use std::fmt::Write;
+        // A continuation is a detail line of the fact above it. The terminal
+        // has no second value column, so it spends NO extra row: the detail
+        // joins its fact's line, and the cell document keeps the row count
+        // it had before the desktop split the fact.
+        let mut line = String::new();
         for stat in &detail.stats {
-            let _ = writeln!(
-                facts,
-                "{}: {}",
-                stat.label(),
-                stat.value().unwrap_or(MISSING_VALUE)
-            );
+            if stat.is_continuation() {
+                if !line.is_empty() {
+                    line.push_str(" · ");
+                }
+                line.push_str(stat.value().unwrap_or(MISSING_VALUE));
+            } else {
+                if !line.is_empty() {
+                    let _ = writeln!(facts, "{line}");
+                }
+                line = format!(
+                    "{}: {}",
+                    stat.label(),
+                    stat.value().unwrap_or(MISSING_VALUE)
+                );
+            }
+        }
+        if !line.is_empty() {
+            let _ = writeln!(facts, "{line}");
         }
         for line in model
             .disk_partition_lines

@@ -7,20 +7,22 @@ use nsh_core::prelude::*;
 use taskmanager_application::AppAction;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    EventCenterIntent, GlobalAction, Session, ViewModel, borrow_session,
+    EventCenterIntent, GlobalAction, PageKind, Session, SystemPlan, ViewModel, borrow_session,
 };
 use taskmanager_nsh_surface::ui::{
     ChromeMetrics,
+    app_history::{HistoryLayout, app_history_band},
     global::{CopyOutcome, Documents, GlobalLayout, documents},
-    navigation::{NavigationLayout, active_page, icon_control, navigation},
+    navigation::{NavigationLayout, active_page, icon_control, navigation_with_entries},
     review::{ReviewLayout, confirmation},
     search::{SearchField, SearchLayout, search},
-    status::{HeadingLayout, heading, notice, status},
+    status::{HeadingLayout, band_notice, heading, page_status, status},
+    system::system_navigation_band,
 };
-use taskmanager_theme::tokens::{SPACE_6, SPACE_8};
+use taskmanager_theme::tokens::SPACE_6;
 use taskmanager_ui_contract::IconId;
-use taskmanager_ui_contract::navigation::NavOrientation;
-use taskmanager_ui_contract::presentation::vocabulary::BOTTOM_SAFETY_BAND;
+use taskmanager_ui_contract::navigation::{NavOrientation, SurfaceEntry};
+use taskmanager_ui_contract::presentation::vocabulary::{BOTTOM_SAFETY_BAND, LayoutProfile};
 
 use super::ShellUi;
 
@@ -84,6 +86,18 @@ impl ShellUi {
         )
     }
 
+    pub(super) fn navigation_only(&self) -> View {
+        let orientation = self.nav_orientation;
+        let nav = self.clone();
+        view()
+            .test_id("nsh-navigation")
+            .flex_shrink_0()
+            .child(dynamic(move || {
+                let active = orientation.get();
+                untracked(|| nav.navigation(active))
+            }))
+    }
+
     pub(super) fn workspace(&self) -> impl IntoElement + use<> {
         let frame = self.frame;
         let page = self.page;
@@ -114,8 +128,9 @@ impl ShellUi {
                     .min_w_0()
                     .min_h_0()
                     .flex_1()
-                    .p(move || px(frame.get().layout.page_padding))
-                    .pb(move || px(frame.get().layout.page_padding + BOTTOM_SAFETY_BAND))
+                    .px(move || px(frame.get().layout.page_padding))
+                    .pt(px(2.0))
+                    .pb(move || px(frame.get().layout.page_padding.min(8.0) + BOTTOM_SAFETY_BAND))
                     .child(self.header())
                     .child(
                         view()
@@ -123,7 +138,8 @@ impl ShellUi {
                             .flex_1()
                             .min_h_0()
                             .min_w_0()
-                            .my(px(SPACE_8.0))
+                            .mt(px(4.0))
+                            .mb(px(2.0))
                             .child(
                                 when(move || tools.get(), move || more.tools_menu()).otherwise(
                                     move || {
@@ -138,7 +154,11 @@ impl ShellUi {
                                 ),
                             ),
                     )
-                    .child(status(layout, computed(move || model.with(notice)))),
+                    .child(status(
+                        layout,
+                        computed(move || model.with(band_notice)),
+                        computed(move || model.with(page_status)),
+                    )),
             )
     }
 
@@ -156,6 +176,7 @@ impl ShellUi {
             ..metrics.get()
         });
         let page = self.page;
+        let model = self.model;
         let tools = self.tools;
         let nav_orientation = self.nav_orientation;
         let active = computed(move || {
@@ -165,16 +186,36 @@ impl ShellUi {
                 active_page(page.get())
             }
         });
+        let active_entry = computed(move || {
+            if tools.get() {
+                return None;
+            }
+            model.with(|vm| {
+                if vm.containers.is_some() {
+                    Some(SurfaceEntry::Containers)
+                } else if vm.health.is_some() {
+                    Some(SurfaceEntry::Health)
+                } else {
+                    None
+                }
+            })
+        });
         let nav = self.clone();
         let alerts = self.clone();
         let settings = self.clone();
-        navigation(
+        let entry = self.clone();
+        navigation_with_entries(
             NavigationLayout::Points {
                 metrics,
                 orientation,
             },
             active,
             move |route| nav.select_page(AppAction::SelectPage(route)),
+            active_entry,
+            move |surface| match surface {
+                SurfaceEntry::Containers => entry.open_panel(Session::open_containers),
+                SurfaceEntry::Health => entry.open_panel(Session::open_health),
+            },
             [
                 icon_control(
                     icon_only,
@@ -211,30 +252,119 @@ impl ShellUi {
 
     fn header(&self) -> impl IntoElement + use<> {
         let metrics = self.chrome_metrics();
+        let icon_only = computed(move || {
+            let base = metrics.get();
+            ChromeMetrics {
+                labeled: false,
+                control: px((28.0 * base.scale).round()),
+                icon: px((15.0 * base.scale).round()),
+                ..base
+            }
+        });
         let page = self.page;
         let tools = self.tools;
         let refresh = self.clone();
         let capture = self.clone();
         let run = self.clone();
         let editor = self.clone();
+        let summary = self.clone();
         let menu = self.clone();
+        // A page that owns its own navigation band mounts it here, on the
+        // title's line. The band is a function of the current page, so a
+        // route change replaces it and never stacks a second row.
+        let band_page = page;
+        let band_model = self.model;
+        let band_controls = self.clone();
+        let band_dispatch = band_controls.clone();
         view()
             .test_id("nsh-header")
             .flex_row()
             .min_w_0()
             .items_center()
             .flex_shrink_0()
-            .gap(px(SPACE_8.0))
+            .gap(px(SPACE_6.0))
             .child(heading(HeadingLayout::Points(metrics), page, move || {
                 tools.get()
             }))
-            .child(view().min_w_0().flex_1().child(when(
-                move || !tools.get(),
-                move || editor.search_input(metrics),
-            )))
+            .child(view().min_w_0().flex_1().child(when(move || !tools.get(), {
+                let summary = summary.clone();
+                let editor = editor.clone();
+                let band_dispatch = band_dispatch.clone();
+                let band_frame = self.frame;
+                move || {
+                    // A page that owns its own navigation band puts it on
+                    // the title's line: the page, its facts and its
+                    // controls all share ONE line, so the content starts
+                    // one row higher on every window size.
+                    when(move || band_page.get() == PageKind::System, {
+                        let band_dispatch = band_dispatch.clone();
+                        let band_model = band_model;
+                        move || {
+                            let band_dispatch = band_dispatch.clone();
+                            system_navigation_band(
+                                computed(move || band_model.with(SystemPlan::build)),
+                                move |intent| {
+                                    band_dispatch.dispatch(|session| session.system_intent(intent));
+                                },
+                            )
+                            .into_element()
+                        }
+                    })
+                    .otherwise({
+                        let band_dispatch = band_dispatch.clone();
+                        let band_frame = band_frame;
+                        let summary = summary.clone();
+                        let editor = editor.clone();
+                        move || {
+                            when(move || band_page.get() == PageKind::AppHistory, {
+                                let band_dispatch = band_dispatch.clone();
+                                let band_model = band_model;
+                                let band_frame = band_frame;
+                                move || {
+                                    let band_dispatch = band_dispatch.clone();
+                                    app_history_band(
+                                        computed(move || band_model.with(|vm| vm.history.clone())),
+                                        HistoryLayout {
+                                            compact: computed(move || {
+                                                band_frame.get().layout.profile
+                                                    == LayoutProfile::UltraCompact
+                                            }),
+                                            cell_height: None,
+                                            band_on_title_line: true,
+                                        },
+                                        move |action| {
+                                            band_dispatch.dispatch(|session| {
+                                                session.history_action(action);
+                                            });
+                                        },
+                                    )
+                                    .into_element()
+                                }
+                            })
+                            .otherwise({
+                                let summary = summary.clone();
+                                let editor = editor.clone();
+                                move || {
+                                    // Performance has no search field, so its summary band
+                                    // shares this row with the title: one line carries the
+                                    // page, its facts and its controls.
+                                    when(move || page.get() == PageKind::Performance, {
+                                        let summary = summary.clone();
+                                        move || summary.performance_summary()
+                                    })
+                                    .otherwise({
+                                        let editor = editor.clone();
+                                        move || editor.search_input(metrics)
+                                    })
+                                }
+                            })
+                        }
+                    })
+                }
+            })))
             .child(
                 icon_control(
-                    metrics,
+                    icon_only,
                     "common.refresh",
                     t("common.refresh"),
                     IconId::Refresh,
@@ -245,7 +375,7 @@ impl ShellUi {
             )
             .child(
                 icon_control(
-                    metrics,
+                    icon_only,
                     "header.window-capture",
                     t("window_capture.capture"),
                     IconId::Display,
@@ -260,7 +390,7 @@ impl ShellUi {
             )
             .child(
                 icon_control(
-                    metrics,
+                    icon_only,
                     "common.run",
                     t("help.run_task"),
                     IconId::Terminal,
@@ -271,7 +401,7 @@ impl ShellUi {
             )
             .child(
                 icon_control(
-                    metrics,
+                    icon_only,
                     "common.actions",
                     t("common.actions"),
                     IconId::More,

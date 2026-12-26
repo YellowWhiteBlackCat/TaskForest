@@ -55,6 +55,7 @@ fn observe_with_fd_opt(
                 write_bytes: Ok(0),
                 cancelled_write_bytes: Ok(0),
             }),
+            io_priority: Ok(16_390),
             oom_score: None,
         },
         ProcessObservationContext::<ProcessItem> {
@@ -188,6 +189,7 @@ fn exact_start_token_change_blocks_all_stale_inheritance() {
             fds: Some(Err(FailureKind::PermissionDenied)),
             memory: Err(FailureKind::PermissionDenied),
             io: Err(FailureKind::PermissionDenied),
+            io_priority: Ok(16_390),
             oom_score: None,
         },
         ProcessObservationContext {
@@ -224,6 +226,7 @@ fn identity_race_invalidates_other_successful_proc_fields() {
                 write_bytes: Ok(20),
                 cancelled_write_bytes: Ok(0),
             }),
+            io_priority: Ok(16_390),
             oom_score: None,
         },
         ProcessObservationContext::<ProcessItem> {

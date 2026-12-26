@@ -47,6 +47,9 @@ pub struct ProcessScalarObservations {
     pub cpu_time_secs: ScalarObservation<u64>,
     pub fds: ScalarObservation<u32>,
     pub nice: ScalarObservation<i32>,
+    /// Linux packed I/O scheduling priority from `ioprio_get(2)`.
+    #[serde(default)]
+    pub io_priority: ScalarObservation<u16>,
 }
 
 impl ProcessScalarObservations {
@@ -75,6 +78,7 @@ impl ProcessScalarObservations {
             cpu_time_secs: self.cpu_time_secs.transition_failure(failure),
             fds: self.fds.transition_failure(failure),
             nice: self.nice.transition_failure(failure),
+            io_priority: self.io_priority.transition_failure(failure),
         }
     }
 
@@ -121,6 +125,7 @@ impl ProcessScalarObservations {
             cpu_time_secs: self.cpu_time_secs.retain_previous(previous.cpu_time_secs),
             fds: self.fds.retain_previous(previous.fds),
             nice: self.nice.retain_previous(previous.nice),
+            io_priority: self.io_priority.retain_previous(previous.io_priority),
         }
     }
 }
@@ -306,6 +311,14 @@ impl ProcessItem {
     #[must_use]
     pub const fn current_nice(&self) -> Option<i32> {
         self.scalar_observations.nice.current_value().copied()
+    }
+
+    #[must_use]
+    pub const fn current_io_priority(&self) -> Option<u16> {
+        self.scalar_observations
+            .io_priority
+            .current_value()
+            .copied()
     }
 }
 

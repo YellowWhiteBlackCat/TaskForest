@@ -71,6 +71,7 @@ pub(super) fn apply_insight_projections(
     fold: &mut FoldState,
 ) {
     for projection in projections {
+        store.observe_projection_insights(&projection);
         store.process_insights = Some(projection);
         fold.output.changes.process_insights = true;
         fold.mark_updated();

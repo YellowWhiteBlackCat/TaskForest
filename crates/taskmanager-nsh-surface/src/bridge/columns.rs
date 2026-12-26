@@ -21,7 +21,10 @@ use taskmanager_shell::saved_views::{
 };
 use taskmanager_shell::{SortCol, SortDir};
 use taskmanager_ui_contract::columns::width_from_drag;
-use taskmanager_ui_contract::{ColumnResizePolicy, PROCESS_COLUMNS};
+use taskmanager_ui_contract::{
+    ColumnResizePolicy, PROCESS_COLUMN_GAP, PROCESS_COLUMNS, PROCESS_CPU_TOKEN, PROCESS_NAME_TOKEN,
+    PROCESS_SELECTION_WIDTH, PROCESS_TREND_WIDTH, ProcessTableLayout,
+};
 
 use super::LocalBar;
 use super::{ColView, Session};
@@ -32,16 +35,22 @@ use order::{neighbor, ordered_columns, swap_neighbor};
 
 /// The resizable Applications columns keep stable persisted tokens for
 /// the drag handle call sites; every non-Name spec token is resizable.
-pub const CPU_TOKEN: &str = "CPU";
-pub const NAME_TOKEN: &str = "Name";
+///
+/// The tokens are the shared contract's: the ui-contract owns WHICH columns
+/// exist and what each one needs, so this module never spells a second
+/// column vocabulary.
+pub const CPU_TOKEN: &str = PROCESS_CPU_TOKEN;
+pub const NAME_TOKEN: &str = PROCESS_NAME_TOKEN;
 
 /// Header and data rows share one band, including every gap and the
 /// optional trend. The sort summary lives outside the scrolling band.
-pub const SELECTION_WIDTH: f32 = 18.0;
-pub const TREND_WIDTH: f32 = 56.0;
-pub const COLUMN_GAP: f32 = 8.0;
+pub const SELECTION_WIDTH: f32 = PROCESS_SELECTION_WIDTH;
+pub const TREND_WIDTH: f32 = PROCESS_TREND_WIDTH;
+pub const COLUMN_GAP: f32 = PROCESS_COLUMN_GAP;
 
 impl ColView {
+    /// The width this column occupies in the band, including the CPU
+    /// column's inline trend span and its gap.
     #[must_use]
     pub fn slot_width(&self) -> f32 {
         if self.token == CPU_TOKEN {
@@ -50,6 +59,16 @@ impl ColView {
             self.width
         }
     }
+}
+
+/// The width the host's table slot gives up before the band may spend it: the
+/// table card's own hairline border.
+///
+/// The page padding is NOT part of this inset: the host's measured slot is
+/// already the page slot (the page's own padding is outside it), so only the
+/// table's border eats into the band.
+pub fn table_band_inset() -> f32 {
+    2.0
 }
 
 /// One in-flight pointer drag over a column handle.
@@ -169,9 +188,10 @@ fn label_key(token: &str) -> &'static str {
 }
 
 /// The hidden sort columns for one configuration snapshot, decoded
-/// through the shell's token boundary with GPUI's load gate: the set
-/// applies only when explicitly configured or non-empty; an invalid
-/// set (Name listed, duplicate, unknown token) drops wholesale.
+/// through the shell's token boundary with GPUI's load gate: an explicit
+/// persisted set applies verbatim; an invalid set (Name listed, duplicate,
+/// unknown token) drops wholesale to no hidden columns; and no recorded
+/// preference at all shows the full sixteen-column inventory.
 fn hidden_columns(config: &Config) -> HashSet<SortCol> {
     match hidden_from_tokens(&config.process_hidden_columns) {
         Some(hidden) if config.process_hidden_columns_configured || !hidden.is_empty() => hidden,
@@ -206,6 +226,12 @@ pub(super) fn sort_text((column, direction): (SortCol, SortDir)) -> String {
 
 /// Visible columns in the persisted band order with resolved widths:
 /// drag preview > persisted override > contract default.
+///
+/// The identity column is reported at its content floor: it is the FLEXIBLE
+/// one, and only the host knows how much room its table band has. The
+/// fixed width of the band is published next to it
+/// ([`ColumnBand::fixed_width`]), so the host's layout owner can flex the
+/// identity column into the measured band without re-deriving the arithmetic.
 #[must_use]
 pub(crate) fn visible_columns(
     config: &Config,
@@ -242,19 +268,87 @@ pub(crate) fn visible_columns(
         .collect()
 }
 
-/// Total content width of the table band: marker cell, inter-column
-/// gaps and (only when CPU is visible) the trend span.
+/// The measured width facts one table band is folded from.
+///
+/// The band is elastic in exactly one place: the identity column. Every
+/// other column keeps the width its content needs, so the host only has to
+/// measure ONE number — the room its table slot has — and hand it to the
+/// shared layout owner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColumnBand {
+    /// The width the visible non-identity columns need, including the row
+    /// marker cell, the gaps and the CPU column's trend span.
+    pub fixed_width: f32,
+    /// The width the identity column takes when the band has no room left.
+    pub name_floor: f32,
+    /// The widest the identity column may become on a very wide band.
+    pub name_ceiling: f32,
+}
+
+impl ColumnBand {
+    /// The band facts of one visible column set.
+    ///
+    /// `fixed_width` is everything the band paints EXCEPT the identity
+    /// column's own width: the marker cell, one gap before every column
+    /// (the identity column's included), each column's content width and
+    /// the CPU column's trend span. Adding [`Self::name_width`] therefore
+    /// reproduces the row's real width exactly. The arithmetic itself is
+    /// the ui-contract's, never a second copy here.
+    #[must_use]
+    pub fn of(columns: &[ColView]) -> Self {
+        let layout = ProcessTableLayout::graphical();
+        Self {
+            fixed_width: layout
+                .fixed_width(columns.iter().map(|column| (column.token, column.width))),
+            name_floor: layout.name_floor,
+            name_ceiling: layout.name_ceiling,
+        }
+    }
+
+    /// The width the identity column takes in a band of `available` px.
+    #[must_use]
+    pub fn name_width(&self, available: f32) -> f32 {
+        ProcessTableLayout::graphical().name_width(available, self.fixed_width)
+    }
+
+    /// The total painted width of a band of `available` px.
+    #[must_use]
+    pub fn band_width(&self, available: f32) -> f32 {
+        ProcessTableLayout::graphical().band_width(available, self.fixed_width)
+    }
+
+    /// Whether the whole band fits into `available` px without a horizontal
+    /// scroll.
+    #[must_use]
+    pub fn fits(&self, available: f32) -> bool {
+        ProcessTableLayout::graphical().fits(available, self.fixed_width)
+    }
+}
+
+/// Total content width of the table band for one resolved column set: the
+/// marker cell, the gaps, every column's width and the CPU trend span.
+///
+/// This is the band's real painted width once the identity column has been
+/// flexed: [`ColumnBand::of`] holds the same arithmetic for the fixed part,
+/// so a host that flexes the name column can ask for the total without
+/// re-deriving it.
 #[must_use]
-pub(crate) fn table_width(columns: &[ColView]) -> f32 {
-    SELECTION_WIDTH
-        + columns
-            .iter()
-            .map(|column| COLUMN_GAP + column.slot_width())
-            .sum::<f32>()
+pub fn table_width(columns: &[ColView]) -> f32 {
+    let name = columns
+        .iter()
+        .find(|column| column.token == NAME_TOKEN)
+        .map_or(0.0, |column| column.width);
+    ColumnBand::of(columns).fixed_width + name
 }
 
 impl Session {
     /// Visible Applications columns with live widths (preview-aware).
+    ///
+    /// The identity column's width is NOT decided here: it is the flexible
+    /// one, and only the host knows how much room its table band has. The
+    /// bridge therefore reports the identity column at its content floor and
+    /// publishes the fixed width of the band; the host's layout owner flexes
+    /// the identity column into the measured band.
     #[must_use]
     pub fn columns(&self) -> Vec<ColView> {
         visible_columns(

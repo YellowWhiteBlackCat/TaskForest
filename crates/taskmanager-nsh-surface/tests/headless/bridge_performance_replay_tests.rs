@@ -11,7 +11,8 @@ use nsh_core::geometry::{px, size};
 use nsh_core::prelude::*;
 use nsh_core::{ApproxTextEngine, Core, MountItem};
 use taskforest_core::core::history::{
-    HistoricalSample, HistoryMetric, HistorySeriesKey, HistoryWindow,
+    HistoricalSample, HistoryMetric, HistoryReplayPlaybackStatus, HistoryReplaySpeed,
+    HistorySeriesKey, HistoryWindow,
 };
 use taskforest_core::core::time::{LocalTimeRules, LocalTimeRulesObservation, unix_millis};
 use taskmanager_app_host::{HistoryPersistenceShutdownOutcome, NativeAppHost};
@@ -237,6 +238,133 @@ fn persisted_windows_change_the_shared_graph_without_touching_live_history() {
 }
 
 #[test]
+fn persisted_replay_playback_advances_at_selected_speed_and_pauses_on_live_return() {
+    with_language(Language::En, || {
+        let fixture = TestHistory::create();
+        fixture.seed();
+        let mut session = fixture.connect();
+        session.performance_replay_action(PerformanceReplayAction::Toggle);
+        let loaded = await_model(&mut session, |vm| {
+            vm.performance_replay.is_replay()
+                && vm.performance_replay.rows_window.is_some()
+                && vm.performance_replay.status().is_none()
+        });
+        let replay = &loaded.performance_replay;
+        assert!(replay.playback_enabled());
+        assert_eq!(replay.playback.duration_ms(), 2_000);
+        assert_eq!(replay.playback.position_ms(), 0);
+        assert_eq!(replay.playback.speed(), HistoryReplaySpeed::Normal);
+        assert_eq!(replay.cards[0].playback_value(replay.playback), Some(23.0));
+        assert!(
+            replay
+                .playback_status_text()
+                .as_deref()
+                .is_some_and(|text| text.contains("00:00 / 00:02") && text.contains("Paused"))
+        );
+
+        session.performance_replay_action(PerformanceReplayAction::TogglePlayback);
+        let playing = session.view_model();
+        assert!(playing.performance_replay.playback.is_playing());
+        assert_eq!(
+            playing.performance_replay.playback_toggle_key(),
+            "perf.replay.pause"
+        );
+        let tick_base = session.replay_tick;
+        session.advance_replay_tick(tick_base + Duration::from_millis(500));
+        let progressed = session.view_model();
+        assert_eq!(progressed.performance_replay.playback.position_ms(), 500);
+        assert_eq!(
+            progressed.performance_replay.cards[0]
+                .playback_value(progressed.performance_replay.playback),
+            Some(23.0)
+        );
+
+        session.performance_replay_action(PerformanceReplayAction::SetPlaybackSpeed(
+            HistoryReplaySpeed::Double,
+        ));
+        assert!(session.advance_replay_playback(500));
+        let at_gap = session.view_model();
+        assert_eq!(at_gap.performance_replay.playback.position_ms(), 1_500);
+        assert_eq!(
+            at_gap.performance_replay.cards[0].playback_value(at_gap.performance_replay.playback),
+            None,
+            "a gap marker is never fabricated into a zero"
+        );
+
+        assert!(session.advance_replay_playback(1_000));
+        let ended = session.view_model();
+        assert_eq!(ended.performance_replay.playback.position_ms(), 2_000);
+        assert_eq!(
+            ended.performance_replay.playback.status(),
+            HistoryReplayPlaybackStatus::Ended
+        );
+        assert_eq!(
+            ended.performance_replay.cards[0].playback_value(ended.performance_replay.playback),
+            Some(0.0)
+        );
+        assert_eq!(
+            ended.performance_replay.playback_toggle_key(),
+            "perf.replay.play_again"
+        );
+        assert!(
+            ended
+                .performance_replay
+                .playback_status_text()
+                .as_deref()
+                .is_some_and(|text| text.contains("00:02 / 00:02") && text.contains("Ended"))
+        );
+
+        session.performance_replay_action(PerformanceReplayAction::TogglePlayback);
+        let restarted = session.view_model();
+        assert_eq!(restarted.performance_replay.playback.position_ms(), 0);
+        assert!(restarted.performance_replay.playback.is_playing());
+
+        session.performance_replay_action(PerformanceReplayAction::Toggle);
+        let live = session.view_model();
+        assert!(!live.performance_replay.is_replay());
+        assert!(!live.performance_replay.playback.is_playing());
+        assert!(!session.advance_replay_playback(500));
+    });
+}
+
+#[test]
+fn demo_replay_seed_exposes_multi_speed_controls_and_current_readout() {
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        session.act(AppAction::SelectPage(AppPage::Performance));
+        session.seed_demo_performance_replay();
+        let vm = session.view_model();
+        let replay = &vm.performance_replay;
+        assert!(replay.is_replay());
+        assert_eq!(replay.cards.len(), 2);
+        assert!(replay.playback_enabled());
+        assert!(replay.playback.is_playing());
+        assert_eq!(replay.playback.speed(), HistoryReplaySpeed::Fast);
+        assert_eq!(replay.playback.position_ms(), 600_000);
+        assert_eq!(replay.cards[0].playback_value(replay.playback), Some(54.0));
+        assert_eq!(replay.cards[1].playback_value(replay.playback), Some(51.0));
+        assert!(
+            replay.cards[0]
+                .readout(replay.playback)
+                .contains("current 54.0")
+        );
+        let status = replay.playback_status_text().expect("playback status");
+        assert!(
+            status.contains("10:00 / 1:00:00")
+                && status.contains("5x")
+                && status.contains("Playing"),
+            "{status}"
+        );
+        let rows = body_rows_at(&vm, 100, 12, 0).0;
+        assert!(
+            rows.iter()
+                .any(|row| row.text.contains("10:00 / 1:00:00") && row.text.contains("Playing"))
+        );
+        assert!(rows.iter().any(|row| row.text.contains("current 54.0")));
+    });
+}
+
+#[test]
 fn a_loaded_empty_window_is_not_a_live_trace() {
     let fixture = TestHistory::create();
     let mut session = fixture.connect();
@@ -362,7 +490,7 @@ fn ReplayPanelFixture() -> impl IntoElement {
     let model = panel_model();
     replay_panel(
         computed(move || model.performance_replay.clone()),
-        move |card| {
+        move |card, _playback| {
             // Only the plot primitive is replaced on this test host.
             text(move || {
                 card.with(|series| {
@@ -376,13 +504,15 @@ fn ReplayPanelFixture() -> impl IntoElement {
             .into_element()
         },
         |_| {},
+        |_| {},
+        |_| {},
     )
 }
 
 #[component]
 fn ReplayCellFixture() -> impl IntoElement {
     let vm = panel_model();
-    let rows = body_rows_at(&vm, 40, 7, 0).0;
+    let rows = body_rows_at(&vm, 40, 10, 0).0;
     let model = signal(Rc::new(vm));
     let mut group = view();
     for cell in rows.into_iter().filter_map(|row| row.replay) {
@@ -424,11 +554,24 @@ fn replay_card_and_window_choices_are_mounted_in_both_hosts() {
     // English catalog, so the test pins it instead of following the machine.
     with_language(Language::En, || {
         let (point_ids, point_copy) = mounted_copy(Root::of::<ReplayPanelFixture>(), 480.0, 320.0);
-        let (cell_ids, cell_copy) = mounted_copy(Root::of::<ReplayCellFixture>(), 360.0, 112.0);
+        let (cell_ids, cell_copy) = mounted_copy(Root::of::<ReplayCellFixture>(), 360.0, 176.0);
         for ids in [&point_ids, &cell_ids] {
             assert!(ids.iter().any(|id| id == "nsh-replay-toggle"), "{ids:?}");
             assert!(ids.iter().any(|id| id == "nsh-replay-24h"), "{ids:?}");
             assert!(ids.iter().any(|id| id == "nsh-replay-refresh"), "{ids:?}");
+            assert!(ids.iter().any(|id| id == "nsh-replay-playback"), "{ids:?}");
+            assert!(
+                ids.iter().any(|id| id == "nsh-replay-speed-0.5x"),
+                "{ids:?}"
+            );
+            assert!(ids.iter().any(|id| id == "nsh-replay-speed-5x"), "{ids:?}");
+        }
+        for copy in [&point_copy, &cell_copy] {
+            assert!(
+                copy.iter()
+                    .any(|line| line.contains("00:00 / 00:03") && line.contains("Paused")),
+                "{copy:?}"
+            );
         }
         assert!(
             point_copy

@@ -274,6 +274,7 @@ pub struct ResourceGroupCpuLimit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ResourceGroupLimitRequest {
     pub memory: Option<LimitValue>,
+    pub memory_high: Option<LimitValue>,
     pub cpu: Option<ResourceGroupCpuLimit>,
     pub processes: Option<LimitValue>,
 }
@@ -305,6 +306,8 @@ pub struct ProcessResourceObservations {
     pub resource_groups: ResourceObservation<Vec<ResourceGroupMembership>>,
     pub memory_usage_bytes: ResourceObservation<u64>,
     pub memory_limit: ResourceObservation<LimitValue>,
+    /// Soft memory throttling ceiling (`memory.high` on cgroup v2).
+    pub memory_high_limit: ResourceObservation<LimitValue>,
     pub cpu_time_quota_micros: ResourceObservation<LimitValue>,
     pub cpu_time_period_micros: ResourceObservation<u64>,
     pub process_count: ResourceObservation<u64>,
@@ -327,6 +330,11 @@ impl ProcessResourceObservations {
             memory_limit: retain_group_observation(
                 self.memory_limit,
                 previous.memory_limit,
+                same_resource_groups,
+            ),
+            memory_high_limit: retain_group_observation(
+                self.memory_high_limit,
+                previous.memory_high_limit,
                 same_resource_groups,
             ),
             cpu_time_quota_micros: retain_group_observation(
@@ -386,6 +394,8 @@ struct ProcessResourceSnapshotWire {
     memory_usage_bytes: Option<u64>,
     #[serde(default, rename = "memory_max", alias = "memory_limit")]
     memory_limit: Option<LimitValue>,
+    #[serde(default, rename = "memory_high")]
+    memory_high_limit: Option<LimitValue>,
     #[serde(default, rename = "cpu_quota_us", alias = "cpu_time_quota_micros")]
     cpu_time_quota_micros: Option<LimitValue>,
     #[serde(default, rename = "cpu_period_us", alias = "cpu_time_period_micros")]
@@ -411,6 +421,7 @@ impl Serialize for ProcessResourceSnapshot {
             resource_groups: wire_current_list(&self.observations.resource_groups),
             memory_usage_bytes: wire_current_copy(&self.observations.memory_usage_bytes),
             memory_limit: wire_current_copy(&self.observations.memory_limit),
+            memory_high_limit: wire_current_copy(&self.observations.memory_high_limit),
             cpu_time_quota_micros: wire_current_copy(&self.observations.cpu_time_quota_micros),
             cpu_time_period_micros: wire_current_copy(&self.observations.cpu_time_period_micros),
             process_count: wire_current_copy(&self.observations.process_count),
@@ -444,6 +455,11 @@ impl<'de> Deserialize<'de> for ProcessResourceSnapshot {
             memory_limit: hydrate_legacy_value(
                 wire.observations.memory_limit,
                 wire.memory_limit,
+                observed_at_ms,
+            ),
+            memory_high_limit: hydrate_legacy_value(
+                wire.observations.memory_high_limit,
+                wire.memory_high_limit,
                 observed_at_ms,
             ),
             cpu_time_quota_micros: hydrate_legacy_value(
@@ -522,6 +538,11 @@ impl ProcessResourceSnapshot {
     #[must_use]
     pub const fn current_memory_limit(&self) -> Option<LimitValue> {
         current_copy_value(&self.observations.memory_limit)
+    }
+
+    #[must_use]
+    pub const fn current_memory_high_limit(&self) -> Option<LimitValue> {
+        current_copy_value(&self.observations.memory_high_limit)
     }
 
     #[must_use]

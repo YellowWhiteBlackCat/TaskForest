@@ -18,7 +18,7 @@ use taskforest_core::core::services::{
     ServiceLogTimeFilter, ServiceStatus,
 };
 use taskforest_core::core::time::unix_millis;
-use taskmanager_application::i18n::t;
+use taskmanager_application::i18n::{service_scope_label, t};
 use taskmanager_application::service_submission_failure;
 use taskmanager_shell::InventoryRowAnchor;
 use taskmanager_shell::presentation::ALERT_MARKER;
@@ -266,7 +266,14 @@ pub(super) fn service_rows(shell: &ShellApp, filter: ServiceFilter, start: usize
             } else {
                 one_line(&service.name).into_owned()
             },
-            detail: one_line(&service.description).into_owned(),
+            detail: match service.scope {
+                Some(scope) => format!(
+                    "[{}] {}",
+                    service_scope_label(scope),
+                    one_line(&service.description)
+                ),
+                None => one_line(&service.description).into_owned(),
+            },
             service_status: Some(service.status),
             enabled: false,
         })

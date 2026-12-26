@@ -415,15 +415,12 @@ fn dashboard_groups(model: &DashboardView, unread: usize) -> Vec<SystemGroup> {
     })
     .collect();
     // The legacy GPUI renders this chrome action row before the summary
-    // cards. Keep the shared group order identical; hosts only adapt the
-    // row geometry for points versus cells.
+    // cards. The action row and the summary row are ONE band: the actions
+    // are destinations, the summaries are destinations too, so they share a
+    // row instead of spending two rows of the dashboard.
     let mut groups = vec![
         SystemGroup {
-            rows: vec![SystemRow::Choices(actions)],
-            ..SystemGroup::default()
-        },
-        SystemGroup {
-            rows: vec![SystemRow::Choices(summaries)],
+            rows: vec![SystemRow::Choices(actions), SystemRow::Choices(summaries)],
             ..SystemGroup::default()
         },
         SystemGroup::report(

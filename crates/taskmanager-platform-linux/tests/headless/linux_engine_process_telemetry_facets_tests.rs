@@ -240,6 +240,22 @@ fn memory_maps_collector_parses_regions_and_flags_shared_segments() {
          malformed line without fields\n",
     )
     .expect("write fixture maps");
+    std::fs::write(
+        process_dir.join("smaps_rollup"),
+        "55f000000000-55f000003000 ---p 00000000 00:00 0 [rollup]\n\
+         Rss:                 1024 kB\n\
+         Pss:                  512 kB\n\
+         Shared_Clean:          64 kB\n\
+         Shared_Dirty:          32 kB\n\
+         Private_Clean:        128 kB\n\
+         Private_Dirty:         96 kB\n\
+         Referenced:           200 kB\n\
+         Anonymous:            256 kB\n\
+         AnonHugePages:         16 kB\n\
+         Swap:                   8 kB\n\
+         Locked:                 0 kB\n",
+    )
+    .expect("write fixture smaps_rollup");
 
     let maps = memory_maps::collect_memory_maps_from_proc_dir(&process_dir, 5_000);
 
@@ -257,6 +273,54 @@ fn memory_maps_collector_parses_regions_and_flags_shared_segments() {
     let shm = &maps.regions[2];
     assert!(shm.shared && shm.is_shared_memory());
     assert_eq!(shm.pathname.as_deref(), Some("/dev/shm/demo-seg"));
+    let rollup = maps
+        .rollup
+        .expect("smaps_rollup summary folded alongside maps");
+    assert_eq!(rollup.rss_bytes, Some(1_024 * 1_024));
+    assert_eq!(rollup.pss_bytes, Some(512 * 1_024));
+    assert_eq!(rollup.shared_clean_bytes, Some(64 * 1_024));
+    assert_eq!(rollup.shared_dirty_bytes, Some(32 * 1_024));
+    assert_eq!(rollup.private_clean_bytes, Some(128 * 1_024));
+    assert_eq!(rollup.private_dirty_bytes, Some(96 * 1_024));
+    assert_eq!(rollup.referenced_bytes, Some(200 * 1_024));
+    assert_eq!(rollup.anonymous_bytes, Some(256 * 1_024));
+    assert_eq!(rollup.anon_huge_pages_bytes, Some(16 * 1_024));
+    assert_eq!(rollup.swap_bytes, Some(8 * 1_024));
+    assert_eq!(rollup.locked_bytes, Some(0));
 
+    std::fs::remove_dir_all(root).expect("remove fixture proc directory");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn memory_rollup_parser_keeps_absent_and_malformed_counters_none() {
+    let parsed = memory_maps::parse_memory_rollup(
+        "Rss:    10 kB\n\
+         Pss:    not-a-number kB\n\
+         Shared_Clean: 4 kB\n\
+         Locked: 0 kB\n\
+         malformed line\n",
+    );
+    assert_eq!(parsed.rss_bytes, Some(10 * 1_024));
+    assert_eq!(parsed.pss_bytes, None, "malformed counter stays absent");
+    assert_eq!(parsed.shared_clean_bytes, Some(4 * 1_024));
+    assert_eq!(
+        parsed.shared_dirty_bytes, None,
+        "missing counter is not fabricated as zero"
+    );
+    assert_eq!(parsed.locked_bytes, Some(0), "a measured zero stays zero");
+
+    // A maps facet without a readable rollup keeps both tiers distinct.
+    let root = fixture_root("memory-maps-no-rollup");
+    let process_dir = root.join("42");
+    std::fs::create_dir_all(&process_dir).expect("create fixture proc directory");
+    std::fs::write(
+        process_dir.join("maps"),
+        "55f000000000-55f000001000 r-xp 00000000 08:01 424242 /opt/app/worker\n",
+    )
+    .expect("write fixture maps");
+    let maps = memory_maps::collect_memory_maps_from_proc_dir(&process_dir, 7_000);
+    assert_eq!(maps.regions.len(), 1);
+    assert_eq!(maps.rollup, None, "missing rollup stays distinct from zero");
     std::fs::remove_dir_all(root).expect("remove fixture proc directory");
 }

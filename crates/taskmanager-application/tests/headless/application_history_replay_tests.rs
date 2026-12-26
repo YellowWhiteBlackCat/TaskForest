@@ -199,6 +199,18 @@ fn replay_gap_projection_preserves_downtime_without_inventing_gaps_in_downsample
     assert_eq!(samples[0], 0.0, "measured zero remains a measurement");
     assert_eq!(samples.len(), 5);
     assert!(samples[2].is_nan());
+    let (timeline_samples, timeline_times) = row.gap_aware_timeline();
+    assert_eq!(timeline_samples.len(), samples.len());
+    assert_eq!(timeline_samples[0], 0.0);
+    assert_eq!(timeline_samples[1], 10.0);
+    assert!(timeline_samples[2].is_nan());
+    assert_eq!(timeline_samples[3], 20.0);
+    assert_eq!(timeline_samples[4], 30.0);
+    assert_eq!(
+        &*timeline_times,
+        &[1_000, 2_000, 2_000, 3_600_000, 3_601_000],
+        "an inserted break marker stays paired with its preceding observed completion"
+    );
     row.sample_times_ms = Arc::from([1_000, 301_000, 601_000, 901_000]);
     row.observed = 100_000;
     assert_eq!(
@@ -206,4 +218,165 @@ fn replay_gap_projection_preserves_downtime_without_inventing_gaps_in_downsample
         &*row.samples,
         "regular downsampled points represent continuous dense records"
     );
+    assert_eq!(
+        &*row.gap_aware_timeline().1,
+        &[1_000, 301_000, 601_000, 901_000]
+    );
+}
+
+#[test]
+fn playback_binds_the_recorded_span_and_resets_on_new_request_and_close() {
+    use taskforest_core::core::history::{HistoryReplayPlaybackStatus, HistoryReplaySpeed};
+    use taskmanager_application::ApplicationHistoryCapability;
+    let mut replay = HistoryReplayController::default();
+    let request = replay.open().expect("open");
+    assert!(!replay.playback().has_span());
+    assert!(!replay.toggle_playback());
+    assert_eq!(
+        replay.playback().status(),
+        HistoryReplayPlaybackStatus::Paused
+    );
+
+    let mut first = rows(1.0)[0].clone();
+    first.samples = Arc::from([1.0, f32::NAN, 3.0]);
+    first.sample_times_ms = Arc::from([1_000, 2_000, 3_500]);
+    first.observed = 2;
+    first.gaps = 1;
+    let mut second = rows(5.0)[0].clone();
+    second.key = HistorySeriesKey::system(HistoryMetric::MemoryUsedPct);
+    second.samples = Arc::from([4.0, 6.0]);
+    second.sample_times_ms = Arc::from([1_500, 4_000]);
+    second.observed = 2;
+    assert_eq!(
+        replay.complete(HistoryReplayCompletion {
+            request,
+            loaded_at_ms: 5_000,
+            outcome: HistoryReplayCompletionOutcome::Loaded(Arc::from([first, second])),
+        }),
+        HistoryReplayCompletionDisposition::Applied
+    );
+    let playback = replay.playback();
+    assert_eq!(
+        (
+            playback.start_ms(),
+            playback.end_ms(),
+            playback.duration_ms()
+        ),
+        (1_000, 4_000, 3_000)
+    );
+    assert_eq!(playback.status(), HistoryReplayPlaybackStatus::Paused);
+
+    assert!(replay.set_playback_speed(HistoryReplaySpeed::Double));
+    assert!(replay.toggle_playback());
+    assert!(replay.advance_playback(500));
+    assert_eq!(replay.playback().position_ms(), 1_000);
+    assert!(replay.playback().is_playing());
+    let projection = replay.performance_history_projection(ApplicationHistoryCapability::Available);
+    assert_eq!(projection.playback, replay.playback());
+
+    let next = replay
+        .select_window(HistoryWindow::SevenDays)
+        .expect("new request");
+    assert_eq!(replay.playback().position_ms(), 0);
+    assert_eq!(replay.playback().speed(), HistoryReplaySpeed::Double);
+    assert_eq!(
+        replay.playback().status(),
+        HistoryReplayPlaybackStatus::Paused
+    );
+    assert!(!replay.advance_playback(100));
+    assert_eq!(
+        replay.complete(HistoryReplayCompletion {
+            request: next,
+            loaded_at_ms: 6_000,
+            outcome: HistoryReplayCompletionOutcome::Loaded(rows(9.0)),
+        }),
+        HistoryReplayCompletionDisposition::Applied
+    );
+    assert_eq!(replay.playback().duration_ms(), 0);
+    assert!(!replay.toggle_playback());
+
+    let refresh = replay.refresh().expect("refresh request");
+    let _ = replay.complete(HistoryReplayCompletion {
+        request: refresh,
+        loaded_at_ms: 7_000,
+        outcome: HistoryReplayCompletionOutcome::Failed(HistoryReplayError::new(
+            HistoryReplayErrorKind::Read,
+            "fixture failure",
+        )),
+    });
+    replay.close();
+    assert!(!replay.playback().has_span());
+    assert_eq!(replay.playback().speed(), HistoryReplaySpeed::Double);
+}
+
+/// `pause_playback` and `rewind_playback` return whether the playback state
+/// actually changed — `true` only when the operation moved the cursor or
+/// the status. Asserting both the changed and unchanged cases makes a
+/// constant-return mutation observable.
+#[test]
+fn pause_and_rewind_report_whether_the_playback_state_changed() {
+    use taskforest_core::core::history::{HistoryReplayPlaybackStatus, HistoryReplaySpeed};
+    use taskmanager_application::ApplicationHistoryCapability;
+    let mut replay = HistoryReplayController::default();
+    let request = replay.open().expect("open");
+    let mut first = rows(1.0)[0].clone();
+    first.samples = Arc::from([1.0, 2.0]);
+    first.sample_times_ms = Arc::from([1_000, 3_000]);
+    first.observed = 2;
+    assert_eq!(
+        replay.complete(HistoryReplayCompletion {
+            request,
+            loaded_at_ms: 5_000,
+            outcome: HistoryReplayCompletionOutcome::Loaded(Arc::from([first])),
+        }),
+        HistoryReplayCompletionDisposition::Applied
+    );
+
+    // The cursor is already paused at zero: pausing changes nothing.
+    assert!(
+        !replay.pause_playback(),
+        "pausing an already-paused cursor reports no change"
+    );
+    // Rewinding a cursor that is already at zero and paused changes nothing.
+    assert!(
+        !replay.rewind_playback(),
+        "rewinding an already-rewound cursor reports no change"
+    );
+
+    // Now play, then pause: the pause changes the status and reports true.
+    assert!(
+        replay.toggle_playback(),
+        "playing from paused reports a change"
+    );
+    assert!(replay.playback().is_playing());
+    assert!(
+        replay.pause_playback(),
+        "pausing a playing cursor reports a change"
+    );
+    assert_eq!(
+        replay.playback().status(),
+        HistoryReplayPlaybackStatus::Paused
+    );
+
+    // Rewinding a moved cursor reports a change and resets the position.
+    replay.set_playback_speed(HistoryReplaySpeed::Double);
+    assert!(replay.toggle_playback());
+    assert!(replay.advance_playback(500));
+    assert_ne!(replay.playback().position_ms(), 0);
+    assert!(
+        replay.rewind_playback(),
+        "rewinding a moved cursor reports a change"
+    );
+    assert_eq!(replay.playback().position_ms(), 0);
+    assert_eq!(
+        replay.playback().status(),
+        HistoryReplayPlaybackStatus::Paused
+    );
+
+    // A controller that never opened a span cannot claim a rewind change.
+    let mut empty = HistoryReplayController::default();
+    assert!(!empty.rewind_playback());
+    assert!(!empty.pause_playback());
+    let projection = replay.performance_history_projection(ApplicationHistoryCapability::Available);
+    assert_eq!(projection.playback, replay.playback());
 }

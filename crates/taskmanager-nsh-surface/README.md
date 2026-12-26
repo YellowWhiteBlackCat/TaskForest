@@ -23,6 +23,10 @@ shell fixture and does not start a platform client.
   NSH drives one session tick and binds the same owner palette. The desktop
   resolves configurable font families; character widths are owned by the
   terminal. Both hosts use the same command identity and disclosure rules.
+  Card elevation is owner-bound and host-shaped: a point surface floats on
+  the theme's two-layer shadow under its fill sheen, while a character grid
+  keeps the hairline edge and casts none (a blurred shadow would blank the
+  neighbouring Cells).
 - The shell owns state transitions, provider capability checks, pending
   confirmations and platform effects. The bridge only routes input,
   materializes bounded projections and owns transient presentation state.

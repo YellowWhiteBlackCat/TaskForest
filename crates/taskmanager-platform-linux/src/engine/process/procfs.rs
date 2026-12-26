@@ -10,6 +10,8 @@ use taskforest_core::{FailureKind, FrozenProcessIdentity};
 
 use super::tree::io_failure;
 use taskforest_core::ProcessSchedulingPolicy;
+#[cfg(target_os = "linux")]
+use taskmanager_perf_ioctl::process_io_priority;
 
 /// The scheduling state byte of one `/proc/<pid>/stat` read, typed at the
 /// procfs boundary. The label vocabulary is the product's process-status
@@ -290,6 +292,16 @@ fn write_proc_path<'a>(
     buffer[len..len + leaf.len()].copy_from_slice(leaf.as_bytes());
     len += leaf.len();
     Ok(std::str::from_utf8(&buffer[..len]).unwrap_or("/"))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn read_process_io_priority(_: u32) -> Result<u16, FailureKind> {
+    Err(FailureKind::Unsupported)
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn read_process_io_priority(pid: u32) -> Result<u16, FailureKind> {
+    process_io_priority(pid).map_err(|error| io_failure(&error))
 }
 
 pub(super) fn read_proc_stat(pid: u32) -> Result<ProcStatFields, FailureKind> {

@@ -235,29 +235,36 @@ fn live_memory_telemetry_populates_committed_and_paged_pools() {
     let metrics = obs.current_value().expect("memory metrics");
     assert!(metrics.current_total_bytes().is_some_and(|value| value > 0));
     assert!(metrics.current_used_bytes().is_some_and(|value| value > 0));
-    // Committed/commit-limit/paged-pool come from the native
+    // Committed/commit-limit/paged-pool/non-paged-pool come from the native
     // `system_performance()` boundary, which only exists on Windows. On the
     // cross-target Linux build that boundary returns its typed
-    // `WindowsApiError::Unsupported`, so the provider keeps the plain
+    // `WindowsApiError::Unsupported`, so the provider keeps the typed
     // fields at their honest `None` absence instead of fabricating pools.
     #[cfg(windows)]
     {
         assert!(metrics.current_committed_bytes().is_some());
         assert!(metrics.current_commit_limit_bytes().is_some());
-        assert!(metrics.current_reclaimable_bytes().is_some());
+        assert!(metrics.current_paged_pool_bytes().is_some());
+        assert!(metrics.current_nonpaged_pool_bytes().is_some());
+        assert!(
+            metrics.current_reclaimable_bytes().is_none()
+                && metrics.current_inactive_bytes().is_none(),
+            "paged/non-paged pools must not masquerade as generic memory segments"
+        );
     }
     #[cfg(not(windows))]
     {
         assert!(metrics.current_committed_bytes().is_none());
         assert!(metrics.current_commit_limit_bytes().is_none());
-        assert!(metrics.current_reclaimable_bytes().is_none());
+        assert!(metrics.current_paged_pool_bytes().is_none());
+        assert!(metrics.current_nonpaged_pool_bytes().is_none());
         // The compression lane is dormant off-Windows (typed `Unsupported`
         // boundary), so the optional fact keeps its honest never-observed
         // absence instead of a fabricated zero.
         assert!(metrics.current_compressed_memory_used_bytes().is_none());
     }
     eprintln!(
-        "LIVE MEMORY: total={} GB, used={} GB, committed={:?} GB, limit={:?} GB, paged_pool={:?} MB, cached={:?} MB",
+        "LIVE MEMORY: total={} GB, used={} GB, committed={:?} GB, limit={:?} GB, paged_pool={:?} MB, nonpaged_pool={:?} MB, cached={:?} MB",
         metrics.current_total_bytes().unwrap_or(0) / (1024 * 1024 * 1024),
         metrics.current_used_bytes().unwrap_or(0) / (1024 * 1024 * 1024),
         metrics
@@ -267,7 +274,10 @@ fn live_memory_telemetry_populates_committed_and_paged_pools() {
             .current_commit_limit_bytes()
             .map(|b| b / (1024 * 1024 * 1024)),
         metrics
-            .current_reclaimable_bytes()
+            .current_paged_pool_bytes()
+            .map(|b| b / (1024 * 1024)),
+        metrics
+            .current_nonpaged_pool_bytes()
             .map(|b| b / (1024 * 1024)),
         metrics.current_cached_bytes().map(|b| b / (1024 * 1024)),
     );

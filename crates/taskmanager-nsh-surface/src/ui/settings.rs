@@ -14,6 +14,7 @@ use taskmanager_shell::presentation::missing_value;
 use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, SPACE_4, SPACE_6, SPACE_8, SPACE_12};
 
 use super::ChromeMetrics;
+use super::primitives::{style_pill_button, surface_card};
 use crate::bridge::Session;
 use crate::bridge::settings_axes::{SettingsAction, SettingsChoice, SettingsInfo};
 
@@ -98,14 +99,23 @@ impl Settings {
                     .pb(px(SPACE_4.0))
                     .border_b_1()
                     .border_color(move || theme().border);
+                content = content.child(
+                    surface_card()
+                        .w_full()
+                        .p(px(SPACE_12.0))
+                        .gap(px(SPACE_8.0))
+                        .child(heading)
+                        .child(body),
+                );
+            } else {
+                content = content.child(
+                    view()
+                        .min_w_0()
+                        .gap(self.layout.row_gap())
+                        .child(heading)
+                        .child(body),
+                );
             }
-            content = content.child(
-                view()
-                    .min_w_0()
-                    .gap(self.layout.row_gap())
-                    .child(heading)
-                    .child(body),
-            );
         }
         content
     }
@@ -178,30 +188,30 @@ impl Settings {
             .selected(selected)
             .on_press(move || run(action))
             .focus_visible(|s| s.border_1().border_color(move || theme().ring))
-            .child(self.label(
-                move || {
-                    let value = label();
-                    if cell && selected() {
-                        format!("[{value}]")
+            .child(
+                self.label(
+                    move || {
+                        let value = label();
+                        if cell && selected() {
+                            format!("[{value}]")
+                        } else {
+                            value
+                        }
+                    },
+                    false,
+                )
+                .text_color(move || {
+                    if !cell && selected() {
+                        theme().primary_foreground
                     } else {
-                        value
+                        theme().foreground
                     }
-                },
-                false,
-            ));
+                }),
+            );
         match self.layout {
-            SettingsLayout::Points(metrics) => control
+            SettingsLayout::Points(metrics) => style_pill_button(control, selected)
                 .min_h(move || metrics.get().control)
-                .px(px(SPACE_8.0))
-                .rounded(move || theme().radius)
-                .bg(move || {
-                    if selected() {
-                        theme().secondary
-                    } else {
-                        theme().background
-                    }
-                })
-                .hover(|s| s.bg(move || theme().muted)),
+                .px(px(SPACE_12.0)),
             SettingsLayout::Cells { height, .. } => control.h(height),
         }
     }
@@ -212,23 +222,34 @@ impl Settings {
         choices: I,
     ) -> impl IntoElement + use<I> {
         let model = self.model;
-        self.column()
-            .child(self.heading(key, false))
-            .child(self.row().children(choices.into_iter().map(|choice| {
-                let id = match choice.label {
-                    Label::Interval(value) => format!("{key}.{value}"),
-                    Label::Count(value) => format!("{key}.{value}"),
-                    _ => format!("{key}.{}", choice.token),
-                };
-                self.tap(
-                    &id,
-                    move || model.with(|_| choice.label.text()),
-                    move || {
-                        model.with(|m| m.as_ref().is_some_and(|setting| choice.selected(setting)))
-                    },
-                    SettingsAction::Choose(choice.value),
-                )
-            })))
+        let pills = self.row().children(choices.into_iter().map(|choice| {
+            let id = match choice.label {
+                Label::Interval(value) => format!("{key}.{value}"),
+                Label::Count(value) => format!("{key}.{value}"),
+                _ => format!("{key}.{}", choice.token),
+            };
+            self.tap(
+                &id,
+                move || model.with(|_| choice.label.text()),
+                move || model.with(|m| m.as_ref().is_some_and(|setting| choice.selected(setting))),
+                SettingsAction::Choose(choice.value),
+            )
+        }));
+        if self.layout.desktop() {
+            // Desktop uses a compact two-column form row (label left, pills right)
+            // so the core General + Appearance settings stay scannable above the fold.
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(SPACE_8.0))
+                .min_w_0()
+                .child(self.heading(key, false))
+                .child(pills)
+        } else {
+            self.column().child(self.heading(key, false)).child(pills)
+        }
     }
 
     fn switch(

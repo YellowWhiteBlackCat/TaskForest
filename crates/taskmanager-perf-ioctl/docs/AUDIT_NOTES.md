@@ -17,3 +17,16 @@ success still requires a target-machine receipt:
 ```bash
 cargo nextest run -p taskmanager-perf-ioctl -j 4
 ```
+
+The SUCCESS path needs the `test-support` seam, which opens the software
+PMU's per-thread CPU-clock counter — the same audited
+`perf_event_open` → `ioctl` → read chain the GPU PMU counter takes, on an
+event an unprivileged host may open for itself:
+
+```bash
+cargo nextest run -p taskmanager-perf-ioctl --features test-support -j 4
+```
+
+The GPU PMU's own success path (an uncore `i915`/`xe` busy counter) still
+needs `CAP_PERFMON` and the privileged target-machine receipt; the seam
+never claims that access.

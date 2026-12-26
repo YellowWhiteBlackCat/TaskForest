@@ -1,5 +1,6 @@
 //! CPU detail-page projection: live-stats rows, static specification rows, and per-core cell labels mirroring GPUI `cpu_view` comments.
 
+use super::fact_icon::fact_row;
 use super::*;
 use taskforest_core::core::metrics::{MsrReadoutSnapshot, RaplPowerSnapshot};
 use taskmanager_application::i18n::{format_duration, more_rows_label};
@@ -16,7 +17,8 @@ pub(crate) fn cpu_detail(
     let cpu = &snap.cpu;
     let mut stats: Vec<StatRow> = Vec::new();
     if let Some(utilization) = cpu.current_global_usage_pct() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "common.utilization",
             t("common.utilization"),
             Some(percent_text(utilization)),
         ));
@@ -32,31 +34,51 @@ pub(crate) fn cpu_detail(
             Some(note) => format!("{speed} · {note}"),
             None => speed,
         };
-        stats.push(StatRow::text(t("common.speed"), Some(value)));
+        stats.push(fact_row("common.speed", t("common.speed"), Some(value)));
     }
     if let Some(temperature) =
         cpu_temperature_readout_for_source(cpu.current_temperature_c(), cpu.temperature_source)
     {
-        let value = match core_temperature_note(cpu) {
-            Some(note) => format!("{temperature} · {note}"),
-            None => temperature,
-        };
-        stats.push(StatRow::text(t("common.temperature"), Some(value)));
+        stats.push(fact_row(
+            "common.temperature",
+            t("common.temperature"),
+            Some(temperature),
+        ));
+        // The per-core spread is a SEPARATE fact: it gets its own line
+        // under the reading instead of being glued to the value, so the
+        // rail's value column stays scannable and the reader never has to
+        // parse "53 °C · Avg 42 · Max 51" to learn which is the reading.
+        if let Some(note) = core_temperature_note(cpu) {
+            stats.push(StatRow::continuation(note));
+        }
     }
-    stats.push(StatRow::text(
+    stats.push(fact_row(
+        "cpu.processes",
         t("cpu.processes"),
         Some(snap.processes.to_string()),
     ));
     if let Some(threads) = snap.threads {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "common.threads",
             t("common.threads"),
             Some(threads.to_string()),
         ));
     }
+    if let Some(summary) = numa_thrashing_summary(cpu) {
+        stats.push(fact_row(
+            "cpu.numa_thrashing",
+            t("cpu.numa_thrashing"),
+            Some(summary),
+        ));
+        for (label, detail) in numa_thrashing_rows(cpu) {
+            stats.push(StatRow::text(label, Some(detail)));
+        }
+    }
     if let Some(pressure) = snap.pressure.as_ref()
         && let Some(cpu_pressure) = pressure.cpu.current_value()
     {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "perf.stall",
             t("perf.stall"),
             Some(format!(
                 "some {}",
@@ -64,46 +86,86 @@ pub(crate) fn cpu_detail(
             )),
         ));
         if let Some(full) = cpu_pressure.full.as_ref() {
-            stats.push(StatRow::text(
+            stats.push(fact_row(
+                "perf.stall_full",
                 t("perf.stall_full"),
                 Some(pressure_window_values_compact_summary(full).to_owned()),
             ));
         }
     }
     if let Some(load) = snap.load_average.as_ref() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "system.load_normalized",
             t("system.load_normalized"),
             Some(load_average_values_compact_summary(load).to_owned()),
         ));
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "system.load_basis",
             t("system.load_basis"),
             Some(load_average_basis_summary(load).to_owned()),
         ));
     }
-    stats.push(StatRow::text(
+    stats.push(fact_row(
+        "common.up_time",
         t("common.up_time"),
         Some(format_duration(snap.uptime_secs)),
     ));
     stats.extend(package_power_rows(rapl_state));
+    if let Some(audit) = snap.display_backlights.as_ref() {
+        stats.push(fact_row(
+            "power.backlight",
+            t("power.backlight"),
+            Some(display_backlight_audit_summary(audit)),
+        ));
+        let displays = hardware.map_or(&[][..], |info| info.displays.as_slice());
+        for (label, detail) in display_backlight_audit_rows(audit, displays) {
+            stats.push(StatRow::text(label, Some(detail)));
+        }
+    }
+    if let Some(audit) = snap.usb_runtime_pm.as_ref() {
+        stats.push(fact_row(
+            "power.usb_pm",
+            t("power.usb_pm"),
+            Some(usb_runtime_pm_summary(audit)),
+        ));
+        for (label, detail) in usb_runtime_pm_rows(audit) {
+            stats.push(StatRow::text(label, Some(detail)));
+        }
+    }
+    if let Some(audit) = snap.sleep_inhibitors.as_ref() {
+        stats.push(fact_row(
+            "power.sleep_inhibitors",
+            t("power.sleep_inhibitors"),
+            Some(sleep_inhibit_audit_summary(audit)),
+        ));
+        for (label, detail) in sleep_inhibit_audit_rows(audit) {
+            stats.push(StatRow::text(label, Some(detail)));
+        }
+    }
     stats.extend(msr_rows(msr_state));
     stats.extend(numa_memory_rows(cpu, units));
     if let Some(hardware) = hardware {
+        // These are facts about the device, not live readings: the renderer
+        // keeps them below the live section.
         for (label, value) in cpu_spec_rows(cpu, hardware, units, msr_state) {
-            stats.push(StatRow::text(label, Some(value)));
+            stats.push(StatRow::spec(label, Some(value)));
         }
     }
     let core_count = cpu.current_core_usage_len().max(1);
+    // The per-core chart shows live utilization as its value, so the label
+    // carries only the context the value does not: frequency and temperature.
     let core_labels = (0..core_count)
         .map(|index| {
-            per_core_cell_label(
-                cpu.current_core_usage_pct(index),
+            per_core_spec_label(
                 cpu.current_core_temperature_c(index),
                 cpu.current_core_frequency_mhz(index),
             )
         })
         .collect();
+    let core_types = hardware.map_or_else(Vec::new, |info| info.cpu_types.clone());
     PerfDetailView {
         core_labels,
+        core_types,
         ..detail(
             "cpu",
             t("common.cpu").to_owned(),
@@ -169,20 +231,12 @@ fn core_temperature_note(cpu: &CpuMetrics) -> Option<String> {
     })
 }
 
-fn per_core_cell_label(
-    usage_pct: Option<f32>,
-    temperature_value: Option<f32>,
-    frequency_mhz: Option<u64>,
-) -> String {
-    let usage = usage_pct
-        .filter(|value| value.is_finite())
-        .map(percent_text);
+fn per_core_spec_label(temperature_value: Option<f32>, frequency_mhz: Option<u64>) -> String {
     let frequency = frequency_mhz.map(|value| gigahertz(value as f64));
     let temperature = temperature_value
         .filter(|value| value.is_finite())
         .map(temperature_c);
-    let mut parts = Vec::with_capacity(3);
-    parts.extend(usage);
+    let mut parts = Vec::with_capacity(2);
     parts.extend(frequency);
     parts.extend(temperature);
     if parts.is_empty() {
@@ -313,6 +367,9 @@ fn cpu_spec_rows(
     if let Some(interrupts) = cpu_interrupt_summary(cpu) {
         rows.push((t("cpu.interrupts").to_owned(), interrupts));
     }
+    for (label, value) in cpu_softirq_rows(cpu) {
+        rows.push((label, value));
+    }
     if let Some(throttle) = cpu_thermal_throttle_summary(cpu) {
         rows.push((t("cpu.thermal_throttle").to_owned(), throttle));
     }
@@ -352,13 +409,15 @@ fn numa_memory_rows(cpu: &CpuMetrics, units: UnitPreferences) -> Vec<StatRow> {
                 .join(", ")
         };
         if let Some(bytes) = package.local_memory_bytes {
-            rows.push(StatRow::text(
+            rows.push(fact_row(
+                "cpu.numa_local_memory",
                 t("cpu.numa_local_memory").replace("{id}", &node),
                 Some(units.format_quantity(bytes, QuantityFamily::Memory, false)),
             ));
         }
         if let Some(ratio) = package.numa_hit_ratio_pct {
-            rows.push(StatRow::text(
+            rows.push(fact_row(
+                "cpu.numa_hit_ratio",
                 t("cpu.numa_hit_ratio").replace("{id}", &node),
                 Some(percent_text(ratio)),
             ));
@@ -382,7 +441,8 @@ fn package_power_rows(state: &RaplPowerState) -> Vec<StatRow> {
         .map(|row| (row.name.clone(), format!("{:.1} W", row.power_w)))
         .collect();
     if rows.is_empty() {
-        return vec![StatRow::text(
+        return vec![fact_row(
+            "cpu.package_power",
             t("cpu.package_power"),
             Some(t("cpu.package_power_none").to_owned()),
         )];
@@ -396,7 +456,8 @@ fn package_power_rows(state: &RaplPowerState) -> Vec<StatRow> {
         .collect();
     let hidden = snapshot.packages.len().saturating_sub(visible);
     if hidden > 0 {
-        out.push(StatRow::text(
+        out.push(fact_row(
+            "cpu.package_power",
             t("cpu.package_power"),
             Some(more_rows_label(hidden)),
         ));
@@ -456,7 +517,8 @@ fn msr_rows(state: &MsrReadoutState) -> Vec<StatRow> {
         }
     }
     if rows.is_empty() {
-        return vec![StatRow::text(
+        return vec![fact_row(
+            "cpu.msr_readouts",
             t("cpu.msr_readouts"),
             Some(t("cpu.msr_readouts_none").to_owned()),
         )];
@@ -470,7 +532,8 @@ fn msr_rows(state: &MsrReadoutState) -> Vec<StatRow> {
         .map(|(label, value)| StatRow::text(label, Some(value)))
         .collect();
     if hidden > 0 {
-        out.push(StatRow::text(
+        out.push(fact_row(
+            "cpu.msr_readouts",
             t("cpu.msr_readouts"),
             Some(more_rows_label(hidden)),
         ));

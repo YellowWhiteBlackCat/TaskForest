@@ -381,6 +381,28 @@ fn health_surface_renders_read_only_filesystem_row_when_seeded() {
 }
 
 #[test]
+fn health_surface_renders_storage_pool_topology_when_seeded() {
+    use taskmanager_application::i18n::{Language, t, with_language};
+    use taskmanager_application::system_timeline::SystemPageSection;
+    use taskmanager_shell::fixture::health::seed_shell_storage_pools;
+
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        seed_shell_storage_pools(&mut session.shell);
+        session.set_system_section(SystemPageSection::Health);
+        let body = session.view_model().system_body;
+        for needle in [
+            "md0 · RAID raid1 · Members 2 · Rebuild 42.5% · Degraded Yes",
+            "sda1 (online), sdb1 (failed)",
+            "tank · Btrfs · Members 2 · Rebuild — · Degraded No",
+        ] {
+            assert!(body.contains(needle), "missing {needle:?} in:\n{body}");
+        }
+        assert!(body.contains(t("health.storage_pools")));
+    });
+}
+
+#[test]
 fn health_surface_identifies_tmpfs_backing_when_seeded() {
     use taskmanager_application::i18n::t;
     use taskmanager_application::system_timeline::SystemPageSection;

@@ -114,6 +114,7 @@ impl FilesystemHealthProvider for MacFilesystemHealthProvider {
             FilesystemHealthSnapshot {
                 state: DeviceState::healthy(observed_at_ms),
                 filesystems: filesystems.clone(),
+                pools: Vec::new(),
             },
             vec![SourceStatus {
                 provider: FILESYSTEM_HEALTH_PROVIDER,

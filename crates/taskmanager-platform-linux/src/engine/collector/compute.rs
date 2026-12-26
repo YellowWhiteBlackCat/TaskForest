@@ -26,6 +26,7 @@ pub use memory_sources::parse_zram_mm_stat;
 
 use cpu_sources::diagnostics::{
     observe_cpu_idle_states, observe_cpu_packages, observe_interrupts, observe_power_limits,
+    observe_softirqs,
 };
 use cpu_sources::{
     bogomips_to_frequency_value, observe_bogomips, observe_cpufreq, observe_rapl,
@@ -69,6 +70,7 @@ pub(super) fn collect_cpu(
     let packages = observe_cpu_packages(cpus.len());
     let idle_states = observe_cpu_idle_states();
     let interrupts = observe_interrupts(cpus.len());
+    let softirqs = observe_softirqs(cpus.len());
     let rapl = observe_rapl();
     let sysinfo_frequency_mhz = cpus
         .first()
@@ -203,6 +205,7 @@ pub(super) fn collect_cpu(
     metrics.packages = packages;
     metrics.idle_states = idle_states;
     metrics.interrupts = interrupts;
+    metrics.softirqs = softirqs;
     CompositeSourceSnapshot::new(metrics, sources)
 }
 
@@ -353,6 +356,9 @@ pub(super) fn collect_memory(
                 &meminfo.status,
                 now_ms,
             ),
+            // Windows kernel pool accounting has no Linux provider source.
+            paged_pool_bytes: OptionalObservation::unavailable(FailureKind::Unsupported),
+            nonpaged_pool_bytes: OptionalObservation::unavailable(FailureKind::Unsupported),
         },
         // Linux `MemTotal - MemAvailable` is memory currently in use, not
         // firmware/device-reserved capacity. No exact provider is wired.

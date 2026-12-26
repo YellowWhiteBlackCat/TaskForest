@@ -28,18 +28,29 @@ pub fn editor(
         .test_id("nsh-affinity-editor")
         .min_w_0()
         .flex_col()
-        .child(text(t("dialog.cpu_affinity")).text_color(move || theme().foreground))
         .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.as_ref()
-                        .map(|a| a.status.as_str())
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-            })
-            .selectable(true)
-            .text_color(move || theme().muted_foreground),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .min_w_0()
+                .child(text(t("dialog.cpu_affinity")).text_color(move || theme().foreground))
+                .child(
+                    text(move || {
+                        model.with(|vm| {
+                            vm.as_ref()
+                                .map(|a| a.status.as_str())
+                                .unwrap_or_default()
+                                .to_owned()
+                        })
+                    })
+                    .min_w_0()
+                    .truncate()
+                    .number_of_lines(1)
+                    .selectable(true)
+                    .text_color(move || theme().muted_foreground),
+                ),
         )
         .child(each(
             move || {

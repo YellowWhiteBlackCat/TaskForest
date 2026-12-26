@@ -15,17 +15,28 @@ use taskforest_core::{
 };
 
 use super::{LinuxSystemDomainCollector, SourceQuality, source_quality};
+use crate::engine::backlight::{DisplayBacklightProbe, SysfsDisplayBacklightProbe};
+use crate::engine::sleep_inhibit::{
+    LogindSleepInhibitorProbe, SleepInhibitorProbe, sleep_inhibit_audit_from_raw,
+};
+use crate::engine::usb_runtime_pm::{SysfsUsbRuntimePmProbe, UsbRuntimePmProbe};
 
 const UPTIME_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.proc-uptime");
 const PROCESS_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.proc-processes");
 const THREAD_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.proc-threads");
 const LOAD_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.proc-loadavg");
+const SLEEP_INHIBIT_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.logind-inhibitors");
+const USB_RUNTIME_PM_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.usb-runtime-pm");
+const DISPLAY_BACKLIGHT_PROVIDER: ProviderId = ProviderId::borrowed("linux.host.display-backlight");
 
 /// Host runtime facts collected independently from CPU and process-list lanes.
 pub(crate) struct LinuxHostTelemetryCollector {
     proc_root: PathBuf,
     logical_processors: usize,
     physical_processors: Option<usize>,
+    sleep_inhibitor_probe: Box<dyn SleepInhibitorProbe>,
+    usb_runtime_pm_probe: Box<dyn UsbRuntimePmProbe>,
+    display_backlight_probe: Box<dyn DisplayBacklightProbe>,
     last_facts: HostRuntimeFacts,
     last_value: Option<(HostRuntimeFacts, u64)>,
 }
@@ -33,26 +44,31 @@ pub(crate) struct LinuxHostTelemetryCollector {
 impl LinuxHostTelemetryCollector {
     #[must_use]
     pub(crate) fn new() -> Self {
-        Self::with_proc_root(PathBuf::from("/proc"))
-    }
-
-    fn with_proc_root(proc_root: PathBuf) -> Self {
-        Self::with_proc_root_and_processor_counts(
-            proc_root,
+        Self::with_proc_root_and_probes(
+            PathBuf::from("/proc"),
             logical_processor_count(),
             physical_processor_count(),
+            Box::new(LogindSleepInhibitorProbe::new()),
+            Box::new(SysfsUsbRuntimePmProbe::new()),
+            Box::new(SysfsDisplayBacklightProbe::new()),
         )
     }
 
-    fn with_proc_root_and_processor_counts(
+    fn with_proc_root_and_probes(
         proc_root: PathBuf,
         logical_processors: usize,
         physical_processors: Option<usize>,
+        sleep_inhibitor_probe: Box<dyn SleepInhibitorProbe>,
+        usb_runtime_pm_probe: Box<dyn UsbRuntimePmProbe>,
+        display_backlight_probe: Box<dyn DisplayBacklightProbe>,
     ) -> Self {
         Self {
             proc_root,
             logical_processors,
             physical_processors,
+            sleep_inhibitor_probe,
+            usb_runtime_pm_probe,
+            display_backlight_probe,
             last_facts: HostRuntimeFacts::default(),
             last_value: None,
         }
@@ -72,6 +88,9 @@ impl LinuxHostTelemetryCollector {
             self.physical_processors,
             now_ms,
         );
+        let sleep_inhibitors = self.observe_sleep_inhibitors(now_ms);
+        let usb_runtime_pm = self.observe_usb_runtime_pm(now_ms);
+        let display_backlights = self.observe_display_backlights(now_ms);
         let facts = HostRuntimeFacts {
             uptime_secs: uptime.scalar.retain_previous(self.last_facts.uptime_secs),
             processes: process_scan
@@ -86,6 +105,15 @@ impl LinuxHostTelemetryCollector {
             load_average: load_average
                 .scalar
                 .retain_previous(self.last_facts.load_average),
+            sleep_inhibitors: sleep_inhibitors
+                .scalar
+                .retain_previous(self.last_facts.sleep_inhibitors.clone()),
+            usb_runtime_pm: usb_runtime_pm
+                .scalar
+                .retain_previous(self.last_facts.usb_runtime_pm.clone()),
+            display_backlights: display_backlights
+                .scalar
+                .retain_previous(self.last_facts.display_backlights.clone()),
         };
         self.last_facts = facts.clone();
         (
@@ -96,8 +124,66 @@ impl LinuxHostTelemetryCollector {
                 process_scan.threads.source,
                 psi.source,
                 load_average.source,
+                sleep_inhibitors.source,
+                usb_runtime_pm.source,
+                display_backlights.source,
             ],
         )
+    }
+
+    fn observe_display_backlights(
+        &mut self,
+        now_ms: u64,
+    ) -> ScalarSource<taskforest_core::DisplayBacklightAudit> {
+        match self.display_backlight_probe.probe() {
+            Ok(audit) => ScalarSource {
+                scalar: ScalarObservation::available(audit.clone(), now_ms),
+                source: SourceStatus {
+                    provider: DISPLAY_BACKLIGHT_PROVIDER,
+                    outcome: SourceOutcome::Available,
+                    item_count: audit.panels.len(),
+                },
+            },
+            Err(failure) => unavailable_scalar(DISPLAY_BACKLIGHT_PROVIDER, failure),
+        }
+    }
+
+    fn observe_usb_runtime_pm(
+        &mut self,
+        now_ms: u64,
+    ) -> ScalarSource<taskforest_core::UsbRuntimePmAudit> {
+        match self.usb_runtime_pm_probe.probe() {
+            Ok(audit) => ScalarSource {
+                scalar: ScalarObservation::available(audit.clone(), now_ms),
+                source: SourceStatus {
+                    provider: USB_RUNTIME_PM_PROVIDER,
+                    outcome: SourceOutcome::Available,
+                    item_count: audit.devices.len(),
+                },
+            },
+            Err(failure) => unavailable_scalar(USB_RUNTIME_PM_PROVIDER, failure),
+        }
+    }
+
+    fn observe_sleep_inhibitors(
+        &mut self,
+        now_ms: u64,
+    ) -> ScalarSource<taskforest_core::SleepInhibitAudit> {
+        match self
+            .sleep_inhibitor_probe
+            .probe()
+            .and_then(sleep_inhibit_audit_from_raw)
+        {
+            Ok(audit) => ScalarSource {
+                scalar: ScalarObservation::available(audit.clone(), now_ms),
+                source: SourceStatus {
+                    provider: SLEEP_INHIBIT_PROVIDER,
+                    outcome: SourceOutcome::Available,
+                    item_count: audit.inhibitors.len(),
+                },
+            },
+            Err(failure) => unavailable_scalar(SLEEP_INHIBIT_PROVIDER, failure),
+        }
     }
 }
 

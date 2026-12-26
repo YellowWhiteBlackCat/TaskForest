@@ -181,6 +181,9 @@ impl HostTelemetryProvider for WinHostTelemetryProvider {
             threads,
             pressure: ScalarObservation::unavailable(FailureKind::Unsupported),
             load_average: ScalarObservation::unavailable(FailureKind::Unsupported),
+            sleep_inhibitors: ScalarObservation::unavailable(FailureKind::Unsupported),
+            usb_runtime_pm: ScalarObservation::unavailable(FailureKind::Unsupported),
+            display_backlights: ScalarObservation::unavailable(FailureKind::Unsupported),
         };
         if sources.is_empty() {
             return Err(ProviderFailure::TemporarilyUnavailable);
@@ -299,9 +302,9 @@ impl MemoryTelemetryProvider for WinMemoryTelemetryProvider {
             optional_obs.composition.active_bytes =
                 OptionalObservation::present(active, observed_at_ms);
         }
-        if let Some(inactive) = nonpaged_pool_bytes {
-            optional_obs.composition.inactive_bytes =
-                OptionalObservation::present(inactive, observed_at_ms);
+        if let Some(nonpaged_pool) = nonpaged_pool_bytes {
+            optional_obs.composition.nonpaged_pool_bytes =
+                OptionalObservation::present(nonpaged_pool, observed_at_ms);
         }
         if let Some(free) = free_bytes {
             optional_obs.composition.free_bytes =
@@ -311,9 +314,9 @@ impl MemoryTelemetryProvider for WinMemoryTelemetryProvider {
             optional_obs.composition.cached_bytes =
                 OptionalObservation::present(cached, observed_at_ms);
         }
-        if let Some(reclaimable) = paged_pool_bytes {
-            optional_obs.composition.reclaimable_bytes =
-                OptionalObservation::present(reclaimable, observed_at_ms);
+        if let Some(paged_pool) = paged_pool_bytes {
+            optional_obs.composition.paged_pool_bytes =
+                OptionalObservation::present(paged_pool, observed_at_ms);
         }
         if let Some(committed) = committed_bytes {
             optional_obs.virtual_memory_commit.committed_bytes =

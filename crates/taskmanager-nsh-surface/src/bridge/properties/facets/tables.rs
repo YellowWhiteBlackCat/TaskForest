@@ -1,17 +1,27 @@
 //! The larger Properties facet tables, restricted to the owner's requested row page.
 
+use taskforest_core::core::metrics::ListeningSocket;
 use taskforest_core::core::percent::precise_percent_text;
 use taskforest_core::core::process_telemetry::{
-    ConnectionAddressFamily, ConnectionTransport, ProcessConnection, ProcessThreadInfo,
-    ThreadWaitKind,
+    ConnectionTransport, MutexContentionProjection, ProcessConnection, ProcessThreadInfo,
+    SocketConnectionAuditHistory, ThreadWaitKind, VmaSnapshotState,
 };
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::i18n::{self, t};
 use taskmanager_application::process_details_vm::render_environment_value;
 use taskmanager_application::project_process_resources;
 use taskmanager_shell::presentation::{
-    format_open_file_row, format_open_files_saturation, missing_value,
-    network_connection_counters_summary, off_cpu_blocking_summary, zombie_thread_summary,
+    allocator_inference_summary, application_protocol_summary, code_injection_summary,
+    connection_audit_rows, connection_audit_summary, connection_transport_label,
+    context_switch_triggers_summary, epoll_subscription_summary, format_open_file_row,
+    format_open_files_saturation, futex_contention_summary, kernel_event_notifier_summary,
+    malicious_connection_summary, memory_probe_rows, memory_probe_summary, memory_rollup_summary,
+    missing_value, mutex_contention_summary, network_connection_counters_summary,
+    off_cpu_blocking_summary, orphan_socket_leak_summary, pipe_graph_rows, pipe_graph_summary,
+    pipe_peer_rows, pipe_peer_summary, process_energy_impact_summary,
+    process_wakeup_frequency_summary, thread_churn_summary, thread_cpu_slice_summary,
+    thread_local_storage_summary, thread_pool_worker_summary, uds_peer_rows, uds_peer_summary,
+    vma_diff_rows, vma_diff_summary, writeback_pressure_summary, zombie_thread_summary,
 };
 use zhuge_ui_core::row_page::RowPage;
 
@@ -21,11 +31,7 @@ use crate::text::one_line;
 /// `format_connection` parity: transport/family spelling, loopback
 /// scope, and the finite non-negative RTT suffix.
 fn format_connection(connection: &ProcessConnection) -> String {
-    let transport = match (&connection.transport, &connection.family) {
-        (ConnectionTransport::Tcp, ConnectionAddressFamily::Ipv6) => "TCP6".to_string(),
-        (ConnectionTransport::Udp, ConnectionAddressFamily::Ipv6) => "UDP6".to_string(),
-        _ => connection.transport.to_string(),
-    };
+    let transport = connection_transport_label(connection);
     let scope = if connection.is_loopback() {
         "LOOPBACK"
     } else {
@@ -69,6 +75,8 @@ pub(in crate::bridge::properties) fn network_facet_text(
     snapshot: &taskforest_core::core::process_telemetry::ProcessNetworkSnapshot,
     prefs: UnitPreferences,
     rows: RowPage,
+    listening: &[ListeningSocket],
+    audit: Option<&SocketConnectionAuditHistory>,
 ) -> String {
     let title = t("proc_insights.network_throughput");
     let availability = status_label(snapshot.traffic_state.status);
@@ -89,6 +97,24 @@ pub(in crate::bridge::properties) fn network_facet_text(
         .and_then(network_connection_counters_summary)
     {
         out.push_str(&format!("\n{}", metric(title, summary)));
+    }
+    if let Some(summary) = application_protocol_summary(&snapshot.connections) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = orphan_socket_leak_summary(&snapshot.connections, listening) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = malicious_connection_summary(&snapshot.connections) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(audit) = audit {
+        if let Some(summary) = connection_audit_summary(audit) {
+            out.push_str(&format!("\n{summary}"));
+        }
+        for row in connection_audit_rows(audit) {
+            out.push('\n');
+            out.push_str(&one_line(&row));
+        }
     }
     if snapshot.connections.is_empty() {
         out.push_str(&format!("\n{}", t("proc_insights.no_connections")));
@@ -185,11 +211,36 @@ fn format_thread(thread: &ProcessThreadInfo) -> String {
             t("proc_insights.ctx_switches")
         ));
     }
+    if let Some(scheduling) = scheduling_facts_text(thread) {
+        line.push_str("  ");
+        line.push_str(&scheduling);
+    }
     line
+}
+
+/// Render one thread's scheduling facts (nice priority and CPU affinity) as
+/// a compact `Nice n · CPUs list` suffix. Returns `None` when neither fact
+/// was observed; an absent fact is never rendered as a default.
+fn scheduling_facts_text(thread: &ProcessThreadInfo) -> Option<String> {
+    let nice = thread
+        .nice
+        .map(|value| format!("{} {}", t("proc_insights.thread_nice"), value));
+    let cpus = thread
+        .cpu_affinity
+        .as_ref()
+        .map(|list| format!("{} {}", t("proc_insights.thread_cpus"), list.range_text()));
+    match (nice, cpus) {
+        (Some(nice), Some(cpus)) => Some(format!("{nice} · {cpus}")),
+        (Some(nice), None) => Some(nice),
+        (None, Some(cpus)) => Some(cpus),
+        (None, None) => None,
+    }
 }
 
 pub(in crate::bridge::properties) fn threads_facet_text(
     threads: &taskforest_core::core::process_telemetry::ProcessThreads,
+    gpu: Option<&taskforest_core::core::process_telemetry::ProcessGpuSnapshot>,
+    mutex_projection: Option<&MutexContentionProjection>,
     rows: RowPage,
 ) -> String {
     let title = t("proc_insights.threads");
@@ -206,14 +257,43 @@ pub(in crate::bridge::properties) fn threads_facet_text(
     if let Some(summary) = off_cpu_blocking_summary(&threads.threads) {
         out.push_str(&format!("\n{summary}"));
     }
+    if let Some(summary) = thread_pool_worker_summary(&threads.threads) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = context_switch_triggers_summary(&threads.threads) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = process_wakeup_frequency_summary(threads) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = process_energy_impact_summary(threads, gpu) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = futex_contention_summary(&threads.threads) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = mutex_projection.and_then(mutex_contention_summary) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = thread_cpu_slice_summary(&threads.threads) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = threads.tls.as_ref().and_then(thread_local_storage_summary) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = threads.churn.as_ref().and_then(thread_churn_summary) {
+        out.push_str(&format!("\n{summary}"));
+    }
     out.push_str(&format!(
-        "\n{}  {}  {}  {}  {}  {}",
+        "\n{}  {}  {}  {}  {}  {}  {}  {}",
         t("proc_insights.thread_id_fallback"),
         t("common.name"),
         t("proc_insights.thread_state_fallback"),
         t("proc_insights.thread_cpu_time"),
         t("proc_insights.thread_wait"),
         t("proc_insights.thread_cpu_percent"),
+        t("proc_insights.thread_nice"),
+        t("proc_insights.thread_cpus"),
     ));
     for thread in &threads.threads[rows.range()] {
         out.push_str(&format!("\n{}", one_line(&format_thread(thread))));
@@ -224,6 +304,7 @@ pub(in crate::bridge::properties) fn threads_facet_text(
 pub(in crate::bridge::properties) fn open_files_facet_text(
     snapshot: &taskforest_core::core::process_telemetry::ProcessOpenFiles,
     resources: Option<&taskforest_core::core::process_telemetry::ProcessResourceSnapshot>,
+    local_pid: Option<u32>,
     rows: RowPage,
 ) -> String {
     let title = t("proc_insights.open_files");
@@ -253,6 +334,40 @@ pub(in crate::bridge::properties) fn open_files_facet_text(
     } else {
         format!("{title} · {count_label}")
     };
+    // The notifier and epoll sections sit above the paginated rows so they
+    // stay inside the bounded row window instead of falling past it.
+    if let Some(summary) = kernel_event_notifier_summary(&snapshot.notifiers) {
+        out.push('\n');
+        out.push_str(&summary);
+    }
+    if let Some(summary) = epoll_subscription_summary(&snapshot.epoll_subscriptions) {
+        out.push('\n');
+        out.push_str(&summary);
+    }
+    if let Some(summary) = pipe_peer_summary(&snapshot.pipe_peer_links) {
+        out.push('\n');
+        out.push_str(&summary);
+        for row in pipe_peer_rows(&snapshot.pipe_peer_links) {
+            out.push('\n');
+            out.push_str(&one_line(&row));
+        }
+    }
+    if let Some(summary) = pipe_graph_summary(local_pid, &snapshot.pipe_peer_links) {
+        out.push('\n');
+        out.push_str(&one_line(&summary));
+        for row in pipe_graph_rows(local_pid, &snapshot.pipe_peer_links) {
+            out.push('\n');
+            out.push_str(&one_line(&row));
+        }
+    }
+    if let Some(summary) = uds_peer_summary(&snapshot.uds_peer_links) {
+        out.push('\n');
+        out.push_str(&one_line(&summary));
+        for row in uds_peer_rows(&snapshot.uds_peer_links) {
+            out.push('\n');
+            out.push_str(&one_line(&row));
+        }
+    }
     for entry in &snapshot.entries[rows.range()] {
         out.push_str(&format!(
             "\n{}",
@@ -264,6 +379,7 @@ pub(in crate::bridge::properties) fn open_files_facet_text(
 
 pub(in crate::bridge::properties) fn memory_maps_facet_text(
     maps: &taskforest_core::core::process_telemetry::ProcessMemoryMaps,
+    vma_state: Option<&VmaSnapshotState>,
     rows: RowPage,
 ) -> String {
     let title = t("proc_insights.memory_maps");
@@ -283,6 +399,34 @@ pub(in crate::bridge::properties) fn memory_maps_facet_text(
         format!("{title} · {}", maps.regions.len())
     };
     let mut out = header;
+    if let Some(state) = vma_state {
+        out.push_str(&format!("\n{}", vma_diff_summary(state)));
+        for row in vma_diff_rows(state) {
+            out.push_str(&format!("\n{row}"));
+        }
+    }
+    if let Some(rollup) = &maps.rollup {
+        if let Some(summary) = memory_rollup_summary(rollup) {
+            out.push_str(&format!("\n{}", t("proc_insights.memory_rollup")));
+            out.push_str(&format!("\n{summary}"));
+        }
+        if let Some(summary) = writeback_pressure_summary(rollup) {
+            out.push_str(&format!("\n{}", t("proc_insights.writeback_pressure")));
+            out.push_str(&format!("\n{summary}"));
+        }
+    }
+    if let Some(summary) = code_injection_summary(&maps.regions) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(summary) = allocator_inference_summary(&maps.regions) {
+        out.push_str(&format!("\n{summary}"));
+    }
+    if let Some(probe) = &maps.string_probe {
+        out.push_str(&format!("\n{}", one_line(&memory_probe_summary(probe))));
+        for row in memory_probe_rows(probe) {
+            out.push_str(&format!("\n{}", one_line(&row)));
+        }
+    }
     for region in &maps.regions[rows.range()] {
         let perms = format!(
             "{}{}{}{}",

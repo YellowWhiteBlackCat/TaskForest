@@ -3,6 +3,7 @@
 //! different navigation catalog, document or action model.
 
 mod about;
+mod bindings;
 mod keys;
 
 use std::rc::Rc;
@@ -14,13 +15,14 @@ use taskmanager_application::i18n::t;
 use taskmanager_shell::page_help;
 use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, SPACE_4, SPACE_6, SPACE_8, SPACE_12};
 
+pub use bindings::binding_declaration;
 pub(crate) use keys::settings_hint;
 pub use keys::{Shortcut, shortcuts};
 
 use super::ChromeMetrics;
 use crate::bridge::{GlobalAction, GlobalPanel, RunTaskAvailability};
 use crate::snapshot::cells::wrap;
-use crate::theme_binding::panel_radius;
+use crate::ui::primitives::{paint_card_separation, paint_card_sheen};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlobalHost {
@@ -140,8 +142,9 @@ impl Document {
                 .child(heading)
                 .child(
                     pane.p(move || metrics.get().padding)
-                        .rounded(panel_radius)
-                        .bg(move || theme().card),
+                        .rounded_lg()
+                        .style_with(paint_card_sheen)
+                        .style_with(paint_card_separation),
                 ),
             GlobalLayout::Cells { .. } => panel.child(heading).child(pane),
         }

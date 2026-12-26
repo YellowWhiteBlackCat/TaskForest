@@ -55,6 +55,7 @@ impl Frame {
         let notices = [
             (model.status(), model.read_failed()),
             (model.retained_notice(), false),
+            (model.playback_status_text(), false),
             (Some(t("perf.replay.title").to_owned()), false),
             (model.loaded_at(), false),
         ];

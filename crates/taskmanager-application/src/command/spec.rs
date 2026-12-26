@@ -343,6 +343,32 @@ define_command_registry! {
         "command.show_alerts.description",
         CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
     ),
+    /// Alt+9 opens the frontend-owned Containers surface. The label and
+    /// description reuse the owner catalog's existing `tab.containers` and
+    /// `containers.header` keys — no second dictionary.
+    ShowContainers: (
+        AppAction::OpenContainers,
+        KeyCode::Digit9,
+        Modifiers::ALT,
+        CommandScope::Global,
+        CommandEnableRule::Always,
+        "tab.containers",
+        "containers.header",
+        CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
+    ),
+    /// Alt+0 opens the frontend-owned System Health surface. The label and
+    /// description reuse the owner catalog's existing `health.title` and
+    /// `health.system_health_alerts` keys.
+    ShowHealth: (
+        AppAction::OpenHealth,
+        KeyCode::Digit0,
+        Modifiers::ALT,
+        CommandScope::Global,
+        CommandEnableRule::Always,
+        "health.title",
+        "health.system_health_alerts",
+        CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
+    ),
     Refresh: (
         AppAction::Refresh(RefreshRequest::Processes),
         KeyCode::F5,

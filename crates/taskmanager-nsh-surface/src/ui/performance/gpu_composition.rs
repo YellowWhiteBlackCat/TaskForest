@@ -319,9 +319,12 @@ fn composition_line(row: Memo<GpuVramRow>, height: Option<Points>) -> impl IntoE
     shell
         .child(when(bar, move || {
             view()
+                .test_id("nsh-gpu-vram-composition-bar-track")
                 .flex_row()
                 .w_full()
                 .h(height.unwrap_or(px(tokens::SPACE_8.0)))
+                .rounded_full()
+                .overflow_hidden()
                 .bg(move || theme().muted)
                 .child(each(
                     move || row.with(|item| item.bands.clone()),
@@ -405,3 +408,7 @@ pub fn gpu_vram_composition(model: Signal<ViewModel>) -> impl IntoElement {
 pub fn terminal_gpu_vram_row(row: Memo<GpuVramRow>, height: Points) -> impl IntoElement {
     composition_line(row, Some(height))
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/gpu_composition_tests.rs"]
+mod tests;

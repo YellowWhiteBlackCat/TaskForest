@@ -6,6 +6,7 @@ use super::{Desktop, EventKind, EventPayload, NodeId, PressEvent};
 use nsh_core::geometry::{px, size};
 use nsh_core::{ContextMenuEvent, MouseButton, MouseEvent};
 use taskmanager_application::i18n::t;
+use taskmanager_ui_contract::PROCESS_COLUMNS;
 
 fn mounted_rows(app: &Desktop) -> Vec<(NodeId, bool)> {
     let mut rows: Vec<_> = app
@@ -99,7 +100,7 @@ fn mounted_process_headers_stay_aligned_while_resizing_and_hiding_columns() {
     app.click("nsh-sort-CPU");
     assert!(app.selected("nsh-sort-CPU"));
     assert!(!app.selected("nsh-sort-PID"));
-    let width = |app: &Desktop, id| app.measure(id).frame.size.width.0;
+    let width = |app: &Desktop, id: &str| app.measure(id).frame.size.width.0;
     let before = width(&app, "nsh-process-header");
     let start = width(&app, "nsh-sort-CPU");
     app.event(
@@ -289,4 +290,63 @@ fn mounted_process_insights_pages_are_visible_and_own_the_keyboard_after_resize(
     app.shortcut("Enter", false);
     assert_eq!(app.mount.texts[&app.id("nsh-properties-title")], title);
     assert!(app.selected("prop.overview"));
+}
+
+/// The whole sixteen-column table band fits its viewport: every declared
+/// column is visible by default, the last column is never clipped behind a
+/// horizontal scroll, and no value ellipsizes at either standard width.
+///
+/// The band used to be the sum of every column's default width, so at the
+/// standard window the trailing column sat past the card's right edge and the
+/// identity column was squeezed to "NetworkMa...". The identity column is now
+/// the elastic one: it takes the remainder of the MEASURED slot, so the band
+/// never exceeds it and the name column grows on a wider window.
+#[test]
+fn every_declared_column_fits_the_standard_viewport_without_a_horizontal_scroll() {
+    let mut app = Desktop::new(1280.0, 720.0);
+    let width = |app: &Desktop, id: &str| app.measure(id).frame.size.width.0;
+    // The header paints the whole band; the list is the slot it scrolls in.
+    // A band wider than the slot clips the last column.
+    let fits = |app: &Desktop| {
+        let band = width(app, "nsh-process-header");
+        let slot = width(app, "nsh-process-list");
+        assert!(
+            band <= slot - 2.0 + 0.5,
+            "the table band ({band}) overflows its {slot} slot"
+        );
+    };
+    fits(&app);
+    // The identity column keeps room for a real process name: its floor is
+    // the contract's, not a squeezed minimum.
+    let name = width(&app, "nsh-sort-Name");
+    assert!(
+        name >= PROCESS_COLUMNS[0].default_width,
+        "the identity column collapsed to {name}px"
+    );
+    // Every contract column paints, including the four secondary readings
+    // that used to be hidden behind the picker.
+    for spec in PROCESS_COLUMNS.iter().filter(|spec| spec.id != "Name") {
+        let id = format!("nsh-sort-{}", spec.id);
+        assert!(
+            width(&app, &id) > 0.0,
+            "{} lost its default column",
+            spec.id
+        );
+    }
+    // The narrow end of the standard range shows the same sixteen columns
+    // whole: still no horizontal scroll, with no picker surgery.
+    app.core.set_viewport(size(px(1152.0), px(720.0)));
+    app.flush();
+    fits(&app);
+    assert!(
+        width(&app, "nsh-sort-Name") >= PROCESS_COLUMNS[0].default_width,
+        "the identity column collapsed at the narrow standard width"
+    );
+    for spec in PROCESS_COLUMNS.iter().filter(|spec| spec.id != "Name") {
+        assert!(
+            width(&app, &format!("nsh-sort-{}", spec.id)) > 0.0,
+            "{} lost its column at 1152px",
+            spec.id
+        );
+    }
 }

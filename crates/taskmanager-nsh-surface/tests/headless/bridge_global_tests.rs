@@ -48,6 +48,40 @@ fn global_documents_keep_the_single_owner_and_respect_confirmation() {
 }
 
 #[test]
+fn surface_entries_are_desktop_global_routes_only() {
+    use crate::ui::global::{GlobalHost, shortcuts};
+
+    let mut session = Session::demo();
+    assert!(
+        session
+            .view_model()
+            .shortcut_allowed(GlobalAction::Containers)
+    );
+    assert!(session.view_model().shortcut_allowed(GlobalAction::Health));
+    session.global_action(GlobalAction::Containers);
+    assert!(session.view_model().containers.is_some());
+    session.close_containers();
+    session.global_action(GlobalAction::Health);
+    assert!(session.view_model().health.is_some());
+    session.close_health();
+
+    let desktop = shortcuts(GlobalHost::Desktop);
+    assert!(
+        desktop
+            .iter()
+            .any(|key| { key.stroke == "alt+9" && key.action == GlobalAction::Containers })
+    );
+    assert!(
+        desktop
+            .iter()
+            .any(|key| { key.stroke == "alt+0" && key.action == GlobalAction::Health })
+    );
+    let terminal = shortcuts(GlobalHost::Terminal);
+    assert!(!terminal.iter().any(|key| key.stroke == "alt+9"));
+    assert!(!terminal.iter().any(|key| key.stroke == "alt+0"));
+}
+
+#[test]
 fn saved_views_has_a_direct_desktop_route_on_process_and_system_pages() {
     let mut session = Session::demo();
     assert_eq!(session.view_model().page, PageKind::Applications);

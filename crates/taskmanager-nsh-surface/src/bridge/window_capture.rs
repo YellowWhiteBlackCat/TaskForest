@@ -35,6 +35,13 @@ impl Session {
         }
         changed
     }
+
+    /// Dismiss the active point-of-action notice. The shell owns the
+    /// lifecycle, so the toast's close control goes through the owner
+    /// instead of hiding a local copy of the text.
+    pub fn clear_feedback_notice(&mut self) {
+        self.shell.clear_feedback_notice();
+    }
 }
 
 #[cfg(test)]

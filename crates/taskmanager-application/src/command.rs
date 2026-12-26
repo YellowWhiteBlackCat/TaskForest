@@ -31,6 +31,10 @@ pub enum KeyCode {
     /// Alt+8: the alerts-management page chord (Alt+1..7 select the shared
     /// pages; the alerts route is frontend-owned).
     Digit8,
+    /// Alt+9: the frontend-owned Containers surface chord.
+    Digit9,
+    /// Alt+0: the frontend-owned System Health surface chord.
+    Digit0,
     PageUp,
     PageDown,
     ArrowUp,
@@ -73,6 +77,8 @@ impl KeyCode {
             "6" => Ok(Self::Digit6),
             "7" => Ok(Self::Digit7),
             "8" => Ok(Self::Digit8),
+            "9" => Ok(Self::Digit9),
+            "0" => Ok(Self::Digit0),
             "pageup" => Ok(Self::PageUp),
             "pagedown" => Ok(Self::PageDown),
             "arrowup" => Ok(Self::ArrowUp),

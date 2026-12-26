@@ -19,9 +19,11 @@ mod application;
 mod collateral;
 pub mod container;
 mod control;
+pub mod custom_label;
 pub mod group_aggregate;
 mod history;
 pub mod identity;
+pub mod leaderboard;
 pub mod lineage;
 mod metadata;
 mod scalars;
@@ -40,11 +42,21 @@ pub use container::{ContainerMetadata, ContainerRuntime, parse_cgroup_container_
 pub(crate) use control::process_batch_failure_wire_code;
 pub use control::{
     FrozenProcessIdentity, PriorityTier, ProcessBatchAction, ProcessBatchIntent,
-    ProcessBatchResult, ProcessBatchTargetResult, ProcessGroupScope, ProcessSignal,
-    descendant_live_keys, execute_process_batch_with,
+    ProcessBatchResult, ProcessBatchTargetResult, ProcessGroupScope, ProcessIoPriority,
+    ProcessIoPriorityClass, ProcessSignal, descendant_live_keys, execute_process_batch_with,
+};
+pub use custom_label::{
+    MAX_PROCESS_CUSTOM_LABELS, MAX_PROCESS_LABEL_ALIAS_CHARS, MAX_PROCESS_LABEL_CATEGORY_CHARS,
+    ProcessCustomLabel, ProcessCustomLabelConfig, ProcessCustomLabelError,
+    normalize_process_custom_labels, process_custom_label_for, remove_process_custom_label,
+    sanitize_process_custom_label, sanitize_process_label_text, set_process_custom_label,
 };
 pub use history::{ProcessHistorySample, ProcessHistorySnapshot, ProcessHistoryStore};
 pub use identity::ProcessLiveKey;
+pub use leaderboard::{
+    LeaderboardEvolutionRow, LeaderboardMetric, LeaderboardMovement, MAX_LEADERBOARD_ROWS,
+    leaderboard_evolution,
+};
 pub use lineage::{ProcessAncestorNode, format_ancestor_lineage, process_ancestor_lineage};
 pub use metadata::{
     ProcessMetadataAvailability, ProcessMetadataFailure, ProcessMetadataObservation,

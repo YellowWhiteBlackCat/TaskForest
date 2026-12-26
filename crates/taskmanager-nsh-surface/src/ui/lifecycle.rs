@@ -47,6 +47,8 @@ pub fn drive_session(session: &SharedSession, publish: impl Fn(ViewModel) + 'sta
 /// Apply owner tokens per mount, not through a process-wide last-skin cache.
 /// Only a change of a theme axis invalidates component tokens; row updates
 /// and other unrelated view changes do not enumerate fonts or rebind colors.
+/// `set_font_scale` is intentionally left untouched so OS accessibility zoom
+/// composes cleanly with `ChromeMetrics` instead of double-scaling `UiSize`.
 pub fn bind_appearance(appearance: impl Fn() -> AppearanceBinding + 'static, fonts: FontBinding) {
     let current = computed(appearance);
     effect(move || set_tokens(current.get().tokens(fonts)));

@@ -178,6 +178,7 @@ fn cgroup_plan_is_typed_and_requires_matching_explicit_confirmation() {
         &unified_membership(),
         CgroupLimitRequest {
             memory_max: Some(LimitValue::Value(1_048_576)),
+            memory_high: Some(LimitValue::Value(524_288)),
             cpu_max: Some(CgroupCpuLimit {
                 quota_us: LimitValue::Unlimited,
                 period_us: 100_000,
@@ -188,7 +189,9 @@ fn cgroup_plan_is_typed_and_requires_matching_explicit_confirmation() {
     .unwrap();
     assert_eq!(plan.operations[0].target, CgroupLimitFile::Memory);
     assert_eq!(plan.operations[0].value, "1048576");
-    assert_eq!(plan.operations[1].value, "max 100000");
+    assert_eq!(plan.operations[1].target, CgroupLimitFile::MemoryHigh);
+    assert_eq!(plan.operations[1].value, "524288");
+    assert_eq!(plan.operations[2].value, "max 100000");
     assert_eq!(
         authorize_cgroup_limit_plan(
             plan.clone(),

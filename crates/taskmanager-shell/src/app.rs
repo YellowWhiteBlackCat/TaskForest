@@ -56,6 +56,7 @@ mod npu_inventory;
 mod on_demand;
 mod platform_feedback;
 mod process_control;
+mod process_insight_tracking;
 mod process_requests;
 pub mod process_rows;
 mod request_sessions;
@@ -91,12 +92,14 @@ pub use self::platform_feedback::process_control_notice_text;
 pub use self::process_control::{
     ProcessControlAvailability, ProcessControlFeedback, ProcessControlKind, ProcessControlScope,
 };
+use self::process_insight_tracking::ProcessInsightTracking;
 use self::process_rows::{ProcessProjectionGeneration, ProcessRowId};
 pub use self::service_log::OpenServiceLog;
 pub use self::sort_axis::{aggregate_sort_key, sort_axis};
 pub use self::sorting::{InfoSortCol, InfoTable, SortCol, SortDir};
 use taskforest_core::core::alerts::{AlertRuleTransferError, NotificationPolicy};
 use taskforest_core::core::storage::StorageDeviceTarget;
+use taskforest_core::core::storage_depletion::StorageDepletionTracker;
 use taskforest_core::core::storage_health::FilesystemHealthSnapshot;
 use taskforest_core::core::system_health::SmartSelfTestIntent;
 use taskmanager_application::i18n::t;
@@ -194,6 +197,9 @@ pub struct SystemProjectionStore {
     /// last-wins here so any frontend can render the Properties insight cards
     /// without owning the request/revision correlation.
     pub process_insights: Option<ProjectedProcessInsights>,
+    /// Bounded single-target insight history trackers and latest derived
+    /// projections for the current process insights target.
+    process_insight_tracking: ProcessInsightTracking,
     /// Latest directory-usage scan snapshot (progress while `Scanning`, the
     /// bounded largest-first result otherwise). Arrives via
     /// `PlatformEventBatch::directory_usage_events`; stored here so any
@@ -230,6 +236,9 @@ pub struct SystemProjectionStore {
     /// Latest filesystem-health facts and their independent provider status.
     storage_health: Option<FilesystemHealthSnapshot>,
     storage_health_source: Option<Vec<SourceStatus>>,
+    /// Bounded per-mount space/inode depletion history over the owned
+    /// storage-health and disk-space facts.
+    storage_depletion: StorageDepletionTracker,
     /// Application-owned anti-resurrection projection of the latest SMART
     /// batch. The request id is retained only to resolve the matching control
     /// affordance; renderers consume observations, not raw events.
@@ -508,6 +517,7 @@ impl ShellApp {
 
     pub(crate) fn edit_fixture_snapshot(&mut self, edit: impl FnOnce(&mut Option<SystemSnapshot>)) {
         edit(&mut self.data.snapshot);
+        self.data.refresh_storage_depletion();
         self.data.system_revision = self.data.system_revision.saturating_add(1);
         self.data.refresh_count = self.data.refresh_count.saturating_add(1);
     }

@@ -23,6 +23,10 @@ pub(super) struct Frame {
     pub size: UiSize,
     pub control: f32,
     pub row: f32,
+    /// Dense process-table row pitch: the table rung's line box plus the
+    /// density's padding. Separate from `row` so only the process table
+    /// adopts the denser rung instead of every list in the product.
+    pub table_row: f32,
 }
 
 impl Frame {
@@ -76,19 +80,18 @@ impl Frame {
             size,
             control,
             row: target(ControlRole::DataRow),
+            table_row: size.table_row_height(density).0,
         }
     }
 
     pub fn chrome(self) -> ChromeMetrics {
-        ChromeMetrics {
-            control: px(self.control),
-            icon: px(self.size.icon_size().0),
-            section_font: px(self.size.section_title_font_size().0),
-            status_font: px(self.size.header_font_size().0),
-            padding: px(self.layout.page_padding),
-            rail_width: px(self.layout.navigation.rail_width()
+        ChromeMetrics::from_size(
+            self.size,
+            px(self.control),
+            px(self.layout.page_padding),
+            px(self.layout.navigation.rail_width()
                 + bands(FrontendShape::Nsh).navigation_horizontal_inset),
-            labeled: self.layout.navigation == NavigationPresentation::Labeled,
-        }
+            self.layout.navigation == NavigationPresentation::Labeled,
+        )
     }
 }

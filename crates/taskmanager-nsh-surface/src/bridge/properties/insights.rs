@@ -1,5 +1,9 @@
 //! One typed facet and bounded document for each display of Process Properties.
 
+use taskforest_core::core::metrics::ListeningSocket;
+use taskforest_core::core::process_telemetry::{
+    MutexContentionProjection, SocketConnectionAuditHistory, VmaSnapshotState,
+};
 use taskforest_core::core::units::UnitPreferences;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{
@@ -140,12 +144,34 @@ fn current_count<T>(
     }
 }
 
+/// Read-only context every facet formatter spends: unit preferences, the
+/// snapshot-owned socket/VMA/mutex/connection reads, and the local pid the
+/// open-files facet compares against. Bundled so the projections take one
+/// context instead of a parameter list that grows with every facet input.
+#[derive(Clone, Copy)]
+pub(super) struct InsightContext<'a> {
+    pub(super) prefs: UnitPreferences,
+    pub(super) listening: &'a [ListeningSocket],
+    pub(super) vma_state: Option<&'a VmaSnapshotState>,
+    pub(super) mutex_projection: Option<&'a MutexContentionProjection>,
+    pub(super) connection_audit: Option<&'a SocketConnectionAuditHistory>,
+    pub(super) local_pid: Option<u32>,
+}
+
 pub(super) fn project(
     projection: Option<&ProjectedProcessInsights>,
     facet: ProcessInsightFacet,
     requested: usize,
-    prefs: UnitPreferences,
+    context: InsightContext<'_>,
 ) -> ProcessInsightView {
+    let InsightContext {
+        prefs,
+        listening,
+        vma_state,
+        mutex_projection,
+        connection_audit,
+        local_pid,
+    } = context;
     let window = projection
         .and_then(|p| page(p, facet, requested))
         .unwrap_or_else(|| InsightPage::new(0, 0));
@@ -153,7 +179,7 @@ pub(super) fn project(
         None => (InsightState::Pending, pending(facet)),
         Some(p) => match facet {
             ProcessInsightFacet::Network => render(facet, &p.network, |v| {
-                network_facet_text(v, prefs, window.rows)
+                network_facet_text(v, prefs, window.rows, listening, connection_audit)
             }),
             ProcessInsightFacet::Gpu => render(facet, &p.gpu, |v| gpu_facet_text(v, prefs)),
             ProcessInsightFacet::Resources => {
@@ -161,7 +187,14 @@ pub(super) fn project(
             }
             ProcessInsightFacet::Isolation => render(facet, &p.isolation, isolation_facet_text),
             ProcessInsightFacet::Threads => {
-                render(facet, &p.threads, |v| threads_facet_text(v, window.rows))
+                let gpu = match &p.gpu {
+                    ProcessInsightFacetState::Current(gpu) => Some(gpu),
+                    ProcessInsightFacetState::Pending
+                    | ProcessInsightFacetState::Unavailable(_) => None,
+                };
+                render(facet, &p.threads, |v| {
+                    threads_facet_text(v, gpu, mutex_projection, window.rows)
+                })
             }
             ProcessInsightFacet::OpenFiles => {
                 let resources = match &p.resources {
@@ -170,14 +203,14 @@ pub(super) fn project(
                     | ProcessInsightFacetState::Unavailable(_) => None,
                 };
                 render(facet, &p.open_files, |v| {
-                    open_files_facet_text(v, resources, window.rows)
+                    open_files_facet_text(v, resources, local_pid, window.rows)
                 })
             }
             ProcessInsightFacet::Environment => render(facet, &p.environment, |v| {
                 environment_facet_text(v, window.rows)
             }),
             ProcessInsightFacet::MemoryMaps => render(facet, &p.memory_maps, |v| {
-                memory_maps_facet_text(v, window.rows)
+                memory_maps_facet_text(v, vma_state, window.rows)
             }),
         },
     };
@@ -203,7 +236,7 @@ fn pending(facet: ProcessInsightFacet) -> String {
 pub(super) fn summary(
     projection: Option<&ProjectedProcessInsights>,
     active: &ProcessInsightView,
-    prefs: UnitPreferences,
+    context: InsightContext<'_>,
 ) -> String {
     let Some(projection) = projection else {
         return missing_value();
@@ -215,7 +248,7 @@ pub(super) fn summary(
         let current = if facet == active.facet {
             active
         } else {
-            view = project(Some(projection), facet, 0, prefs);
+            view = project(Some(projection), facet, 0, context);
             &view
         };
         if !output.is_empty() {

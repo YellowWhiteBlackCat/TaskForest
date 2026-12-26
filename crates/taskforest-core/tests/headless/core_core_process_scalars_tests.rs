@@ -100,6 +100,7 @@ fn explicit_unavailability_never_falls_back_to_legacy_numbers() {
             cpu_time_secs: ScalarObservation::unavailable(failure),
             fds: ScalarObservation::unavailable(failure),
             nice: ScalarObservation::unavailable(failure),
+            io_priority: ScalarObservation::unavailable(failure),
         },
     );
     wire["cpu_usage"] = serde_json::json!(25.0);
@@ -327,4 +328,43 @@ fn older_scalar_payload_defaults_new_memory_facets_to_unknown() {
     );
     assert_eq!(decoded.memory_pss_bytes.current_value(), None);
     assert_eq!(decoded.swap_bytes.current_value(), None);
+}
+
+/// The packed I/O priority is an OPTIONAL observation: a host that cannot
+/// read `ioprio_get(2)` leaves it unknown, and that must stay unknown rather
+/// than becoming a fabricated zero (which the kernel reads as the `None`
+/// class).
+#[test]
+fn io_priority_is_an_optional_observation_that_never_becomes_a_fake_zero() {
+    let observed =
+        ProcessItem::new(7, "worker").with_scalar_observations(ProcessScalarObservations {
+            io_priority: ScalarObservation::available((2 << 13) | 4, 42),
+            ..ProcessScalarObservations::default()
+        });
+    assert_eq!(observed.current_io_priority(), Some((2 << 13) | 4));
+
+    // Unknown: the field was never observed.
+    let unknown = ProcessItem::new(7, "worker")
+        .with_scalar_observations(ProcessScalarObservations::default());
+    assert_eq!(unknown.current_io_priority(), None);
+
+    // Unavailable: the provider was refused. Still missing, never a zero.
+    let denied =
+        ProcessItem::new(7, "worker").with_scalar_observations(ProcessScalarObservations {
+            io_priority: ScalarObservation::unavailable(FailureKind::PermissionDenied),
+            ..ProcessScalarObservations::default()
+        });
+    assert_eq!(denied.current_io_priority(), None);
+
+    // Stale: the last value is retained as history but is not current.
+    let stale = ProcessItem::new(7, "worker").with_scalar_observations(ProcessScalarObservations {
+        io_priority: ScalarObservation::available(64, 42)
+            .transition_failure(FailureKind::PermissionDenied),
+        ..ProcessScalarObservations::default()
+    });
+    assert_eq!(stale.current_io_priority(), None);
+    assert_eq!(
+        stale.scalar_observations().io_priority.last_known_value(),
+        Some(&64)
+    );
 }

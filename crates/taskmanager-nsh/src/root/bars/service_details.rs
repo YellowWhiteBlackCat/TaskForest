@@ -12,11 +12,18 @@ use taskmanager_nsh_surface::bridge::{
     borrow_session,
 };
 use taskmanager_nsh_surface::ui::inventory::{inventory_choices, inventory_strip};
+use taskmanager_nsh_surface::ui::primitives::font_weight;
 use taskmanager_nsh_surface::ui::service_inspector::desktop_service_inspector;
+use taskmanager_theme::tokens::FONT_WEIGHT_HEADER;
 
-use super::super::{ShellUi, action_button, style_action_button};
+use super::super::{ShellUi, style_action_button};
 use super::publish;
 
+/// The Services page's action strip: one horizontal row of buttons.
+///
+/// Status feedback and the selected target are NOT content rows: they live
+/// in the shared status band at the bottom of the page, so the table keeps
+/// the vertical space instead of losing two lines to prose.
 pub(in crate::root) fn services_toolbar(ui: ShellUi) -> impl IntoElement {
     let model = ui.model;
     let lifecycle = ui.clone();
@@ -60,7 +67,7 @@ pub(in crate::root) fn services_toolbar(ui: ShellUi) -> impl IntoElement {
                         },
                         move || {
                             let refresh = retry.clone();
-                            action_button()
+                            style_action_button(nsh_base::button())
                                 .test_id("nsh-service-retry")
                                 .on_press(move || {
                                     refresh.dispatch(|session| {
@@ -78,28 +85,12 @@ pub(in crate::root) fn services_toolbar(ui: ShellUi) -> impl IntoElement {
         .child(
             scroll()
                 .horizontal()
+                .min_w_0()
                 .child(view().flex_row().gap_2().child(inventory_strip(
                     move || model.with(inventory_choices),
                     style_action_button,
                     move |choice| lifecycle.dispatch(|session| choice.invoke(session)),
                 ))),
-        )
-        .child(
-            text(move || {
-                model.with(|vm| {
-                    vm.service_controls
-                        .feedback
-                        .clone()
-                        .or_else(|| vm.service_controls.notice().map(str::to_owned))
-                        .or_else(|| {
-                            vm.services
-                                .get(vm.list_cursor)
-                                .map(|row| format!("{} {}", t("hint.selected"), row.title))
-                        })
-                        .unwrap_or_default()
-                })
-            })
-            .text_color(move || theme().muted_foreground),
         )
 }
 
@@ -120,31 +111,57 @@ pub(in crate::root) fn services_header(ui: ShellUi) -> impl IntoElement {
     view()
         .test_id("nsh-services-header")
         .flex_row()
+        .items_center()
         .gap_3()
-        .px_2()
+        .px_3()
+        .py_2()
+        .bg(move || theme().secondary)
+        .border_b_1()
+        .border_color(move || theme().border)
         .children(ServiceColumn::ALL.into_iter().map(|col| {
             let heading = move || model.with(|vm| col.heading(vm.service_sort));
+            let sorted = move || {
+                model.with(|vm| {
+                    col.sort()
+                        .is_some_and(|s| vm.service_sort.is_some_and(|(active, _)| active == s))
+                })
+            };
             let press = ui.clone();
             column(
                 col,
                 if col.sort().is_some() {
-                    action_button()
+                    nsh_base::button()
                         .test_id(if col == ServiceColumn::Status {
                             "nsh-service-sort-status"
                         } else {
                             "nsh-service-sort-name"
                         })
+                        .flex_row()
+                        .items_center()
+                        .justify_start()
+                        .px_1()
+                        .py(px(2.0))
+                        .rounded(move || theme().radius)
+                        .hover(|s| s.bg(move || theme().muted))
                         .on_press(move || press.dispatch(|session| session.sort_services(col)))
                         .child(
                             text(heading)
                                 .number_of_lines(1u32)
-                                .text_color(move || theme().foreground),
+                                .font_weight(font_weight(FONT_WEIGHT_HEADER))
+                                .text_color(move || {
+                                    if sorted() {
+                                        theme().primary
+                                    } else {
+                                        theme().foreground
+                                    }
+                                }),
                         )
                         .into_element()
                 } else {
                     text(heading)
                         .number_of_lines(1u32)
-                        .text_color(move || theme().foreground)
+                        .font_weight(font_weight(FONT_WEIGHT_HEADER))
+                        .text_color(move || theme().muted_foreground)
                         .into_element()
                 },
             )

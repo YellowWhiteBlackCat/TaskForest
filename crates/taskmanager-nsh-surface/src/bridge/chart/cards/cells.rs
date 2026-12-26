@@ -167,7 +167,7 @@ impl ChartRow {
             samples,
             card.traces.span(),
             card.capacity,
-            card.peak,
+            card.axis(),
             trace_columns,
         );
         let sample = selected.and(sample_index).map(|index| ChartSample {
@@ -191,7 +191,7 @@ pub(crate) fn render_trace(
     samples: &[f32],
     span: usize,
     capacity: usize,
-    peak: f32,
+    axis: [f32; 2],
     cols: usize,
 ) -> String {
     let width = cols.saturating_sub(1) as f32;
@@ -228,7 +228,7 @@ pub(crate) fn render_trace(
             if has_gap {
                 return ' ';
             }
-            cell_glyph(*value, [0.0, peak])
+            cell_glyph(*value, axis)
         })
         .collect()
 }

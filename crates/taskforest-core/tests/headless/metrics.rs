@@ -6,7 +6,10 @@ use super::{
     OptionalObservationState, ScalarAvailability, ScalarObservation,
     VirtualMemoryCommitObservations,
 };
+use crate::core::CpuPackageMetrics;
 use crate::core::FailureKind;
+use crate::core::HealthDeductionKind;
+use crate::core::SystemSnapshot;
 
 const OPTIONAL_CPU_OBSERVATIONS: [&str; 4] = [
     "frequency_mhz",
@@ -857,4 +860,122 @@ fn unavailable_network_truth_omits_legacy_success_projection() {
             "failure must omit legacy key {key}"
         );
     }
+}
+
+/// The snapshot-level health score derives the swap pressure evidence from
+/// the memory facts: it needs BOTH an observed swap usage and an observed
+/// swap capacity, and a zero capacity has no percentage at all.
+///
+/// Without this the swap ratio's denominator guard, its `None` branch, and
+/// its percentage arithmetic are all unproven at the snapshot boundary.
+#[test]
+fn snapshot_health_score_reads_swap_pressure_from_observed_memory_facts() {
+    let snapshot_with_swap = |total: u64, used: u64| SystemSnapshot {
+        timestamp_ms: 10,
+        memory: MemoryMetrics::from_observations(
+            MemoryScalarObservations {
+                swap_total_bytes: ScalarObservation::available(total, 10),
+                swap_used_bytes: ScalarObservation::available(used, 10),
+                ..Default::default()
+            },
+            Default::default(),
+        ),
+        ..Default::default()
+    };
+
+    // A swap that is 92% full is real swap pressure: the score deducts for
+    // it and says so in the bill.
+    let pressured = snapshot_with_swap(100, 92);
+    let score = pressured
+        .health_score()
+        .expect("observed swap facts produce a health score");
+    assert!(
+        score
+            .deductions
+            .iter()
+            .any(|item| item.kind == HealthDeductionKind::SwapPressure),
+        "a 92% full swap must deduct: {:?}",
+        score.deductions
+    );
+    assert!(
+        score
+            .deductions
+            .iter()
+            .any(|item| item.evidence.contains("swap used")),
+        "the deduction must carry its evidence: {:?}",
+        score.deductions
+    );
+
+    // A swap under the threshold is observed but not yet pressure.
+    let calm = snapshot_with_swap(100, 10);
+    let calm_score = calm
+        .health_score()
+        .expect("observed swap facts produce a health score");
+    assert!(
+        !calm_score
+            .deductions
+            .iter()
+            .any(|item| item.kind == HealthDeductionKind::SwapPressure),
+        "a 10% full swap is not pressure: {:?}",
+        calm_score.deductions
+    );
+
+    // A ZERO swap capacity has no percentage at all: it is not 100% full and
+    // not 0% full, it is NO evidence. With no other observed fact the
+    // snapshot must therefore stay unscored rather than become "healthy".
+    let no_swap = snapshot_with_swap(0, 0);
+    assert_eq!(
+        no_swap.health_score(),
+        None,
+        "a zero-capacity swap contributes no evidence at all"
+    );
+
+    // An unobserved swap stays missing: no deduction may be invented from
+    // evidence the host never provided.
+    let unobserved = SystemSnapshot {
+        timestamp_ms: 10,
+        memory: MemoryMetrics::from_observations(
+            MemoryScalarObservations::unavailable(FailureKind::PermissionDenied),
+            MemoryOptionalObservations::unavailable(FailureKind::PermissionDenied),
+        ),
+        ..Default::default()
+    };
+    assert_eq!(
+        unobserved.health_score(),
+        None,
+        "an unobserved snapshot must not become a healthy score"
+    );
+
+    // With OTHER evidence present the snapshot does score — and the
+    // zero-capacity swap still contributes no swap deduction, because a
+    // swap with no capacity has no percentage to read.
+    let mut cpu = CpuMetrics::default();
+    cpu.packages = vec![CpuPackageMetrics {
+        package_id: 0,
+        ..Default::default()
+    }];
+    let with_packages = SystemSnapshot {
+        timestamp_ms: 10,
+        memory: MemoryMetrics::from_observations(
+            MemoryScalarObservations {
+                swap_total_bytes: ScalarObservation::available(0, 10),
+                swap_used_bytes: ScalarObservation::available(0, 10),
+                ..Default::default()
+            },
+            Default::default(),
+        ),
+        cpu,
+        ..Default::default()
+    };
+    let scored = with_packages
+        .health_score()
+        .expect("an observed package is an observation");
+    assert!(
+        !scored
+            .deductions
+            .iter()
+            .any(|item| item.kind == HealthDeductionKind::SwapPressure),
+        "a zero-capacity swap has no percentage to deduct from: {:?}",
+        scored.deductions
+    );
 }

@@ -8,7 +8,7 @@ use taskforest_core::core::services::{
     ServiceDeps, ServiceRelationEdge, ServiceRelationGraph, ServiceRelationKind,
 };
 use taskforest_core::core::{DeviceState, ProcessResourceObservations, ResourceObservation};
-use taskmanager_application::i18n::{Language, with_language};
+use taskmanager_application::i18n::{Language, service_scope_label, with_language};
 use taskmanager_application::{AppAction, AppPage};
 use taskmanager_shell::fixture::process_insights::{
     process_insights_projection_from_snapshot, process_insights_snapshot,
@@ -17,7 +17,10 @@ use taskmanager_shell::fixture::{ProjectionSeedFact, edit_processes, seed_projec
 
 /// Seed the shared fixture insights projection for the demo row's frozen
 /// properties target, with one snapshot mutation applied first.
-fn seed_demo_insights(session: &mut Session, mutate: impl FnOnce(&mut ProcessTelemetrySnapshot)) {
+pub(super) fn seed_demo_insights(
+    session: &mut Session,
+    mutate: impl FnOnce(&mut ProcessTelemetrySnapshot),
+) {
     session.focus_demo_leaf(4201);
     session.open_properties();
     let target = session
@@ -34,7 +37,7 @@ fn seed_demo_insights(session: &mut Session, mutate: impl FnOnce(&mut ProcessTel
     );
 }
 
-fn demo_properties_text(session: &Session) -> String {
+pub(super) fn demo_properties_text(session: &Session) -> String {
     session
         .view_model()
         .properties
@@ -89,7 +92,7 @@ fn open_files_facet_renders_fd_limit_saturation() {
     });
     let text = demo_properties_text(&session);
     assert!(
-        text.contains("5 / 1024"),
+        text.contains("12 / 1024"),
         "the fd count renders against the soft limit with its saturation:\n{text}"
     );
     assert!(
@@ -244,7 +247,7 @@ fn properties_text_replicates_gpui_census() {
             // Insights facet cards (reference formatters).
             "Received:",
             "Sent:",
-            "TCP [ESTABLISHED · EXTERNAL]  127.0.0.1:51842 → 10.20.0.8:443 · RTT 12.4 ms",
+            "TCP [CLOSE_WAIT · EXTERNAL]  127.0.0.1:51842 → 10.20.0.8:443 · RTT 12.4 ms",
             "UDP6 [UNCONNECTED · LOOPBACK]  [::1]:53535 → [::1]:53",
             "Usage: 38%",
             "VRAM:",
@@ -303,6 +306,39 @@ fn properties_pending_facet_renders_dash_not_zero() {
 }
 
 #[test]
+fn command_identity_warning_follows_the_selected_command_tab_and_clears_on_match() {
+    use crate::bridge::PropertiesAction;
+    use taskmanager_application::ProcessDetailsSection;
+    use taskmanager_application::i18n::t;
+    let mut session = Session::demo();
+    session.seed_demo_command_mismatch();
+    session.focus_demo_leaf(4201);
+    session.open_properties();
+    let properties = session.view_model().properties.expect("properties");
+    let section = ProcessDetailsSection::Command;
+    assert!(session.apply_process_properties(properties.lease, PropertiesAction::Section(section)));
+    let properties = session.view_model().properties.expect("command");
+    assert_eq!(properties.section_selected, section);
+    let label = t("proc_insights.command_identity");
+    assert!(
+        properties
+            .section(section)
+            .contains(&format!("{label}: worker ≠ systemd"))
+    );
+    edit_processes(&mut session.shell, |rows| {
+        for item in rows
+            .iter_mut()
+            .flatten()
+            .filter(|p| p.cmdline == "systemd --user")
+        {
+            item.cmdline = "/demo/worker --user".into();
+        }
+    });
+    let updated = session.view_model().properties.expect("same target");
+    assert!(!updated.section(section).contains(label));
+}
+
+#[test]
 fn service_filter_projects_typed_status_rows() {
     use crate::bridge::ServiceFilter;
     let mut session = Session::demo();
@@ -315,7 +351,8 @@ fn service_filter_projects_typed_status_rows() {
         .zip(session.shell.visible_services().iter())
     {
         assert_eq!(row.service_status, Some(service.status));
-        assert_eq!(row.detail, service.description);
+        let scope = service_scope_label(service.scope.expect("demo scope"));
+        assert_eq!(row.detail, format!("[{scope}] {}", service.description));
         assert_eq!(row.title, service.name);
     }
     session.set_service_filter(ServiceFilter::Failed);
@@ -354,6 +391,7 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
     for service in &mut services {
         service.diagnostics = ServiceDiagnostics {
             unit_file_state: Some("enabled".to_owned()),
+            drop_in_paths: vec!["/etc/systemd/system/demo.service.d/10-limits.conf".to_owned()],
             result: Some("success".to_owned()),
             ..ServiceDiagnostics::default()
         };
@@ -377,12 +415,14 @@ fn service_details_replicate_gpui_order_diagnostics_and_truncation() {
         .text();
     let keys = [
         "common.name",
+        "svc.scope",
         "common.description",
         "common.status",
         "svc.load_state",
         "svc.active_state",
         "svc.sub_state",
         "svc.unit_file_state",
+        "svc.drop_in_paths",
         "svc.result",
         "svc.requires",
     ];
@@ -515,6 +555,14 @@ fn process_menu_actions_copy_fields_and_batch_gates() {
         session.shell.confirmation_kind(),
         None,
         "single-row priority change never arms the confirmation gate"
+    );
+    session.request_process_batch(ProcessBatchAction::SetIoPriority(
+        taskforest_core::core::process::ProcessIoPriority::BEST_EFFORT,
+    ));
+    assert_eq!(
+        session.shell.confirmation_kind(),
+        None,
+        "single-row I/O priority change uses the same immediate typed batch path"
     );
 
     // Tree end resolves the selected row identity into the same gate.

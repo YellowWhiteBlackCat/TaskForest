@@ -11,6 +11,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::bridge::{BootSegmentView, ViewModel};
 use crate::snapshot::cells::{clip, padded, wrap};
+use crate::ui::primitives::{FACT_ROW_HEIGHT, FACT_ROW_TEST_ID};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BootRow {
@@ -278,20 +279,26 @@ fn desktop_row(row: BootRow) -> AnyElement {
                 .w_full()
                 .child(
                     view()
+                        .test_id(FACT_ROW_TEST_ID)
+                        .h(px(FACT_ROW_HEIGHT))
                         .flex_row()
-                        .flex_wrap()
+                        .items_center()
                         .justify_between()
                         .min_w_0()
                         .gap_1()
                         .child(
                             text(label)
                                 .min_w_0()
+                                .truncate()
+                                .number_of_lines(1)
                                 .selectable(true)
                                 .text_color(move || theme().foreground),
                         )
                         .child(
                             text(readout)
                                 .min_w_0()
+                                .truncate()
+                                .number_of_lines(1)
                                 .selectable(true)
                                 .text_color(move || theme().foreground),
                         ),

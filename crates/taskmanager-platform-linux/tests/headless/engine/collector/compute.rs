@@ -513,7 +513,45 @@ fn package_probe_keeps_numa_chiplet_smt_and_throttle_facts_typed() {
     assert_eq!(package.frequency_mhz, Some(2_050));
     assert_eq!(package.numa_hit_ratio_pct, Some(90.0));
 
+    let mut cpu = taskforest_core::CpuMetrics::default();
+    cpu.packages = packages.clone();
+    let findings = taskforest_core::diagnose_numa_thrashing(&cpu);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].package_id, 0);
+    assert_eq!(findings[0].numa_node_ids, [0]);
+    assert!((findings[0].remote_access_pct - 10.0).abs() < 1e-4);
+
     std::fs::remove_dir_all(root).expect("fixture cleanup");
+}
+
+#[test]
+#[ignore = "host-dependent: reads the live /sys/devices/system node topology"]
+fn live_package_numa_ratio_feeds_thrashing_diagnosis() {
+    if !std::path::Path::new("/sys/devices/system/node").exists() {
+        return;
+    }
+    let logical = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1);
+    let packages = super::cpu_sources::diagnostics::observe_cpu_packages_at(
+        std::path::Path::new("/sys/devices/system/cpu"),
+        std::path::Path::new("/sys/devices/system/node"),
+        logical,
+    );
+    let mut cpu = taskforest_core::CpuMetrics::default();
+    cpu.packages = packages.clone();
+    let findings = taskforest_core::diagnose_numa_thrashing(&cpu);
+    for finding in &findings {
+        let package = packages
+            .iter()
+            .find(|package| package.package_id == finding.package_id)
+            .expect("finding names an observed package");
+        let ratio = package
+            .numa_hit_ratio_pct
+            .expect("finding package carries an observed ratio");
+        assert!((finding.hit_ratio_pct - ratio).abs() < 1e-4);
+        assert!(finding.remote_access_pct >= taskforest_core::NUMA_REMOTE_ACCESS_WARNING_PCT);
+    }
 }
 
 #[test]
@@ -607,4 +645,27 @@ fn interrupt_parser_keeps_per_cpu_distribution_and_skips_malformed_rows() {
         super::cpu_sources::diagnostics::parse_interrupts(text, 2).expect("interrupt rows");
     assert_eq!(snapshot.per_logical_cpu, [112, 123]);
     assert_eq!(snapshot.total, Some(235));
+}
+
+#[test]
+fn softirq_parser_keeps_vector_counters_and_skips_malformed_rows() {
+    let text = "          CPU0       CPU1\n       HI:          1          2\n     TIMER:        100        200\n      NET_RX:      600        100\n     BAD:          nope       1\n     SHORT:        5\n";
+    let snapshot = super::cpu_sources::diagnostics::parse_softirqs(text, 2).expect("softirq rows");
+    assert_eq!(
+        snapshot
+            .per_kind
+            .iter()
+            .map(|vector| (vector.kind.as_str(), vector.per_logical_cpu.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("HI", [1, 2].as_slice()),
+            ("TIMER", [100, 200].as_slice()),
+            ("NET_RX", [600, 100].as_slice()),
+        ],
+        "vector rows keep their exact CPU counters while malformed rows are skipped"
+    );
+    assert!(
+        super::cpu_sources::diagnostics::parse_softirqs("CPU0\nno rows here\n", 1).is_none(),
+        "a source with no parseable vector row is an honest absence"
+    );
 }

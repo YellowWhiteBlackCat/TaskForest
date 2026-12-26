@@ -313,6 +313,9 @@ impl ProcessControlProvider for WinProcessControlProvider {
                         Err(failure) => ProcessBatchTargetResult::Failed(failure.kind()),
                     }
                 }
+                ProcessBatchAction::SetIoPriority(_) => {
+                    ProcessBatchTargetResult::Failed(FailureKind::Unsupported)
+                }
                 ProcessBatchAction::SetEfficiencyMode(enable) => {
                     let tier = if enable {
                         PriorityTier::Low
@@ -420,6 +423,11 @@ impl WinProcessResourceControlProvider {
     ) -> Result<Option<WindowsJobLimitRequest>, ProviderFailure> {
         use taskforest_core::LimitValue;
 
+        if limits.memory_high.is_some() {
+            // The job-object boundary has hard limits only; a soft memory
+            // ceiling is not representable and must not be dropped silently.
+            return Err(ProviderFailure::Unsupported);
+        }
         let memory_limit_bytes = match limits.memory {
             Some(LimitValue::Value(bytes)) => Some(bytes),
             Some(LimitValue::Unlimited) | None => None,

@@ -45,6 +45,49 @@ fn connector_submission_is_bounded_and_request_ids_are_monotonic() {
     assert_eq!(request_rx.try_recv().expect("queued second").id, second);
 }
 
+#[test]
+fn fixture_rows_activate_replay_without_a_native_worker() {
+    use taskforest_core::core::history::{
+        ApplicationHistoryIdentity, HistoryMetric, HistorySeriesKey,
+    };
+    use taskmanager_application::{
+        ApplicationHistoryCapability, ApplicationHistoryStatus, HistoryReplayErrorKind,
+        HistoryReplayRow,
+    };
+
+    let identity =
+        ApplicationHistoryIdentity::verified_launcher("demo.app").expect("fixture identity");
+    let row = HistoryReplayRow {
+        key: HistorySeriesKey::for_application(HistoryMetric::ApplicationCpuUsagePct, identity),
+        samples: std::sync::Arc::from([1.0_f32, 2.0]),
+        sample_times_ms: std::sync::Arc::from([1_000_u64, 2_000]),
+        peak_value: Some(2.0),
+        peak_measured_at_ms: Some(2_000),
+        observed: 2,
+        gaps: 0,
+        clock_jumps: 0,
+    };
+    let mut runtime = crate::HistoryFrontendRuntime::default();
+    runtime.adopt_fixture_rows(std::sync::Arc::from([row]));
+    assert_eq!(
+        runtime.capability(),
+        ApplicationHistoryCapability::Available
+    );
+    assert!(runtime.is_active());
+    assert!(runtime.record_sink().is_none());
+    let projection = runtime.application_history_projection();
+    assert_eq!(projection.status, ApplicationHistoryStatus::Ready);
+    assert_eq!(projection.rows.len(), 1);
+    assert!(projection.rows[0].peak_cpu_usage_pct().is_some());
+
+    runtime.refresh_replay();
+    assert_eq!(
+        runtime.controller().failure().map(|error| error.kind()),
+        Some(HistoryReplayErrorKind::WorkerStopped)
+    );
+    assert!(!runtime.drain_changes());
+}
+
 fn fixture_root(tag: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")

@@ -15,6 +15,50 @@ use taskmanager_application::{PendingConfirmation, ProcessDetailsSection};
 use taskmanager_shell::fixture::edit_processes;
 
 #[test]
+fn io_priority_actions_share_the_process_confirmation_lease() {
+    use taskforest_core::core::process::ProcessIoPriority;
+    let mut session = Session::focused_flat_demo();
+    session.select_row(0);
+    let menu = session.view_model().process_menu.expect("verified focus");
+    let action = ProcessAction::Batch(ProcessBatchAction::SetIoPriority(ProcessIoPriority::IDLE));
+    assert_eq!(
+        menu.item(action).expect("I/O priority action").availability,
+        ProcessActionAvailability::Ready
+    );
+    assert!(matches!(
+        session.run_process_action(&menu, action),
+        ProcessActionOutcome::Changed
+    ));
+    assert!(
+        session.shell.pending_confirmation().is_none(),
+        "single-row I/O priority applies through the immediate batch path"
+    );
+
+    // Marking a second row makes the same verb reach past the focused target,
+    // so the shared process review owns the frozen intent.
+    let initial = session.view_model();
+    assert!(session.pick_process_row(&initial.rows[1], ProcessPick::Toggle));
+    let batch = session.view_model().process_menu.expect("marked selection");
+    assert_eq!(
+        batch.item(action).expect("batch I/O priority").availability,
+        ProcessActionAvailability::Review
+    );
+    assert!(matches!(
+        session.run_process_action(&batch, action),
+        ProcessActionOutcome::Changed
+    ));
+    let Some(PendingConfirmation::ProcessBatch(intent)) = session.shell.pending_confirmation()
+    else {
+        panic!("multi-row I/O priority requires the shared process review");
+    };
+    assert_eq!(
+        intent.action,
+        ProcessBatchAction::SetIoPriority(ProcessIoPriority::IDLE)
+    );
+    session.dismiss_overlay();
+}
+
+#[test]
 fn review_binds_the_rendered_batch_and_never_remaps_an_open_menu() {
     let mut session = Session::focused_flat_demo();
     session.select_row(0);

@@ -25,7 +25,7 @@ use taskmanager_shell::presentation::observed_percentage;
 use taskmanager_shell::presentation::optional_wifi_signal_quality_percent;
 use taskmanager_shell::presentation::smart::smart_section_visible;
 
-use super::cells::SidebarDeviceView;
+use super::cells::{SidebarDeviceView, SidebarReadingLine};
 use super::devices::{DynamicFamily, device_samples, dynamic_samples, network_category};
 use super::projections::sparkline;
 
@@ -51,9 +51,9 @@ pub(super) fn sidebar_devices(
     let visibility = DeviceVisibilityPreferences::from_config(config);
     let mut entries: Vec<SidebarEntry> = Vec::new();
     let history = &shell.history.store().system_history;
-    let (cpu_title, cpu_cap2) = match snapshot {
+    let (cpu_title, cpu_reading, cpu_cap2) = match snapshot {
         Some(snap) => cpu_caption(snap),
-        None => ("—".to_owned(), "—".to_owned()),
+        None => ("—".to_owned(), "—".to_owned(), "—".to_owned()),
     };
     entries.push(SidebarEntry {
         key: "cpu".to_owned(),
@@ -61,7 +61,12 @@ pub(super) fn sidebar_devices(
         title: t("common.cpu").to_owned(),
         cap1: cpu_title,
         cap2: cpu_cap2,
+        // The processor reads on its SECOND line: the brand above, the
+        // usage-and-clock below.
+        reading: cpu_reading,
+        reading_line: SidebarReadingLine::Second,
         spark: sparkline(cpu_samples),
+        samples: cpu_samples.to_vec(),
         status: taskforest_core::core::device_state::DeviceStatus::Healthy,
     });
     let (mem_cap1, mem_cap2) = match snapshot {
@@ -73,8 +78,13 @@ pub(super) fn sidebar_devices(
         fallback_visible: visibility.memory,
         title: t("common.memory").to_owned(),
         cap1: mem_cap1,
+        // The memory reads on its SECOND line: the used/total above, the
+        // share below.
+        reading: mem_cap2.clone(),
+        reading_line: SidebarReadingLine::Second,
         cap2: mem_cap2,
         spark: sparkline(mem_samples),
+        samples: mem_samples.to_vec(),
         status: taskforest_core::core::device_state::DeviceStatus::Healthy,
     });
     if let Some(snap) = snapshot {
@@ -85,11 +95,12 @@ pub(super) fn sidebar_devices(
             } else {
                 disk.model.clone()
             };
-            let spark = sparkline(&device_samples(
+            let samples = device_samples(
                 history,
                 &format!("disk:{}", disk.device_id),
                 disk.device_generation.get(),
-            ));
+            );
+            let spark = sparkline(&samples);
             let base = clean_disk_name(&disk.name);
             let mut disk_cap2 = match disk.smart_temperature_c {
                 Some(temp) if temp > 0.0 => {
@@ -100,13 +111,19 @@ pub(super) fn sidebar_devices(
             if smart_section_visible(disk) {
                 append_status_badge(&mut disk_cap2, effective_smart_status(disk));
             }
+            let disk_activity = disk_activity_caption(disk, units);
             entries.push(SidebarEntry {
                 key: format!("disk:{}", disk.device_id),
                 fallback_visible: visibility.disks,
                 title,
-                cap1: disk_activity_caption(disk, units),
+                // The drive reads on its FIRST line: the busy share and the
+                // throughput above, the bus name below.
+                reading: disk_activity.clone(),
+                reading_line: SidebarReadingLine::First,
+                cap1: disk_activity,
                 cap2: disk_cap2,
                 spark,
+                samples,
                 // GPUI appends only the effective SMART badge (above, when
                 // the SMART section is visible) — never the generic device
                 // status on top of it.
@@ -114,11 +131,14 @@ pub(super) fn sidebar_devices(
             });
         }
         for net in &snap.networks {
-            let spark = sparkline(&device_samples(
+            let samples = device_samples(
                 history,
                 &format!("network:{}", net.device_id),
                 net.device_generation.get(),
-            ));
+            );
+            let spark = sparkline(&samples);
+            let net_rates = network_rate_caption(net, units);
+            let net_identity = nic_caption_line2(net);
             entries.push(SidebarEntry {
                 key: format!("network:{}", net.device_id),
                 fallback_visible: visibility.network_visible(net.adapter_type()),
@@ -127,18 +147,26 @@ pub(super) fn sidebar_devices(
                     t(network_category(net.adapter_type())),
                     net.interface_name
                 ),
-                cap1: network_rate_caption(net, units),
-                cap2: nic_caption_line2(net),
+                // The link reads on its FIRST line: the send/receive rates
+                // above, the interface and SSID below.
+                reading: net_rates.clone(),
+                reading_line: SidebarReadingLine::First,
+                cap1: net_rates,
+                cap2: net_identity,
                 spark,
+                samples,
                 status: net.device_state.status,
             });
         }
         for (gpu_index, gpu) in snap.gpu.iter().enumerate() {
-            let spark = sparkline(&device_samples(
+            let samples = device_samples(
                 history,
                 &format!("gpu:{}", gpu.device_id),
                 gpu.device_generation.get(),
-            ));
+            );
+            let spark = sparkline(&samples);
+            let gpu_vram = gpu_caption_line1(gpu, units);
+            let gpu_load = gpu_caption_line2(gpu);
             entries.push(SidebarEntry {
                 key: format!("gpu:{}", gpu.device_id),
                 fallback_visible: visibility.gpus,
@@ -148,26 +176,38 @@ pub(super) fn sidebar_devices(
                         .headline
                         .map_or_else(|| format!("{} {gpu_index}", t("common.gpu")), str::to_owned)
                 },
-                cap1: gpu_caption_line1(gpu, units),
-                cap2: gpu_caption_line2(gpu),
+                // The adapter reads on its SECOND line: the VRAM budget
+                // above, the load (utilization, temperature, power) below.
+                reading: gpu_load.clone(),
+                reading_line: SidebarReadingLine::Second,
+                cap1: gpu_vram,
+                cap2: gpu_load,
                 spark,
+                samples,
                 status: gpu.device_state.status,
             });
         }
         if let Some(powers) = shell.projection().power_supplies.as_ref() {
             for (battery_index, battery) in powers.batteries.iter().enumerate() {
+                let samples = dynamic_samples(
+                    shell,
+                    DynamicFamily::BatteryCapacity,
+                    &battery.id,
+                    battery.device_generation.get(),
+                );
+                let capacity = battery_capacity_caption(battery);
                 entries.push(SidebarEntry {
                     key: format!("battery:{}", battery.id),
                     fallback_visible: true,
                     title: battery_heading(battery, battery_index),
-                    cap1: battery_capacity_caption(battery),
+                    // The cell reads on its FIRST line: the remaining charge
+                    // above, its status below.
+                    reading: capacity.clone(),
+                    reading_line: SidebarReadingLine::First,
+                    cap1: capacity,
                     cap2: battery.status.clone(),
-                    spark: sparkline(&dynamic_samples(
-                        shell,
-                        DynamicFamily::BatteryCapacity,
-                        &battery.id,
-                        battery.device_generation.get(),
-                    )),
+                    spark: sparkline(&samples),
+                    samples,
                     status: battery.device_state.status,
                 });
             }
@@ -181,18 +221,25 @@ pub(super) fn sidebar_devices(
                 })
                 .enumerate()
             {
+                let samples = dynamic_samples(
+                    shell,
+                    DynamicFamily::FanRpm,
+                    reading.id(),
+                    reading.device_generation().get(),
+                );
+                let speed = fan_speed_caption(reading);
                 entries.push(SidebarEntry {
                     key: format!("fan:{}", reading.id()),
                     fallback_visible: true,
                     title: format!("{} {}", t("common.fan"), fan_index + 1),
-                    cap1: fan_speed_caption(reading),
+                    // The fan reads on its FIRST line: the speed above, its
+                    // label below.
+                    reading: speed.clone(),
+                    reading_line: SidebarReadingLine::First,
+                    cap1: speed,
                     cap2: reading.label().to_owned(),
-                    spark: sparkline(&dynamic_samples(
-                        shell,
-                        DynamicFamily::FanRpm,
-                        reading.id(),
-                        reading.device_generation().get(),
-                    )),
+                    spark: sparkline(&samples),
+                    samples,
                     status: reading.state().status,
                 });
             }
@@ -201,15 +248,26 @@ pub(super) fn sidebar_devices(
     let mut visible: Vec<SidebarDeviceView> = entries
         .into_iter()
         .map(|entry| {
+            let mut cap1 = entry.cap1;
             let mut cap2 = entry.cap2;
-            append_status_badge(&mut cap2, entry.status);
+            // The status badge rides the DESCRIPTIVE caption, never the
+            // reading: the reading line shows the bounded measurement and
+            // nothing else, and the badge must stay visible on the line the
+            // rail actually paints in full.
+            match entry.reading_line {
+                SidebarReadingLine::First => append_status_badge(&mut cap2, entry.status),
+                SidebarReadingLine::Second => append_status_badge(&mut cap1, entry.status),
+            }
             SidebarDeviceView {
                 visible: visible_with_override(&entry.key, entry.fallback_visible, &overrides),
                 key: entry.key,
                 title: entry.title,
-                cap1: entry.cap1,
+                cap1,
                 cap2,
+                reading: entry.reading,
+                reading_line: entry.reading_line,
                 spark: entry.spark,
+                samples: entry.samples,
             }
         })
         .filter(|row| edit_mode || row.visible)
@@ -226,7 +284,10 @@ pub(super) fn sidebar_devices(
                 title: String::new(),
                 cap1: String::new(),
                 cap2: String::new(),
+                reading: String::new(),
+                reading_line: SidebarReadingLine::First,
                 spark: String::new(),
+                samples: Vec::new(),
                 visible: false,
             },
         ));
@@ -243,7 +304,14 @@ struct SidebarEntry {
     title: String,
     cap1: String,
     cap2: String,
+    /// The row's primary reading: the measurement a reader scans for. The
+    /// owner builds it beside the captions, so it never has to be recovered
+    /// from a formatted string afterwards.
+    reading: String,
+    /// Which caption line the reading belongs to.
+    reading_line: SidebarReadingLine,
     spark: String,
+    samples: Vec<f32>,
     status: taskforest_core::core::device_state::DeviceStatus,
 }
 
@@ -346,7 +414,15 @@ fn fan_speed_caption(reading: &taskforest_core::core::SensorReading) -> String {
         .map_or_else(missing_value, |value| format!("{value:.0} RPM"))
 }
 
-fn cpu_caption(snap: &SystemSnapshot) -> (String, String) {
+/// The processor's three caption facts: its brand (which names it), the
+/// usage-and-clock line (which reads it) and the full second caption (the
+/// reading plus the per-core temperature spread).
+///
+/// The core spread is a SECOND measurement: the reference GPUI row appends
+/// it to the reading line, where a narrow rail cuts it off. The owner keeps
+/// it on the caption and hands the renderer the bare reading, so the number
+/// a reader scans for is never the part that gets cut.
+fn cpu_caption(snap: &SystemSnapshot) -> (String, String, String) {
     let cpu = &snap.cpu;
     let brand = cpu
         .brand
@@ -362,12 +438,13 @@ fn cpu_caption(snap: &SystemSnapshot) -> (String, String) {
             format!("{mhz} MHz")
         }
     });
-    let mut line2 = match (cpu.current_temperature_c(), freq_str) {
+    let reading = match (cpu.current_temperature_c(), freq_str) {
         (Some(temp), Some(freq)) => format!("{usage}  {freq} ({:.0} °C)", temp.round()),
         (Some(temp), None) => format!("{usage} ({:.0} °C)", temp.round()),
         (None, Some(freq)) => format!("{usage}  {freq}"),
         (None, None) => usage,
     };
+    let mut line2 = reading.clone();
     let mut min = f32::INFINITY;
     let mut max = f32::NEG_INFINITY;
     for index in 0..cpu.current_core_temperature_len() {
@@ -387,7 +464,7 @@ fn cpu_caption(snap: &SystemSnapshot) -> (String, String) {
             ));
         }
     }
-    (brand, line2)
+    (brand, reading, line2)
 }
 
 fn mem_caption(snap: &SystemSnapshot, units: UnitPreferences) -> (String, String) {

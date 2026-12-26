@@ -2,6 +2,7 @@
 
 use super::*;
 
+use super::fact_icon::{fact_row, spec_row};
 use taskforest_core::core::metrics::ScalarAvailability;
 use taskforest_core::core::{DirectoryScanStatus, DirectoryUsageEntry, DirectoryUsageSnapshot};
 
@@ -10,6 +11,7 @@ pub(crate) fn disk_detail(
     units: UnitPreferences,
     temperature_samples: &[f32],
     discards: &[DiskDiscardReadout],
+    pressure: &SystemPressureSnapshot,
 ) -> PerfDetailView {
     let rate = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Drive, true))
@@ -18,41 +20,72 @@ pub(crate) fn disk_detail(
         value.map(|value| units.format_quantity(value, QuantityFamily::Drive, false))
     };
     let mut stats = vec![
-        StatRow::text(
+        fact_row(
+            "device.status",
             t("device.status"),
             Some(t(device_status_i18n_key(d.device_state.status)).to_owned()),
         ),
-        StatRow::text(
+        fact_row(
+            "disk.active_time",
             t("disk.active_time"),
             d.current_active_time_pct().map(percent_text),
         ),
-        StatRow::text(t("disk.read"), rate(d.current_read_bytes_per_sec())),
-        StatRow::text(t("disk.write"), rate(d.current_write_bytes_per_sec())),
-        StatRow::text(
+        fact_row(
+            "disk.read",
+            t("disk.read"),
+            rate(d.current_read_bytes_per_sec()),
+        ),
+        fact_row(
+            "disk.write",
+            t("disk.write"),
+            rate(d.current_write_bytes_per_sec()),
+        ),
+        fact_row(
+            "disk.iops",
             t("disk.iops"),
             d.current_iops().map(|value| value.to_string()),
         ),
-        StatRow::text(
+        fact_row(
+            "disk.response",
             t("disk.response"),
             d.current_response_time_ms()
                 .map(|value| format!("{value:.2} ms")),
         ),
-        StatRow::text(
+        fact_row(
+            "disk.queue_depth",
             t("disk.queue_depth"),
             d.current_average_queue_depth()
                 .map(|value| format!("{value:.2}")),
         ),
-        StatRow::text(
+        fact_row(
+            "disk.service_time",
             t("disk.service_time"),
             d.current_service_time_ms()
                 .map(|value| format!("{value:.2} ms")),
         ),
-        StatRow::text(t("disk.capacity"), qty(d.current_capacity_bytes())),
-        StatRow::text(t("disk.free"), qty(d.current_available_bytes())),
     ];
+    for (label, value) in storage_io_stall_rows(d, pressure) {
+        stats.push(StatRow::text(label, Some(value)));
+    }
+    for (label, value) in filesystem_lock_latency_rows(d) {
+        stats.push(StatRow::text(label, Some(value)));
+    }
+    stats.extend([
+        spec_row(
+            "disk.capacity",
+            t("disk.capacity"),
+            qty(d.current_capacity_bytes()),
+        ),
+        fact_row(
+            "disk.free",
+            t("disk.free"),
+            qty(d.current_available_bytes()),
+        ),
+    ]);
     if let Some(discard) = discards.iter().find(|readout| readout.device == d.name) {
         let supported = discard.granularity_bytes > 0 && discard.max_bytes > 0;
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "disk.discard",
             t("disk.discard"),
             Some(
                 t(if supported {
@@ -64,24 +97,28 @@ pub(crate) fn disk_detail(
             ),
         ));
         if discard.granularity_bytes > 0 {
-            stats.push(StatRow::text(
+            stats.push(spec_row(
+                "disk.discard_granularity",
                 t("disk.discard_granularity"),
                 qty(Some(discard.granularity_bytes)),
             ));
         }
     }
     stats.extend([
-        StatRow::text(
+        spec_row(
+            "common.type",
             t("common.type"),
             (!d.disk_type.trim().is_empty()).then(|| d.disk_type.trim().to_string()),
         ),
-        StatRow::text(
+        spec_row(
+            "disk.filesystem",
             t("disk.filesystem"),
             (!d.fs_type.trim().is_empty()).then(|| d.fs_type.trim().to_string()),
         ),
     ]);
     if d.current_read_merges_per_sec().is_some() || d.current_write_merges_per_sec().is_some() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.merged_requests",
             t("disk.merged_requests"),
             Some(format!(
                 "{} / {}",
@@ -93,10 +130,18 @@ pub(crate) fn disk_detail(
         ));
     }
     if let Some(serial) = d.serial.as_deref().filter(|value| !value.is_empty()) {
-        stats.push(StatRow::text(t("disk.serial"), Some(serial.to_owned())));
+        stats.push(spec_row(
+            "disk.serial",
+            t("disk.serial"),
+            Some(serial.to_owned()),
+        ));
     }
     if let Some(revision) = d.revision.as_deref().filter(|value| !value.is_empty()) {
-        stats.push(StatRow::text(t("disk.revision"), Some(revision.to_owned())));
+        stats.push(spec_row(
+            "disk.revision",
+            t("disk.revision"),
+            Some(revision.to_owned()),
+        ));
     }
     if let Some(temp) = d.smart_temperature_c {
         let label = smart_temperature_label(
@@ -121,20 +166,23 @@ pub(crate) fn disk_detail(
         }
     }
     if let Some(pct) = d.smart_percent_used {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.endurance_used",
             t("disk.endurance_used"),
             Some(endurance_used_readout(Some(pct), None)),
         ));
     }
     if d.smart_available_spare_pct.is_some() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.available_spare",
             t("disk.available_spare"),
             Some(spare_pool_readout(d, None)),
         ));
     }
     if let Some(hours) = d.smart_power_on_hours {
         let days = hours / 24;
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.power_on",
             t("disk.power_on"),
             Some(
                 t("disk.power_on_format")
@@ -144,19 +192,22 @@ pub(crate) fn disk_detail(
         ));
     }
     if let Some(count) = d.smart_unsafe_shutdowns {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.unsafe_shutdowns",
             t("disk.unsafe_shutdowns"),
             Some(count.to_string()),
         ));
     }
     if smart_section_visible(d) && !has_smart_fields(d) {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "disk.smart_status",
             t("disk.smart_status"),
             Some(t(device_status_i18n_key(effective_smart_status(d))).to_owned()),
         ));
     }
     if d.media_removable() == Some(true) {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "disk.removable",
             t("disk.removable"),
             Some(t("common.yes").to_owned()),
         ));
@@ -168,12 +219,17 @@ pub(crate) fn disk_detail(
         } else {
             d.model.clone()
         },
-        format!(
-            "{} · {} · {}",
-            d.name.trim_start_matches("/dev/"),
-            d.disk_type,
-            d.fs_type
-        ),
+        // The context names only the facts the device actually reports: an
+        // absent type or filesystem never leaves a dangling separator.
+        [
+            Some(d.name.trim_start_matches("/dev/")),
+            (!d.disk_type.trim().is_empty()).then(|| d.disk_type.trim()),
+            (!d.fs_type.trim().is_empty()).then(|| d.fs_type.trim()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · "),
         Some(disk_vital_line(d, units)),
         stats,
         disk_footer(d),

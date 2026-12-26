@@ -3,6 +3,9 @@
 
 use super::Session;
 
+#[path = "bridge_disk_detail_tests.rs"]
+mod disk_detail_tests;
+
 #[test]
 fn memory_detail_renders_sysv_shared_memory_segments() {
     use taskmanager_application::i18n::{Language, t, with_language};
@@ -38,6 +41,181 @@ fn memory_detail_renders_sysv_shared_memory_segments() {
             row("shm 327682")
         );
     })
+}
+
+#[test]
+fn memory_detail_renders_posix_segments_and_shared_memory_security_audit() {
+    use taskmanager_application::i18n::{Language, t, with_language};
+
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        session.select_device("memory");
+        let detail = session.view_model().perf_detail.expect("memory detail");
+        let row = |label: &str| {
+            detail
+                .stats
+                .iter()
+                .find(|row| row.label() == label)
+                .and_then(|row| row.value().map(ToOwned::to_owned))
+        };
+        assert_eq!(
+            row(t("mem.posix_shm_segments")).as_deref(),
+            Some("2"),
+            "POSIX inventory header carries the fixture count"
+        );
+        assert!(
+            row("posix shm metrics-ring")
+                .is_some_and(|value| value.contains("2.0 MiB") && value.contains("666")),
+            "POSIX object renders its size and mode: {:?}",
+            row("posix shm metrics-ring")
+        );
+        assert!(
+            row("posix shm private-cache")
+                .is_some_and(|value| value.contains("512.0 KiB") && value.contains("600")),
+            "private POSIX object renders its size and mode: {:?}",
+            row("posix shm private-cache")
+        );
+        assert_eq!(
+            row(t("mem.shm_audit")),
+            Some(format!("2 {}", t("mem.shm_exposed"))),
+            "the audit header counts world-accessible segments"
+        );
+        assert_eq!(
+            row("sysv 327682"),
+            Some(format!("644 {}", t("mem.shm_world_read"))),
+            "the SysV segment renders its mode and world-read flag"
+        );
+        assert_eq!(
+            row("posix metrics-ring"),
+            Some(format!(
+                "666 {}, {}",
+                t("mem.shm_world_read"),
+                t("mem.shm_world_write")
+            )),
+            "the POSIX object renders independent world read/write flags"
+        );
+    })
+}
+
+#[test]
+fn memory_detail_renders_orphan_ipc_reclamation() {
+    use taskmanager_application::i18n::{Language, t, with_language};
+
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        session.select_device("memory");
+        let detail = session.view_model().perf_detail.expect("memory detail");
+        let row = |label: &str| {
+            detail
+                .stats
+                .iter()
+                .find(|row| row.label() == label)
+                .and_then(|row| row.value().map(ToOwned::to_owned))
+        };
+        assert_eq!(
+            row(t("mem.orphan_ipc")).as_deref(),
+            Some("2 candidates · 1.0 MiB reclaimable"),
+            "orphan IPC summary counts reclaimable candidates and bytes"
+        );
+        assert_eq!(
+            row("sysv shm 327682").as_deref(),
+            Some("key 0 · 1.0 MiB · unattached"),
+            "unattached System V segment renders its key, size, and reason"
+        );
+        assert_eq!(
+            row("posix sem telemetry-lock").as_deref(),
+            Some("zero consumers"),
+            "zero-consumer POSIX semaphore renders its reason"
+        );
+    })
+}
+
+#[test]
+fn memory_detail_renders_shared_memory_cross_process_audit() {
+    use taskmanager_application::i18n::{Language, t, with_language};
+
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        session.select_device("memory");
+        let detail = session.view_model().perf_detail.expect("memory detail");
+        let cross: Vec<(String, Option<String>)> = detail
+            .stats
+            .iter()
+            .skip_while(|row| row.label() != t("mem.shm_cross_audit"))
+            .take(9)
+            .map(|row| (row.label().to_owned(), row.value().map(ToOwned::to_owned)))
+            .collect();
+        assert_eq!(cross.len(), 9, "header plus two compact rows per segment");
+        assert_eq!(
+            cross[0],
+            (
+                t("mem.shm_cross_audit").to_owned(),
+                Some("3 cross-process · 4 segments".to_owned()),
+            ),
+            "the cross audit header counts multi-PID segments over the carried total"
+        );
+        assert_eq!(
+            cross[1],
+            (
+                "memfd ref telemetry-ring".to_owned(),
+                Some("12.0 MiB".to_owned())
+            ),
+            "memfd mappings identify the shared object and its mapped size"
+        );
+        assert_eq!(
+            cross[2],
+            (
+                t("mem.shm_cross_pids").to_owned(),
+                Some("4242,4300,5100 · mappings 4".to_owned()),
+            ),
+            "memfd mappings correlate across three observed PIDs"
+        );
+        assert_eq!(
+            cross[3],
+            ("sysv ref 327681".to_owned(), Some("8.0 MiB".to_owned()),),
+            "the SysV mapped inode resolves to the kernel segment id"
+        );
+        assert_eq!(
+            cross[4],
+            (
+                t("mem.shm_cross_pids").to_owned(),
+                Some("4242,7777 · mappings 2".to_owned()),
+            ),
+            "the SysV segment carries both observed PIDs"
+        );
+        assert_eq!(
+            cross[5],
+            (
+                "posix ref metrics-ring".to_owned(),
+                Some("4.0 MiB".to_owned()),
+            ),
+            "POSIX mappings identify the shared object"
+        );
+        assert_eq!(
+            cross[6],
+            (
+                t("mem.shm_cross_pids").to_owned(),
+                Some("4242,4300 · mappings 2".to_owned()),
+            ),
+            "POSIX mappings correlate across process boundaries"
+        );
+        assert_eq!(
+            cross[7],
+            (
+                "posix ref private-cache".to_owned(),
+                Some("512.0 KiB".to_owned()),
+            ),
+            "a single-process mapping remains visible without inflating the cross count"
+        );
+        assert_eq!(
+            cross[8],
+            (
+                t("mem.shm_cross_pids").to_owned(),
+                Some("4242 · mappings 1".to_owned()),
+            ),
+            "the single-process mapping keeps its observed PID"
+        );
+    });
 }
 
 #[test]
@@ -116,6 +294,99 @@ fn memory_detail_renders_dirty_and_writeback_quantities() {
         row(t("mem.writeback")).is_some_and(|value| value.contains("12")),
         "fixture writeback quantity renders on the memory page: {:?}",
         row(t("mem.writeback"))
+    );
+}
+
+#[test]
+fn memory_detail_renders_windows_kernel_pool_quantities() {
+    use taskforest_core::core::metrics::{
+        MemoryCompositionObservations, MemoryMetrics, MemoryOptionalObservations,
+        OptionalObservation,
+    };
+    use taskforest_core::core::units::UnitPreferences;
+    use taskmanager_application::i18n::t;
+
+    let mut session = Session::demo();
+    session.select_device("memory");
+    let detail = session.view_model().perf_detail.expect("memory detail");
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert!(
+        row(t("mem.paged_pool")).is_some_and(|value| value.contains("640")),
+        "fixture paged pool renders on the memory page: {:?}",
+        row(t("mem.paged_pool"))
+    );
+    assert!(
+        row(t("mem.nonpaged_pool")).is_some_and(|value| value.contains("128")),
+        "fixture non-paged pool renders on the memory page: {:?}",
+        row(t("mem.nonpaged_pool"))
+    );
+
+    let empty = crate::bridge::perf::memory::memory_detail(
+        &MemoryMetrics::default(),
+        UnitPreferences::default(),
+        crate::bridge::perf::memory::MemoryDetailInventories {
+            sysv_shm: &[],
+            posix_shm: &[],
+            fd_pool: None,
+            msg_queues: &taskforest_core::core::metrics::MessageQueueInventory::default(),
+            semaphores: &taskforest_core::core::metrics::SemaphoreInventory::default(),
+            file_locks: &[],
+            shared_memory_cross_audit: &Default::default(),
+        },
+    );
+    assert!(
+        empty.stats.iter().all(|row| {
+            row.label() != t("mem.paged_pool") && row.label() != t("mem.nonpaged_pool")
+        }),
+        "unavailable pool observations render no fabricated rows"
+    );
+
+    let observed = MemoryMetrics::from_observations(
+        Default::default(),
+        MemoryOptionalObservations {
+            composition: MemoryCompositionObservations {
+                paged_pool_bytes: OptionalObservation::present(768 * 1024 * 1024, 10),
+                nonpaged_pool_bytes: OptionalObservation::present(96 * 1024 * 1024, 10),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+    let detail = crate::bridge::perf::memory::memory_detail(
+        &observed,
+        UnitPreferences::default(),
+        crate::bridge::perf::memory::MemoryDetailInventories {
+            sysv_shm: &[],
+            posix_shm: &[],
+            fd_pool: None,
+            msg_queues: &taskforest_core::core::metrics::MessageQueueInventory::default(),
+            semaphores: &taskforest_core::core::metrics::SemaphoreInventory::default(),
+            file_locks: &[],
+            shared_memory_cross_audit: &Default::default(),
+        },
+    );
+    let row = |label: &str| {
+        detail
+            .stats
+            .iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value().map(ToOwned::to_owned))
+    };
+    assert!(
+        row(t("mem.paged_pool")).is_some_and(|value| value.contains("768")),
+        "observed paged pool follows the typed value: {:?}",
+        row(t("mem.paged_pool"))
+    );
+    assert!(
+        row(t("mem.nonpaged_pool")).is_some_and(|value| value.contains("96")),
+        "observed non-paged pool follows the typed value: {:?}",
+        row(t("mem.nonpaged_pool"))
     );
 }
 
@@ -223,20 +494,11 @@ fn network_rolling_bandwidth_curves_carry_distinct_rx_and_tx_series() {
 }
 
 #[test]
-fn disk_detail_renders_trim_discard_capability() {
+fn cpu_detail_renders_softirq_saturation_rows() {
     use taskmanager_application::i18n::t;
 
-    let mut session = Session::demo();
-    let disk_key = session
-        .view_model()
-        .sidebar_devices
-        .iter()
-        .find(|row| row.key.starts_with("disk:"))
-        .expect("demo disk")
-        .key
-        .clone();
-    session.select_device(&disk_key);
-    let detail = session.view_model().perf_detail.expect("disk detail");
+    let session = Session::demo();
+    let detail = session.view_model().perf_detail.expect("cpu detail");
     let row = |label: &str| {
         detail
             .stats
@@ -245,14 +507,19 @@ fn disk_detail_renders_trim_discard_capability() {
             .and_then(|row| row.value().map(ToOwned::to_owned))
     };
     assert_eq!(
-        row(t("disk.discard")).as_deref(),
-        Some(t("disk.discard_supported")),
-        "NVMe discard capability renders as supported"
+        row(t("cpu.softirqs")).as_deref(),
+        Some(format!("{} 2150000", t("cpu.softirq_total")).as_str()),
+        "the softirq row reports the cumulative observed total"
     );
-    assert!(
-        row(t("disk.discard_granularity")).is_some_and(|value| value.contains("512")),
-        "discard granularity renders beside the verdict: {:?}",
-        row(t("disk.discard_granularity"))
+    assert_eq!(
+        row(t("cpu.softirq_busiest")).as_deref(),
+        Some("CPU2 1530000 (71.2%)"),
+        "the busiest logical CPU row names the concentrated CPU and its share"
+    );
+    assert_eq!(
+        row(t("cpu.softirq_top_vector")).as_deref(),
+        Some(format!("NET_RX 74.7% · {}", t("cpu.softirq_concentrated")).as_str()),
+        "the top vector row names NET_RX, its share, and the concentrated verdict"
     );
 }
 

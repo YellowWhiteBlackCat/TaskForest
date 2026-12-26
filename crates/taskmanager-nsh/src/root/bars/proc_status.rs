@@ -10,6 +10,8 @@ use super::publish;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::primitives::{font_weight, style_pill_button};
+use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
 
 /// Status-filter pills over the Applications list (shell-owned filter
 /// vocabulary; labels are the owner's localized strings).
@@ -38,42 +40,44 @@ pub(crate) fn proc_status_filter_rows(
                         move |item: ReadSignal<ProcessStatusFilter>, _index: ReadSignal<usize>| {
                             let press_session = press_session.clone();
                             let filter = item.get_untracked();
-                            nsh_base::button()
-                                .test_id(&format!("nsh-process-status-{}", filter.key()))
-                                .selected(move || active.with(|key| key == filter.key()))
-                                .rounded(move || theme().radius)
-                                .px_2()
-                                .py_1()
-                                .bg(move || {
-                                    if active.with(|key| key == filter.key()) {
-                                        theme().secondary
-                                    } else {
-                                        theme().card
-                                    }
-                                })
-                                .hover(|s| s.bg(move || theme().muted))
-                                .on_press({
-                                    let press_session = press_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.set_process_status_filter(filter);
+                            let is_active = move || active.with(|key| key == filter.key());
+                            style_pill_button(
+                                nsh_base::button()
+                                    .test_id(&format!("nsh-process-status-{}", filter.key()))
+                                    .selected(is_active)
+                                    .on_press({
+                                        let press_session = press_session.clone();
+                                        move || {
+                                            {
+                                                let mut guard = borrow_session(&press_session);
+                                                guard.set_process_status_filter(filter);
+                                            }
+                                            publish(
+                                                &press_session,
+                                                bar_model,
+                                                bar_rows,
+                                                bar_search,
+                                            );
                                         }
-                                        publish(&press_session, bar_model, bar_rows, bar_search);
-                                    }
-                                })
-                                .child(text(filter.label()).text_color(move || theme().foreground))
+                                    }),
+                                is_active,
+                            )
+                            .child(
+                                text(filter.label())
+                                    .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                                    .text_color(move || {
+                                        if is_active() {
+                                            theme().primary_foreground
+                                        } else {
+                                            theme().foreground
+                                        }
+                                    }),
+                            )
                         },
                     ))
                     .child(
-                        nsh_base::button()
-                            .test_id("proc.choose_columns")
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().card)
-                            .hover(|s| s.bg(move || theme().muted))
-                            .on_press({
+                        style_pill_button(
+                            nsh_base::button().test_id("proc.choose_columns").on_press({
                                 let press_session = columns_press_session.clone();
                                 move || {
                                     {
@@ -82,11 +86,12 @@ pub(crate) fn proc_status_filter_rows(
                                     }
                                     publish(&press_session, bar_model, bar_rows, bar_search);
                                 }
-                            })
-                            .child(
-                                text(t("proc.choose_columns"))
-                                    .text_color(move || theme().foreground),
-                            ),
+                            }),
+                            || false,
+                        )
+                        .child(
+                            text(t("proc.choose_columns")).text_color(move || theme().foreground),
+                        ),
                     )
             }
         },

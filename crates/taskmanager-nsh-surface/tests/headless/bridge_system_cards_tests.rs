@@ -164,6 +164,19 @@ fn dashboard_header_actions_reuse_shared_panel_owner_routes() {
         })
         .expect("header actions precede summary cards");
     assert_eq!(first_dashboard_choices.id, "dashboard-alert-rules");
+    // The actions and the summary destinations share ONE band: two rows of
+    // destinations would cost a row of charts on every window size.
+    let dashboard_rows = &plan.groups.first().expect("dashboard band").rows;
+    assert_eq!(
+        dashboard_rows.len(),
+        2,
+        "the dashboard destinations must share one band"
+    );
+    assert!(matches!(
+        dashboard_rows[1],
+        SystemRow::Choices(ref choices)
+            if choices.iter().any(|choice| choice.id == "summary-cpu")
+    ));
 
     let mut rules = system();
     rules.system_intent(SystemIntent::DashboardDestination(

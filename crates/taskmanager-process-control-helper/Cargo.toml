@@ -2,7 +2,7 @@
 name = "taskmanager-process-control-helper"
 version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "Apache-2.0"
 description = "Privileged helper: one identity-checked process-control operation per native authorization"
 publish = false
@@ -23,6 +23,7 @@ rustix = { version = "1", features = ["process", "thread"] }
 # itself remains `#![forbid(unsafe_code)]`.
 [target.'cfg(target_os = "linux")'.dependencies]
 taskmanager-fd-bridge = { path = "../taskmanager-fd-bridge" }
+taskmanager-perf-ioctl = { path = "../taskmanager-perf-ioctl" }
 
 [target.'cfg(windows)'.dependencies]
 taskmanager-windows-api = { path = "../taskmanager-windows-api" }

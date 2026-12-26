@@ -466,5 +466,8 @@ fn apply_current_kde_mode(state: &mut WaylandState, index: usize) {
 
 fn refresh_hz(refresh_millihz: i32) -> Option<f32> {
     let refresh_millihz = u32::try_from(refresh_millihz).ok()?;
-    (refresh_millihz > 0 && refresh_millihz < 1_000_000).then(|| refresh_millihz as f32 / 1_000.0)
+    (refresh_millihz > 0 && refresh_millihz < 1_000_000).then_some(refresh_millihz as f32 / 1_000.0)
 }
+#[cfg(test)]
+#[path = "../../../../tests/headless/linux_engine_hardware_display_wayland_tests.rs"]
+mod tests;

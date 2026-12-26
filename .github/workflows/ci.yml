@@ -24,7 +24,6 @@
 # Removed from the PR path to save quota:
 #   - coverage job      -> local extended (same llvm-cov invocation)
 #   - ui-shapes matrix  -> local standard (shape-tui stage)
-#   - gpui interaction  -> retired with legacy frontends (ADR-066)
 #   - macOS             -> .github/workflows/portability.yml (PR/main compile
 #       and library tests; packaging and real-device visual validation remain
 #       deferred)
@@ -45,8 +44,8 @@
 #   - CARGO_PROFILE_DEV_DEBUG=line-tables-only: test binaries keep line
 #     numbers for failure backtraces but drop full DWARF, cutting dev/test
 #     compile and link time and shrinking every cache line.
-#   - RUSTFLAGS carries `-C link-arg=-fuse-ld=mold` (Linux-only): the GPUI
-#     closure links large binaries and mold cuts link time. packaging.yml's
+#   - RUSTFLAGS carries `-C link-arg=-fuse-ld=mold` (Linux-only): the NSH
+#     desktop closure links large binaries and mold cuts link time. packaging.yml's
 #     Linux job carries the byte-identical RUSTFLAGS for the same
 #     cache-sharing reason; portability.yml and the Windows packaging jobs
 #     must NOT add it (no mold on Windows/macOS runners).
@@ -58,7 +57,7 @@
 #     pushes, dispatches, and tags still build the shipping profile
 #     (packaging.yml release artifacts always use the manifest profile).
 #
-# Toolchain policy: all workflows pin the repository's 1.100.0 toolchain.
+# Toolchain policy: all workflows pin the repository's 1.101.0 toolchain.
 # `Cargo.toml::rust-version` remains the compatibility floor and must
 # not be used as a stale CI pin.
 #
@@ -67,8 +66,9 @@
 # - `taskmanager-application` owns toolkit-neutral commands, reducers, and ports.
 # - `taskmanager-platform-linux` exclusively owns `/proc`, `/sys`, command, control,
 #   hardware, process, service, startup, session, SMART, sensor, and storage providers.
-# - NSH and Ratatui consume the shared contracts and compose the Linux adapter at
-#   their runtime edge. Architecture tests block provider code from returning to core.
+# - The two NSH product surfaces (TaskForest-N and TaskForest-T) consume the
+#   shared contracts and compose the Linux adapter at their runtime edge.
+#   Architecture tests block provider code from returning to core.
 #
 # Linux is the blocking product gate.
 name: CI
@@ -110,7 +110,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
         with:
           components: rustfmt
       - name: Fast local-equivalent gates
@@ -123,7 +123,7 @@ jobs:
           tool: cargo-deny@0.20.2
           fallback: none
       - name: Audit dependency policy
-        run: cargo deny check
+        run: cargo deny --locked check
 
   lint:
     name: Linux (clippy)
@@ -132,8 +132,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # GPUI's font-kit backend needs fontconfig development metadata, and
-      # GPUI/NSH link against both xkbcommon sonames on Linux. The runner image
+      # The NSH desktop host's font-kit backend needs fontconfig development
+      # metadata, and links against both xkbcommon sonames on Linux. The runner image
       # does not guarantee these -dev packages, so install them explicitly.
       # mold is the link-time accelerator behind workflow-level RUSTFLAGS.
       - name: Install Linux GUI system deps and mold
@@ -141,7 +141,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev mold
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
         with:
           components: clippy
       - uses: taiki-e/install-action@sccache
@@ -154,9 +154,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
-      # `test-support` is DEV-only: gpui's upstream test-support hard-wires
-      # X11, so it is enabled for test targets but never for the release build
-      # below (strict Wayland product policy).
+      # `test-support` is DEV-only: upstream test-support hard-wires X11, so
+      # it is enabled for test targets but never for the release build below
+      # (strict Wayland product policy).
       #
       # The trailing `-W` flags mirror the local standard gate's clippy stage
       # (scripts/quality/local-gates.sh) and are what activate clippy.toml's
@@ -166,16 +166,16 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --features test-support -- -D warnings -W clippy::cognitive_complexity -W clippy::too_many_lines
       # Production-config companion to the clippy step above: the same helper
       # script the local standard gate runs in this exact order (clippy, then
-      # production-config) and the same four product commands, so CI and local
+      # production-config) and the same two NSH product commands, so CI and local
       # stay zero-drift by construction. The clippy step — like every nextest
       # layer — enables `test-support`, so frontend code compiled only when
       # that dev-only feature is OFF had no Linux gate; a warning there (e.g.
       # a binding used solely by a `#[cfg(any(test, feature = "test-support"))]`
       # debug selector, the 2026-09-22 macOS incident) stayed green here and
-      # failed the native jobs. This step covers all four product
-      # configurations without `test-support`: gpui (bin plus the reduced
-      # `--no-default-features` lib), iced, tui, and bevy — bevy had no
-      # production-config compile anywhere outside release packaging.
+      # failed the native jobs. This step covers both ADR-066 product
+      # configurations without `test-support`: `taskmanager-nsh` (`taskforest-n`
+      # plus the reduced `--no-default-features` lib) and `taskmanager-nsh-tui`
+      # (`taskforest-nt` + `taskmanager-nsh-tui` bins).
       #
       # The script preserves this job's RUSTFLAGS (mold included), appends
       # `-D warnings` if absent, and defaults `TM_CARGO_LOCK` to `--locked`; no
@@ -202,7 +202,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev mold
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: taiki-e/install-action@nextest
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9
@@ -214,7 +214,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-workspace-crates: true
-      - run: cargo nextest run --locked --workspace --all-targets --features test-support --profile ci -j 4 -E 'not binary(throughput)'
+      - run: cargo nextest run --locked --workspace --all-targets --features test-support --profile ci -j 4 -E 'not (binary(throughput) or binary(logic) or binary(performance))'
       # nextest does not execute doctests on stable Rust.
       - run: cargo test --locked --doc --workspace -j 4
 
@@ -230,7 +230,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev mold
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9
         with:
@@ -285,13 +285,13 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev mold
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
       # The gate's default flow generates BOTH rustdoc JSON sides itself with
       # `cargo rustdoc --locked` (scripts/quality/semver-api-gate.sh), so each
       # side is pinned by its own tree's lockfile rather than resolved by the
       # tool in a placeholder workspace. Emitting rustdoc JSON is an unstable
       # rustdoc feature only nightly exposes; this install does not change the
-      # job's default (pinned 1.100.0) toolchain — the script selects nightly
+      # job's default (pinned 1.101.0) toolchain — the script selects nightly
       # through SEMVER_RUSTDOC_TOOLCHAIN.
       - name: Install the nightly toolchain for rustdoc JSON
         run: rustup toolchain install nightly --profile minimal
@@ -334,7 +334,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # A release build of the gpui workspace overflows the ubuntu-latest
+      # A release build of the NSH workspace can overflow the ubuntu-latest
       # runner's free disk. Reclaim ~10GB of pre-installed SDKs this Rust CI
       # never uses before any compilation.
       - name: Free runner disk space
@@ -347,7 +347,7 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev mold
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: taiki-e/install-action@nextest
       - uses: taiki-e/install-action@sccache
       - uses: actions/github-script@v9

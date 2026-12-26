@@ -162,6 +162,8 @@ pub enum ProcessDetailsField {
     Nice,
     /// Kernel scheduling policy (e.g. SCHED_OTHER, SCHED_BATCH, SCHED_IDLE).
     SchedPolicy,
+    /// Linux packed I/O scheduling priority from `ioprio_get(2)`.
+    IoPriority,
     /// Linux OOM killer score (0..1000).
     OomScore,
     /// Cumulative page faults (minor / major loaded from disk).
@@ -191,7 +193,7 @@ pub enum ProcessDetailsField {
 impl ProcessDetailsField {
     /// Every field in the canonical row order — the single variant list
     /// ([`process_details_rows`] emits exactly this sequence).
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Name,
         Self::Pid,
         Self::ParentPid,
@@ -210,6 +212,7 @@ impl ProcessDetailsField {
         Self::Fds,
         Self::Nice,
         Self::SchedPolicy,
+        Self::IoPriority,
         Self::OomScore,
         Self::PageFaults,
         Self::StartTime,
@@ -247,6 +250,7 @@ impl ProcessDetailsField {
             Self::Fds => "fds",
             Self::Nice => "nice",
             Self::SchedPolicy => "sched_policy",
+            Self::IoPriority => "io_priority",
             Self::OomScore => "oom_score",
             Self::PageFaults => "page_faults",
             Self::StartTime => "start_time",
@@ -439,6 +443,10 @@ pub fn process_details_rows_with_local_time(
             ),
         },
         ProcessDetailsRowVm {
+            field: ProcessDetailsField::IoPriority,
+            value: text(item.current_io_priority().map(format_io_priority)),
+        },
+        ProcessDetailsRowVm {
             field: ProcessDetailsField::OomScore,
             value: text(item.current_oom_score().map(|s| s.to_string())),
         },
@@ -545,6 +553,16 @@ fn format_nice(nice: i32) -> String {
     } else {
         nice.to_string()
     }
+}
+
+fn format_io_priority(priority: u16) -> String {
+    let class = match priority >> 13 {
+        1 => "realtime",
+        2 => "best-effort",
+        3 => "idle",
+        _ => "none",
+    };
+    format!("{class} ({})", priority & 0x1fff)
 }
 
 /// CPU time shares the localized compact duration spelling used by shell

@@ -3,6 +3,8 @@
 //! Each builder folds one owner projection (history replay, active
 //! alerts, disk inventory) into root-bound rows; no shell state writes.
 
+use std::sync::Arc;
+
 use crate::theme_binding::AppearanceBinding;
 
 use taskforest_core::core::alerts::Alert;
@@ -295,6 +297,14 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
             false,
             0,
         ),
+        snapshot_diff: Arc::new(super::SnapshotDiffView {
+            empty: true,
+            ..super::SnapshotDiffView::default()
+        }),
+        leaderboard_evolution: Arc::new(super::LeaderboardEvolutionView {
+            empty: true,
+            ..super::LeaderboardEvolutionView::default()
+        }),
         performance_replay: Default::default(),
         settings: None,
         appearance: AppearanceBinding::from_config(&defaults, DesktopAppearance::default()),
@@ -319,7 +329,9 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         chart_units: (&defaults).into(),
         headline_clock: Default::default(),
         disk_peak100: false,
+        feedback_toast: None,
         containers: None,
+        container_surface: None,
         health: None,
         properties: None,
         process_menu: None,
@@ -341,6 +353,7 @@ pub(super) fn failed_view_model(error: String) -> super::ViewModel {
         run_draft: String::new(),
         run_error: None,
         affinity: None,
+        resource_limits: None,
         chart_dialog: None,
         gpu_metric: None,
         gpu_series: Vec::new(),

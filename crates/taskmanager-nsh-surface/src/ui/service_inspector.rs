@@ -8,11 +8,13 @@ use nsh_core::element::cell_size;
 use nsh_core::prelude::*;
 use taskforest_core::core::services::ServiceLogLevel;
 use taskmanager_application::i18n::t;
+use taskmanager_theme::tokens::FONT_WEIGHT_HEADER;
 use unicode_width::UnicodeWidthStr;
 
 use crate::bridge::{
     ServiceDetailsLease, ServiceDetailsView, ServiceLogAction, ServiceLogControl, ServiceLogView,
 };
+use crate::ui::primitives::{FACT_ROW_HEIGHT, FACT_ROW_TEST_ID, font_weight, surface_card};
 
 type Model = Memo<Option<ServiceDetailsView>>;
 type Apply = Rc<dyn Fn(ServiceDetailsLease, ServiceLogAction)>;
@@ -44,11 +46,19 @@ fn ink(tone: Ink) -> AdaptiveColor {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum RowRole {
+    #[default]
+    Body,
+    Heading,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ServiceInspectorRow {
     label: Option<String>,
     value: String,
     ink: Ink,
+    role: RowRole,
 }
 
 impl ServiceInspectorRow {
@@ -57,6 +67,14 @@ impl ServiceInspectorRow {
             label: None,
             value: value.into(),
             ink,
+            role: RowRole::Body,
+        }
+    }
+
+    fn heading(value: impl Into<String>, ink: Ink) -> Self {
+        Self {
+            role: RowRole::Heading,
+            ..Self::line(value, ink)
         }
     }
 
@@ -65,6 +83,7 @@ impl ServiceInspectorRow {
             label: Some(label.into()),
             value: value.into(),
             ink,
+            role: RowRole::Body,
         }
     }
 
@@ -82,7 +101,12 @@ impl ServiceInspectorRow {
     }
 
     pub(crate) fn wrapped(&self, text: String) -> Self {
-        Self::line(text, self.ink)
+        Self {
+            label: None,
+            value: text,
+            ink: self.ink,
+            role: self.role,
+        }
     }
 }
 
@@ -92,7 +116,7 @@ fn facts(details: &ServiceDetailsView) -> Vec<ServiceInspectorRow> {
         ServiceInspectorRow::line(t("svc.logs_read_only"), Ink::Muted),
     ];
     for section in &details.sections {
-        rows.push(ServiceInspectorRow::line(section.title, Ink::Normal));
+        rows.push(ServiceInspectorRow::heading(section.title, Ink::Normal));
         rows.extend(section.facts.iter().map(|(label, value)| {
             ServiceInspectorRow::fact(label.clone(), value.clone(), Ink::Normal)
         }));
@@ -166,7 +190,10 @@ pub(crate) fn document_rows(
     with_controls: bool,
 ) -> Vec<ServiceInspectorRow> {
     let mut rows = facts(details);
-    rows.push(ServiceInspectorRow::line(details.logs.title, Ink::Normal));
+    rows.push(ServiceInspectorRow::heading(
+        details.logs.title,
+        Ink::Normal,
+    ));
     if with_controls {
         let controls: Vec<_> = details
             .logs
@@ -344,13 +371,22 @@ fn flow_rows(model: Model, rows: Rows) -> impl IntoElement {
 
 fn flow_row(row: ServiceInspectorRow) -> AnyElement {
     let tone = row.ink;
+    let heading = row.role == RowRole::Heading;
     let value = text(row.value)
         .min_w_0()
+        .truncate()
+        .number_of_lines(1)
         .selectable(true)
-        .text_color(move || ink(tone));
+        .text_color(move || ink(tone))
+        .when(heading, |text| {
+            text.font_weight(font_weight(FONT_WEIGHT_HEADER))
+        });
     if let Some(label) = row.label {
         view()
+            .test_id(FACT_ROW_TEST_ID)
+            .h(px(FACT_ROW_HEIGHT))
             .flex_row()
+            .items_center()
             .gap_3()
             .min_w_0()
             .w_full()
@@ -358,12 +394,22 @@ fn flow_row(row: ServiceInspectorRow) -> AnyElement {
                 text(label)
                     .flex_1()
                     .min_w_0()
+                    .truncate()
+                    .number_of_lines(1)
                     .text_color(move || theme().muted_foreground),
             )
             .child(value.flex_1().flex_grow(2.0))
             .into_element()
     } else {
-        value.into_element()
+        view()
+            .test_id(FACT_ROW_TEST_ID)
+            .h(px(FACT_ROW_HEIGHT))
+            .flex_row()
+            .items_center()
+            .min_w_0()
+            .w_full()
+            .child(value.flex_1().min_w_0())
+            .into_element()
     }
 }
 
@@ -371,8 +417,10 @@ pub fn desktop_service_inspector(
     model: Model,
     on_action: impl Fn(ServiceDetailsLease, ServiceLogAction) + 'static,
 ) -> impl IntoElement {
-    view()
+    surface_card()
         .test_id("nsh-service-details")
+        .w_full()
+        .p_3()
         .flex_col()
         .min_w_0()
         .gap_3()
@@ -385,6 +433,7 @@ pub fn desktop_service_inspector(
                 .gap_2()
                 .child(
                     text(move || model.with(|doc| doc.as_ref().map_or("", |doc| doc.logs.title)))
+                        .font_weight(font_weight(FONT_WEIGHT_HEADER))
                         .text_color(move || theme().foreground),
                 )
                 .child(service_log_controls(
@@ -400,12 +449,29 @@ pub fn terminal_service_row(
     row: Memo<ServiceInspectorRow>,
     row_height: Points,
 ) -> impl IntoElement {
+    let heading = row;
+    let body = row;
+    when(
+        move || heading.with(|row| row.role == RowRole::Heading),
+        move || terminal_service_text(row, row_height, true),
+    )
+    .otherwise(move || terminal_service_text(body, row_height, false))
+}
+
+fn terminal_service_text(
+    row: Memo<ServiceInspectorRow>,
+    row_height: Points,
+    heading: bool,
+) -> impl IntoElement {
     text(move || row.with(ServiceInspectorRow::text))
         .test_id("nsh-service-inspector-cell")
         .h(row_height)
         .min_w_0()
         .number_of_lines(1)
         .text_color(move || row.with(|row| ink(row.ink)))
+        .when(heading, |text| {
+            text.font_weight(font_weight(FONT_WEIGHT_HEADER))
+        })
 }
 
 #[cfg(test)]

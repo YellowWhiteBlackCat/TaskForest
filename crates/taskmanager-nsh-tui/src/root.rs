@@ -145,13 +145,30 @@ fn page(controls: Controls, row_height: Points) -> impl IntoElement {
         },
         move || {
             let actions = history.clone();
+            let diff_actions = history.clone();
+            let leaderboard_actions = history.clone();
             app_history(
                 computed(move || model.with(|vm| vm.history.clone())),
+                computed(move || model.with(|vm| vm.snapshot_diff.clone())),
+                computed(move || model.with(|vm| vm.leaderboard_evolution.clone())),
                 HistoryLayout {
                     compact: computed(move || grid.get().width < 80),
                     cell_height: Some(row_height),
+                    // The terminal has ONE heading cell and a fixed body
+                    // budget: its band stays in the body.
+                    band_on_title_line: false,
                 },
                 move |action| actions.apply(|session| session.history_action(action)),
+                move |action| {
+                    diff_actions.apply(|session| {
+                        let _ = session.snapshot_diff_action(action);
+                    });
+                },
+                move |action| {
+                    leaderboard_actions.apply(|session| {
+                        let _ = session.leaderboard_action(action);
+                    });
+                },
             )
         },
     )

@@ -18,9 +18,10 @@ pub enum AppPage {
 impl AppPage {
     /// Canonical order for the shared application shell.
     ///
-    /// Renderer-specific extensions such as GPUI's Containers page stay
-    /// outside this core application route set instead of silently widening
-    /// the shell contract for every frontend.
+    /// Renderer-specific extensions stay outside this core application route
+    /// set instead of silently widening the shell contract for every
+    /// frontend. Top-level surface entries such as Containers and Health bind
+    /// to frontend-owned bar-open actions through their own descriptors.
     pub const ALL: [Self; 7] = [
         Self::Performance,
         Self::Applications,
@@ -84,4 +85,11 @@ pub enum AppAction {
     /// [`Self::CopySelectedRow`] — the reducer only acknowledges the action
     /// and the owning frontend presents its surface.
     OpenAlerts,
+    /// Open the frontend-owned Containers surface. Like [`Self::OpenAlerts`]
+    /// this is not an [`AppPage`] route: the reducer only acknowledges the
+    /// action and each frontend presents its own bar.
+    OpenContainers,
+    /// Open the frontend-owned System Health surface. Like
+    /// [`Self::OpenAlerts`] this is not an [`AppPage`] route.
+    OpenHealth,
 }

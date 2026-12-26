@@ -14,7 +14,7 @@ pub(crate) fn delta_rate(
         return (None, new_prev);
     };
     let dt = now.duration_since(prev_t).as_secs_f32() as f64;
-    let rate = (dt > 0.0).then(|| (curr as f64 - prev_val as f64) / dt);
+    let rate = (dt > 0.0).then_some((curr as f64 - prev_val as f64) / dt);
     (rate, new_prev)
 }
 

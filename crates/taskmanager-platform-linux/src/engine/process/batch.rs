@@ -26,6 +26,9 @@ pub(crate) fn execute_process_batch(intent: ProcessBatchIntent) -> ProcessBatchR
             ProcessBatchAction::SetPriority(tier) => {
                 ProcessManager::set_process_nice(target.pid, tier.canonical_nice())
             }
+            ProcessBatchAction::SetIoPriority(priority) => {
+                ProcessManager::set_process_io_priority(target.pid, priority.packed())
+            }
             ProcessBatchAction::SetEfficiencyMode(enable) => {
                 let nice = if enable { 19 } else { 0 };
                 ProcessManager::set_process_nice(target.pid, nice)

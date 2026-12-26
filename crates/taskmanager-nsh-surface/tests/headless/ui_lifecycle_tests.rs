@@ -4,11 +4,14 @@ use nsh_core::geometry::{px, size};
 use nsh_core::prelude::*;
 use nsh_core::{ApproxTextEngine, Core};
 use taskmanager_application::{AppAction, AppPage};
+use taskmanager_theme::tokens::{FONT_RATIO_MICRO, UiSize};
 use taskmanager_theme::{LightDark, ModePreference, Skin};
 
 use super::{apply_session, bind_appearance, drive_session, mount_session};
 use crate::bridge::{PageKind, SessionStatus};
 use crate::theme_binding::FontBinding;
+use crate::ui::ChromeMetrics;
+use crate::ui::primitives::{chrome_metrics_context, read_metrics, scaled_extent};
 
 #[test]
 fn fixture_transition_releases_owner_and_uses_real_page_projection() {
@@ -66,4 +69,102 @@ fn two_mounts_on_one_engine_thread_each_receive_the_owner_palette() {
         }
         old_tokens = Some(background);
     }
+}
+
+#[test]
+fn chrome_metrics_follow_theme_ui_size_ladder_monotonically() {
+    let make = |sz: UiSize| {
+        ChromeMetrics::from_size(sz, px(sz.control_height().0), px(12.0), px(220.0), true)
+    };
+    let small = make(UiSize::Small);
+    let standard = make(UiSize::Standard);
+    let large = make(UiSize::Large);
+
+    assert_eq!(small.scale, 1.0);
+    assert_eq!(standard.scale, UiSize::Standard.renderer_scale());
+    assert_eq!(large.scale, UiSize::Large.renderer_scale());
+    assert_eq!(standard, ChromeMetrics::standard());
+
+    for (s, m, l) in [
+        (small.scale, standard.scale, large.scale),
+        (small.body_font.0, standard.body_font.0, large.body_font.0),
+        (
+            small.header_font.0,
+            standard.header_font.0,
+            large.header_font.0,
+        ),
+        (
+            small.caption_font.0,
+            standard.caption_font.0,
+            large.caption_font.0,
+        ),
+        (
+            small.micro_font.0,
+            standard.micro_font.0,
+            large.micro_font.0,
+        ),
+        (
+            small.section_font.0,
+            standard.section_font.0,
+            large.section_font.0,
+        ),
+        (
+            small.status_font.0,
+            standard.status_font.0,
+            large.status_font.0,
+        ),
+        (
+            small.page_title_font.0,
+            standard.page_title_font.0,
+            large.page_title_font.0,
+        ),
+        (small.icon.0, standard.icon.0, large.icon.0),
+    ] {
+        assert!(
+            s < m && m < l,
+            "expected strictly increasing ladder: {s} < {m} < {l}"
+        );
+    }
+
+    for (sz, metrics) in [
+        (UiSize::Small, small),
+        (UiSize::Standard, standard),
+        (UiSize::Large, large),
+    ] {
+        assert_eq!(
+            metrics.micro_font.0,
+            sz.body_font_size().0 * FONT_RATIO_MICRO.0
+        );
+        assert_eq!(metrics.caption_font.0, sz.caption_font_size().0);
+        assert_eq!(metrics.status_font.0, sz.header_font_size().0);
+        assert_eq!(metrics.page_title_font.0, sz.page_title_font_size().0);
+    }
+}
+
+#[component]
+fn ScaledMetricProbe() -> impl IntoElement {
+    let ctx = signal(ChromeMetrics::from_size(
+        UiSize::Small,
+        px(UiSize::Small.control_height().0),
+        px(12.0),
+        px(220.0),
+        true,
+    ));
+    let memo = computed(move || ctx.get());
+    provide_context(memo);
+    let captured = chrome_metrics_context();
+    assert_eq!(scaled_extent(captured, 44.0).0, 44.0);
+    ctx.set(ChromeMetrics::standard());
+    assert!(
+        (scaled_extent(captured, 44.0).0 - 44.0 * UiSize::Standard.renderer_scale()).abs() < 0.01
+    );
+    assert_eq!(read_metrics(None), ChromeMetrics::standard());
+    view()
+}
+
+#[test]
+fn scaled_extent_tracks_provided_chrome_metrics_context() {
+    let mut core = Core::new(ApproxTextEngine, size(px(200.0), px(100.0)));
+    core.mount_root(&Root::of::<ScaledMetricProbe>());
+    let _ = core.commit();
 }

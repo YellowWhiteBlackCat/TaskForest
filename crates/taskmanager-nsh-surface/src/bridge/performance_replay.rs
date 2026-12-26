@@ -4,7 +4,10 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use taskforest_core::core::history::{HistoryMetric, HistorySeriesKey, HistoryWindow};
+use taskforest_core::core::history::{
+    HistoryMetric, HistoryReplayPlayback, HistoryReplayPlaybackStatus, HistoryReplaySpeed,
+    HistorySeriesKey, HistoryWindow,
+};
 use taskforest_core::core::time::LocalTimeRulesObservation;
 use taskmanager_application::i18n::{history_window_label, t};
 use taskmanager_application::{
@@ -12,14 +15,19 @@ use taskmanager_application::{
     HistoryReplayRow, PerformanceHistoryProjection,
 };
 use taskmanager_shell::presentation::history_replay::row_heading;
-use taskmanager_shell::presentation::{format_peak, local_timestamp};
+use taskmanager_shell::presentation::{
+    format_peak, local_timestamp, missing_value, replay_clock_text,
+};
 
+use super::history_bookmarks::HistoryBookmarkRow;
 use super::{ChartKind, LocalBar, Session};
 use crate::text::one_line;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PerformanceReplayAction {
     Toggle,
+    TogglePlayback,
+    SetPlaybackSpeed(HistoryReplaySpeed),
     SelectWindow(HistoryWindow),
     CycleWindow,
     Refresh,
@@ -36,6 +44,8 @@ enum PerformanceScene {
 pub(super) struct PerformancePresentation {
     scene: PerformanceScene,
     accepted: RefCell<ReplayCards>,
+    pub(super) bookmark_draft: String,
+    pub(super) bookmark_notice: Option<String>,
 }
 
 /// Samples are derived once per applied replay generation. Keeping their
@@ -64,6 +74,7 @@ impl ReplayCards {
 pub struct ReplaySeries {
     pub key: HistorySeriesKey,
     pub samples: Arc<[f32]>,
+    pub sample_times_ms: Arc<[u64]>,
     pub axis: [f32; 2],
     pub peak: Option<f64>,
     pub observed: usize,
@@ -73,7 +84,7 @@ pub struct ReplaySeries {
 
 impl ReplaySeries {
     fn project(row: &HistoryReplayRow) -> Self {
-        let samples = row.gap_aware_samples();
+        let (samples, sample_times_ms) = row.gap_aware_timeline();
         let axis = samples
             .iter()
             .copied()
@@ -84,12 +95,51 @@ impl ReplaySeries {
         Self {
             key: row.key.clone(),
             samples,
+            sample_times_ms,
             axis,
             peak: row.peak_value.filter(|n| n.is_finite()),
             observed: row.observed,
             gaps: row.gaps,
             clock_jumps: row.clock_jumps,
         }
+    }
+
+    /// Number of aligned samples observed at or before the playback cursor.
+    /// An unbound playback cursor shows the complete recorded series.
+    #[must_use]
+    pub fn visible_len_at(&self, playback: HistoryReplayPlayback) -> usize {
+        if !playback.has_span() {
+            return self.samples.len();
+        }
+        self.sample_times_ms
+            .partition_point(|&stamp| stamp <= playback.current_ms())
+            .min(self.samples.len())
+    }
+
+    /// The last measured value at or before the playback cursor. Break
+    /// markers and unobserved prefixes remain typed `None`.
+    #[must_use]
+    pub fn playback_value(&self, playback: HistoryReplayPlayback) -> Option<f32> {
+        if !playback.has_span() {
+            return None;
+        }
+        let end = self.visible_len_at(playback);
+        let value = self.samples.get(end.checked_sub(1)?).copied()?;
+        value.is_finite().then_some(value)
+    }
+
+    /// Peak summary plus the current playback readout once a span is bound.
+    #[must_use]
+    pub fn readout(&self, playback: HistoryReplayPlayback) -> String {
+        let summary = self.summary();
+        if !playback.has_span() {
+            return summary;
+        }
+        let value = self
+            .playback_value(playback)
+            .map_or_else(missing_value, |value| format_peak(f64::from(value)));
+        let current = t("perf.replay.current_value").replace("{value}", &value);
+        format!("{summary} · {current}")
     }
 
     #[must_use]
@@ -141,6 +191,7 @@ impl PartialEq for ReplaySeries {
     fn eq(&self, other: &Self) -> bool {
         self.key == other.key
             && Arc::ptr_eq(&self.samples, &other.samples)
+            && Arc::ptr_eq(&self.sample_times_ms, &other.sample_times_ms)
             && self.peak == other.peak
             && self.observed == other.observed
             && self.gaps == other.gaps
@@ -165,6 +216,11 @@ pub struct PerformanceReplayView {
     pub window: HistoryWindow,
     pub rows_window: Option<HistoryWindow>,
     pub cards: Arc<[Arc<ReplaySeries>]>,
+    pub playback: HistoryReplayPlayback,
+    pub bookmarks: Arc<[HistoryBookmarkRow]>,
+    pub bookmark_draft: String,
+    pub bookmark_can_add: bool,
+    pub bookmark_notice: Option<String>,
     load: ReplayLoad,
     loaded_at: Option<String>,
 }
@@ -186,6 +242,11 @@ impl PerformanceReplayView {
             window,
             rows_window: None,
             cards: Arc::from([]),
+            playback: HistoryReplayPlayback::new(),
+            bookmarks: Arc::from([]),
+            bookmark_draft: String::new(),
+            bookmark_can_add: false,
+            bookmark_notice: None,
             load: ReplayLoad::Idle,
             loaded_at: None,
         }
@@ -213,6 +274,11 @@ impl PerformanceReplayView {
             window: history.selected_window,
             rows_window: history.rows_window,
             cards: accepted.projected(&history),
+            playback: history.playback,
+            bookmarks: Arc::from([]),
+            bookmark_draft: String::new(),
+            bookmark_can_add: false,
+            bookmark_notice: None,
             load,
             loaded_at: history
                 .loaded_at_ms
@@ -228,6 +294,48 @@ impl PerformanceReplayView {
     #[must_use]
     pub const fn is_replay(&self) -> bool {
         matches!(self.scene, PerformanceScene::Replay)
+    }
+
+    /// Whether a loaded replay span can be driven by playback controls.
+    #[must_use]
+    pub fn playback_enabled(&self) -> bool {
+        self.is_replay() && self.playback.has_span() && !self.cards.is_empty()
+    }
+
+    /// The localized play/pause action label key for the current cursor state.
+    #[must_use]
+    pub const fn playback_toggle_key(&self) -> &'static str {
+        match self.playback.status() {
+            HistoryReplayPlaybackStatus::Playing => "perf.replay.pause",
+            HistoryReplayPlaybackStatus::Ended => "perf.replay.play_again",
+            HistoryReplayPlaybackStatus::Paused => "perf.replay.play",
+        }
+    }
+
+    /// Position, selected rate and playback state in one bounded line.
+    #[must_use]
+    pub fn playback_status_text(&self) -> Option<String> {
+        if !self.playback_enabled() {
+            return None;
+        }
+        let state = t(match self.playback.status() {
+            HistoryReplayPlaybackStatus::Playing => "perf.replay.playing",
+            HistoryReplayPlaybackStatus::Paused => "perf.replay.paused",
+            HistoryReplayPlaybackStatus::Ended => "perf.replay.ended",
+        });
+        Some(
+            t("perf.replay.playback_status")
+                .replace(
+                    "{position}",
+                    &replay_clock_text(self.playback.position_ms()),
+                )
+                .replace(
+                    "{duration}",
+                    &replay_clock_text(self.playback.duration_ms()),
+                )
+                .replace("{speed}", t(self.playback.speed().i18n_key()))
+                .replace("{state}", state),
+        )
     }
 
     #[must_use]
@@ -298,11 +406,13 @@ impl Session {
             return Arc::default();
         }
         if self.replay_is_presented() {
-            Arc::new(PerformanceReplayView::project(
+            let mut view = PerformanceReplayView::project(
                 self.history.performance_history_projection(),
                 &self.local_time_rules,
                 &mut self.performance_presentation.accepted.borrow_mut(),
-            ))
+            );
+            self.fill_history_bookmarks(&mut view);
+            Arc::new(view)
         } else {
             Arc::new(PerformanceReplayView::live(
                 capability,
@@ -313,6 +423,18 @@ impl Session {
 
     pub(super) fn replay_is_presented(&self) -> bool {
         self.performance_presentation.scene == PerformanceScene::Replay && self.history.is_active()
+    }
+
+    /// Advance the playback cursor by real elapsed milliseconds while the
+    /// Performance replay scene is visible and backed by an active session.
+    pub(super) fn advance_replay_playback(&mut self, elapsed_ms: u64) -> bool {
+        if self.performance_presentation.scene != PerformanceScene::Replay
+            || self.shell.page() != AppPage::Performance
+            || !self.history.is_active()
+        {
+            return false;
+        }
+        self.history.controller_mut().advance_playback(elapsed_ms)
     }
 
     pub fn performance_replay_action(&mut self, action: PerformanceReplayAction) {
@@ -331,6 +453,7 @@ impl Session {
             (PerformanceScene::Replay, PerformanceReplayAction::Toggle) => {
                 // The result remains available to App history. Back changes
                 // the presentation only, not the session's query state.
+                self.history.controller_mut().pause_playback();
                 self.performance_presentation.scene = PerformanceScene::Live;
             }
             (PerformanceScene::Live, PerformanceReplayAction::Toggle) => {
@@ -340,6 +463,12 @@ impl Session {
                 } else if !self.history.controller().is_loading() {
                     self.history.refresh_replay();
                 }
+            }
+            (PerformanceScene::Replay, PerformanceReplayAction::TogglePlayback) => {
+                self.history.controller_mut().toggle_playback();
+            }
+            (PerformanceScene::Replay, PerformanceReplayAction::SetPlaybackSpeed(speed)) => {
+                self.history.controller_mut().set_playback_speed(speed);
             }
             (PerformanceScene::Replay, PerformanceReplayAction::SelectWindow(window)) => {
                 if window != self.history.window() {
@@ -363,6 +492,65 @@ impl Session {
             (PerformanceScene::Live, _) => {}
         }
     }
+
+    /// Populate a deterministic multi-series Performance replay fixture and
+    /// leave its playback cursor mid-span at 5x for the desktop capture.
+    pub fn seed_demo_performance_replay(&mut self) {
+        if !self.demo {
+            return;
+        }
+        self.history
+            .adopt_fixture_rows(demo_performance_history_rows());
+        self.performance_presentation.scene = PerformanceScene::Replay;
+        self.performance_presentation.bookmark_draft.clear();
+        self.performance_presentation.bookmark_notice = None;
+        let controller = self.history.controller_mut();
+        controller.set_playback_speed(HistoryReplaySpeed::Fast);
+        controller.toggle_playback();
+        controller.advance_playback(120_000);
+    }
+}
+
+fn demo_performance_history_rows() -> Arc<[HistoryReplayRow]> {
+    const START_MS: u64 = 1_700_000_000_000;
+    const STEP_MS: u64 = 60_000;
+    const COUNT: usize = 61;
+    let cpu: Vec<f32> = (0..COUNT)
+        .map(|index| 18.0 + ((index * 11) % 37) as f32)
+        .collect();
+    let temperature: Vec<f32> = (0..COUNT)
+        .map(|index| 46.0 + ((index * 5) % 15) as f32)
+        .collect();
+    let mut rows = Vec::new();
+    for (key, samples) in [
+        (HistorySeriesKey::system(HistoryMetric::CpuUsagePct), cpu),
+        (
+            HistorySeriesKey::system(HistoryMetric::CpuTemperatureC),
+            temperature,
+        ),
+    ] {
+        let count = samples.len();
+        let peak = samples.iter().copied().reduce(f32::max).map(f64::from);
+        let sample_times_ms: Arc<[u64]> = (0..count)
+            .map(|index| START_MS + index as u64 * STEP_MS)
+            .collect();
+        let peak_measured_at_ms = sample_times_ms
+            .iter()
+            .zip(samples.iter())
+            .max_by(|(_, left), (_, right)| left.total_cmp(right))
+            .map(|(&stamp, _)| stamp);
+        rows.push(HistoryReplayRow {
+            key,
+            samples: Arc::from(samples),
+            sample_times_ms,
+            peak_value: peak,
+            peak_measured_at_ms,
+            observed: count,
+            gaps: 0,
+            clock_jumps: 0,
+        });
+    }
+    Arc::from(rows)
 }
 
 #[cfg(test)]

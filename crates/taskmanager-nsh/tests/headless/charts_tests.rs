@@ -27,14 +27,16 @@ fn hover_index_maps_position_to_nearest_sample() {
         Num::Const(200.0),
         Num::Const(200.0)
     ))));
-    assert!(ops.contains(&CanvasOp::Path(PathOp::LineTo(
-        Num::Const(300.0),
-        Num::Const(150.0)
-    ))));
-    assert!(ops.contains(&CanvasOp::Path(PathOp::LineTo(
-        Num::Const(400.0),
-        Num::Const(0.0)
-    ))));
+    assert!(ops.iter().any(|op| matches!(
+        op,
+        CanvasOp::Path(PathOp::CubicTo(coords))
+            if matches!(coords[4], Num::Const(300.0)) && matches!(coords[5], Num::Const(150.0))
+    )));
+    assert!(ops.iter().any(|op| matches!(
+        op,
+        CanvasOp::Path(PathOp::CubicTo(coords))
+            if matches!(coords[4], Num::Const(400.0)) && matches!(coords[5], Num::Const(0.0))
+    )));
 }
 
 #[test]
@@ -99,7 +101,7 @@ fn gaps_lift_the_pen_and_never_draw_a_hovered_zero() {
     );
     assert_eq!(
         base.iter()
-            .filter(|op| matches!(op, CanvasOp::Path(PathOp::LineTo(..))))
+            .filter(|op| matches!(op, CanvasOp::Path(PathOp::CubicTo(..))))
             .count(),
         2
     );

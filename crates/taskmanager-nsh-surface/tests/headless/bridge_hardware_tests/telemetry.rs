@@ -127,6 +127,47 @@ fn cpu_detail_renders_numa_node_memory_and_hit_ratio_rows() {
 }
 
 #[test]
+fn cpu_detail_renders_numa_thrashing_alert_for_low_hit_ratio() {
+    use taskforest_core::core::percent::percent_text;
+    use taskmanager_application::i18n::t;
+    use taskmanager_shell::fixture::edit_snapshot;
+    use taskmanager_shell::viewmodel::StatRow;
+
+    fn row<'a>(rows: &'a [StatRow], label: &str) -> Option<&'a str> {
+        rows.iter()
+            .find(|row| row.label() == label)
+            .and_then(|row| row.value())
+    }
+
+    let mut session = Session::demo();
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    assert_eq!(
+        row(&detail.stats, t("cpu.numa_thrashing")),
+        None,
+        "healthy fixture hit ratio raises no thrashing warning"
+    );
+    edit_snapshot(&mut session.shell, |snapshot| {
+        let snapshot = snapshot.as_mut().expect("demo snapshot");
+        if let Some(package) = snapshot.cpu.packages.first_mut() {
+            package.numa_node_ids = vec![0, 1];
+            package.numa_hit_ratio_pct = Some(82.5);
+        }
+    });
+    let detail = session.view_model().perf_detail.expect("cpu detail");
+    let summary =
+        row(&detail.stats, t("cpu.numa_thrashing")).expect("remote-access warning is rendered");
+    assert!(
+        summary.contains("S0") && summary.contains(&percent_text(17.5)),
+        "summary names the worst package and its observed remote percentage: {summary}"
+    );
+    let package_row = row(&detail.stats, "S0 · N0,1").expect("per-package warning row");
+    assert!(
+        package_row.contains(&percent_text(17.5)) && package_row.contains(&percent_text(82.5)),
+        "row carries observed remote and local percentages: {package_row}"
+    );
+}
+
+#[test]
 fn dashboard_readouts_render_percentile_aggregates() {
     use taskmanager_application::i18n::t;
     use taskmanager_application::system_timeline::TimelineMetric;
@@ -367,11 +408,17 @@ fn properties_renders_memory_map_regions_from_facet() {
         "memory-map header carries the fixture region count:\n{text}"
     );
     assert!(
+        text.contains(t("proc_insights.memory_rollup"))
+            && text.contains(t("proc_insights.rollup_rss"))
+            && text.contains(t("proc_insights.rollup_private")),
+        "memory-map facet renders the smaps-rollup summary tier:\n{text}"
+    );
+    assert!(
         text.contains("/opt/app/telemetry-main r-xp"),
         "file-backed executable region renders path and perms:\n{text}"
     );
     assert!(
-        text.contains("/dev/shm/taskforest-demo rw-s"),
+        text.contains("/dev/shm/taskforest-demo rwxs"),
         "shared-memory segment renders with shared permission:\n{text}"
     );
     assert!(
@@ -628,7 +675,7 @@ fn threads_facet_breaks_down_off_cpu_blocking_by_kind() {
         .text();
     assert!(
         text.contains(&format!(
-            "{}: runq 1 · 2.5ms · lock 1",
+            "{}: runq 1 · 2.5ms · lock 2",
             t("proc_insights.off_cpu")
         )),
         "off-CPU breakdown distinguishes runqueue from lock waits:\n{text}"

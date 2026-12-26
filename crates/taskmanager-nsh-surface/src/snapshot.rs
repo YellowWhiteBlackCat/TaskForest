@@ -7,6 +7,7 @@ mod inventory;
 mod pages;
 mod processes;
 mod replay;
+mod resource_limits;
 mod service_inspector;
 mod services;
 mod smart;
@@ -187,7 +188,7 @@ fn render(
             0,
         );
     } else {
-        if mode != FrameMode::Content {
+        if mode != FrameMode::Content && model.resource_limits.is_none() {
             frame.title(model);
         }
         if let Some(properties) = &model.properties {
@@ -203,6 +204,8 @@ fn render(
                 ));
             }
             frame.document(properties.section(section), offset);
+        } else if let Some(limits) = &model.resource_limits {
+            frame.resource_limits(limits, offset);
         } else if let Some(events) = &model.event_center {
             // The interactive hosts mount ui::events. Only noninteractive
             // reports consume this textual projection.

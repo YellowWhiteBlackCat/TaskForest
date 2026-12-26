@@ -36,6 +36,8 @@ impl CommandDescriptor {
             CommandId::ShowUsers => Some(IconId::Users),
             CommandId::ShowAppHistory => Some(IconId::History),
             CommandId::ShowAlerts => Some(IconId::Alert),
+            CommandId::ShowContainers => Some(IconId::Docker),
+            CommandId::ShowHealth => Some(IconId::Health),
             CommandId::Refresh => Some(IconId::Refresh),
             CommandId::EndTask => Some(IconId::EndTask),
             CommandId::OpenProperties => Some(IconId::Properties),

@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use crate::history_replay_samples::published_samples;
 use crate::{ApplicationHistoryCapability, ApplicationHistoryStatus, PerformanceHistoryProjection};
-use taskforest_core::core::history::{HistoricalSeries, HistorySeriesKey, HistoryWindow};
+use taskforest_core::core::history::{
+    HistoricalSeries, HistoryReplayPlayback, HistoryReplaySpeed, HistorySeriesKey, HistoryWindow,
+};
 
 /// Cross-toolkit replay curve ceiling. The storage query may observe a much
 /// longer window; the background owner publishes only this bounded envelope.
@@ -81,6 +83,17 @@ impl HistoryReplayRow {
     #[must_use]
     pub fn gap_aware_samples(&self) -> Arc<[f32]> {
         crate::history_replay_samples::gap_aware_samples(
+            &self.samples,
+            &self.sample_times_ms,
+            self.observed,
+            self.gaps,
+        )
+    }
+
+    /// The same gap-aware curve paired with its aligned completion stamps.
+    #[must_use]
+    pub fn gap_aware_timeline(&self) -> (Arc<[f32]>, Arc<[u64]>) {
+        crate::history_replay_samples::gap_aware_timeline(
             &self.samples,
             &self.sample_times_ms,
             self.observed,
@@ -218,6 +231,7 @@ pub struct HistoryReplayController {
     application_rows_request: Option<HistoryReplayRequestId>,
     application_rows: Arc<[crate::ApplicationHistoryRow]>,
     performance_rows: Arc<[HistoryReplayRow]>,
+    playback: HistoryReplayPlayback,
 }
 
 impl Default for HistoryReplayController {
@@ -229,6 +243,7 @@ impl Default for HistoryReplayController {
             application_rows_request: None,
             application_rows: Arc::from([]),
             performance_rows: Arc::from([]),
+            playback: HistoryReplayPlayback::new(),
         }
     }
 }
@@ -382,11 +397,42 @@ impl HistoryReplayController {
         Ok(request)
     }
 
+    /// The current multi-speed playback cursor over the loaded replay span.
+    #[must_use]
+    pub const fn playback(&self) -> HistoryReplayPlayback {
+        self.playback
+    }
+
+    pub fn set_playback_speed(&mut self, speed: HistoryReplaySpeed) -> bool {
+        self.playback.set_speed(speed)
+    }
+
+    pub fn toggle_playback(&mut self) -> bool {
+        self.playback.toggle()
+    }
+
+    pub fn pause_playback(&mut self) -> bool {
+        self.playback.pause()
+    }
+
+    pub fn rewind_playback(&mut self) -> bool {
+        self.playback.rewind()
+    }
+
+    pub fn seek_playback(&mut self, position_ms: u64) -> bool {
+        self.playback.seek(position_ms)
+    }
+
+    pub fn advance_playback(&mut self, elapsed_ms: u64) -> bool {
+        self.playback.advance(elapsed_ms)
+    }
+
     pub fn close(&mut self) {
         // Closing terminates the replay session: its last-good evidence is
         // owned by the outgoing state and is intentionally discarded. The
         // selected window remains a user preference for the next open.
         self.state = HistoryReplayState::Closed;
+        self.playback.clear_span();
         self.sync_replay_projections();
     }
 
@@ -419,6 +465,14 @@ impl HistoryReplayController {
         }
         let request_id = request.id;
         let window = request.window;
+        let loaded_span = match &completion.outcome {
+            HistoryReplayCompletionOutcome::Loaded(rows) => replay_span(rows),
+            HistoryReplayCompletionOutcome::Failed(_) => None,
+        };
+        let loaded = matches!(
+            &completion.outcome,
+            HistoryReplayCompletionOutcome::Loaded(_)
+        );
         self.state = match completion.outcome {
             HistoryReplayCompletionOutcome::Loaded(rows) => {
                 let ready = HistoryReplayReady {
@@ -441,6 +495,16 @@ impl HistoryReplayController {
                 last_good,
             },
         };
+        if loaded {
+            match loaded_span {
+                Some((start_ms, end_ms)) => {
+                    self.playback.bind_span(start_ms, end_ms);
+                }
+                None => {
+                    self.playback.clear_span();
+                }
+            }
+        }
         self.sync_replay_projections();
         HistoryReplayCompletionDisposition::Applied
     }
@@ -489,6 +553,7 @@ impl HistoryReplayController {
             refreshing: self.is_loading(),
             failure: self.failure().cloned(),
             loaded_at_ms: self.loaded_at_ms(),
+            playback: self.playback,
             unavailable_reason: match capability {
                 ApplicationHistoryCapability::Unavailable(reason) => Some(reason),
                 _ => None,
@@ -541,6 +606,19 @@ impl HistoryReplayController {
         };
         self.next_request = next_request.checked_add(1);
         self.state = HistoryReplayState::Loading { request, last_good };
+        self.playback.rewind();
         Ok(request)
     }
+}
+
+fn replay_span(rows: &[HistoryReplayRow]) -> Option<(u64, u64)> {
+    let mut start: Option<u64> = None;
+    let mut end: Option<u64> = None;
+    for row in rows {
+        for &stamp in row.sample_times_ms.iter() {
+            start = Some(start.map_or(stamp, |current| current.min(stamp)));
+            end = Some(end.map_or(stamp, |current| current.max(stamp)));
+        }
+    }
+    Some((start?, end?))
 }

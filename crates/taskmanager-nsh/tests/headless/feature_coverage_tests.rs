@@ -51,86 +51,38 @@ fn the_unsupported_feature_set_is_pinned() {
     assert_eq!(
         unsupported,
         [
-            "process.scheduler-policy",
             "process.two-phase-termination",
-            "process.cgroup-resource-limiting",
             "process.trim-working-set",
             "process.core-dump",
             "process.auto-restart-rule",
-            "process.freeze-thaw-control",
-            "process.custom-labels",
-            "memory.smaps-rollup-tiering",
-            "memory.shared-segments-audit",
-            "memory.dirty-page-pressure",
-            "memory.allocator-inference",
-            "memory.windows-commit-pools",
             "memory.macos-classification",
-            "memory.readonly-string-probing",
-            "memory.vma-snapshot-diff",
             "memory.code-integrity-audit",
-            "handles.pipe-peer-pid",
-            "handles.uds-peer-association",
-            "handles.device-node-handles",
             "handles.reverse-path-search",
             "handles.emergency-close-action",
             "handles.windows-token-audit",
-            "handles.mount-namespace-root",
-            "handles.epoll-subscription-hotspots",
             "threads.callstack-sampling",
-            "threads.futex-contention",
             "threads.stack-layout-guard",
-            "threads.nice-affinity",
-            "threads.pool-worker-heuristics",
             "threads.suspend-resume",
-            "threads.tls-audit",
-            "threads.churn-warning",
-            "threads.cpu-slice",
             "network.dns-reverse-lookup",
             "network.geoip-asn-lookup",
-            "network.connection-audit-feed",
-            "network.threat-detection",
             "network.socket-reset",
             "network.traffic-shaping",
-            "network.protocol-inference",
-            "network.orphan-socket-leak",
-            "storage.io-priority",
-            "storage.space-depletion-countdown",
-            "storage.io-stall-diagnosis",
-            "storage.raid-pool-topology",
             "hardware.numa-memory-policy",
-            "hardware.numa-thrashing-alert",
             "hardware.heterogeneous-interconnect",
             "accelerator.npu-inference",
-            "power.energy-impact-score",
-            "power.process-wakeup-frequency",
             "power.profiles-integration",
-            "power.sleep-inhibit-locks",
-            "power.display-backlight-power",
-            "power.usb-runtime-pm",
             "power.session-energy-cost",
             "security.landlock-rules",
             "security.binary-signatures",
-            "security.compiler-hardening",
             "security.windows-integrity-levels",
             "security.macos-tcc-permissions",
-            "security.privilege-anomaly",
-            "security.masquerading-detection",
-            "security.code-injection-detection",
-            "services.user-units-aggregation",
-            "services.unit-file-drop-ins",
-            "pressure.softirq-saturation",
-            "pressure.filesystem-lock-latency",
             "pressure.unresponsive-apps",
             "ipc.dbus-service-topology",
             "ipc.dbus-introspection",
             "ipc.dbus-traffic-monitoring",
-            "ipc.pipe-graph-visualization",
             "ipc.windows-named-pipes",
             "ipc.pipe-deadlock",
-            "ipc.kernel-eventfd-signalfd",
-            "ipc.shm-security-audit",
             "ipc.dbus-activation-latency",
-            "ipc.orphan-ipc-reclamation",
             "ipc.top-ipc-producers",
             "tracing.pmu-counters",
             "tracing.syscall-distribution",
@@ -139,22 +91,14 @@ fn the_unsupported_feature_set_is_pinned() {
             "tracing.socket-lifecycle-stream",
             "tracing.cpu-flame-graph",
             "tracing.allocation-profiling",
-            "tracing.mutex-contention-profiler",
             "tracing.page-fault-backtrace",
-            "tracing.context-switch-triggers",
             "tracing.flight-recording-hook",
             "tracing.standard-export",
-            "tracing.capability-gate",
             "history.time-travel-scrubber",
             "history.ghost-processes-capture",
-            "history.snapshot-diff",
             "history.blackbox-preservation",
             "history.offline-session-recording",
-            "history.event-bookmarks",
-            "history.leaderboard-rank-evolution",
             "history.benchmark-ab-diff",
-            "history.chart-image-export",
-            "history.variable-speed-replay",
             "history.enterprise-privacy-redaction",
         ]
     );
@@ -186,6 +130,83 @@ fn the_census_features_declare_reference() {
             feature.id()
         );
     }
+}
+
+#[test]
+fn service_drop_ins_are_backed_by_the_service_details_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ServiceUnitFileDropIns)
+        .expect("service drop-in feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn user_service_aggregation_is_backed_by_the_services_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::UserServiceAggregation)
+        .expect("user service aggregation feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn masquerading_warning_is_backed_by_the_process_properties_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessMasqueradingDetection)
+        .expect("command identity warning is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn scheduler_policy_is_backed_by_the_properties_overview_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessSchedulerPolicy)
+        .expect("scheduler policy feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn freeze_thaw_control_is_backed_by_the_process_action_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessFreezeThawControl)
+        .expect("freeze/thaw feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn windows_commit_kernel_pools_are_backed_by_the_memory_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::WindowsCommitKernelPools)
+        .expect("Windows commit/kernel-pool feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn io_priority_is_backed_by_the_process_action_and_properties_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessIoPriority)
+        .expect("I/O priority feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
 }
 
 /// The process-properties census replicated in Stage 1 (all-engine facet
@@ -224,6 +245,481 @@ fn the_properties_census_features_declare_reference() {
             feature.id()
         );
     }
+}
+
+/// The device-node classification is backed by the open-files facet, which
+/// renders the typed GPU / acceleration / virtualization classes.
+#[test]
+fn device_node_handles_are_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::DeviceNodeHandleInspection)
+        .expect("device-node handle feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_pool_worker_heuristics_are_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadPoolWorkerHeuristics)
+        .expect("pool worker feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn memory_smaps_rollup_tiering_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MemorySmapsRollupTiering)
+        .expect("smaps rollup tiering feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn kernel_event_notifiers_are_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::KernelEventNotifiers)
+        .expect("kernel event notifier feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn epoll_subscription_hotspots_are_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::EpollSubscriptionHotspots)
+        .expect("epoll subscription hotspots feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn mount_namespace_root_lookup_is_backed_by_the_isolation_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MountNamespaceRootLookup)
+        .expect("mount namespace root lookup feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_scheduling_nice_affinity_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadSchedulingNiceAffinity)
+        .expect("thread scheduling nice affinity feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn memory_dirty_page_pressure_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MemoryDirtyPagePressure)
+        .expect("memory dirty page pressure feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn context_switch_trigger_analysis_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ContextSwitchTriggerAnalysis)
+        .expect("context switch trigger analysis feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_futex_contention_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadFutexContention)
+        .expect("thread futex contention feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_cpu_slice_heatmap_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadCpuSliceHeatmap)
+        .expect("thread cpu slice heatmap feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_local_storage_audit_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadLocalStorageAudit)
+        .expect("thread local storage audit feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn thread_churn_warning_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ThreadChurnWarning)
+        .expect("thread churn warning feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn compiler_hardening_audit_is_backed_by_the_isolation_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::CompilerHardeningAudit)
+        .expect("compiler hardening audit feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn code_injection_detection_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::CodeInjectionDetection)
+        .expect("code injection detection feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn application_protocol_inference_is_backed_by_the_network_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ApplicationProtocolInference)
+        .expect("application protocol inference feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn privilege_anomaly_detection_is_backed_by_the_isolation_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::PrivilegeAnomalyDetection)
+        .expect("privilege anomaly detection feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn shared_memory_security_audit_is_backed_by_the_memory_detail() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SharedMemorySecurityAudit)
+        .expect("shared memory security audit feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn shared_memory_segment_cross_audit_is_backed_by_the_memory_detail() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SharedMemorySegmentCrossAudit)
+        .expect("shared memory segment cross audit feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn sleep_inhibit_locks_are_backed_by_the_cpu_detail_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SleepInhibitLocks)
+        .expect("sleep inhibit locks feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn usb_runtime_pm_is_backed_by_the_cpu_detail_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::UsbDeviceRuntimePm)
+        .expect("USB runtime PM feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn display_backlight_power_is_backed_by_the_cpu_detail_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::DisplayBacklightPower)
+        .expect("display backlight power feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn process_wakeup_frequency_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessWakeupFrequency)
+        .expect("process wakeup frequency feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn energy_impact_score_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::EnergyImpactScore)
+        .expect("energy impact score feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn storage_space_depletion_countdown_is_backed_by_the_health_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::StorageSpaceDepletionCountdown)
+        .expect("storage space depletion countdown feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn vma_snapshot_diff_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::VmaSnapshotDiff)
+        .expect("vma snapshot diff feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn mutex_contention_profiler_is_backed_by_the_threads_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MutexContentionProfiler)
+        .expect("mutex contention profiler feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn socket_connection_audit_feed_is_backed_by_the_network_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SocketConnectionAuditFeed)
+        .expect("socket connection audit feed feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn filesystem_lock_latency_is_backed_by_the_disk_detail_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::FilesystemLockLatency)
+        .expect("filesystem lock latency feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn raid_pool_topology_is_backed_by_the_system_health_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::RaidPoolTopology)
+        .expect("RAID pool topology feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn memory_readonly_string_probing_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MemoryReadOnlyStringProbing)
+        .expect("read-only memory string probing feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn uds_peer_association_is_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::UdsPeerAssociation)
+        .expect("UDS peer association feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn pipe_graph_visualization_is_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::PipeGraphVisualization)
+        .expect("pipe graph visualization feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn numa_thrashing_alert_is_backed_by_the_cpu_detail_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::NumaThrashingAlert)
+        .expect("NUMA thrashing alert feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn orphan_ipc_reclamation_is_backed_by_the_memory_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::OrphanIpcReclamation)
+        .expect("orphan IPC reclamation feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn dynamic_tracing_capability_gate_is_backed_by_the_isolation_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::DynamicTracingCapabilityGate)
+        .expect("dynamic tracing capability gate feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn malicious_connection_detection_is_backed_by_the_network_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::MaliciousConnectionDetection)
+        .expect("malicious connection detection feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn pipe_peer_pid_lookup_is_backed_by_the_open_files_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::PipePeerPidLookup)
+        .expect("pipe peer pid lookup feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn userspace_allocator_inference_is_backed_by_the_memory_maps_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::UserspaceAllocatorInference)
+        .expect("userspace allocator inference feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn orphan_socket_leak_detection_is_backed_by_the_network_facet() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::OrphanSocketLeakDetection)
+        .expect("orphan socket leak detection feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn storage_io_stall_diagnosis_is_backed_by_the_disk_detail() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::StorageIoStallDiagnosis)
+        .expect("storage io stall diagnosis feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn softirq_saturation_analysis_is_backed_by_the_cpu_detail() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SoftirqSaturationAnalysis)
+        .expect("softirq saturation analysis feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn process_cgroup_resource_limiting_is_backed_by_the_resource_limits_editor() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessCgroupResourceLimiting)
+        .expect("process cgroup resource limiting feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
 }
 
 /// P5 M3.4 hard gate against the REAL layer-B declaration of the selected
@@ -420,6 +916,61 @@ fn startup_impact_assessment_declares_reference() {
         "impact renders on dedicated Startup rows: {:?}",
         entry.support
     );
+}
+
+#[test]
+fn variable_speed_replay_is_backed_by_the_performance_replay_surface() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::VariableSpeedReplayEngine)
+        .expect("variable-speed replay is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn process_custom_label_is_backed_by_live_rows_and_the_label_editor() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::ProcessCustomLabel)
+        .expect("process custom label is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn event_timeline_bookmarks_are_backed_by_the_replay_bookmark_editor() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::EventTimelineBookmarks)
+        .expect("event timeline bookmarks are declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn system_snapshot_diff_is_backed_by_the_history_snapshot_panel() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::SystemSnapshotDiff)
+        .expect("system snapshot diff is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn leaderboard_rank_evolution_is_backed_by_the_history_leaderboard_panel() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::LeaderboardRankEvolution)
+        .expect("leaderboard rank evolution is declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
 }
 
 /// Stage 13 audit lock: features NSH now renders through dedicated

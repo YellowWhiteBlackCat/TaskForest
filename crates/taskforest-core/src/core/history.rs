@@ -18,6 +18,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::DeviceId;
 
+pub mod bookmarks;
+pub mod playback;
+
+pub use bookmarks::{
+    HistoryBookmark, HistoryBookmarkConfig, HistoryBookmarkError, MAX_HISTORY_BOOKMARK_LABEL_CHARS,
+    MAX_HISTORY_BOOKMARKS, history_bookmark_in_span, history_bookmark_offset_ms,
+    normalize_history_bookmarks, remove_history_bookmark, sanitize_history_bookmark,
+    set_history_bookmark, sorted_history_bookmarks,
+};
+pub use playback::{HistoryReplayPlayback, HistoryReplayPlaybackStatus, HistoryReplaySpeed};
+
 /// One scalar series in the persisted history vocabulary.
 ///
 /// Composite observations (e.g. the periodic GPU metric point) are persisted as

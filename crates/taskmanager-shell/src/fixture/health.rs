@@ -6,7 +6,13 @@ use taskforest_core::core::smart::{
     SmartSelfTestCapabilities, SmartSelfTestKind, SmartSelfTestPhase, SmartSelfTestReport,
     SmartSelfTestSupport,
 };
+use taskforest_core::core::storage_depletion::{
+    StorageConsumptionSample, StorageDepletionObservation,
+};
 use taskforest_core::core::storage_health::FilesystemBackingKind;
+use taskforest_core::core::storage_pool::{
+    StoragePoolKind, StoragePoolMember, StoragePoolMemberStatus, StoragePoolTopology,
+};
 use taskforest_core::core::system_health::SmartSelfTestObservation;
 use taskforest_core::core::{
     DeviceGeneration, DeviceId, DeviceState, DeviceStatus, FailureKind, FilesystemHealth,
@@ -85,47 +91,54 @@ pub fn health_fixture() -> HealthFixture {
         )
         .with_device_generation(DeviceGeneration::new(1))
     };
+    let mut filesystem_list = vec![
+        filesystem(
+            "/",
+            "/dev/nvme0n1p2",
+            "ext4",
+            FilesystemBackingKind::PhysicalBlock,
+            Some(false),
+            Some(0),
+            FilesystemHealthStatus::Healthy,
+        ),
+        filesystem(
+            "/srv/archive",
+            "/dev/sdb1",
+            "xfs",
+            FilesystemBackingKind::PhysicalBlock,
+            Some(true),
+            None,
+            FilesystemHealthStatus::ReadOnly,
+        ),
+        filesystem(
+            "/media/backup",
+            "/dev/sdc1",
+            "ext4",
+            FilesystemBackingKind::PhysicalBlock,
+            Some(false),
+            Some(3),
+            FilesystemHealthStatus::ErrorsReported,
+        ),
+        filesystem(
+            "/dev/shm",
+            "tmpfs",
+            "tmpfs",
+            FilesystemBackingKind::Tmpfs,
+            Some(false),
+            None,
+            FilesystemHealthStatus::Healthy,
+        ),
+    ];
+    if let Some(archive) = filesystem_list.get_mut(1) {
+        archive.inode_used = Some(24_000);
+        archive.inode_total = Some(100_000);
+        archive.inode_usage_percent = Some(24.0);
+    }
     HealthFixture {
         filesystems: FilesystemHealthSnapshot {
             state: DeviceState::healthy(now),
-            filesystems: vec![
-                filesystem(
-                    "/",
-                    "/dev/nvme0n1p2",
-                    "ext4",
-                    FilesystemBackingKind::PhysicalBlock,
-                    Some(false),
-                    Some(0),
-                    FilesystemHealthStatus::Healthy,
-                ),
-                filesystem(
-                    "/srv/archive",
-                    "/dev/sdb1",
-                    "xfs",
-                    FilesystemBackingKind::PhysicalBlock,
-                    Some(true),
-                    None,
-                    FilesystemHealthStatus::ReadOnly,
-                ),
-                filesystem(
-                    "/media/backup",
-                    "/dev/sdc1",
-                    "ext4",
-                    FilesystemBackingKind::PhysicalBlock,
-                    Some(false),
-                    Some(3),
-                    FilesystemHealthStatus::ErrorsReported,
-                ),
-                filesystem(
-                    "/dev/shm",
-                    "tmpfs",
-                    "tmpfs",
-                    FilesystemBackingKind::Tmpfs,
-                    Some(false),
-                    None,
-                    FilesystemHealthStatus::Healthy,
-                ),
-            ],
+            filesystems: filesystem_list,
+            pools: Vec::new(),
         },
         sensors: SensorCenterSnapshot {
             state: DeviceState::healthy(now),
@@ -199,17 +212,124 @@ pub fn health_fixture() -> HealthFixture {
     }
 }
 
+/// Deterministic storage-pool topology fixture used by the health capture.
+pub fn storage_pool_fixture(now_ms: u64) -> Vec<StoragePoolTopology> {
+    vec![
+        StoragePoolTopology {
+            id: "md0".into(),
+            kind: StoragePoolKind::Raid,
+            label: "md0".into(),
+            level: Some("raid1".into()),
+            members: vec![
+                StoragePoolMember {
+                    device: "sda1".into(),
+                    status: StoragePoolMemberStatus::Online,
+                },
+                StoragePoolMember {
+                    device: "sdb1".into(),
+                    status: StoragePoolMemberStatus::Failed,
+                },
+            ],
+            rebuild_percent: Some(42.5),
+            degraded: Some(true),
+            state: DeviceState::healthy(now_ms),
+        },
+        StoragePoolTopology {
+            id: "btrfs-fixture".into(),
+            kind: StoragePoolKind::Btrfs,
+            label: "tank".into(),
+            level: None,
+            members: vec![
+                StoragePoolMember {
+                    device: "nvme0n1p1".into(),
+                    status: StoragePoolMemberStatus::Online,
+                },
+                StoragePoolMember {
+                    device: "nvme1n1p1".into(),
+                    status: StoragePoolMemberStatus::Online,
+                },
+            ],
+            rebuild_percent: None,
+            degraded: Some(false),
+            state: DeviceState::healthy(now_ms),
+        },
+    ]
+}
+
 /// Install the same non-destructive health observations through owned fixture
 /// facts and the normal revisioned storage/SMART fold. No native command runs.
 pub fn seed_shell_health(app: &mut crate::ShellApp) {
+    seed_shell_health_with_pools(app, Vec::new());
+}
+
+/// Install health observations with the deterministic storage-pool topology
+/// fixture, for the storage-pool capture and behavior tests.
+pub fn seed_shell_storage_pools(app: &mut crate::ShellApp) {
+    let now = health_fixture()
+        .filesystems
+        .state
+        .last_success_ms
+        .unwrap_or_default();
+    seed_shell_health_with_pools(app, storage_pool_fixture(now));
+}
+
+fn seed_shell_health_with_pools(app: &mut crate::ShellApp, pools: Vec<StoragePoolTopology>) {
     use crate::fixture::{ProjectionSeedFact, seed_projection_fact};
 
-    let fixture = health_fixture();
+    let mut fixture = health_fixture();
+    fixture.filesystems.pools = pools;
     if let Some(mut snapshot) = app.projection().snapshot.clone() {
         snapshot.disks = vec![fixture.selected_disk.clone()];
         seed_projection_fact(app, ProjectionSeedFact::Snapshot(Box::new(Some(snapshot))));
     }
     seed_projection_fact(app, ProjectionSeedFact::Sensors(Some(fixture.sensors)));
+    let now = fixture
+        .filesystems
+        .state
+        .last_success_ms
+        .unwrap_or_default();
+    let observations = fixture.selected_disk.scalar_observations();
+    let capacity = observations
+        .capacity_bytes
+        .current_value()
+        .copied()
+        .unwrap_or_default();
+    let available = observations
+        .available_bytes
+        .current_value()
+        .copied()
+        .unwrap_or_default();
+    let used = capacity.saturating_sub(available);
+    let previous_at = now.saturating_sub(3_600_000);
+    const SPACE_GROWTH_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+    app.seed_fixture_storage_depletion_observation(&StorageDepletionObservation {
+        mount_point: "/".into(),
+        space: (capacity > 0 && used >= SPACE_GROWTH_BYTES).then_some(StorageConsumptionSample {
+            used: used - SPACE_GROWTH_BYTES,
+            capacity,
+            observed_at_ms: previous_at,
+        }),
+        inodes: None,
+    });
+    let previous_inodes = fixture
+        .filesystems
+        .filesystems
+        .iter()
+        .find(|filesystem| filesystem.mount_point == std::path::Path::new("/srv/archive"))
+        .and_then(|filesystem| {
+            let capacity = filesystem.inode_total?;
+            let used = filesystem.inode_used?.saturating_sub(1_000);
+            Some(StorageConsumptionSample {
+                used,
+                capacity,
+                observed_at_ms: previous_at,
+            })
+        });
+    app.seed_fixture_storage_depletion_observation(&StorageDepletionObservation {
+        mount_point: "/srv/archive".into(),
+        space: None,
+        inodes: previous_inodes,
+    });
     let mut batch = PlatformEventBatch::default();
     batch.storage_health_events.push(CorrelatedEvent::new(
         fixture_event_context(CapabilityId::STORAGE_HEALTH),

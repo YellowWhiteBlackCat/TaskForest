@@ -2,8 +2,6 @@
 //! selection details, list contents and the system report have explicit
 //! scroll owners. The table and performance host own their own viewports.
 
-use std::sync::Arc;
-
 use nsh_base::{ButtonElement, theme};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
@@ -17,17 +15,25 @@ use super::bars::{
     users_source_notice,
 };
 use super::charts::{dashboard_plot, performance_charts, replay_plot};
-use super::page_text::{page_body, page_list, stats_line};
+use super::page_text::{SummaryFact, page_body, page_list, summary_facts};
 use super::table::{Pager, applications_table, page_controls};
 use taskmanager_nsh_surface::bridge::SystemPlan;
-use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayView;
 use taskmanager_nsh_surface::bridge::{ListRow, PageKind};
 use taskmanager_nsh_surface::ui::app_history::{HistoryLayout, app_history};
 use taskmanager_nsh_surface::ui::performance::replay::{replay_entry, replay_panel};
 use taskmanager_nsh_surface::ui::performance::smart::smart_entry;
+use taskmanager_nsh_surface::ui::primitives::{
+    chrome_metrics_context, fact_chip, font_weight, read_metrics, surface_card,
+};
 use taskmanager_nsh_surface::ui::system::system_page;
+use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
 use taskmanager_ui_contract::presentation::card_width::{CardRowWidthSpec, card_row_columns};
 use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
+
+/// The content width below which the header's summary chips drop as one
+/// group: the page title, the device disclosure and the toolbar icons keep
+/// their room, and a chip is never clipped.
+const SUMMARY_CHIPS_MIN_WIDTH: f32 = 660.0;
 
 impl ShellUi {
     pub(super) fn page_content(&self, page: PageKind) -> AnyElement {
@@ -46,39 +52,70 @@ impl ShellUi {
         let model = self.model;
         let frame = self.frame;
         let state = self.clone();
+        let diff_state = self.clone();
+        let leaderboard_state = self.clone();
         app_history(
             computed(move || model.with(|vm| vm.history.clone())),
+            computed(move || model.with(|vm| vm.snapshot_diff.clone())),
+            computed(move || model.with(|vm| vm.leaderboard_evolution.clone())),
             HistoryLayout {
                 compact: computed(move || {
                     frame.get().layout.profile == LayoutProfile::UltraCompact
                 }),
                 cell_height: None,
+                // The desktop title line carries the band, so the history
+                // itself starts one row higher.
+                band_on_title_line: true,
             },
             move |action| state.dispatch(|session| session.history_action(action)),
+            move |action| {
+                diff_state.dispatch(|session| {
+                    let _ = session.snapshot_diff_action(action);
+                });
+            },
+            move |action| {
+                leaderboard_state.dispatch(|session| {
+                    let _ = session.leaderboard_action(action);
+                });
+            },
         )
     }
 
     fn disclosure(&self, label: &'static str, press: impl Fn() + 'static) -> ButtonElement {
+        let metrics = chrome_metrics_context();
         let expanded = self.expanded;
-        let frame = self.frame;
         nsh_base::button()
             .test_id(label)
             .expanded(move || Some(expanded.get()))
-            .min_h(move || px(frame.get().control))
-            .px_3()
+            .min_w_0()
+            .flex_row()
+            .items_center()
             .justify_center()
-            .rounded(move || theme().radius)
+            .px_2()
+            .py(px(2.0))
+            .rounded_full()
             .bg(move || {
                 if expanded.get() {
-                    theme().secondary
+                    theme().primary.opacity(0.14)
                 } else {
-                    theme().card
+                    AdaptiveColor::TRANSPARENT
                 }
             })
-            .hover(|s| s.bg(move || theme().muted))
+            .hover(|s| s.bg(move || theme().muted.opacity(0.7)))
             .focus_visible(|s| s.border_1().border_color(move || theme().ring))
             .on_press(press)
-            .child(text(t(label)).text_color(move || theme().foreground))
+            .child(
+                text(t(label))
+                    .text_size(move || read_metrics(metrics).caption_font)
+                    .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                    .text_color(move || {
+                        if expanded.get() {
+                            theme().primary
+                        } else {
+                            theme().muted_foreground
+                        }
+                    }),
+            )
     }
 
     pub(super) fn show_process_menu(&self) {
@@ -108,18 +145,32 @@ impl ShellUi {
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .gap_2()
+            .gap(px(5.0))
             .child(
+                // ONE band: the page's own summary, its status filters and
+                // its action toggle share a line. A page that spends a row
+                // on filters loses a row of table.
                 view()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .gap_2()
+                    .min_w_0()
                     .child(
-                        text(move || model.with(page_body))
+                        text(move || model.with(page_body).replace('\n', " · "))
                             .flex_1()
                             .min_w_0()
-                            .text_color(move || theme().foreground),
+                            .truncate()
+                            .text_color(move || theme().muted_foreground),
                     )
+                    .child(
+                        scroll()
+                            .horizontal()
+                            .flex_shrink_0()
+                            .min_w_0()
+                            .child(self.bind(proc_status_filter_rows)),
+                    )
+                    .child(page_controls(self.clone(), Pager::Processes))
                     .child(when(
                         move || model.with(|vm| vm.process_menu.is_some()),
                         move || {
@@ -129,19 +180,11 @@ impl ShellUi {
                     )),
             )
             .child(
-                scroll()
-                    .horizontal()
-                    .flex_shrink_0()
-                    .min_w_0()
-                    .child(self.bind(proc_status_filter_rows)),
-            )
-            .child(
                 view()
                     .test_id("nsh-table-slot")
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .bg(move || theme().card)
                     .child(applications_table(self.clone())),
             )
             .child(when(
@@ -219,6 +262,8 @@ impl ShellUi {
         let model = self.model;
         let replay = computed(move || model.with(|vm| vm.performance_replay.clone()));
         let choose = self.clone();
+        let bookmark = self.clone();
+        let composition = use_context::<crate::root::CompositionState>();
         let live = self.clone();
         view()
             .test_id("nsh-performance")
@@ -230,85 +275,117 @@ impl ShellUi {
                     move || replay.with(|view| view.is_replay()),
                     move || {
                         let choose = choose.clone();
+                        let bookmark = bookmark.clone();
                         replay_panel(
                             replay,
-                            move |series| replay_plot(series).into_element(),
+                            move |series, playback| replay_plot(series, playback).into_element(),
                             move |action| {
                                 choose.dispatch(|session| session.performance_replay_action(action))
+                            },
+                            move |action| {
+                                bookmark.dispatch(|session| {
+                                    let _ = session.performance_bookmark_action(action);
+                                })
+                            },
+                            move |editing| {
+                                if let Some(state) = composition {
+                                    state.0.set(editing);
+                                }
                             },
                         )
                     },
                 )
-                .otherwise(move || live.performance_live(replay)),
+                .otherwise(move || live.performance_live()),
             )
     }
 
-    fn performance_live(
-        &self,
-        replay: Memo<Arc<PerformanceReplayView>>,
-    ) -> impl IntoElement + use<> {
+    /// The Performance summary band: the page's facts as chips, the replay
+    /// and SMART entries, and the device-inventory disclosure.
+    ///
+    /// The header row already carries the page title and the toolbar icons,
+    /// and Performance has no search field, so this band shares that one row
+    /// instead of claiming a second line above the charts.
+    pub(super) fn performance_summary(&self) -> impl IntoElement + use<> {
+        let model = self.model;
+        let frame = self.frame;
+        let expanded = self.expanded;
+        let choose = self.clone();
+        let inspect = self.clone();
+        let devices = self.clone();
+        let replay = computed(move || model.with(|vm| vm.performance_replay.clone()));
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .min_w_0()
+            .w_full()
+            .child(when(
+                // The chips are admissible content: when the header cannot
+                // hold them whole they drop as one group, never clip.
+                move || frame.get().layout.content_width >= SUMMARY_CHIPS_MIN_WIDTH,
+                move || {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .min_w_0()
+                        .child(each(
+                            move || model.with(summary_facts),
+                            |fact: &SummaryFact| fact.label.clone(),
+                            move |fact: ReadSignal<SummaryFact>, _: ReadSignal<usize>| {
+                                fact_chip(
+                                    move || fact.with(|fact| fact.label.clone()),
+                                    move || fact.with(|fact| fact.value.clone()),
+                                )
+                            },
+                        ))
+                },
+            ))
+            .child(view().flex_1().min_w(px(4.0)))
+            .child(replay_entry(replay, move |action| {
+                choose.dispatch(|session| session.performance_replay_action(action))
+            }))
+            .child(smart_entry(
+                computed(move || model.with(|vm| vm.smart_entry.clone())),
+                move |action| inspect.dispatch(|session| session.smart_action(action)),
+            ))
+            .child(devices.disclosure("sidebar.devices", move || {
+                expanded.set(!expanded.get_untracked())
+            }))
+    }
+
+    fn performance_live(&self) -> impl IntoElement + use<> {
         let expanded = self.expanded;
         let model = self.model;
         let charts = self.clone();
         let devices = self.clone();
-        let choose = self.clone();
-        let inspect = self.clone();
-        view()
-            .min_w_0()
-            .min_h_0()
-            .flex_1()
-            .gap_2()
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        text(move || model.with(stats_line))
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .text_color(move || theme().muted_foreground),
-                    )
-                    .child(replay_entry(replay, move |action| {
-                        choose.dispatch(|session| session.performance_replay_action(action))
-                    }))
-                    .child(smart_entry(
-                        computed(move || model.with(|vm| vm.smart_entry.clone())),
-                        move |action| inspect.dispatch(|session| session.smart_action(action)),
-                    ))
-                    .child(self.disclosure("sidebar.devices", move || {
-                        expanded.set(!expanded.get_untracked())
-                    })),
+        view().min_w_0().min_h_0().flex_1().gap_1().child(
+            when(
+                move || expanded.get(),
+                move || {
+                    let actions = devices.clone();
+                    view()
+                        .test_id("nsh-device-inventory")
+                        .flex_1()
+                        .min_h_0()
+                        .child(when(
+                            move || model.with(|vm| vm.list_cursor < vm.disk_rows.len()),
+                            move || actions.bind(action_bar),
+                        ))
+                        .child(
+                            scroll()
+                                .flex_1()
+                                .min_h_0()
+                                .child(
+                                    text(move || model.with(page_body))
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(devices.list_rows(PageKind::Performance)),
+                        )
+                },
             )
-            .child(
-                when(
-                    move || expanded.get(),
-                    move || {
-                        let actions = devices.clone();
-                        view()
-                            .test_id("nsh-device-inventory")
-                            .flex_1()
-                            .min_h_0()
-                            .child(when(
-                                move || model.with(|vm| vm.list_cursor < vm.disk_rows.len()),
-                                move || actions.bind(action_bar),
-                            ))
-                            .child(
-                                scroll()
-                                    .flex_1()
-                                    .min_h_0()
-                                    .child(
-                                        text(move || model.with(page_body))
-                                            .text_color(move || theme().foreground),
-                                    )
-                                    .child(devices.list_rows(PageKind::Performance)),
-                            )
-                    },
-                )
-                .otherwise(move || charts.bind(performance_charts)),
-            )
+            .otherwise(move || charts.bind(performance_charts)),
+        )
     }
 
     fn system(&self) -> impl IntoElement + use<> {
@@ -348,35 +425,42 @@ impl ShellUi {
         if page == PageKind::Services {
             first_row = first_row
                 .test_id("nsh-services-summary-controls")
-                .child(self.bind(service_filter_rows));
+                .child(self.bind(service_filter_rows))
+                .child(services_toolbar(self.clone()));
         } else if page == PageKind::Startup {
-            first_row = first_row.child(self.bind(startup_filter_rows));
+            first_row = first_row
+                .child(self.bind(startup_filter_rows))
+                .child(inventory_toolbar(self.clone(), page));
         } else if page == PageKind::Users {
             first_row = first_row.child(inventory_toolbar(self.clone(), page));
         }
-        let mut top = view().gap_2().child(first_row);
+        // The pager is part of the SAME band as the page's filters and
+        // actions: a second row of controls costs a row of list.
         let pager = self.clone();
-        top = top.child(when(
+        first_row = first_row.child(when(
             move || model.with(|vm| vm.list_page.has_previous() || vm.list_page.has_next()),
             move || page_controls(pager.clone(), Pager::Inventory),
         ));
+        let top = view().gap_2().child(first_row);
+        let mut header = None;
         if page == PageKind::Services {
-            top = top.child(services_toolbar(self.clone())).child(when(
-                move || model.with(|vm| !vm.services.is_empty()),
-                {
-                    let columns = self.clone();
-                    move || services_header(columns.clone())
-                },
-            ));
-        } else if matches!(page, PageKind::Startup | PageKind::Users) {
-            if page == PageKind::Startup {
-                top = top.child(inventory_toolbar(self.clone(), page));
-            }
             let columns = self.clone();
-            top = top.child(when(
-                move || model.with(|vm| vm.inventory_empty.is_none()),
-                move || inventory_header(columns.clone(), page),
-            ));
+            header = Some(
+                when(
+                    move || model.with(|vm| !vm.services.is_empty()),
+                    move || services_header(columns.clone()),
+                )
+                .into_element(),
+            );
+        } else if matches!(page, PageKind::Startup | PageKind::Users) {
+            let columns = self.clone();
+            header = Some(
+                when(
+                    move || model.with(|vm| vm.inventory_empty.is_none()),
+                    move || inventory_header(columns.clone(), page),
+                )
+                .into_element(),
+            );
         }
         let mut list = scroll().test_id("nsh-list").flex_1().min_h_0().min_w_0();
         if page == PageKind::Startup {
@@ -388,6 +472,11 @@ impl ShellUi {
         if page == PageKind::Startup {
             list = list.child(self.bind(startup_boot_timeline_bar));
         }
+        let mut card = surface_card().flex_1().min_h_0().overflow_hidden();
+        if let Some(hdr) = header {
+            card = card.child(hdr);
+        }
+        card = card.child(list);
         view()
             .test_id("nsh-inventory")
             .min_h_0()
@@ -395,7 +484,7 @@ impl ShellUi {
             .flex_1()
             .gap_2()
             .child(top)
-            .child(list)
+            .child(card)
     }
 
     fn list_rows(&self, page: PageKind) -> impl IntoElement + use<> {
@@ -440,9 +529,11 @@ impl ShellUi {
                     .flex_row()
                     .gap_3()
                     .items_center()
-                    .px_2()
+                    .px_3()
                     .py_1()
                     .min_h(move || px(frame.get().row))
+                    .border_b_1()
+                    .border_color(move || theme().muted)
                     .bg(move || {
                         if selected() {
                             theme().secondary

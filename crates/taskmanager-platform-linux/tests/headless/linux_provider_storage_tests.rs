@@ -93,6 +93,7 @@ fn health_sources_cover_mountinfo_and_each_present_fs_type() {
             fs("btrfs", DeviceStatus::Stale),
             fs("xfs", DeviceStatus::MissingTool),
         ],
+        pools: Vec::new(),
     };
     let sources = filesystem_health_sources(&snapshot);
     assert_eq!(sources.len(), 4, "mountinfo + ext4 + btrfs + xfs");
@@ -121,6 +122,7 @@ fn health_sources_without_matching_fs_types_still_report_their_source() {
             last_success_ms: None,
         },
         filesystems: vec![fs("vfat", DeviceStatus::Healthy)],
+        pools: Vec::new(),
     };
     let sources = filesystem_health_sources(&snapshot);
     assert_eq!(

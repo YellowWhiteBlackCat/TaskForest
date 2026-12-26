@@ -9,15 +9,21 @@ use nsh_core::element::ImageSrc;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::AppPage;
+use taskmanager_application::i18n::t;
 use taskmanager_icons::asset_bytes;
+use taskmanager_shell::presentation::chord_label;
 use taskmanager_shell::{PageHelp, page_help};
 use taskmanager_theme::tokens::{FONT_WEIGHT_BOLD, SPACE_4, SPACE_6, SPACE_8};
-use taskmanager_ui_contract::IconId;
-use taskmanager_ui_contract::navigation::NavOrientation;
+use taskmanager_ui_contract::navigation::{
+    NavOrientation, SurfaceEntry, surface_entry_descriptor, surface_entry_descriptors,
+    surface_entry_shortcut,
+};
 use taskmanager_ui_contract::presentation::vocabulary::BOTTOM_SAFETY_BAND;
+use taskmanager_ui_contract::{IconId, MessageKey};
 use unicode_width::UnicodeWidthStr;
 
 use super::ChromeMetrics;
+use super::primitives::paint_card_lift;
 use crate::bridge::PageKind;
 use crate::theme_binding::panel_radius;
 
@@ -65,8 +71,27 @@ pub fn navigation(
     select: impl Fn(AppPage) + 'static,
     trailing: impl IntoElements,
 ) -> impl IntoElement {
+    navigation_with_entries(layout, active, select, computed(|| None), |_| {}, trailing)
+}
+
+/// Shared navigation element with frontend-owned top-level surface entries
+/// (Containers, Health) appended after the shared application pages. Cell
+/// hosts keep the page-only route strip; the entry budget, focus order and
+/// accessibility metadata come from the one shared descriptor table.
+pub fn navigation_with_entries(
+    layout: NavigationLayout,
+    active: Memo<Option<AppPage>>,
+    select: impl Fn(AppPage) + 'static,
+    active_entry: Memo<Option<SurfaceEntry>>,
+    open_entry: impl Fn(SurfaceEntry) + 'static,
+    trailing: impl IntoElements,
+) -> impl IntoElement {
     let pages = page_help();
+    let entries = surface_entry_descriptors();
     let on_select = Rc::new(select);
+    let on_entry = Rc::new(open_entry);
+    let surface_count =
+        usize::from(matches!(layout, NavigationLayout::Points { .. })) * entries.len();
     let full_cells = "Alt+".width()
         + pages
             .iter()
@@ -122,6 +147,49 @@ pub fn navigation(
         };
         items = items.child(tab);
     }
+    if surface_count > 0 {
+        for entry in entries {
+            let presentation = surface_entry_descriptor(entry.entry);
+            let label = message(presentation.label);
+            let description = message(presentation.description);
+            let shortcut = surface_entry_shortcut(entry.entry).map_or(String::new(), |binding| {
+                chord_label(binding.chord.key, binding.chord.modifiers).to_owned()
+            });
+            let tooltip = if shortcut.is_empty() {
+                label.to_owned()
+            } else {
+                format!("{label}  {shortcut}")
+            };
+            let selected = move || active_entry.get() == Some(entry.entry);
+            let action = on_entry.clone();
+            let tab = button()
+                .role(Some(AccessibilityRole::Tab))
+                .test_id(presentation.test_id())
+                .accessibility_label(Some(SharedString::from(label)))
+                .accessibility_hint(Some(SharedString::from(description)))
+                .selected(selected)
+                .on_press(move || action(entry.entry));
+            let tab = match layout {
+                NavigationLayout::Points {
+                    metrics,
+                    orientation,
+                } => {
+                    let tab =
+                        point_control(tab, metrics, label, tooltip, presentation.icon, selected)
+                            .style_when(selected, |s| {
+                                s.font_weight(FontWeight(FONT_WEIGHT_BOLD.0 as u16))
+                            });
+                    if orientation == NavOrientation::Horizontal {
+                        tab.flex_1().justify_center()
+                    } else {
+                        tab.flex_shrink_0().w_full()
+                    }
+                }
+                NavigationLayout::Cells { .. } => continue,
+            };
+            items = items.child(tab);
+        }
+    }
 
     let base = view().test_id("nsh-navigation").flex_shrink_0().min_w_0();
     match layout {
@@ -134,7 +202,8 @@ pub fn navigation(
                 .bg(move || theme().card)
                 .rounded(panel_radius)
                 .border_1()
-                .border_color(move || theme().border)
+                .border_color(move || theme().border.opacity(0.45))
+                .style_with(paint_card_lift)
                 .gap(px(SPACE_6.0));
             if orientation == NavOrientation::Horizontal {
                 point_chrome
@@ -150,8 +219,9 @@ pub fn navigation(
                             .min_w_0()
                             .h(move || metrics.get().control)
                             .child(items.min_w(move || {
-                                let gaps = pages.len().saturating_sub(1) as f32 * SPACE_4.0;
-                                px(metrics.get().control.0 * pages.len() as f32 + gaps)
+                                let count = pages.len() + surface_count;
+                                let gaps = count.saturating_sub(1) as f32 * SPACE_4.0;
+                                px(metrics.get().control.0 * count as f32 + gaps)
                             })),
                     )
                     .children(trailing.into_elements())
@@ -166,6 +236,14 @@ pub fn navigation(
                     .children(trailing.into_elements())
             }
         }
+    }
+}
+
+/// Resolve one shared message key through the owner localization catalog.
+fn message(key: MessageKey) -> &'static str {
+    match key {
+        MessageKey::CommandLabel(command) => t(command.label_key()),
+        MessageKey::CommandDescription(command) => t(command.description_key()),
     }
 }
 
@@ -232,19 +310,24 @@ fn point_control(
         .min_h(move || metrics.get().control)
         .min_w(move || metrics.get().control)
         .flex_row()
-        .gap(px(SPACE_4.0))
-        .px(px(SPACE_4.0))
+        .gap(px(SPACE_6.0))
+        .px(px(SPACE_8.0))
         .items_center()
         .style_when(move || !metrics.get().labeled, |s| s.justify_center())
         .rounded(move || theme().radius)
         .bg(move || {
             if selected() {
-                theme().secondary
+                theme().primary
             } else {
-                theme().card
+                AdaptiveColor::TRANSPARENT
             }
         })
-        .hover(|s| s.bg(move || theme().muted))
+        .hover(|s| {
+            s.style_when(
+                move || !selected(),
+                |s| s.bg(move || theme().muted.opacity(0.7)),
+            )
+        })
         .focus_visible(|s| s.border_1().border_color(move || theme().ring));
     if let Some(markup) = markup {
         button = button.child(
@@ -253,7 +336,7 @@ fn point_control(
                 .flex_shrink_0()
                 .tint_color(move || {
                     if selected() {
-                        theme().primary
+                        theme().primary_foreground
                     } else {
                         theme().foreground
                     }
@@ -267,7 +350,13 @@ fn point_control(
                 .min_w_0()
                 .flex_shrink(1.0)
                 .truncate()
-                .text_color(move || theme().foreground)
+                .text_color(move || {
+                    if selected() {
+                        theme().primary_foreground
+                    } else {
+                        theme().foreground
+                    }
+                })
         },
     ))
 }

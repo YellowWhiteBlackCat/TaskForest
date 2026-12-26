@@ -20,6 +20,14 @@ interpretation. Files, directories, symlinks, sockets, and other special
 entries therefore share one bound; typed file/directory totals do not charge
 the same entry twice.
 
+Because the chunk boundary is entry-or-time, **how many chunks a tree needs
+depends on the host's filesystem speed**, not on the scanner's contract. A
+test that asserts a terminal state must therefore drive the scan to its end
+across chunks; asserting that one call already reached the terminal state
+bakes in a host-speed assumption and fails intermittently on a slow or loaded
+filesystem. The contract a test may rely on is that the bound is reached and
+never exceeded — not in which chunk it is reached.
+
 ## Command lifecycle
 
 The command lifecycle caps each output stream and their combined bytes, kills

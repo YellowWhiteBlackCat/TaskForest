@@ -14,8 +14,9 @@ use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_application::i18n::t;
 use taskmanager_application::{ProcessInsightUnavailable, project_process_resources};
 use taskmanager_shell::presentation::{
-    capabilities_summary, format_engine_cycles, format_engine_time, namespaces_summary,
-    sandbox_details_summary,
+    capabilities_summary, compiler_hardening_summary, format_engine_cycles, format_engine_time,
+    mount_root_summary, namespaces_summary, privilege_anomaly_summary, sandbox_details_summary,
+    tracing_capability_summary,
 };
 
 mod tables;
@@ -196,7 +197,7 @@ pub(super) fn resources_facet_text(
     let unlimited = t("proc_insights.unlimited");
     let format_bytes = |bytes: u64| prefs.format_quantity(bytes, QuantityFamily::Memory, false);
     let memory = format_pair(
-        projected.memory_usage_bytes.map(&format_bytes),
+        projected.memory_usage_bytes.map(format_bytes),
         projected
             .memory_limit
             .map(|value| format_limit(value, unlimited, format_bytes)),
@@ -207,6 +208,10 @@ pub(super) fn resources_facet_text(
         .map_or(memory.clone(), |percent| {
             format!("{memory} ({})", percent_text(percent))
         });
+    let memory_high = projected
+        .memory_high_limit
+        .map(|value| format_limit(value, unlimited, format_bytes))
+        .unwrap_or_else(|| unknown.to_string());
     let cpu = match (
         projected.cpu_time_quota_micros,
         projected.cpu_time_period_micros,
@@ -235,8 +240,9 @@ pub(super) fn resources_facet_text(
         .unwrap_or_else(|| unknown.to_string());
     let title = t("proc_insights.resource_limits");
     format!(
-        "{title}: {}\n{}\n{}\n{}",
+        "{title}: {}\n{}\n{}\n{}\n{}",
         metric(t("common.memory"), memory),
+        metric(t("proc_insights.memory_high"), memory_high),
         metric(t("proc_insights.cpu_quota"), cpu),
         metric(t("proc_insights.pids"), pids),
         metric(t("proc_insights.resource_group"), resource_group),
@@ -319,6 +325,9 @@ pub(super) fn isolation_facet_text(
             opt(isolation.yama_ptrace_scope.map(|scope| scope.to_string())),
         )
     ));
+    if let Some(gate) = &isolation.tracing_gate {
+        out.push_str(&format!("\n{}", tracing_capability_summary(gate)));
+    }
     out.push_str(&format!(
         "\n{}",
         metric(
@@ -326,6 +335,16 @@ pub(super) fn isolation_facet_text(
             opt(isolation.capabilities.as_ref().map(capabilities_summary)),
         )
     ));
+    if let Some(anomalies) = isolation
+        .capabilities
+        .as_ref()
+        .and_then(privilege_anomaly_summary)
+    {
+        out.push_str(&format!(
+            "\n{}",
+            metric(t("proc_insights.privilege_anomalies"), anomalies)
+        ));
+    }
     out.push_str(&format!(
         "\n{}",
         metric(
@@ -333,6 +352,24 @@ pub(super) fn isolation_facet_text(
             opt(isolation.namespaces.as_ref().map(namespaces_summary)),
         )
     ));
+    if let Some(mount_root) = &isolation.mount_root {
+        out.push_str(&format!(
+            "\n{}",
+            metric(
+                t("proc_insights.mount_root"),
+                mount_root_summary(mount_root)
+            )
+        ));
+    }
+    if let Some(hardening) = &isolation.hardening {
+        out.push_str(&format!(
+            "\n{}",
+            metric(
+                t("proc_insights.hardening"),
+                compiler_hardening_summary(hardening)
+            )
+        ));
+    }
     if let Some(details) = sandbox_details_summary(isolation) {
         out.push_str(&format!(
             "\n{}",

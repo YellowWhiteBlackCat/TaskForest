@@ -1,5 +1,6 @@
 //! GPU detail-page projection: identity title, VRAM vital line, and ordered stat rows mirroring GPUI `gpu_stats`.
 
+use super::fact_icon::{fact_row, pair_row, spec_row};
 use super::*;
 
 /// The complete VRAM composition accepted by the old GPUI GPU page.
@@ -151,11 +152,13 @@ pub(crate) fn gpu_detail(
         _ => None,
     };
     let mut stats: Vec<StatRow> = vec![
-        StatRow::text(
+        fact_row(
+            "device.status",
             t("device.status"),
             Some(t(device_status_i18n_key(g.device_state.status)).to_owned()),
         ),
-        StatRow::text(
+        fact_row(
+            "common.utilization",
             t("common.utilization"),
             g.current_utilization_pct().map(percent_text),
         ),
@@ -165,7 +168,8 @@ pub(crate) fn gpu_detail(
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.marketing_name",
             t("gpu.marketing_name"),
             Some(name.to_owned()),
         ));
@@ -176,7 +180,8 @@ pub(crate) fn gpu_detail(
             .as_deref()
             .filter(|value| !value.is_empty())
         {
-            stats.push(StatRow::text(
+            stats.push(spec_row(
+                "gpu.opengl_version",
                 t("gpu.opengl_version"),
                 Some(version.to_owned()),
             ));
@@ -186,7 +191,8 @@ pub(crate) fn gpu_detail(
             .as_deref()
             .filter(|value| !value.is_empty())
         {
-            stats.push(StatRow::text(
+            stats.push(spec_row(
+                "gpu.vulkan_version",
                 t("gpu.vulkan_version"),
                 Some(version.to_owned()),
             ));
@@ -196,14 +202,16 @@ pub(crate) fn gpu_detail(
             .as_deref()
             .filter(|value| !value.is_empty())
         {
-            stats.push(StatRow::text(
+            stats.push(spec_row(
+                "gpu.mesa_version",
                 t("gpu.mesa_version"),
                 Some(version.to_owned()),
             ));
         }
     }
     if let Some(width) = g.memory_bus_width_bits.filter(|width| *width > 0) {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.memory_bus_width",
             t("gpu.memory_bus_width"),
             Some(format!("{width} bit")),
         ));
@@ -212,68 +220,95 @@ pub(crate) fn gpu_detail(
         .memory_bandwidth_gbps
         .filter(|value| value.is_finite() && *value > 0.0)
     {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.memory_bandwidth",
             t("gpu.memory_bandwidth"),
             Some(format!("{bandwidth:.1} GB/s")),
         ));
     }
     if let Some(depth) = g.queue_depth {
-        stats.push(StatRow::text(t("gpu.queue_depth"), Some(depth.to_string())));
+        stats.push(fact_row(
+            "gpu.queue_depth",
+            t("gpu.queue_depth"),
+            Some(depth.to_string()),
+        ));
     }
     if let Some(mhz) = g.current_frequency_mhz() {
-        stats.push(StatRow::text(t("common.clock"), Some(format!("{mhz} MHz"))));
+        stats.push(spec_row(
+            "common.clock",
+            t("common.clock"),
+            Some(format!("{mhz} MHz")),
+        ));
     }
     if let Some(mhz) = g.current_max_frequency_mhz() {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.max_clock",
             t("gpu.max_clock"),
             Some(format!("{mhz} MHz")),
         ));
     }
     if let Some(percentage) = g.current_idle_residency_pct() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "gpu.idle_residency",
             t("gpu.idle_residency"),
             Some(observed_percentage(Some(percentage))),
         ));
     }
     if let Some(w) = g.current_power_w() {
-        stats.push(StatRow::text(t("common.power"), Some(format!("{w:.1} W"))));
+        stats.push(fact_row(
+            "common.power",
+            t("common.power"),
+            Some(format!("{w:.1} W")),
+        ));
     }
     if let Some(limit) = g
         .power_limit_w
         .filter(|value| value.is_finite() && *value > 0.0)
     {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "gpu.power_limit",
             t("gpu.power_limit"),
             Some(format!("{limit:.1} W")),
         ));
     }
     if let Some(rpm) = g.current_fan_speed_rpm() {
-        stats.push(StatRow::text(t("fan.rpm"), Some(format!("{rpm} RPM"))));
+        stats.push(fact_row(
+            "fan.rpm",
+            t("fan.rpm"),
+            Some(format!("{rpm} RPM")),
+        ));
     }
     if let Some(pct) = g.current_fan_speed_pct().filter(|value| value.is_finite()) {
-        stats.push(StatRow::text(t("fan.pwm"), Some(percent_text(pct))));
+        stats.push(fact_row("fan.pwm", t("fan.pwm"), Some(percent_text(pct))));
     }
     if let Some(d) = &g.driver {
-        stats.push(StatRow::text(t("common.driver"), Some(d.clone())));
+        stats.push(spec_row(
+            "common.driver",
+            t("common.driver"),
+            Some(d.clone()),
+        ));
     }
     if let Some(version) = g
         .driver_version
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.driver_version",
             t("gpu.driver_version"),
             Some(version.to_owned()),
         ));
     }
     if let Some(version) = g.vbios_version.as_deref().filter(|value| !value.is_empty()) {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.vbios_version",
             t("gpu.vbios_version"),
             Some(version.to_owned()),
         ));
     }
     if let Some(value) = g.current_temperature_c() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "common.temperature",
             t("common.temperature"),
             Some(format!("{:.0} °C", value.round())),
         ));
@@ -282,19 +317,27 @@ pub(crate) fn gpu_detail(
         g.current_dedicated_vram_used_bytes(),
         g.current_dedicated_vram_total_bytes(),
     ) {
-        stats.push(StatRow::pair(t("gpu.dedicated_vram"), Some(value)));
+        stats.push(pair_row(
+            "gpu.dedicated_vram",
+            t("gpu.dedicated_vram"),
+            Some(value),
+        ));
     }
     if let Some(value) = pair(
         g.current_shared_vram_used_bytes(),
         g.current_shared_vram_total_bytes(),
     ) {
-        stats.push(StatRow::pair(t("gpu.shared_vram"), Some(value)));
+        stats.push(pair_row(
+            "gpu.shared_vram",
+            t("gpu.shared_vram"),
+            Some(value),
+        ));
     }
     if let Some(value) = pair(
         g.current_memory_used_bytes(),
         g.current_memory_total_bytes(),
     ) {
-        stats.push(StatRow::pair(t("gpu.vram"), Some(value)));
+        stats.push(pair_row("gpu.vram", t("gpu.vram"), Some(value)));
     }
     for engine in &g.engines {
         stats.push(StatRow::text(
@@ -306,13 +349,22 @@ pub(crate) fn gpu_detail(
         .current_throttle_reason_text()
         .filter(|reason| !reason.is_empty())
     {
-        stats.push(StatRow::text(t("gpu.throttling"), Some(reason)));
+        stats.push(fact_row(
+            "gpu.throttling",
+            t("gpu.throttling"),
+            Some(reason),
+        ));
     }
     if let Some(slot) = g.pci_slot.as_deref().filter(|slot| !slot.trim().is_empty()) {
-        stats.push(StatRow::text(t("gpu.pci_slot"), Some(slot.to_owned())));
+        stats.push(spec_row(
+            "gpu.pci_slot",
+            t("gpu.pci_slot"),
+            Some(slot.to_owned()),
+        ));
     }
     if let Some(connected) = g.display_connected {
-        stats.push(StatRow::text(
+        stats.push(spec_row(
+            "gpu.display_output",
             t("gpu.display_output"),
             Some(t(if connected { "common.yes" } else { "common.no" }).to_owned()),
         ));
@@ -320,7 +372,8 @@ pub(crate) fn gpu_detail(
     // Client inventory is system-wide; the first adapter page hosts
     // it (rows carry their render-device node for attribution).
     if index == 0 && !clients.is_empty() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "gpu.clients",
             t("gpu.clients"),
             Some(clients.len().to_string()),
         ));
@@ -344,7 +397,8 @@ pub(crate) fn gpu_detail(
         }
     }
     if index == 0 && !resets.is_empty() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "gpu.resets",
             t("gpu.resets"),
             Some(resets.len().to_string()),
         ));
@@ -356,7 +410,11 @@ pub(crate) fn gpu_detail(
         }
     }
     if index == 0 && !links.is_empty() {
-        stats.push(StatRow::text(t("gpu.links"), Some(links.len().to_string())));
+        stats.push(fact_row(
+            "gpu.links",
+            t("gpu.links"),
+            Some(links.len().to_string()),
+        ));
         for readout in links.iter().take(16) {
             let speed = readout
                 .link_speed
@@ -366,7 +424,7 @@ pub(crate) fn gpu_detail(
                 .link_width
                 .as_deref()
                 .map_or_else(missing_value, ToOwned::to_owned);
-            stats.push(StatRow::text(
+            stats.push(StatRow::spec(
                 readout.device.clone(),
                 Some(format!("{speed} · {width}")),
             ));
@@ -379,13 +437,13 @@ pub(crate) fn gpu_detail(
                     .max_link_width
                     .as_deref()
                     .map_or_else(missing_value, ToOwned::to_owned);
-                stats.push(StatRow::text(
+                stats.push(StatRow::spec(
                     format!("{} · {}", readout.device, t("gpu.link_max")),
                     Some(format!("{max_speed} · {max_width}")),
                 ));
             }
             if link_below_max(readout) {
-                stats.push(StatRow::text(
+                stats.push(StatRow::spec(
                     format!("{} · {}", readout.device, t("gpu.link_degraded")),
                     Some(format!("{speed} · {width}")),
                 ));

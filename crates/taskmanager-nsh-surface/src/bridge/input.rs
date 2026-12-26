@@ -85,6 +85,12 @@ impl Session {
         if action == AppAction::OpenAlerts {
             self.open_alerts();
         }
+        if action == AppAction::OpenContainers {
+            self.open_containers();
+        }
+        if action == AppAction::OpenHealth {
+            self.open_health();
+        }
         if let AppAction::SelectPage(page) = action {
             let token = settings_axes::page_token(page);
             self.mutate_config(|config| config.last_page = token.to_owned());
@@ -416,6 +422,8 @@ fn key_code_for(character: char) -> Option<KeyCode> {
         '6' => KeyCode::Digit6,
         '7' => KeyCode::Digit7,
         '8' => KeyCode::Digit8,
+        '9' => KeyCode::Digit9,
+        '0' => KeyCode::Digit0,
         _ => return None,
     })
 }

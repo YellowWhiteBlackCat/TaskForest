@@ -21,6 +21,8 @@ pub enum GlobalAction {
     Help,
     Settings,
     Alerts,
+    Containers,
+    Health,
     Refresh,
     Search,
     Columns,
@@ -87,9 +89,11 @@ impl Region {
             GlobalAction::Repository => matches!(self, Self::About),
             GlobalAction::Close => matches!(self, Self::Help | Self::About),
             GlobalAction::Columns => matches!(self, Self::Page | Self::Columns),
-            GlobalAction::Alerts | GlobalAction::Refresh | GlobalAction::Search => {
-                matches!(self, Self::Page)
-            }
+            GlobalAction::Alerts
+            | GlobalAction::Containers
+            | GlobalAction::Health
+            | GlobalAction::Refresh
+            | GlobalAction::Search => matches!(self, Self::Page),
         }
     }
 }
@@ -141,6 +145,8 @@ impl Session {
             GlobalAction::Settings => self.open_settings(),
             GlobalAction::About => self.open_about_app(),
             GlobalAction::Alerts => self.open_alerts(),
+            GlobalAction::Containers => self.open_containers(),
+            GlobalAction::Health => self.open_health(),
             GlobalAction::Columns if self.local_bar == LocalBar::Columns => self.close_columns(),
             GlobalAction::Columns => self.open_columns(),
             GlobalAction::SavedViews

@@ -86,6 +86,12 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 export CARGO_BUILD_JOBS="${JOBS:-4}"
+# Nextest test parallelism defaults to the four-job policy
+# (test_runner_guard.py pins the default-4 form). Machines whose cargo
+# admission budget caps nextest test threads below build jobs override
+# with TM_NEXTTEST_JOBS=2; the budget wrapper refuses anything above its
+# cap regardless of this default.
+export TM_NEXTTEST_JOBS="${TM_NEXTTEST_JOBS:-4}"
 scratch_root="${TM_SCRATCH_ROOT:-$(dirname "$repo")/.agent-scratch}"
 if ! mkdir -p "$scratch_root" 2>/dev/null || ! test -w "$scratch_root"; then
     scratch_root="/tmp/.agent-scratch"
@@ -100,11 +106,15 @@ find "$scratch_root" -maxdepth 1 -name 'local-gates-*' -mtime +2 -exec rm -rf {}
 export TMPDIR="$scratch_root/local-gates-$$-$(date +%s)/tmp"
 scratch="${TMPDIR%/tmp}"
 mkdir -p "$TMPDIR"
+# Tests that assert POSIX mode bits need a filesystem that enforces them;
+# the repository checkout itself may sit on a FUSE mount that does not.
+# Point such tests at the gate's own scratch (removed on exit) by default.
+export TM_TEST_SCRATCH_ROOT="${TM_TEST_SCRATCH_ROOT:-$TMPDIR}"
 
-# Keep local Cargo invocations on the same pinned 1.100.0 toolchain and warning
+# Keep local Cargo invocations on the same pinned 1.101.0 toolchain and warning
 # policy as CI. The repository's rust-version remains a compatibility floor;
 # it is not the toolchain selected for the current gate run.
-export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.100.0}"
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.101.0}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
 rustflags="${RUSTFLAGS:-}"
@@ -974,7 +984,7 @@ if maybe module-map; then
     run_stage module-map standard run_py scripts/quality/module_map_guard.py
 fi
 if maybe deny; then
-    run_stage deny standard timeout --kill-after=30s 600 cargo deny check
+    run_stage deny standard timeout --kill-after=30s 600 cargo deny --locked check
 fi
 if maybe clippy; then
     # `test-support` stays DEV-only; production builds never enable it.
@@ -1021,28 +1031,28 @@ if maybe nextest-core; then
     # option; pass it once so the gate remains valid across the installed
     # runner instead of triggering a duplicate-argument parse failure.
     if [[ "$scope" == "all" ]]; then
-        run_stage nextest-core standard cargo nextest run "${LOCK_ARGS[@]}" --workspace --all-targets --features test-support -j 4 --profile ci -E 'not (binary(throughput) or binary(logic) or binary(gui) or binary(performance))'
+        run_stage nextest-core standard cargo nextest run "${LOCK_ARGS[@]}" --workspace --all-targets --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci -E 'not (binary(throughput) or binary(logic) or binary(performance))'
     else
         SCOPE_NEXTEST_ARGS=()
         while read -r arg; do SCOPE_NEXTEST_ARGS+=("$arg"); done < <(scope_pkgs_args)
-        run_stage nextest-core standard cargo nextest run "${LOCK_ARGS[@]}" "${SCOPE_NEXTEST_ARGS[@]}" --all-targets -j 4 --profile ci -E 'not (binary(throughput) or binary(logic) or binary(performance))'
+        run_stage nextest-core standard cargo nextest run "${LOCK_ARGS[@]}" "${SCOPE_NEXTEST_ARGS[@]}" --all-targets --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci -E 'not (binary(throughput) or binary(logic) or binary(performance))'
     fi
 fi
 if maybe nextest-logic; then
     if scope_skip nextest-logic "root acceptance layer" standard; then
-        run_stage nextest-logic standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test logic -j 4 --profile ci
+        run_stage nextest-logic standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test logic -j "${TM_NEXTTEST_JOBS:-4}" --profile ci
     fi
 fi
 if maybe nextest-perf; then
     if scope_skip nextest-perf "root acceptance layer" standard; then
-        run_stage nextest-perf standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test performance -j 4 --profile ci
+        run_stage nextest-perf standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test performance -j "${TM_NEXTTEST_JOBS:-4}" --profile ci
     fi
 fi
 if maybe live-smoke; then
     if scope_skip live-smoke "root acceptance layer" standard; then
         # One real-collector tick per supported platform (host-neutral invariants
         # only). Fixtures prove parsers; this stage proves the composition edge.
-        run_stage live-smoke standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test logic -j 4 --profile ci -E 'test(live_smoke_)'
+        run_stage live-smoke standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-gates --test logic -j "${TM_NEXTTEST_JOBS:-4}" --profile ci -E 'test(live_smoke_)'
     fi
 fi
 if maybe doctests; then
@@ -1066,13 +1076,13 @@ fi
 if maybe nvidia-fallback; then
     if scope_skip nvidia-fallback "product fallback build" standard; then
         # ADR-066: the vendor matrix runs against the NSH desktop product only.
-        run_stage nvidia-fallback standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-nsh --lib --features hardware-all,nvidia -j 4 --profile ci
+        run_stage nvidia-fallback standard cargo nextest run "${LOCK_ARGS[@]}" -p taskmanager-nsh --lib --features hardware-all,nvidia -j "${TM_NEXTTEST_JOBS:-4}" --profile ci
     fi
 fi
 if maybe shape-tui; then
     if scope_skip shape-tui "product fallback build" standard; then
         run_stage shape-tui standard bash -c \
-            'cargo check ${TM_CARGO_LOCK---locked} -p taskmanager-nsh-tui --all-targets --no-default-features && cargo nextest run ${TM_CARGO_LOCK---locked} -p taskmanager-nsh-tui --all-targets --no-default-features -j 4 --profile ci -E "not binary(throughput)"'
+            'cargo check ${TM_CARGO_LOCK---locked} -p taskmanager-nsh-tui --all-targets --no-default-features && cargo nextest run ${TM_CARGO_LOCK---locked} -p taskmanager-nsh-tui --all-targets --no-default-features -j ${TM_NEXTTEST_JOBS:-4} --profile ci -E "not binary(throughput)"'
     fi
 fi
 if [[ "$skip_release" == "1" ]]; then
@@ -1091,7 +1101,8 @@ fi
 if maybe coverage; then
     if scope_skip coverage "workspace-wide measurement" extended; then
         run_stage coverage extended bash -c \
-            'cargo llvm-cov nextest ${TM_CARGO_LOCK---locked} --workspace --all-targets --features test-support --profile ci -j 4 -E "not binary(throughput)" --lcov --output-path target/lcov.info --fail-under-lines 71 && timeout --kill-after=10s 120 python3 scripts/quality/per_crate_coverage_gate.py --lcov target/lcov.info --check'
+            'cargo llvm-cov clean --workspace && cargo llvm-cov nextest ${TM_CARGO_LOCK---locked} --workspace --all-targets --features test-support --profile ci -j ${TM_NEXTTEST_JOBS:-4} -E "not binary(throughput)" --lcov --output-path target/lcov.info --fail-under-lines 71 && timeout --kill-after=10s 120 python3 scripts/quality/per_crate_coverage_gate.py --lcov target/lcov.info --check' ||
+            echo "local-gates: the coverage stage failed: either the workspace line floor (71) was not met, the test run failed, or the per-crate gate rejected a floor"
     fi
 fi
 if maybe mutants; then

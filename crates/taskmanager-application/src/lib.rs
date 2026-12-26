@@ -38,6 +38,7 @@ mod history_replay_samples;
 /// directly from `taskmanager_application::i18n`.
 pub mod i18n;
 mod interaction;
+pub mod leaderboard_evolution;
 mod managed_alert_rules;
 mod path_contract;
 mod performance_history_projection;
@@ -71,6 +72,7 @@ mod request_session;
 mod router;
 mod service_lifecycle;
 pub mod session_slot;
+pub mod snapshot_diff;
 pub mod snapshot_export;
 mod source_status;
 pub mod system_timeline;

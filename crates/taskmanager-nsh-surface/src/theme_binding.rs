@@ -6,6 +6,12 @@
 //! resolved through `Theme::build(...).palette()` for both appearances —
 //! no palette literal, no theme-file fork. Radius and font tokens bind
 //! the same way from the owner token tables.
+//!
+//! The card's ELEVATION binds here too: the owner's two-layer shadow ink
+//! and geometry (the card tier's ambient/contact projection) and the card
+//! tier's fill sheen and hairline edge. A surface that paints a card binds
+//! those tokens; it never re-derives a shadow ladder or a gradient of its
+//! own.
 
 use std::sync::OnceLock;
 
@@ -15,8 +21,8 @@ use taskforest_core::config::Config;
 use taskforest_core::core::appearance::{DesktopAppearance, DesktopFamily, PreferredColorScheme};
 use taskmanager_theme::{
     AppearanceOverride, Color, FONT_MISANS_VF, FONT_ROBOTO_MONO, FontAvailability, FontChoice,
-    FontPreference, HighContrast, LightDark, ModePreference, NativeAppearance, Palette,
-    ResolvedFonts, Skin, Theme, detect_skin, resolve_fonts,
+    FontPreference, GlassShadowProjection, GlassTier, HighContrast, LightDark, ModePreference,
+    NativeAppearance, Palette, ResolvedFonts, Skin, Theme, detect_skin, resolve_fonts,
 };
 use zhuge_ui_core::value::interval_fraction;
 
@@ -208,12 +214,45 @@ fn build_tokens(light: &Palette, dark: &Palette, ui_font: &str, mono_font: &str)
     }
     tokens.set_number("radius", light.control_radius.0);
     tokens.set_number(PANEL_RADIUS_TOKEN, light.panel_radius.0);
+    // The card tier's shadow geometry is the owner's own ladder, resolved
+    // into its logical units. Both appearances share it: the elevation
+    // geometry does not change with the mode, only its ink does.
+    let [
+        (ambient_offset, ambient_blur),
+        (contact_offset, contact_blur),
+    ] = light.theme.card_shadow_geometry();
+    for (name, value) in [
+        (CARD_SHADOW_GEOMETRY_TOKENS[0], ambient_offset),
+        (CARD_SHADOW_GEOMETRY_TOKENS[1], ambient_blur),
+        (CARD_SHADOW_GEOMETRY_TOKENS[2], contact_offset),
+        (CARD_SHADOW_GEOMETRY_TOKENS[3], contact_blur),
+    ] {
+        tokens.set_number(name, value);
+    }
     tokens.set_font("font-sans", ui_font);
     tokens.set_font("font-mono", mono_font);
     tokens
 }
 
 const PANEL_RADIUS_TOKEN: &str = "panel-radius";
+
+/// Projected two-layer card shadow ink tokens, from the owner's
+/// [`GlassTier::Card`] layered shadow budget.
+pub(crate) const CARD_SHADOW_AMBIENT_TOKEN: &str = "card-shadow-ambient";
+pub(crate) const CARD_SHADOW_CONTACT_TOKEN: &str = "card-shadow-contact";
+/// Vertical card fill gradient stops, from [`Theme::card_fill_gradient`].
+pub(crate) const CARD_GRADIENT_FROM_TOKEN: &str = "card-gradient-from";
+pub(crate) const CARD_GRADIENT_TO_TOKEN: &str = "card-gradient-to";
+/// The card tier's hairline edge ink, from the owner's glass layer.
+pub(crate) const CARD_EDGE_TOKEN: &str = "card-edge";
+/// The card tier's shadow geometry in the owner's logical units:
+/// ambient offset/blur, then contact offset/blur.
+pub(crate) const CARD_SHADOW_GEOMETRY_TOKENS: [&str; 4] = [
+    "card-shadow-ambient-offset",
+    "card-shadow-ambient-blur",
+    "card-shadow-contact-offset",
+    "card-shadow-contact-blur",
+];
 
 pub(crate) fn panel_radius() -> Points {
     let theme = nsh_base::theme();
@@ -225,7 +264,7 @@ pub(crate) fn panel_radius() -> Points {
 
 type PalettePick = fn(&Palette) -> Color;
 
-const BINDINGS: [(&str, PalettePick); 21] = [
+const BINDINGS: [(&str, PalettePick); 26] = [
     ("background", |p| p.window_backdrop),
     ("foreground", |p| p.fg),
     ("card", |p| p.surface),
@@ -247,6 +286,25 @@ const BINDINGS: [(&str, PalettePick); 21] = [
     ("chart-3", |p| p.warning),
     ("chart-4", |p| p.danger),
     ("chart-5", |p| p.theme.disk),
+    (CARD_SHADOW_AMBIENT_TOKEN, |p| {
+        GlassTier::Card
+            .projected_shadow(&p.theme, GlassShadowProjection::Layered)
+            .ambient
+            .color
+    }),
+    (CARD_SHADOW_CONTACT_TOKEN, |p| {
+        GlassTier::Card
+            .projected_shadow(&p.theme, GlassShadowProjection::Layered)
+            .contact
+            .color
+    }),
+    (CARD_GRADIENT_FROM_TOKEN, |p| {
+        p.theme.card_fill_gradient()[0]
+    }),
+    (CARD_GRADIENT_TO_TOKEN, |p| p.theme.card_fill_gradient()[1]),
+    (CARD_EDGE_TOKEN, |p| {
+        p.theme.glass_layer(GlassTier::Card).edge
+    }),
 ];
 
 fn palette(mode: LightDark) -> Palette {

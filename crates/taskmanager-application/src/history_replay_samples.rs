@@ -5,7 +5,7 @@ use std::sync::Arc;
 use taskforest_core::core::history::HistoricalSample;
 
 use crate::MAX_HISTORY_REPLAY_POINTS;
-use crate::history_decimation::{gap_preserving_envelope, gap_preserving_envelope_positions};
+use crate::history_decimation::gap_preserving_envelope_positions;
 
 /// Cadence from every neighboring pair in an accepted window. Selecting the
 /// lower median avoids treating the one long pause in a short trace as its
@@ -74,12 +74,15 @@ pub(crate) fn published_samples(raw: &[HistoricalSample]) -> (Arc<[f32]>, Arc<[u
     (values.into(), times.into())
 }
 
-pub(crate) fn gap_aware_samples(
+/// Project a curve and its paired completion times through the same bounded
+/// gap-aware envelope. An inserted break marker carries its preceding real
+/// completion, never an invented timestamp.
+pub(crate) fn gap_aware_timeline(
     samples: &Arc<[f32]>,
     sample_times_ms: &[u64],
     observed: usize,
     gaps: usize,
-) -> Arc<[f32]> {
+) -> (Arc<[f32]>, Arc<[u64]>) {
     if samples.len() < 2
         || samples.len() != sample_times_ms.len()
         // A published coarse envelope already encodes raw-world gaps.
@@ -87,16 +90,45 @@ pub(crate) fn gap_aware_samples(
         // misses real cuts and invents others.
         || observed.saturating_add(gaps) > samples.len()
     {
-        return Arc::clone(samples);
+        return (Arc::clone(samples), Arc::from(sample_times_ms));
     }
     let break_after = break_after_ms(sample_times_ms.iter().copied());
     let mut projected = Vec::with_capacity(samples.len().saturating_mul(2));
+    let mut projected_times = Vec::with_capacity(samples.len().saturating_mul(2));
     projected.push(samples[0]);
+    projected_times.push(sample_times_ms[0]);
     for (pair, &value) in sample_times_ms.windows(2).zip(&samples[1..]) {
         if needs_break(pair[0], pair[1], break_after) {
             projected.push(f32::NAN);
+            projected_times.push(pair[0]);
         }
         projected.push(value);
+        projected_times.push(pair[1]);
     }
-    gap_preserving_envelope(&projected, MAX_HISTORY_REPLAY_POINTS).into()
+    if projected.len() <= MAX_HISTORY_REPLAY_POINTS {
+        return (projected.into(), projected_times.into());
+    }
+    let positions = gap_preserving_envelope_positions(&projected, MAX_HISTORY_REPLAY_POINTS);
+    let values: Arc<[f32]> = positions
+        .iter()
+        .filter_map(|&index| projected.get(index).copied())
+        .collect();
+    let times: Arc<[u64]> = positions
+        .iter()
+        .filter_map(|&index| projected_times.get(index).copied())
+        .collect();
+    (values, times)
 }
+
+pub(crate) fn gap_aware_samples(
+    samples: &Arc<[f32]>,
+    sample_times_ms: &[u64],
+    observed: usize,
+    gaps: usize,
+) -> Arc<[f32]> {
+    gap_aware_timeline(samples, sample_times_ms, observed, gaps).0
+}
+
+#[cfg(test)]
+#[path = "../tests/headless/application_history_replay_samples_tests.rs"]
+mod tests;

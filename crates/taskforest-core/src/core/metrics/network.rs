@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::{OptionalObservation, OptionalObservationState, ScalarAvailability, ScalarObservation};
 use crate::core::device_state::DeviceState;
 use crate::core::process_telemetry::{
-    ConnectionAddressFamily, ConnectionEndpoint, ConnectionTransport,
+    ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
+    ProcessConnection,
 };
 use crate::core::{DeviceGeneration, FailureKind};
 
@@ -50,6 +51,68 @@ pub struct ListeningSocket {
     pub local: ConnectionEndpoint,
     pub pid: Option<u32>,
     pub process_name: Option<String>,
+}
+
+/// One bound listening socket the provider could not attribute to an
+/// owning process (`pid: None`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrphanListeningSocket {
+    pub transport: ConnectionTransport,
+    pub family: ConnectionAddressFamily,
+    pub local: ConnectionEndpoint,
+}
+
+/// Typed socket-leak diagnosis over a process's connections and the host's
+/// listening-socket inventory: half-closed (`CLOSE_WAIT`) connections whose
+/// local end waits for an application close, and bound listeners no owner
+/// process could be attributed to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct OrphanSocketLeakAudit {
+    pub half_closed_connections: u32,
+    pub orphan_listeners: Vec<OrphanListeningSocket>,
+}
+
+impl OrphanSocketLeakAudit {
+    /// Total number of diagnosed leak sockets.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.half_closed_connections as usize + self.orphan_listeners.len()
+    }
+
+    /// Whether no half-closed connection or unowned listener was found.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.half_closed_connections == 0 && self.orphan_listeners.is_empty()
+    }
+}
+
+/// Diagnose half-closed (`CLOSE_WAIT`) connections and ownerless listening
+/// sockets from typed provider facts. Only an attributed owner (`Some(pid)`)
+/// clears a listener; an unattributed listener is reported from `pid: None`
+/// rather than guessed onto a process.
+#[must_use]
+pub fn orphan_socket_leak_audit(
+    connections: &[ProcessConnection],
+    listening: &[ListeningSocket],
+) -> OrphanSocketLeakAudit {
+    let half_closed = connections
+        .iter()
+        .filter(|connection| connection.state == ConnectionState::CloseWait)
+        .count();
+    let half_closed_connections = u32::try_from(half_closed).unwrap_or(u32::MAX);
+    let orphan_listeners = listening
+        .iter()
+        .filter(|socket| socket.pid.is_none())
+        .map(|socket| OrphanListeningSocket {
+            transport: socket.transport.clone(),
+            family: socket.family.clone(),
+            local: socket.local.clone(),
+        })
+        .collect();
+    OrphanSocketLeakAudit {
+        half_closed_connections,
+        orphan_listeners,
+    }
 }
 
 /// Authoritative typed truth for independently fallible network scalars.
@@ -491,3 +554,7 @@ impl NetworkMetrics {
         self.wireless_observations = wireless_observations;
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/headless/metrics/orphan_socket.rs"]
+mod tests;

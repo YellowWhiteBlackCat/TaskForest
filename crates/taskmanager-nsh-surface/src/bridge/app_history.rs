@@ -4,13 +4,16 @@
 
 use std::sync::Arc;
 
-use taskforest_core::core::history::{ApplicationHistoryIdentity, HistoryWindow};
+use taskforest_core::core::history::{
+    ApplicationHistoryIdentity, HistoryMetric, HistorySeriesKey, HistoryWindow,
+};
 use taskforest_core::core::percent::precise_percent_text;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskmanager_app_host::{HistoryFrontendConnectOutcome, HistoryFrontendRuntime};
 use taskmanager_application::i18n::{history_window_label, t};
 use taskmanager_application::{
     AppPage, ApplicationHistoryProjection, ApplicationHistoryRow, ApplicationHistoryStatus,
+    HistoryReplayRow,
 };
 use taskmanager_shell::presentation::missing_value;
 use zhuge_ui_core::row_page::{RowPage, clamped_page, page_count};
@@ -29,7 +32,7 @@ pub enum HistoryAction {
     NextPage,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct HistoryRowView {
     pub id: ApplicationHistoryIdentity,
     pub name: String,
@@ -38,9 +41,12 @@ pub struct HistoryRowView {
     pub peak_memory: String,
     pub peak_processes: String,
     pub trend: String,
+    /// The recent CPU samples behind [`HistoryRowView::trend`], for a drawn
+    /// inline sparkline. Empty when the window holds no observation.
+    pub trend_samples: Vec<f32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct HistoryView {
     pub window: HistoryWindow,
     pub refreshing: bool,
@@ -144,6 +150,11 @@ fn format_row(row: &ApplicationHistoryRow, units: UnitPreferences) -> HistoryRow
         .peak_process_count()
         .filter(nonnegative)
         .map_or_else(missing_value, |count| format!("{:.0}", count.round()));
+    let trend_samples = row
+        .cpu_usage
+        .as_ref()
+        .map(|series| series.gap_aware_samples().to_vec())
+        .unwrap_or_default();
     let trend = row
         .cpu_usage
         .as_ref()
@@ -158,10 +169,107 @@ fn format_row(row: &ApplicationHistoryRow, units: UnitPreferences) -> HistoryRow
         peak_memory,
         peak_processes,
         trend,
+        trend_samples,
     }
 }
 
+fn append_demo_application(
+    rows: &mut Vec<HistoryReplayRow>,
+    identity: ApplicationHistoryIdentity,
+    cpu: ([f32; 3], f64),
+    memory: ([f32; 3], f64),
+    processes: ([f32; 3], f64),
+) {
+    for (metric, (samples, peak)) in [
+        (HistoryMetric::ApplicationCpuUsagePct, cpu),
+        (HistoryMetric::ApplicationMemoryBytes, memory),
+        (HistoryMetric::ApplicationProcessCount, processes),
+    ] {
+        rows.push(HistoryReplayRow {
+            key: HistorySeriesKey::for_application(metric, identity.clone()),
+            samples: Arc::from(samples),
+            sample_times_ms: Arc::from([1_000_u64, 2_000, 3_000]),
+            peak_value: Some(peak),
+            peak_measured_at_ms: Some(3_000),
+            observed: samples.len(),
+            gaps: 0,
+            clock_jumps: 0,
+        });
+    }
+}
+
+/// Explicit demo rows for the App History desktop capture. These are fixture
+/// measurements carried through the same replay controller and row fold as a
+/// live session; they never claim a host read succeeded.
+fn demo_history_rows() -> Arc<[HistoryReplayRow]> {
+    let mut rows = Vec::new();
+    if let Some(identity) = ApplicationHistoryIdentity::verified_launcher("studio.telemetry") {
+        append_demo_application(
+            &mut rows,
+            identity,
+            ([1.5, 8.0, 16.25], 16.25),
+            ([134_217_728.0, 268_435_456.0, 536_870_912.0], 536_870_912.0),
+            ([4.0, 5.0, 7.0], 7.0),
+        );
+    }
+    if let Some(identity) = ApplicationHistoryIdentity::unverified_process_name("code-indexer") {
+        append_demo_application(
+            &mut rows,
+            identity,
+            ([10.0, 27.5, 42.5], 42.5),
+            (
+                [536_870_912.0, 805_306_368.0, 1_342_177_280.0],
+                1_342_177_280.0,
+            ),
+            ([8.0, 10.0, 12.0], 12.0),
+        );
+    }
+    if let Some(identity) = ApplicationHistoryIdentity::unverified_process_name("browser-shell") {
+        append_demo_application(
+            &mut rows,
+            identity,
+            ([5.0, 18.0, 28.4], 28.4),
+            (
+                [1_073_741_824.0, 1_610_612_736.0, 2_147_483_648.0],
+                2_147_483_648.0,
+            ),
+            ([14.0, 19.0, 24.0], 24.0),
+        );
+    }
+    if let Some(identity) = ApplicationHistoryIdentity::unverified_process_name("music-player") {
+        append_demo_application(
+            &mut rows,
+            identity,
+            ([1.0, 3.2, 6.8], 6.8),
+            ([134_217_728.0, 201_326_592.0, 268_435_456.0], 268_435_456.0),
+            ([3.0, 6.0, 9.0], 9.0),
+        );
+    }
+    if let Some(identity) = ApplicationHistoryIdentity::unverified_process_name("update-daemon") {
+        append_demo_application(
+            &mut rows,
+            identity,
+            ([0.2, 0.6, 1.2], 1.2),
+            ([33_554_432.0, 50_331_648.0, 67_108_864.0], 67_108_864.0),
+            ([1.0, 2.0, 2.0], 2.0),
+        );
+    }
+    Arc::from(rows)
+}
+
 impl Session {
+    /// Populate the `--demo` App History table with explicit fixture rows.
+    ///
+    /// Non-demo sessions keep their real history runtime untouched; callers
+    /// reach this only from the capture selector for the desktop table.
+    pub fn seed_demo_app_history(&mut self) {
+        if !self.demo {
+            return;
+        }
+        self.history.adopt_fixture_rows(demo_history_rows());
+        self.history_page = 0;
+    }
+
     /// Enable or disable continuous history recording (Settings-owned
     /// preference; the shell sink follows the runtime capability).
     pub fn set_history_persistence(&mut self, enabled: bool) {

@@ -78,7 +78,13 @@ fn threads_facet_preserves_identity_bound_cpu_percent() {
                     wait_kind: None,
                     voluntary_context_switches: None,
                     involuntary_context_switches: None,
+                    nice: None,
+                    cpu_affinity: None,
+                    futex_wait: None,
                 }],
+                tls: None,
+                churn: None,
+                wakeup_frequency: None,
             },
         },
     }));

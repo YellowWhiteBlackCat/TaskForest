@@ -906,7 +906,9 @@ fn public_resource_single_authority_is_registered_end_to_end() {
     );
     assert!(
         runner.contains("run_stage nextest-logic standard cargo nextest run")
-            && runner.contains("-p taskmanager-gates --test logic -j 4"),
+            && (runner.contains("-p taskmanager-gates --test logic -j 4")
+                || runner
+                    .contains("-p taskmanager-gates --test logic -j \"${TM_NEXTTEST_JOBS:-4}\"")),
         "the standard gate must actually run the logic test binary"
     );
     assert!(

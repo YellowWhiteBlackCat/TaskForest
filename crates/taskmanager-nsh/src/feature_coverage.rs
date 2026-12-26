@@ -74,6 +74,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryTransparentHugePages
         | FeatureId::HandleTypeClassification
         | FeatureId::DeletedFileHandleWatch
+        | FeatureId::DeviceNodeHandleInspection
         | FeatureId::ThreadRunqueueLatency
         | FeatureId::ThreadUninterruptibleSleepDiagnosis
         | FeatureId::ThreadWaitChannelClassification
@@ -137,6 +138,9 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ListeningPortTopology
         | FeatureId::UdsPeerTopology
         | FeatureId::MemoryVmaMap
+        | FeatureId::MemoryReadOnlyStringProbing
+        | FeatureId::MemorySmapsRollupTiering
+        | FeatureId::MemoryDirtyPagePressure
         | FeatureId::SharedMemorySegments
         | FeatureId::GpuEngineUtilization
         | FeatureId::GpuTemperatureReadout
@@ -167,103 +171,100 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::IpcBufferSaturation
         | FeatureId::MandatoryAccessControlLabels
         | FeatureId::ThreadZombieDetection
-        | FeatureId::HandleLeakTrendAnalysis
-        | FeatureId::OffCpuBlockingAnalysis
-        | FeatureId::MemfdSealsAudit
-        | FeatureId::SandboxEnvironmentDetection => Reference,
-        // -- facts rendered only as summary text projections --------------
-        FeatureId::ProcessSchedulerPolicy
-        | FeatureId::ProcessTwoPhaseTermination
-        | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::ProcessFreezeThawControl
-        | FeatureId::PowerProfilesDaemon
+        | FeatureId::ThreadPoolWorkerHeuristics
+        | FeatureId::ThreadSchedulingNiceAffinity
+        | FeatureId::ThreadFutexContention
+        | FeatureId::ContextSwitchTriggerAnalysis
+        | FeatureId::ThreadCpuSliceHeatmap
+        | FeatureId::ThreadLocalStorageAudit
+        | FeatureId::ThreadChurnWarning
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::NetworkSocketReset
-        | FeatureId::NetworkTrafficShaping
-        | FeatureId::ProcessIoPriority
-        | FeatureId::UserServiceAggregation
-        | FeatureId::ProcessCgroupResourceLimiting
-        | FeatureId::EnergyImpactScore
-        | FeatureId::ServiceUnitFileDropIns
-        | FeatureId::PipeGraphVisualization
-        | FeatureId::ProcessTrimWorkingSet
-        | FeatureId::ProcessCoreDump
-        | FeatureId::ProcessAutoRestartRule
-        | FeatureId::ProcessCustomLabel
-        | FeatureId::StorageSpaceDepletionCountdown
-        | FeatureId::StorageIoStallDiagnosis
-        | FeatureId::RaidPoolTopology
-        | FeatureId::ProcessWakeupFrequency
-        | FeatureId::SleepInhibitLocks
-        | FeatureId::DisplayBacklightPower
-        | FeatureId::UsbDeviceRuntimePm
-        | FeatureId::SessionEnergyCostCalculation
-        | FeatureId::LandlockSandboxAudit
-        | FeatureId::BinarySignatureVerification
-        | FeatureId::SoftirqSaturationAnalysis
-        | FeatureId::FilesystemLockLatency
-        | FeatureId::DnsReverseLookup
-        | FeatureId::GeoIpAsnLookup
-        | FeatureId::SocketConnectionAuditFeed
-        | FeatureId::MaliciousConnectionDetection
-        | FeatureId::WindowsIntegrityLevels
-        | FeatureId::MacosTccPermissions
-        | FeatureId::PrivilegeAnomalyDetection
         | FeatureId::CodeInjectionDetection
         | FeatureId::ApplicationProtocolInference
         | FeatureId::OrphanSocketLeakDetection
-        | FeatureId::ProcessNumaMemoryPolicy
+        | FeatureId::StorageIoStallDiagnosis
+        | FeatureId::SoftirqSaturationAnalysis
+        | FeatureId::PrivilegeAnomalyDetection
+        | FeatureId::SharedMemorySecurityAudit
+        | FeatureId::SharedMemorySegmentCrossAudit
+        | FeatureId::UserspaceAllocatorInference
+        | FeatureId::HandleLeakTrendAnalysis
+        | FeatureId::OffCpuBlockingAnalysis
+        | FeatureId::MemfdSealsAudit
+        | FeatureId::KernelEventNotifiers
+        | FeatureId::EpollSubscriptionHotspots
+        | FeatureId::MountNamespaceRootLookup
+        | FeatureId::SandboxEnvironmentDetection
+        | FeatureId::HistoryChartImageExport
+        | FeatureId::ProcessFreezeThawControl
+        | FeatureId::ProcessSchedulerPolicy
+        | FeatureId::ServiceUnitFileDropIns
+        | FeatureId::ProcessMasqueradingDetection
+        | FeatureId::UserServiceAggregation
+        | FeatureId::ProcessIoPriority
+        | FeatureId::ProcessCgroupResourceLimiting
+        | FeatureId::SleepInhibitLocks
+        | FeatureId::UsbDeviceRuntimePm
+        | FeatureId::DisplayBacklightPower
+        | FeatureId::ProcessWakeupFrequency
+        | FeatureId::EnergyImpactScore
+        | FeatureId::StorageSpaceDepletionCountdown
+        | FeatureId::VmaSnapshotDiff
+        | FeatureId::MutexContentionProfiler
+        | FeatureId::SocketConnectionAuditFeed
+        | FeatureId::PipePeerPidLookup
+        | FeatureId::MaliciousConnectionDetection
+        | FeatureId::DynamicTracingCapabilityGate
+        | FeatureId::OrphanIpcReclamation
         | FeatureId::NumaThrashingAlert
+        | FeatureId::PipeGraphVisualization
+        | FeatureId::FilesystemLockLatency
+        | FeatureId::UdsPeerAssociation
+        | FeatureId::RaidPoolTopology
+        | FeatureId::WindowsCommitKernelPools
+        | FeatureId::VariableSpeedReplayEngine
+        | FeatureId::ProcessCustomLabel
+        | FeatureId::EventTimelineBookmarks
+        | FeatureId::SystemSnapshotDiff
+        | FeatureId::LeaderboardRankEvolution => Reference,
+        // -- facts rendered only as summary text projections --------------
+        FeatureId::ProcessTwoPhaseTermination
+        | FeatureId::PowerProfilesDaemon
+        | FeatureId::NetworkSocketReset
+        | FeatureId::NetworkTrafficShaping
+        | FeatureId::ProcessTrimWorkingSet
+        | FeatureId::ProcessCoreDump
+        | FeatureId::ProcessAutoRestartRule
+        | FeatureId::SessionEnergyCostCalculation
+        | FeatureId::LandlockSandboxAudit
+        | FeatureId::BinarySignatureVerification
+        | FeatureId::DnsReverseLookup
+        | FeatureId::GeoIpAsnLookup
+        | FeatureId::WindowsIntegrityLevels
+        | FeatureId::MacosTccPermissions
+        | FeatureId::ProcessNumaMemoryPolicy
         | FeatureId::HeterogeneousInterconnectArchitecture
         | FeatureId::DbusTrafficMonitoring
         | FeatureId::WindowsNamedPipes
-        | FeatureId::KernelEventNotifiers
-        | FeatureId::SharedMemorySecurityAudit
         | FeatureId::DbusActivationLatency
-        | FeatureId::OrphanIpcReclamation
         | FeatureId::TopIpcThroughputProducers
-        | FeatureId::PipePeerPidLookup
-        | FeatureId::UdsPeerAssociation
-        | FeatureId::DeviceNodeHandleInspection
         | FeatureId::EmergencyCloseHandleAction
         | FeatureId::WindowsAccessTokenAudit
-        | FeatureId::MountNamespaceRootLookup
-        | FeatureId::EpollSubscriptionHotspots
         | FeatureId::ThreadCallstackSampling
-        | FeatureId::ThreadFutexContention
         | FeatureId::ThreadStackLayoutGuard
-        | FeatureId::ThreadSchedulingNiceAffinity
-        | FeatureId::ThreadPoolWorkerHeuristics
         | FeatureId::ThreadSuspendResumeControl
-        | FeatureId::MemorySmapsRollupTiering
-        | FeatureId::SharedMemorySegmentCrossAudit
-        | FeatureId::MemoryDirtyPagePressure
-        | FeatureId::UserspaceAllocatorInference
-        | FeatureId::WindowsCommitKernelPools
-        | FeatureId::ThreadLocalStorageAudit
-        | FeatureId::ThreadChurnWarning
-        | FeatureId::ThreadCpuSliceHeatmap
         | FeatureId::MacosMemoryClassification
-        | FeatureId::MemoryReadOnlyStringProbing
-        | FeatureId::VmaSnapshotDiff
         | FeatureId::CodeSectionIntegrityAudit
         | FeatureId::ProcessFileActivityTrace
         | FeatureId::SocketLifecycleAuditStream
         | FeatureId::DynamicAllocationProfiling
-        | FeatureId::MutexContentionProfiler
         | FeatureId::PageFaultCallchainBacktrace
-        | FeatureId::ContextSwitchTriggerAnalysis
         | FeatureId::FlightRecordingModeHook
         | FeatureId::TraceDataStandardExport
-        | FeatureId::DynamicTracingCapabilityGate
         | FeatureId::GhostProcessesCapture
-        | FeatureId::SystemSnapshotDiff
         | FeatureId::BlackboxCrashPreservation
         | FeatureId::OfflineSessionRecording
-        | FeatureId::EventTimelineBookmarks
-        | FeatureId::LeaderboardRankEvolution
         | FeatureId::BenchmarkAbComparison
-        | FeatureId::VariableSpeedReplayEngine
         | FeatureId::EnterprisePrivacyRedaction => Unsupported {
             reason: SUMMARY_ONLY,
         },
@@ -280,8 +281,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SyscallDistributionProfiling
         | FeatureId::SlowSyscallTrap
         | FeatureId::CpuFlameGraph
-        | FeatureId::TimeTravelScrubber
-        | FeatureId::HistoryChartImageExport => Unsupported {
+        | FeatureId::TimeTravelScrubber => Unsupported {
             reason: "reference surface not yet delivered; no NSH surface \
                      renders this shared projection yet",
         },

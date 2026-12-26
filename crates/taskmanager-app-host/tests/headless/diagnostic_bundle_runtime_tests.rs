@@ -6,6 +6,22 @@ use taskmanager_application::{DiagnosticBundleSession, DiagnosticBundleTarget};
 use super::*;
 use taskmanager_application::DiagnosticBundleCompletion;
 
+#[test]
+fn chart_svg_publishes_exact_bytes_only_to_an_explicit_svg_target() {
+    let dir = test_directory("chart-svg");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("chart.svg");
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><title>CPU</title></svg>"#;
+    save_chart_svg(&file, svg).unwrap();
+    assert!(save_chart_svg(&file, "partial").is_err());
+    assert!(save_chart_svg(&file.with_extension("txt"), svg).is_err());
+    assert!(save_chart_svg(Path::new("relative.svg"), svg).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), svg);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
 fn plan(contents: &str) -> DiagnosticBundlePlan {
     DiagnosticBundlePlan::prepare(
         vec![DiagnosticSource {

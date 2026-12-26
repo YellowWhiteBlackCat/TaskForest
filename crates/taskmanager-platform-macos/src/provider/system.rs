@@ -160,6 +160,9 @@ impl HostTelemetryProvider for MacHostTelemetryProvider {
             threads: ScalarObservation::unavailable(FailureKind::Unsupported),
             pressure: ScalarObservation::unavailable(FailureKind::Unsupported),
             load_average: ScalarObservation::unavailable(FailureKind::Unsupported),
+            sleep_inhibitors: ScalarObservation::unavailable(FailureKind::Unsupported),
+            usb_runtime_pm: ScalarObservation::unavailable(FailureKind::Unsupported),
+            display_backlights: ScalarObservation::unavailable(FailureKind::Unsupported),
         };
         if let Some(uptime_secs) = uptime_secs {
             facts.uptime_secs = ScalarObservation::available(uptime_secs, observed_at_ms);

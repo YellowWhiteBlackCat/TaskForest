@@ -66,9 +66,13 @@ fn stepper_row(
     rule_id: String,
     signals: RuleSignals,
 ) -> impl IntoElement {
+    // A stepper is a label, a value and two controls: ONE line, not three.
+    // The rule card is a scan target, and a rule that claims four rows
+    // pushes the next rule out of the panel.
     view()
         .flex_row()
         .flex_wrap()
+        .items_center()
         .gap_2()
         .child(text(format!("{}: {value}", t(label_key))).text_color(move || theme().foreground))
         .child(rule_button(
@@ -121,34 +125,39 @@ fn rule_row(row: AlertRuleRowView, signals: RuleSignals) -> impl IntoElement {
             signals.clone(),
         ));
     }
-    view()
-        .flex_col()
-        .gap_2()
-        .child(controls)
-        .child(stepper_row(
-            "alerts.threshold",
-            row.threshold_text.clone(),
-            RuleAdjustment::Threshold(-5.0),
-            RuleAdjustment::Threshold(5.0),
-            row.id.clone(),
-            signals.clone(),
-        ))
-        .child(stepper_row(
-            "alerts.duration",
-            row.duration_text.clone(),
-            RuleAdjustment::Duration(-5),
-            RuleAdjustment::Duration(5),
-            row.id.clone(),
-            signals.clone(),
-        ))
-        .child(stepper_row(
-            "alerts.hysteresis",
-            row.hysteresis_text.clone(),
-            RuleAdjustment::Hysteresis(-1.0),
-            RuleAdjustment::Hysteresis(1.0),
-            row.id.clone(),
-            signals.clone(),
-        ))
+    // The three steppers share ONE wrapping row, so a rule block costs
+    // two rows instead of four.
+    view().flex_col().gap_2().child(controls).child(
+        view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(stepper_row(
+                "alerts.threshold",
+                row.threshold_text.clone(),
+                RuleAdjustment::Threshold(-5.0),
+                RuleAdjustment::Threshold(5.0),
+                row.id.clone(),
+                signals.clone(),
+            ))
+            .child(stepper_row(
+                "alerts.duration",
+                row.duration_text.clone(),
+                RuleAdjustment::Duration(-5),
+                RuleAdjustment::Duration(5),
+                row.id.clone(),
+                signals.clone(),
+            ))
+            .child(stepper_row(
+                "alerts.hysteresis",
+                row.hysteresis_text.clone(),
+                RuleAdjustment::Hysteresis(-1.0),
+                RuleAdjustment::Hysteresis(1.0),
+                row.id.clone(),
+                signals.clone(),
+            )),
+    )
 }
 
 /// Alert-rules manager bar: help line, one control block per rule,

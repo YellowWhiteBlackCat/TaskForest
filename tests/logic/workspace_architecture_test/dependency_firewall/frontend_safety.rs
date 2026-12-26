@@ -669,19 +669,25 @@ fn body() { let _ = 1 as RawFd; }
 
 #[test]
 fn audited_perf_boundary_crate_is_depended_on_only_by_the_linux_adapter_and_helper() {
-    // ADR-022 / ADR-023 reverse firewall: the audited perf boundary crate (the
-    // workspace's perf `unsafe` trust root) is a permitted dependency of exactly
-    // TWO workspace crates — taskmanager-platform-linux (the unprivileged Linux
-    // adapter, which probes the PMU and degrades typed when denied) and
+    // ADR-022 / ADR-023 reverse firewall: the audited perf/syscall boundary
+    // crate is a permitted dependency of exactly THREE workspace crates —
+    // taskmanager-platform-linux (the unprivileged Linux adapter, which probes
+    // the PMU and I/O priority and degrades typed when denied),
     // taskmanager-privilege-helper (the privileged helper binary that performs
-    // the actual perf read through the OS-native escalation prompt). No other
-    // workspace crate may wire to the unsafe trust root. The boundary crate
-    // itself has zero workspace dependencies (only libc).
+    // the actual perf read through the OS-native escalation prompt), and
+    // taskmanager-process-control-helper (the privileged process-control helper
+    // that applies an identity-checked ioprio_set). No other workspace crate
+    // may wire to the unsafe trust root. The boundary crate itself has zero
+    // workspace dependencies (only libc).
     let repository = repository();
     let (dependents, unsanctioned) = unsanctioned_dependents(
         &repository,
         "taskmanager-perf-ioctl",
-        &["taskmanager-platform-linux", "taskmanager-privilege-helper"],
+        &[
+            "taskmanager-platform-linux",
+            "taskmanager-privilege-helper",
+            "taskmanager-process-control-helper",
+        ],
     );
     assert!(
         unsanctioned.is_empty(),
@@ -691,9 +697,10 @@ fn audited_perf_boundary_crate_is_depended_on_only_by_the_linux_adapter_and_help
         dependents,
         vec![
             "taskmanager-platform-linux".to_owned(),
-            "taskmanager-privilege-helper".to_owned()
+            "taskmanager-privilege-helper".to_owned(),
+            "taskmanager-process-control-helper".to_owned(),
         ],
-        "taskmanager-perf-ioctl must be reachable only from the Linux adapter and the privileged helper"
+        "taskmanager-perf-ioctl must be reachable only from the Linux adapter and the privileged helpers"
     );
     assert_boundary_crate_has_no_workspace_dependencies(
         &repository,

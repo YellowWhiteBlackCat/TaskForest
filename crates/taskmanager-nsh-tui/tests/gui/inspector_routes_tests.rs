@@ -97,6 +97,9 @@ fn process_insights_reaches_the_eighth_facet_and_pages_the_frozen_open_files() {
     let maps = screen.showing(&format!("8 {}", t("proc_insights.memory_maps")));
     assert!(maps.contains("zed ·"), "{maps}");
     screen.key(KeyCode::Char('6'));
+    // The open-files facet renders the notifier and epoll summary sections
+    // above the paginated rows, so the window needs room for both.
+    screen.terminal.backend_mut().resize(44, 14);
     let first = screen.showing("1–200 / 205");
     screen.key(KeyCode::PageDown);
     screen.until("scroll within the first accepted page", |text, _| {

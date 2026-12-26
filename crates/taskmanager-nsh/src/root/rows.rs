@@ -8,6 +8,7 @@ use taskmanager_nsh_surface::bridge::columns::{
     COLUMN_GAP, CPU_TOKEN, NAME_TOKEN, SELECTION_WIDTH, TREND_WIDTH,
 };
 use taskmanager_nsh_surface::bridge::{ColView, ProcRow, ProcessPick};
+use taskmanager_nsh_surface::ui::primitives::{chrome_metrics_context, read_metrics};
 use taskmanager_nsh_surface::ui::process_tree::{
     process_tree_disclosure, process_tree_name, process_tree_row,
 };
@@ -132,6 +133,7 @@ fn cell(
 
 pub(super) fn proc_row(table: Table, at: Position) -> impl IntoElement {
     let ui = table.ui;
+    let metrics = chrome_metrics_context();
     let actions = ui.clone();
     let cells = ui.clone();
     let rows = ui.rows;
@@ -152,13 +154,18 @@ pub(super) fn proc_row(table: Table, at: Position) -> impl IntoElement {
             }
         },
     )
+    .text_size(move || read_metrics(metrics).table_font)
     .flex_row()
     .items_center()
-    .h(move || px(frame.get().row))
+    .h(move || px(frame.get().table_row))
     .gap(px(COLUMN_GAP))
+    .border_b_1()
+    .border_color(move || theme().border.opacity(0.28))
     .bg(move || {
         if selected.get() {
             theme().secondary
+        } else if at.index() % 2 == 1 {
+            theme().background
         } else {
             theme().card
         }

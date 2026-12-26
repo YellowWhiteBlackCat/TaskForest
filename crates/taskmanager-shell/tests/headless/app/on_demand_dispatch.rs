@@ -534,6 +534,29 @@ fn resource_group_control_effect_submits_the_limit_writes() {
 }
 
 #[test]
+fn request_process_resource_limits_freezes_the_selected_identity() {
+    let mut app = crate::demo_app();
+    let target = selected_demo_identity(&mut app);
+    let limits = ResourceGroupLimitRequest {
+        memory_high: Some(taskforest_core::LimitValue::Unlimited),
+        ..ResourceGroupLimitRequest::default()
+    };
+    let Some(PlatformEffect::ResourceGroupControl(request)) =
+        app.request_process_resource_limits(limits)
+    else {
+        panic!("selected process queues one resource control effect");
+    };
+    assert_eq!(request.target, target);
+    assert_eq!(request.limits, limits);
+    let Some(PlatformEffect::ResourceGroupControl(exact)) =
+        app.request_process_resource_limits_for(target, limits)
+    else {
+        panic!("frozen target queues the exact same effect");
+    };
+    assert_eq!(exact.limits, limits);
+}
+
+#[test]
 fn on_demand_submission_failure_reports_the_typed_capability() {
     // No facets at all: the client must return the typed
     // UnsupportedCapability error and queue_effect must surface it instead of

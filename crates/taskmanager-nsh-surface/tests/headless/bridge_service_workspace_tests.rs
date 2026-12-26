@@ -16,7 +16,9 @@ use taskforest_core::core::services::{
 };
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::target::ServiceId;
-use taskmanager_application::i18n::{Language, control_error_detail, t, with_language};
+use taskmanager_application::i18n::{
+    Language, control_error_detail, service_scope_label, t, with_language,
+};
 use taskmanager_application::{AppAction, AppPage, SourceStateKind};
 use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 
@@ -65,7 +67,11 @@ fn service_cells_and_sort_labels_match_the_anchored_typed_table_in_both_locales(
             );
             assert_eq!(
                 ServiceColumn::Description.value(&first),
-                provider.description
+                format!(
+                    "[{}] {}",
+                    service_scope_label(provider.scope.expect("demo service scope")),
+                    provider.description
+                )
             );
             let frame = body_rows_at(&before, 80, 16, 0).0;
             let titles = &frame[0].text;

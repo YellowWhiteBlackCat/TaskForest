@@ -5,13 +5,16 @@ use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::identity::DeviceGeneration;
 use taskforest_core::core::metrics::{
     CpuIdleState, CpuInterruptSnapshot, CpuMetrics, CpuPackageMetrics, CpuPerformancePolicy,
-    CpuScalarObservations, DiskMetrics, DiskScalarObservations, GpuClientProcess, GpuGraphicsApi,
-    GpuLinkReadout, GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
+    CpuScalarObservations, CpuSoftirqSnapshot, GpuClientProcess, GpuGraphicsApi, GpuLinkReadout,
+    GpuMetrics, GpuResetReadout, GpuScalarObservations, ListeningSocket,
     MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
     MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
-    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkWirelessObservations,
-    OptionalObservation, ScalarObservation, ScalarObservationGroup, SystemLoadAverage,
-    SystemSnapshot, SysvShmSegment, VirtualMemoryCommitObservations,
+    OptionalObservation, PosixShmSegment, ScalarObservation, ScalarObservationGroup,
+    SharedMemoryCrossAudit, SharedMemoryCrossReference, SharedMemoryMappingKind, SoftirqVector,
+    SystemLoadAverage, SystemSnapshot, SysvShmSegment, VirtualMemoryCommitObservations,
+};
+use taskforest_core::core::power::{
+    SleepInhibitAudit, SleepInhibitor, SleepInhibitorMode, sleep_inhibit_audit,
 };
 use taskforest_core::core::process_telemetry::{ConnectionAddressFamily, ConnectionTransport};
 
@@ -19,6 +22,7 @@ use super::cpu_topology::{
     core_usage_seed, cpu_types_seed, demo_cpu_topology, per_core_frequency_seed,
     per_core_temperature_seed,
 };
+use super::dynamic;
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -98,6 +102,23 @@ pub(super) fn snapshot() -> SystemSnapshot {
             .map(|index| 80_000 + u64::from((index % 4) as u8) * 10_000)
             .collect(),
     });
+    let logical = cpu.logical_cores.unwrap_or_default();
+    cpu.softirqs = Some(CpuSoftirqSnapshot {
+        per_kind: vec![
+            SoftirqVector {
+                kind: "TIMER".into(),
+                per_logical_cpu: (0..logical)
+                    .map(|index| 20_000 + u64::from((index % 3) as u8) * 5_000)
+                    .collect(),
+            },
+            SoftirqVector {
+                kind: "NET_RX".into(),
+                per_logical_cpu: (0..logical)
+                    .map(|index| if index == 2 { 1_500_000 } else { 5_000 })
+                    .collect(),
+            },
+        ],
+    });
     SystemSnapshot {
         timestamp_ms: 1_785_292_800_000,
         cpu,
@@ -133,6 +154,14 @@ pub(super) fn snapshot() -> SystemSnapshot {
                     ),
                     writeback_bytes: OptionalObservation::present(
                         12 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
+                    paged_pool_bytes: OptionalObservation::present(
+                        640 * BYTES_PER_MIB,
+                        1_785_292_800_000,
+                    ),
+                    nonpaged_pool_bytes: OptionalObservation::present(
+                        128 * BYTES_PER_MIB,
                         1_785_292_800_000,
                     ),
                     free_bytes: OptionalObservation::present(
@@ -189,58 +218,8 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 },
             },
         ),
-        disks: vec![{
-            let mut disk = DiskMetrics::new("nvme0n1");
-            disk.device_id = "disk:demo:nvme0".into();
-            disk.disk_type = "NVMe SSD".into();
-            disk.model = "TiPro9000 2TB".into();
-            disk.mount_point = "/".into();
-            disk.device_generation = DeviceGeneration::new(1);
-            disk.apply_scalar_observations(DiskScalarObservations {
-                capacity_bytes: ScalarObservation::available(2_000 * GIB, 1_785_292_800_000),
-                available_bytes: ScalarObservation::available(1_240 * GIB, 1_785_292_800_000),
-                read_bytes_per_sec: ScalarObservation::available(
-                    84 * BYTES_PER_MIB,
-                    1_785_292_800_000,
-                ),
-                write_bytes_per_sec: ScalarObservation::available(
-                    31 * BYTES_PER_MIB,
-                    1_785_292_800_000,
-                ),
-                active_time_pct: ScalarObservation::available(12.7, 1_785_292_800_000),
-                average_queue_depth: ScalarObservation::available(0.42, 1_785_292_800_000),
-                service_time_ms: ScalarObservation::available(1.8, 1_785_292_800_000),
-                ..Default::default()
-            });
-            disk
-        }],
-        networks: vec![{
-            let mut network = NetworkMetrics::new("wlan0");
-            network.device_id = "network:demo:wlan0".into();
-            network.ipv4_addr = Some("192.168.1.42".into());
-            network.device_generation = DeviceGeneration::new(1);
-            network.apply_observations(
-                NetworkAdapterType::WiFi,
-                NetworkScalarObservations {
-                    rx_bytes_per_sec: ScalarObservation::available(
-                        12 * BYTES_PER_MIB,
-                        1_785_292_800_000,
-                    ),
-                    tx_bytes_per_sec: ScalarObservation::available(
-                        2 * BYTES_PER_MIB,
-                        1_785_292_800_000,
-                    ),
-                    link_up: ScalarObservation::available(true, 1_785_292_800_000),
-                    ..Default::default()
-                },
-                NetworkWirelessObservations {
-                    association: OptionalObservation::present(true, 1_785_292_800_000),
-                    ssid: OptionalObservation::present("TaskForest Lab".into(), 1_785_292_800_000),
-                    ..Default::default()
-                },
-            );
-            network
-        }],
+        disks: dynamic::disks(),
+        networks: dynamic::networks(),
         gpu: vec![{
             let mut gpu = GpuMetrics::new("gpu:demo:xe", "Intel Graphics (xe)");
             gpu.device_state = DeviceState::healthy(1_785_292_800_000);
@@ -296,7 +275,7 @@ pub(super) fn snapshot() -> SystemSnapshot {
             SysvShmSegment {
                 id: 327_681,
                 key: 0x1234,
-                perms: 600,
+                perms: 0o600,
                 size_bytes: 4 * 1024 * 1024,
                 creator_pid: Some(4242),
                 last_pid: Some(4242),
@@ -305,11 +284,23 @@ pub(super) fn snapshot() -> SystemSnapshot {
             SysvShmSegment {
                 id: 327_682,
                 key: 0,
-                perms: 644,
+                perms: 0o644,
                 size_bytes: 1024 * 1024,
                 creator_pid: None,
                 last_pid: Some(7777),
                 attached_count: 0,
+            },
+        ],
+        posix_shm_segments: vec![
+            PosixShmSegment {
+                name: "metrics-ring".into(),
+                perms: 0o666,
+                size_bytes: 2 * 1024 * 1024,
+            },
+            PosixShmSegment {
+                name: "private-cache".into(),
+                perms: 0o600,
+                size_bytes: 512 * 1024,
             },
         ],
         gpu_clients: vec![
@@ -410,6 +401,7 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 creator_uid: 1000,
             }],
             posix_names: vec!["telemetry-lock".into()],
+            posix_consumers: Some(Vec::new()),
         },
         file_locks: vec![
             taskforest_core::core::metrics::FileLockReadout {
@@ -431,6 +423,153 @@ pub(super) fn snapshot() -> SystemSnapshot {
                 end: Some(8191),
             },
         ],
+        shared_memory_cross_audit: shared_memory_cross_audit_seed(),
+        sleep_inhibitors: Some(sleep_inhibit_seed()),
+        usb_runtime_pm: Some(usb_runtime_pm_seed()),
+        display_backlights: Some(display_backlight_seed()),
+    }
+}
+
+fn display_backlight_seed() -> taskforest_core::core::power::DisplayBacklightAudit {
+    use taskforest_core::core::power::{DisplayBacklightReading, display_backlight_audit};
+    display_backlight_audit(vec![DisplayBacklightReading {
+        device: "intel_backlight".into(),
+        connector: Some("eDP-1".into()),
+        brightness: 171,
+        actual_brightness: Some(171),
+        max_brightness: 496,
+        bl_power: Some(0),
+        backlight_type: Some("raw".into()),
+        scale: Some("unknown".into()),
+    }])
+}
+
+fn usb_runtime_pm_seed() -> taskforest_core::core::power::UsbRuntimePmAudit {
+    use taskforest_core::core::power::{
+        UsbRuntimePmControl, UsbRuntimePmDevice, UsbRuntimePmStatus, usb_runtime_pm_audit,
+    };
+    let device = |bus_id: &str,
+                  vendor_id: &str,
+                  product_id: &str,
+                  product: &str,
+                  control,
+                  status,
+                  delay_ms: i64| UsbRuntimePmDevice {
+        bus_id: bus_id.into(),
+        vendor_id: Some(vendor_id.into()),
+        product_id: Some(product_id.into()),
+        product: Some(product.into()),
+        manufacturer: Some("fixture".into()),
+        control,
+        runtime_status: status,
+        autosuspend_delay_ms: Some(delay_ms),
+    };
+    usb_runtime_pm_audit(vec![
+        device(
+            "3-7",
+            "3151",
+            "5006",
+            "Wireless Keyboard",
+            UsbRuntimePmControl::On,
+            UsbRuntimePmStatus::Active,
+            2000,
+        ),
+        device(
+            "3-8",
+            "3837",
+            "1018",
+            "Wireless Mouse",
+            UsbRuntimePmControl::On,
+            UsbRuntimePmStatus::Active,
+            2000,
+        ),
+        device(
+            "3-4",
+            "27c6",
+            "659a",
+            "Fingerprint Reader",
+            UsbRuntimePmControl::Auto,
+            UsbRuntimePmStatus::Suspended,
+            2000,
+        ),
+        device(
+            "3-5",
+            "30c9",
+            "011a",
+            "Integrated Camera",
+            UsbRuntimePmControl::Auto,
+            UsbRuntimePmStatus::Suspended,
+            2000,
+        ),
+    ])
+}
+
+fn sleep_inhibit_seed() -> SleepInhibitAudit {
+    sleep_inhibit_audit(vec![
+        SleepInhibitor {
+            what: "sleep".into(),
+            who: "OpenCode".into(),
+            why: "Active session".into(),
+            mode: SleepInhibitorMode::Block,
+            uid: 1000,
+            pid: 1_161_662,
+        },
+        SleepInhibitor {
+            what: "sleep".into(),
+            who: "NetworkManager".into(),
+            why: "Turn off networks".into(),
+            mode: SleepInhibitorMode::Delay,
+            uid: 0,
+            pid: 1295,
+        },
+        SleepInhibitor {
+            what: "shutdown".into(),
+            who: "Chromium".into(),
+            why: "Saving browser state".into(),
+            mode: SleepInhibitorMode::Delay,
+            uid: 1000,
+            pid: 2_195_538,
+        },
+    ])
+}
+
+fn shared_memory_cross_audit_seed() -> SharedMemoryCrossAudit {
+    SharedMemoryCrossAudit {
+        segments: vec![
+            SharedMemoryCrossReference {
+                kind: SharedMemoryMappingKind::Memfd,
+                name: "telemetry-ring".into(),
+                inode: 640_778,
+                pids: vec![4242, 4300, 5100],
+                mapping_count: 4,
+                mapped_bytes: 12 * 1024 * 1024,
+            },
+            SharedMemoryCrossReference {
+                kind: SharedMemoryMappingKind::Sysv,
+                name: "00001234".into(),
+                inode: 327_681,
+                pids: vec![4242, 7777],
+                mapping_count: 2,
+                mapped_bytes: 8 * 1024 * 1024,
+            },
+            SharedMemoryCrossReference {
+                kind: SharedMemoryMappingKind::Posix,
+                name: "metrics-ring".into(),
+                inode: 900_001,
+                pids: vec![4242, 4300],
+                mapping_count: 2,
+                mapped_bytes: 4 * 1024 * 1024,
+            },
+            SharedMemoryCrossReference {
+                kind: SharedMemoryMappingKind::Posix,
+                name: "private-cache".into(),
+                inode: 900_002,
+                pids: vec![4242],
+                mapping_count: 1,
+                mapped_bytes: 512 * 1024,
+            },
+        ],
+        truncated_count: 0,
     }
 }
 
@@ -450,6 +589,16 @@ pub(super) fn hardware() -> HardwareInfo {
         motherboard_model: Some("21L6000CSC".into()),
         firmware_release_date: Some("2025-06-11".into()),
         secure_boot: Some(true),
+        displays: vec![taskforest_core::core::hardware::DisplayInfo {
+            connector: "eDP-1".into(),
+            manufacturer: Some("BOE".into()),
+            model: Some("0x0C9A".into()),
+            width_px: Some(2880),
+            height_px: Some(1800),
+            refresh_hz: Some(60.0),
+            hdr_supported: Some(true),
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

@@ -1,5 +1,6 @@
 //! Network detail-page projection: adapter title, health/link vital line, and ordered stat rows mirroring GPUI `network_stats`.
 
+use super::fact_icon::{fact_row, spec_row};
 use super::*;
 
 pub(crate) fn network_detail(
@@ -15,13 +16,23 @@ pub(crate) fn network_detail(
         value.map(|value| units.format_quantity(value, QuantityFamily::Network, false))
     };
     let mut stats = vec![
-        StatRow::text(
+        fact_row(
+            "device.status",
             t("device.status"),
             Some(t(device_status_i18n_key(n.device_state.status)).to_owned()),
         ),
-        StatRow::text(t("net.receive"), rate(n.current_rx_bytes_per_sec())),
-        StatRow::text(t("net.send"), rate(n.current_tx_bytes_per_sec())),
-        StatRow::text(
+        fact_row(
+            "net.receive",
+            t("net.receive"),
+            rate(n.current_rx_bytes_per_sec()),
+        ),
+        fact_row(
+            "net.send",
+            t("net.send"),
+            rate(n.current_tx_bytes_per_sec()),
+        ),
+        fact_row(
+            "net.connection",
             t("net.connection"),
             n.current_link_up().map(|up| {
                 t(if up {
@@ -32,9 +43,18 @@ pub(crate) fn network_detail(
                 .to_owned()
             }),
         ),
-        StatRow::text(t("net.total_received"), qty(n.current_total_rx_bytes())),
-        StatRow::text(t("net.total_sent"), qty(n.current_total_tx_bytes())),
-        StatRow::text(
+        fact_row(
+            "net.total_received",
+            t("net.total_received"),
+            qty(n.current_total_rx_bytes()),
+        ),
+        fact_row(
+            "net.total_sent",
+            t("net.total_sent"),
+            qty(n.current_total_tx_bytes()),
+        ),
+        fact_row(
+            "common.type",
             t("common.type"),
             Some(
                 t(if is_wireless {
@@ -47,26 +67,35 @@ pub(crate) fn network_detail(
         ),
     ];
     if let Some(ipv4) = n.ipv4_addr.as_deref() {
-        stats.push(StatRow::text(t("net.ipv4"), Some(ipv4.to_owned())));
+        stats.push(spec_row("net.ipv4", t("net.ipv4"), Some(ipv4.to_owned())));
     }
     if let Some(ipv6) = n.ipv6_addr.as_deref() {
-        stats.push(StatRow::text(t("net.ipv6"), Some(ipv6.to_owned())));
+        stats.push(spec_row("net.ipv6", t("net.ipv6"), Some(ipv6.to_owned())));
     }
     if let Some(mac) = n.mac_addr.as_deref() {
-        stats.push(StatRow::text(t("net.mac"), Some(mac.to_owned())));
+        stats.push(spec_row("net.mac", t("net.mac"), Some(mac.to_owned())));
     }
     if let Some(speed) = n.current_link_speed_mbps() {
-        stats.push(StatRow::text(t("net.link"), Some(format!("{speed} Mbps"))));
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "net.link",
+            t("net.link"),
+            Some(format!("{speed} Mbps")),
+        ));
+        stats.push(fact_row(
+            "common.utilization",
             t("common.utilization"),
             n.current_utilization_pct().map(percent_text),
         ));
     }
     if let Some(mtu) = n.current_mtu_bytes() {
-        stats.push(StatRow::text(t("net.mtu"), Some(format!("{mtu} B"))));
+        stats.push(spec_row("net.mtu", t("net.mtu"), Some(format!("{mtu} B"))));
     }
     if let Some(queue) = n.current_tx_queue_len() {
-        stats.push(StatRow::text(t("net.tx_queue"), Some(queue.to_string())));
+        stats.push(fact_row(
+            "net.tx_queue",
+            t("net.tx_queue"),
+            Some(queue.to_string()),
+        ));
     }
     let pair_row =
         |label_key: &'static str, rx: Option<u64>, tx: Option<u64>, stats: &mut Vec<StatRow>| {
@@ -99,35 +128,52 @@ pub(crate) fn network_detail(
         &mut stats,
     );
     if let Some(driver) = n.driver.as_deref() {
-        stats.push(StatRow::text(t("common.driver"), Some(driver.to_owned())));
+        stats.push(spec_row(
+            "common.driver",
+            t("common.driver"),
+            Some(driver.to_owned()),
+        ));
     }
     if let Some(adapter) = n.adapter.as_deref() {
-        stats.push(StatRow::text(t("common.adapter"), Some(adapter.to_owned())));
+        stats.push(spec_row(
+            "common.adapter",
+            t("common.adapter"),
+            Some(adapter.to_owned()),
+        ));
     }
     if let Some(master) = n
         .master_interface
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        stats.push(StatRow::text(t("net.master"), Some(master.to_owned())));
+        stats.push(spec_row(
+            "net.master",
+            t("net.master"),
+            Some(master.to_owned()),
+        ));
     }
     if let Some(peer) = n
         .peer_interface
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        stats.push(StatRow::text(t("net.peer"), Some(peer.to_owned())));
+        stats.push(spec_row("net.peer", t("net.peer"), Some(peer.to_owned())));
     }
     if let Some(sig) = n.current_signal_dbm() {
         let quality = wifi_signal_quality_percent(sig);
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "common.signal",
             t("common.signal"),
             Some(format!("{sig} dBm ({})", percent_text(quality))),
         ));
     }
     if is_wireless {
         if let Some(bssid) = n.current_bssid() {
-            stats.push(StatRow::text(t("net.bssid"), Some(bssid.to_owned())));
+            stats.push(spec_row(
+                "net.bssid",
+                t("net.bssid"),
+                Some(bssid.to_owned()),
+            ));
         }
         let mut details = Vec::new();
         if let Some(protocol) = n.current_protocol() {
@@ -149,14 +195,16 @@ pub(crate) fn network_detail(
             details.push(format!("{} {rate} Mbps", t("net.tx_rate")));
         }
         if !details.is_empty() {
-            stats.push(StatRow::text(
+            stats.push(fact_row(
+                "net.wireless_details",
                 t("net.wireless_details"),
                 Some(details.join(" · ")),
             ));
         }
     }
     if !listening.is_empty() {
-        stats.push(StatRow::text(
+        stats.push(fact_row(
+            "net.listening_ports",
             t("net.listening_ports"),
             Some(listening.len().to_string()),
         ));

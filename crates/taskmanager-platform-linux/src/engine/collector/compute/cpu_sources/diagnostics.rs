@@ -1,7 +1,9 @@
 //! Package topology, power limits, idle counters and interrupt distribution.
 
 use std::{fs, path::Path};
-use taskforest_core::core::metrics::{CpuIdleState, CpuInterruptSnapshot, CpuPackageMetrics};
+use taskforest_core::core::metrics::{
+    CpuIdleState, CpuInterruptSnapshot, CpuPackageMetrics, CpuSoftirqSnapshot, SoftirqVector,
+};
 
 use super::throttle::{collect_package_counters_at, read_trimmed, read_u32, read_u64};
 
@@ -340,6 +342,60 @@ pub(in super::super) fn observe_cpu_idle_states_at(cpu_root: &Path) -> Vec<CpuId
         }
     }
     Vec::new()
+}
+
+/// Read the kernel's cumulative softirq vector counters from
+/// `/proc/softirqs`. Rows whose counters do not parse cleanly are skipped; a
+/// source with no parseable row is an honest absence.
+pub(in super::super) fn observe_softirqs(logical_cpu_count: usize) -> Option<CpuSoftirqSnapshot> {
+    let text = fs::read_to_string("/proc/softirqs").ok()?;
+    parse_softirqs(&text, logical_cpu_count)
+}
+
+pub(in super::super) fn parse_softirqs(
+    text: &str,
+    logical_cpu_count: usize,
+) -> Option<CpuSoftirqSnapshot> {
+    let mut lines = text.lines();
+    let header = lines.next()?;
+    let header_cpus = header
+        .split_whitespace()
+        .filter(|field| {
+            field
+                .strip_prefix("CPU")
+                .is_some_and(|value| value.parse::<usize>().is_ok())
+        })
+        .count();
+    let column_count = header_cpus.min(logical_cpu_count);
+    if column_count == 0 {
+        return None;
+    }
+    let mut per_kind = Vec::new();
+    for line in lines {
+        let mut fields = line.split_whitespace();
+        let Some(kind) = fields.next() else {
+            continue;
+        };
+        if !kind.ends_with(':') {
+            continue;
+        }
+        let mut row = Vec::with_capacity(column_count);
+        for _ in 0..column_count {
+            let Some(value) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
+                row.clear();
+                break;
+            };
+            row.push(value);
+        }
+        if row.len() != column_count {
+            continue;
+        }
+        per_kind.push(SoftirqVector {
+            kind: kind.trim_end_matches(':').to_string(),
+            per_logical_cpu: row,
+        });
+    }
+    (!per_kind.is_empty()).then_some(CpuSoftirqSnapshot { per_kind })
 }
 
 /// Read the kernel's cumulative interrupt distribution. `/proc/interrupts`

@@ -18,6 +18,7 @@ use taskmanager_theme::tokens;
 use crate::bridge::ViewModel;
 use crate::bridge::perf::{MemoryCompositionView, MemorySegmentView, MemorySwapView};
 use crate::snapshot::cells::wrap;
+use crate::ui::primitives::surface_card;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 enum Slot {
@@ -80,6 +81,12 @@ pub struct MemoryCompositionRow {
     slot: Slot,
     continuation: usize,
     text: String,
+    /// The row's label and value, split so the reader scans a column of
+    /// names and a column of amounts instead of one joined sentence.
+    label: String,
+    value: String,
+    /// The band ink of this row, so its swatch matches the bar above.
+    swatch: Option<Ink>,
     bands: Vec<Band>,
 }
 
@@ -98,6 +105,17 @@ impl MemoryCompositionRow {
         Self {
             slot,
             text,
+            ..Self::default()
+        }
+    }
+
+    /// A label with its amount, drawn as a swatch plus a name plus a value.
+    fn measure_row(slot: Slot, label: String, value: String, swatch: Option<Ink>) -> Self {
+        Self {
+            slot,
+            label,
+            value,
+            swatch,
             ..Self::default()
         }
     }
@@ -126,14 +144,9 @@ fn memory_text(value: u64, units: UnitPreferences) -> String {
     units.format_quantity(value, QuantityFamily::Memory, false)
 }
 
-fn segment_text(segment: &MemorySegmentView, total: u64, units: UnitPreferences) -> String {
+fn segment_value(segment: &MemorySegmentView, total: u64, units: UnitPreferences) -> String {
     let percent = bytes_percent(segment.bytes, total).map_or_else(missing_value, percent_text);
-    format!(
-        "{}: {} · {}",
-        segment.label,
-        memory_text(segment.bytes, units),
-        percent
-    )
+    format!("{} · {}", memory_text(segment.bytes, units), percent)
 }
 
 fn swap_text(swap: &MemorySwapView, units: UnitPreferences) -> String {
@@ -204,9 +217,11 @@ fn document(
             .enumerate()
             .filter(|(_, segment)| segment.bytes > 0)
             .map(|(index, segment)| {
-                MemoryCompositionRow::text_row(
+                MemoryCompositionRow::measure_row(
                     Slot::Segment(index),
-                    segment_text(segment, composition.total_bytes, units),
+                    segment.label.to_owned(),
+                    segment_value(segment, composition.total_bytes, units),
+                    Some(ink(segment.kind)),
                 )
             }),
     );
@@ -287,7 +302,9 @@ fn composition_line(row: Memo<MemoryCompositionRow>, height: Option<Points>) -> 
             view()
                 .flex_row()
                 .w_full()
-                .h(height.unwrap_or(px(tokens::SPACE_8.0)))
+                .h(height.unwrap_or(px(tokens::SPACE_10.0)))
+                .rounded_full()
+                .overflow_hidden()
                 .bg(move || theme().muted)
                 .child(each(
                     move || row.with(|item| item.bands.clone()),
@@ -303,7 +320,47 @@ fn composition_line(row: Memo<MemoryCompositionRow>, height: Option<Points>) -> 
                 ))
         }))
         .child(when(
-            move || !is_bar(),
+            move || !is_bar() && row.with_untracked(|item| item.swatch.is_some()),
+            move || {
+                // A measure row: the band's swatch, its name, and its amount
+                // on one line, so the list reads as a legend of the bar.
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(
+                        view()
+                            .flex_shrink_0()
+                            .w(px(8.0))
+                            .h(px(8.0))
+                            .rounded(px(2.0))
+                            .bg(move || {
+                                row.with(|item| {
+                                    item.swatch
+                                        .map_or_else(|| theme().muted, |swatch| swatch.color())
+                                })
+                            }),
+                    )
+                    .child(
+                        text(move || row.with(|item| item.label.clone()))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .number_of_lines(1)
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(
+                        text(move || row.with(|item| item.value.clone()))
+                            .flex_shrink_0()
+                            .number_of_lines(1)
+                            .tabular_nums()
+                            .text_color(move || theme().muted_foreground),
+                    )
+            },
+        ))
+        .child(when(
+            move || !is_bar() && row.with_untracked(|item| item.swatch.is_none()),
             move || {
                 text(move || row.with(|item| item.text.clone()))
                     .min_w_0()
@@ -323,13 +380,12 @@ pub fn memory_composition(model: Signal<ViewModel>) -> impl IntoElement {
     when(
         move || !rows.with(Vec::is_empty),
         move || {
-            view()
+            surface_card()
                 .test_id("nsh-memory-composition")
-                .flex_col()
                 .flex_shrink_0()
-                .min_w_0()
                 .w_full()
-                .gap_2()
+                .p_3()
+                .gap(px(6.0))
                 .child(each(
                     move || rows.get(),
                     MemoryCompositionRow::key,

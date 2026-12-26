@@ -260,3 +260,89 @@ fn typed_connection_and_attachment_facts_win_over_legacy_conflicts() {
     assert_eq!(decoded.media_removable(), Some(false));
     assert_eq!(decoded.hotplug_capable(), Some(false));
 }
+
+#[test]
+fn storage_io_stall_diagnosis_reads_disk_counters_and_full_io_pressure() {
+    use crate::core::metrics::{
+        PressureWindow, ResourcePressure, StorageIoStallKind, SystemPressureSnapshot,
+        diagnose_storage_io_stalls,
+    };
+
+    let mut clean = DiskMetrics::new("nvme0n1");
+    clean.apply_scalar_observations(DiskScalarObservations {
+        average_queue_depth: ScalarObservation::available(0.5, 1),
+        response_time_ms: ScalarObservation::available(12.0, 1),
+        service_time_ms: ScalarObservation::available(2.0, 1),
+        active_time_pct: ScalarObservation::available(20.0, 1),
+        ..Default::default()
+    });
+    assert!(
+        diagnose_storage_io_stalls(&[clean.clone()], &SystemPressureSnapshot::default()).is_empty(),
+        "healthy storage and absent pressure raise no stall finding"
+    );
+
+    let mut stalled = DiskMetrics::new("nvme0n1");
+    stalled.apply_scalar_observations(DiskScalarObservations {
+        average_queue_depth: ScalarObservation::available(3.25, 1),
+        response_time_ms: ScalarObservation::available(240.0, 1),
+        service_time_ms: ScalarObservation::available(85.0, 1),
+        active_time_pct: ScalarObservation::available(96.0, 1),
+        ..Default::default()
+    });
+    let mut second = DiskMetrics::new("sda");
+    second.apply_scalar_observations(DiskScalarObservations {
+        average_queue_depth: ScalarObservation::available(2.0, 1),
+        ..Default::default()
+    });
+    let pressure = SystemPressureSnapshot {
+        io: ScalarObservation::available(
+            ResourcePressure::new(
+                PressureWindow::new(1.0, 0.0, 0.0, 0),
+                PressureWindow::new(12.5, 0.0, 0.0, 0),
+            ),
+            1,
+        ),
+        ..Default::default()
+    };
+    let findings = diagnose_storage_io_stalls(&[stalled, second], &pressure);
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (finding.device.as_deref(), finding.kind, finding.observed))
+            .collect::<Vec<_>>(),
+        vec![
+            (None, StorageIoStallKind::FullIoPressure, 12.5),
+            (Some("nvme0n1"), StorageIoStallKind::QueueBacklog, 3.25),
+            (
+                Some("nvme0n1"),
+                StorageIoStallKind::ResponseLatencySpike,
+                240.0
+            ),
+            (
+                Some("nvme0n1"),
+                StorageIoStallKind::ServiceLatencySpike,
+                85.0
+            ),
+            (Some("nvme0n1"), StorageIoStallKind::DeviceSaturation, 96.0),
+            (Some("sda"), StorageIoStallKind::QueueBacklog, 2.0),
+        ],
+        "findings follow host-pressure then disk/kind order at inclusive thresholds"
+    );
+    assert_eq!(StorageIoStallKind::QueueBacklog.as_str(), "queue_backlog");
+    assert_eq!(
+        StorageIoStallKind::FullIoPressure.as_str(),
+        "full_io_pressure"
+    );
+
+    let some_only = SystemPressureSnapshot {
+        io: ScalarObservation::available(
+            ResourcePressure::some_only(PressureWindow::new(50.0, 0.0, 0.0, 0)),
+            1,
+        ),
+        ..Default::default()
+    };
+    assert!(
+        diagnose_storage_io_stalls(&[clean], &some_only).is_empty(),
+        "some-only pressure never fabricates a full-host stall"
+    );
+}

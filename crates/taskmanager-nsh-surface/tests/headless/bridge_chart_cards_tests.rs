@@ -189,6 +189,77 @@ fn wide_cpu_cell_row_reuses_the_shared_graph_summary() {
     assert!(heading.contains(t("common.peak")));
 }
 
+/// The card's vertical domain is the window's own range while the window is
+/// short of the frame's capacity: a quiet core that moves between 30% and
+/// 60% must not draw as a line hugging the baseline of a `0..100` scale.
+/// A window that has filled its capacity keeps the declared scale.
+#[test]
+fn a_short_percent_window_scales_to_its_own_range() {
+    let session = viewed("cpu");
+    let mut vm = session.view_model();
+    vm.chart_capacity = 120;
+    vm.cpu_series = vec![30.0, 50.0, 42.0, 60.0];
+    let card = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("CPU headline");
+    let [low, high] = card.axis();
+    assert!(
+        low >= 0.0,
+        "a non-negative window keeps the baseline at zero"
+    );
+    assert!(
+        low < 30.0 && high > 60.0,
+        "the axis brackets the window's range with margin: {low}..{high}"
+    );
+    assert!(
+        high < 100.0,
+        "the window's own range replaces the declared full scale: {high}"
+    );
+
+    // A window that has filled the frame reads against the declared scale.
+    vm.chart_capacity = 4;
+    let full = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("CPU headline");
+    assert_eq!(full.traces.span(), full.capacity);
+    assert_eq!(full.axis(), [0.0, full.peak]);
+}
+
+/// A window without two distinct finite observations keeps the declared
+/// scale: the domain never invents amplitude out of a flat or absent window.
+#[test]
+fn a_flat_or_absent_window_keeps_the_declared_scale() {
+    let session = viewed("cpu");
+    let mut vm = session.view_model();
+    vm.chart_capacity = 120;
+    vm.cpu_series = vec![40.0, 40.0, 40.0];
+    let flat = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("CPU headline");
+    assert_eq!(flat.axis(), [0.0, flat.peak]);
+    vm.cpu_series = vec![f32::NAN, f32::NAN];
+    let absent = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("CPU headline");
+    assert_eq!(absent.axis(), [0.0, absent.peak]);
+}
+
+/// A unit that declares its own scale keeps it: only a percentage window
+/// re-scales, so a rate or a temperature never moves its ceiling.
+#[test]
+fn a_declared_rate_ceiling_is_never_overridden() {
+    let session = viewed("disk:");
+    let mut vm = session.view_model();
+    vm.chart_capacity = 120;
+    vm.disk_read_series = vec![1.0, 2.0, 3.0];
+    vm.disk_write_series = vec![1.0, 2.0, 3.0];
+    vm.disk_lane_peak = 100.0;
+    let card = PerformanceCharts::new(&vm)
+        .card(ChartId::Headline)
+        .expect("disk throughput");
+    assert_eq!(card.axis(), [0.0, 100.0]);
+}
+
 #[test]
 fn shared_cpu_cursor_keeps_sample_index_label_and_gap_absence() {
     let session = viewed("cpu");
@@ -231,7 +302,7 @@ fn shared_cursor_steps_from_live_and_stays_bounded() {
 
 #[test]
 fn terminal_trace_does_not_connect_finite_samples_across_a_gap() {
-    let trace = render_trace(&[10.0, f32::NAN, 30.0], 3, 3, 30.0, 2);
+    let trace = render_trace(&[10.0, f32::NAN, 30.0], 3, 3, [0.0, 30.0], 2);
     let mut cells = trace.chars();
     assert!(cells.next().is_some_and(|cell| cell != ' '));
     assert_eq!(cells.next(), Some(' '));
@@ -239,7 +310,7 @@ fn terminal_trace_does_not_connect_finite_samples_across_a_gap() {
 
 #[test]
 fn terminal_trace_keeps_compressed_continuous_samples_visible() {
-    let trace = render_trace(&[10.0, 20.0, 30.0], 3, 3, 30.0, 2);
+    let trace = render_trace(&[10.0, 20.0, 30.0], 3, 3, [0.0, 30.0], 2);
     assert_eq!(trace.chars().count(), 2);
     assert!(trace.chars().all(|cell| cell != ' '));
 }

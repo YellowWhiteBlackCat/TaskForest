@@ -8,18 +8,20 @@ use nsh_base::theme;
 use nsh_core::element::cell_size;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
-use taskforest_core::core::history::HistoryWindow;
+use taskforest_core::core::history::{HistoryReplayPlayback, HistoryReplaySpeed, HistoryWindow};
 use taskmanager_application::ApplicationHistoryCapability;
 use taskmanager_application::i18n::{history_window_label, t};
 use unicode_width::UnicodeWidthStr;
 
 use super::{ChartCaption, ChartFrame, chart_card, chart_ink};
+use crate::bridge::PerformanceBookmarkAction;
 use crate::bridge::ViewModel;
 use crate::bridge::chart_cards::render_replay_trace;
 use crate::bridge::performance_replay::{
     PerformanceReplayAction, PerformanceReplayView, ReplaySeries,
 };
 use crate::snapshot::cells::clip;
+use crate::ui::history_bookmarks::bookmark_bar;
 
 type Dispatch = Rc<dyn Fn(PerformanceReplayAction)>;
 
@@ -37,6 +39,13 @@ impl ReplayChoice {
             PerformanceReplayAction::Refresh => "refresh",
             PerformanceReplayAction::SelectWindow(window) => window.compact_token(),
             PerformanceReplayAction::CycleWindow => "cycle",
+            PerformanceReplayAction::TogglePlayback => "playback",
+            PerformanceReplayAction::SetPlaybackSpeed(speed) => match speed {
+                HistoryReplaySpeed::Half => "speed-0.5x",
+                HistoryReplaySpeed::Normal => "speed-1x",
+                HistoryReplaySpeed::Double => "speed-2x",
+                HistoryReplaySpeed::Fast => "speed-5x",
+            },
         }
     }
 
@@ -125,22 +134,34 @@ fn choices(model: &PerformanceReplayView, compact: bool) -> Vec<ReplayChoice> {
     if !model.is_replay() {
         return vec![toggle];
     }
-    std::iter::once(toggle)
-        .chain(HistoryWindow::ALL.map(|window| ReplayChoice {
-            action: PerformanceReplayAction::SelectWindow(window),
-            label: if compact {
-                window.compact_token()
-            } else {
-                history_window_label(window)
-            },
-            selected: model.window == window,
-        }))
-        .chain([ReplayChoice {
-            action: PerformanceReplayAction::Refresh,
-            label: t("perf.replay.refresh"),
+    let mut choices = vec![toggle];
+    if model.playback_enabled() {
+        choices.push(ReplayChoice {
+            action: PerformanceReplayAction::TogglePlayback,
+            label: t(model.playback_toggle_key()),
             selected: false,
-        }])
-        .collect()
+        });
+        choices.extend(HistoryReplaySpeed::ALL.map(|speed| ReplayChoice {
+            action: PerformanceReplayAction::SetPlaybackSpeed(speed),
+            label: t(speed.i18n_key()),
+            selected: model.playback.speed() == speed,
+        }));
+    }
+    choices.extend(HistoryWindow::ALL.map(|window| ReplayChoice {
+        action: PerformanceReplayAction::SelectWindow(window),
+        label: if compact {
+            window.compact_token()
+        } else {
+            history_window_label(window)
+        },
+        selected: model.window == window,
+    }));
+    choices.push(ReplayChoice {
+        action: PerformanceReplayAction::Refresh,
+        label: t("perf.replay.refresh"),
+        selected: false,
+    });
+    choices
 }
 
 /// Produce only complete pointer targets, even on a one-cell resize.
@@ -231,7 +252,7 @@ fn series_text(
 ) -> String {
     match part {
         ReplayPart::Title => clip(&series_title(model, series), columns).into_owned(),
-        ReplayPart::Summary => clip(&series.summary(), columns).into_owned(),
+        ReplayPart::Summary => clip(&series.readout(model.playback), columns).into_owned(),
         ReplayPart::Trace => render_replay_trace(&series.samples, series.axis, columns),
     }
 }
@@ -240,12 +261,16 @@ fn series_text(
 /// hosts. The injected plot never sees live Performance data.
 pub fn replay_panel(
     model: Memo<Arc<PerformanceReplayView>>,
-    plot: impl Fn(Memo<Option<Arc<ReplaySeries>>>) -> AnyElement + 'static,
+    plot: impl Fn(Memo<Option<Arc<ReplaySeries>>>, Memo<HistoryReplayPlayback>) -> AnyElement + 'static,
     dispatch: impl Fn(PerformanceReplayAction) + 'static,
+    bookmark_dispatch: impl Fn(PerformanceBookmarkAction) + 'static,
+    on_composition: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
     let status = computed(move || model.with(|view| view.status().unwrap_or_default()));
     let retained = computed(move || model.with(|view| view.retained_notice().unwrap_or_default()));
     let loaded_at = computed(move || model.with(|view| view.loaded_at().unwrap_or_default()));
+    let playback_status =
+        computed(move || model.with(|view| view.playback_status_text().unwrap_or_default()));
     view()
         .test_id("nsh-replay-panel")
         .flex_1()
@@ -257,6 +282,7 @@ pub fn replay_panel(
             Space::Points,
             Rc::new(dispatch),
         ))
+        .child(bookmark_bar(model, bookmark_dispatch, on_composition))
         .child(
             list(
                 move || model.with(|view| view.cards.len()),
@@ -264,13 +290,14 @@ pub fn replay_panel(
                     let series = computed(move || {
                         model.with(|view| view.cards.get(position.index()).cloned())
                     });
+                    let cursor = computed(move || model.with(|view| view.playback));
                     let caption = computed(move || {
                         model.with(|view| {
                             series.with(|card| {
                                 card.as_ref().map_or_else(ChartCaption::default, |card| {
                                     ChartCaption {
                                         title: series_title(view, card),
-                                        readout: card.summary(),
+                                        readout: card.readout(view.playback),
                                         ..ChartCaption::default()
                                     }
                                 })
@@ -283,7 +310,7 @@ pub fn replay_panel(
                             footer: computed(|| true),
                             hover_overlay: computed(|| false),
                         },
-                        plot(series),
+                        plot(series, cursor),
                     ))
                 },
             )
@@ -306,6 +333,13 @@ pub fn replay_panel(
                         move || !retained.with(String::is_empty),
                         move || {
                             note(move || retained.get(), || false).test_id("nsh-replay-retained")
+                        },
+                    ))
+                    .child(when(
+                        move || !playback_status.with(String::is_empty),
+                        move || {
+                            note(move || playback_status.get(), || false)
+                                .test_id("nsh-replay-playback-status")
                         },
                     ))
                     .child(when(

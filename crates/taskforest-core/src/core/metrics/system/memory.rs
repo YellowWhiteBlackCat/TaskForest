@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::{SystemDomainValue, SystemObservationState};
 use crate::core::metrics::{
-    FdPoolReadout, FileLockReadout, MessageQueueInventory, SemaphoreInventory, SysvShmSegment,
+    FdPoolReadout, FileLockReadout, MessageQueueInventory, PosixShmSegment, SemaphoreInventory,
+    SharedMemoryCrossAudit, SysvShmSegment,
 };
 use crate::core::{FailureKind, MemoryMetrics, SourceStatus};
 
@@ -18,6 +19,10 @@ pub struct MemoryTelemetryObservation {
     /// decoding as an empty (uncollected) inventory.
     #[serde(default)]
     sysv_shm_segments: Vec<SysvShmSegment>,
+    /// POSIX shared-memory inventory collected alongside the memory values.
+    /// `#[serde(default)]` keeps older payloads decoding as uncollected.
+    #[serde(default)]
+    posix_shm_segments: Vec<PosixShmSegment>,
     /// System-wide file-descriptor pool occupancy collected
     /// alongside the memory values. `#[serde(default)]` keeps older
     /// payloads decoding as uncollected.
@@ -38,6 +43,11 @@ pub struct MemoryTelemetryObservation {
     /// as an empty (uncollected) inventory.
     #[serde(default)]
     file_locks: Vec<FileLockReadout>,
+    /// Shared-memory segment references correlated across observed
+    /// process boundaries. `#[serde(default)]` keeps older payloads
+    /// decoding as uncollected.
+    #[serde(default)]
+    shared_memory_cross_audit: SharedMemoryCrossAudit,
 }
 
 impl MemoryTelemetryObservation {
@@ -46,10 +56,12 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::current(value, observed_at_ms, sources),
             sysv_shm_segments: Vec::new(),
+            posix_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
             file_locks: Vec::new(),
+            shared_memory_cross_audit: SharedMemoryCrossAudit::default(),
         }
     }
 
@@ -63,10 +75,12 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::partial(value, observed_at_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
+            posix_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
             file_locks: Vec::new(),
+            shared_memory_cross_audit: SharedMemoryCrossAudit::default(),
         }
     }
 
@@ -80,10 +94,12 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::stale(last_value, last_success_ms, failure, sources),
             sysv_shm_segments: Vec::new(),
+            posix_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
             file_locks: Vec::new(),
+            shared_memory_cross_audit: SharedMemoryCrossAudit::default(),
         }
     }
 
@@ -92,10 +108,12 @@ impl MemoryTelemetryObservation {
         Self {
             value: SystemDomainValue::unavailable(failure, sources),
             sysv_shm_segments: Vec::new(),
+            posix_shm_segments: Vec::new(),
             fd_pool: None,
             msg_queues: MessageQueueInventory::default(),
             semaphores: SemaphoreInventory::default(),
             file_locks: Vec::new(),
+            shared_memory_cross_audit: SharedMemoryCrossAudit::default(),
         }
     }
 
@@ -113,6 +131,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub fn sysv_shm_segments(&self) -> &[SysvShmSegment] {
         &self.sysv_shm_segments
+    }
+
+    /// Attach the POSIX shared-memory inventory collected with this
+    /// observation.
+    #[must_use]
+    pub fn with_posix_shm_segments(mut self, segments: Vec<PosixShmSegment>) -> Self {
+        self.posix_shm_segments = segments;
+        self
+    }
+
+    /// The POSIX shared-memory inventory carried by this observation
+    /// (empty when uncollected).
+    #[must_use]
+    pub fn posix_shm_segments(&self) -> &[PosixShmSegment] {
+        &self.posix_shm_segments
     }
 
     /// Attach the file-descriptor pool readout collected with this
@@ -173,6 +206,21 @@ impl MemoryTelemetryObservation {
     #[must_use]
     pub fn file_locks(&self) -> &[FileLockReadout] {
         &self.file_locks
+    }
+
+    /// Attach the shared-memory cross-process audit collected with
+    /// this observation.
+    #[must_use]
+    pub fn with_shared_memory_cross_audit(mut self, audit: SharedMemoryCrossAudit) -> Self {
+        self.shared_memory_cross_audit = audit;
+        self
+    }
+
+    /// The shared-memory cross-process audit carried by this
+    /// observation (empty when uncollected).
+    #[must_use]
+    pub const fn shared_memory_cross_audit(&self) -> &SharedMemoryCrossAudit {
+        &self.shared_memory_cross_audit
     }
 
     #[must_use]

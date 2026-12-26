@@ -55,7 +55,10 @@ pub(super) fn heading(controls: Controls, height: Points) -> impl IntoElement {
                 .flex_row()
                 .min_w_0()
                 .child(status::heading(layout, page, || false))
-                .child(status::status(layout, notice))
+                // The terminal's heading row is ONE cell wide and its body
+                // viewport is a fixed budget: the page's own status line
+                // stays in the body here, not in the heading.
+                .child(status::status(layout, notice, computed(|| None)))
         },
     )
 }

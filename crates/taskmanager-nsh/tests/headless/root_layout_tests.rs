@@ -248,6 +248,148 @@ impl Desktop {
     }
 }
 
+/// The Performance summary shares the header line with the page title; it
+/// must not claim a second row above the three-column workspace.
+#[test]
+fn performance_summary_facts_share_the_header_line_with_the_page_title() {
+    let mut app = Desktop::new(1280.0, 800.0);
+    app.click("command.show_performance.label");
+    app.flush();
+    app.visible("nsh-header", 1280.0, 800.0);
+    app.visible("nsh-performance", 1280.0, 800.0);
+    app.visible("sidebar.devices", 1280.0, 800.0);
+    let header = app.measure("nsh-header");
+    let body = app.measure("nsh-performance");
+    // The body starts immediately after the one header line: the summary
+    // chips live inside it, above nothing of their own.
+    assert!(
+        body.page.y.0 < header.page.y.0 + header.frame.size.height.0 + 16.0,
+        "summary pushed the workspace onto a second row: header={header:?}, body={body:?}"
+    );
+    // The label of the page and the first summary fact are on the same line.
+    let mount = app
+        .mount
+        .ids
+        .iter()
+        .find_map(|(id, (key, _))| (key == "nsh-header").then_some(app.core.measure(*id)));
+    assert!(mount.is_some(), "header not measured");
+}
+
+/// A page's OWN navigation band shares the header line with its title.
+///
+/// Every page used to spend a second row on the controls it owns: the
+/// System page on its section tabs, the list pages on their status
+/// filters. One line per page is a line of content lost on every window
+/// size, so the band belongs on the title's line.
+#[test]
+fn a_page_owns_one_control_band_beside_its_title_not_a_second_row() {
+    for (route, page_marker) in [
+        ("command.show_system.label", "nsh-system-report"),
+        ("command.show_services.label", "nsh-list"),
+        ("command.show_startup.label", "nsh-list"),
+        ("command.show_users.label", "nsh-list"),
+    ] {
+        let mut app = Desktop::new(1280.0, 800.0);
+        app.click(route);
+        app.flush();
+        app.visible("nsh-header", 1280.0, 800.0);
+        let header = app.measure("nsh-header");
+        let body = app.measure(page_marker);
+        // The page body starts under the header's line plus the ONE band
+        // the page owns (its filters and actions). A second band would
+        // push the body down by another whole row.
+        let header_bottom = header.page.y.0 + header.frame.size.height.0;
+        let band = body.page.y.0 - header_bottom;
+        assert!(
+            band < 120.0,
+            "{route}: the page pushed its own controls onto a second row: header={header:?}, body={body:?}, band={band}"
+        );
+    }
+}
+
+/// The System page's section tabs ride on the title's line.
+///
+/// They are the page's OWN navigation, so the shared chrome mounts them
+/// beside the title; the page body must not repeat them.
+#[test]
+fn the_system_section_tabs_share_the_title_line() {
+    let mut app = Desktop::new(1280.0, 800.0);
+    app.click("command.show_system.label");
+    app.flush();
+    app.visible("nsh-header", 1280.0, 800.0);
+    let header = app.measure("nsh-header");
+    let tabs = app.measure("nsh-system-dashboard");
+    // The tab row sits INSIDE the header's own line.
+    assert!(
+        tabs.page.y.0 >= header.page.y.0
+            && tabs.page.y.0 < header.page.y.0 + header.frame.size.height.0,
+        "the section tabs are not on the title line: header={header:?}, tabs={tabs:?}"
+    );
+    // The page body does not repeat them.
+    let body = app.measure("nsh-system-report");
+    assert!(
+        body.page.y.0 >= header.page.y.0 + header.frame.size.height.0 - 1.0,
+        "the system body starts above the header's bottom: header={header:?}, body={body:?}"
+    );
+}
+
+/// The Health and Containers panels read the owner's TYPED rows.
+///
+/// Both panels used to render one flattened text blob that a reader had
+/// to parse. They now mount the owner's structured projections, so each
+/// fact keeps its own row and the panel says so plainly when it is empty.
+#[test]
+fn the_health_and_containers_panels_mount_their_typed_projections() {
+    let mut app = Desktop::new(960.0, 680.0);
+    app.click("common.actions");
+    app.click("health.title");
+    app.visible("nsh-health", 960.0, 680.0);
+    assert!(app.has("nsh-health-body"));
+    // The panel's own title line is mounted with its mark.
+    assert!(app.has("nsh-health"));
+
+    let mut app = Desktop::new(960.0, 680.0);
+    app.click("common.actions");
+    app.click("tab.containers");
+    app.visible("nsh-containers", 960.0, 680.0);
+    assert!(app.has("nsh-containers-body"));
+    assert!(app.has("nsh-containers"));
+}
+
+#[test]
+fn top_level_surface_entries_open_in_one_click_and_survive_narrow_widths() {
+    let mut app = Desktop::new(1152.0, 720.0);
+    for (width, height) in [(1152.0, 720.0), (720.0, 480.0), (600.0, 720.0)] {
+        app.core.set_viewport(size(px(width), px(height)));
+        app.flush();
+        for id in ["nav.tab.containers", "nav.health.title"] {
+            app.visible(id, width, height);
+        }
+        app.click("nav.tab.containers");
+        assert!(app.selected("nav.tab.containers"));
+        assert!(app.has("nsh-containers"));
+        app.click("nav.health.title");
+        assert!(app.selected("nav.health.title"));
+        assert!(app.has("nsh-health"));
+        assert!(!app.selected("nav.tab.containers"));
+        app.shortcut("escape", false);
+        assert!(!app.has("nsh-health"));
+        assert!(!app.selected("nav.health.title"));
+    }
+}
+
+#[test]
+fn alt_number_shortcuts_include_the_surface_entries() {
+    let mut app = Desktop::new(1152.0, 720.0);
+    app.shortcut("alt+9", false);
+    assert!(app.selected("nav.tab.containers"));
+    assert!(app.has("nsh-containers"));
+    app.shortcut("escape", false);
+    app.shortcut("alt+0", false);
+    assert!(app.selected("nav.health.title"));
+    assert!(app.has("nsh-health"));
+}
+
 #[test]
 fn mounted_routes_keep_navigation_content_and_status_visible_across_resize() {
     let mut app = Desktop::new(1180.0, 780.0);
@@ -472,6 +614,9 @@ fn inventory_filters_cannot_leave_an_action_on_a_vanished_target() {
 #[path = "root_process_table_tests.rs"]
 mod process_table;
 
+#[path = "sidebar_rail_tests.rs"]
+mod sidebar_rail;
+
 #[path = "charts_mounted_tests.rs"]
 mod charts;
 
@@ -536,8 +681,25 @@ fn desktop_mount_reaches_shared_history_header_windows_and_disabled_state() {
 
     desktop.click("header.window-capture");
     assert!(
-        desktop.mount.texts[&desktop.id("nsh-status")].contains(t("window_capture.unavailable")),
-        "header capture click must surface typed unavailability feedback in nsh-status"
+        desktop
+            .mount
+            .texts
+            .values()
+            .any(|copy| copy.contains(t("window_capture.unavailable"))),
+        "header capture click must surface typed unavailability feedback"
+    );
+    assert!(
+        desktop.has("nsh-toast-card"),
+        "the receipt floats as a toast beside the control that produced it"
+    );
+    assert!(
+        !desktop.mount.texts[&desktop.id("nsh-status")].contains(t("window_capture.unavailable")),
+        "the status band must not duplicate the toast's copy"
+    );
+    desktop.click("nsh-toast-dismiss");
+    assert!(
+        !desktop.has("nsh-toast-card"),
+        "dismissing the toast clears the owner's notice"
     );
 }
 
@@ -564,3 +726,6 @@ mod event_center_mounted;
 
 #[path = "saved_views_mounted_tests.rs"]
 mod saved_views_mounted;
+
+#[path = "process_label_mounted_tests.rs"]
+mod process_label_mounted;

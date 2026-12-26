@@ -3,9 +3,12 @@
 # Floors only move up; tolerance baked in at seed time is 1.0%.
 #
 # taskmanager-perf-ioctl 68.4 was seeded 2026-08-13 under the embedded-tests
-# accounting; after 8e58011e moved tests out of src/ the unprivileged ceiling
-# is 50.0 (success paths need CAP_PERFMON). Pending privileged receipt +
-# owner decision; procedure recorded (NOT yet run) in docs/QUALITY_GATES.md §3.
+# accounting. The GPU-PMU success path still needs CAP_PERFMON, but the
+# `test-support` seam (per-thread software PMU counter) drives the SAME audited
+# perf_event_open -> ioctl -> read chain, so the clean measurement is 136/136
+# = 100.0% on an unprivileged host. Floor unchanged (only moves up).
+# NOTE: measure after `cargo llvm-cov clean --workspace`; a stale instrumented
+# build merged into the report corrupts the line map (see docs/quality/COVERAGE.md).
 [floors]
 taskmanager-afpacket = 68.9
 taskmanager-application = 76.7

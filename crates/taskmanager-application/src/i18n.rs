@@ -32,10 +32,14 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use taskforest_core::core::alerts::{AlertMetric, AlertSeverity};
 use taskforest_core::core::config::DeviceVisibilityKey;
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::history::HistoryBookmarkError;
 use taskforest_core::core::history::HistoryWindow;
 use taskforest_core::core::npu::NpuEngineKind;
-use taskforest_core::core::services::ServiceAction;
+use taskforest_core::core::process::custom_label::ProcessCustomLabelError;
+use taskforest_core::core::process::{LeaderboardMetric, LeaderboardMovement};
+use taskforest_core::core::services::{ServiceAction, ServiceScope};
 use taskforest_core::core::session::{SessionControlAction, SessionFamily, SessionFamilyFact};
+use taskforest_core::core::snapshot_diff::{SnapshotProcessDeltaKind, SnapshotResourceMetric};
 use taskforest_core::core::startup::{StartupControlPolicy, StartupImpact, StartupScope};
 
 /// The two locales this app ships. Add a variant + a matching `locales/<code>.json`
@@ -292,6 +296,15 @@ pub fn alert_metric_label(metric: AlertMetric) -> &'static str {
     t(metric.i18n_key())
 }
 
+/// Display the supervisor scope independently of the opaque service target.
+#[must_use]
+pub fn service_scope_label(scope: ServiceScope) -> &'static str {
+    t(match scope {
+        ServiceScope::System => "svc.scope_system",
+        ServiceScope::User => "svc.scope_user",
+    })
+}
+
 /// Localized label for one service lifecycle action.
 ///
 /// `ServiceAction` owns the action vocabulary and its catalog keys; this
@@ -406,6 +419,48 @@ pub fn process_details_section_label(section: ProcessDetailsSection) -> &'static
 #[must_use]
 pub fn device_visibility_label(key: DeviceVisibilityKey) -> &'static str {
     t(key.i18n_key())
+}
+
+/// The one localized label for a leaderboard ordering metric.
+#[must_use]
+pub fn leaderboard_metric_label(metric: LeaderboardMetric) -> &'static str {
+    t(metric.i18n_key())
+}
+
+/// The one localized label for a leaderboard movement class.
+#[must_use]
+pub fn leaderboard_movement_label(movement: LeaderboardMovement) -> &'static str {
+    t(movement.i18n_key())
+}
+
+/// The one localized label for a snapshot-differential resource row.
+#[must_use]
+pub fn snapshot_resource_metric_label(metric: SnapshotResourceMetric) -> &'static str {
+    t(metric.i18n_key())
+}
+
+/// The one localized label for a process-delta kind.
+#[must_use]
+pub fn snapshot_process_delta_kind_label(kind: SnapshotProcessDeltaKind) -> &'static str {
+    t(kind.i18n_key())
+}
+
+/// The one localized reason one timeline bookmark write was rejected.
+///
+/// `HistoryBookmarkError` owns the typed validation vocabulary and its
+/// catalog keys; every frontend uses this resolver for the same wording.
+#[must_use]
+pub fn history_bookmark_error_label(error: HistoryBookmarkError) -> &'static str {
+    t(error.i18n_key())
+}
+
+/// The one localized reason a per-process custom-label write was rejected.
+///
+/// `ProcessCustomLabelError` owns the typed validation vocabulary and its
+/// catalog keys; this resolver keeps every frontend on the same wording.
+#[must_use]
+pub fn process_custom_label_error_label(error: ProcessCustomLabelError) -> &'static str {
+    t(error.i18n_key())
 }
 
 /// The one localized reason for a typed control failure. `FailureKind` owns

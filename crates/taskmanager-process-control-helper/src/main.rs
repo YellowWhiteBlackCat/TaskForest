@@ -49,6 +49,8 @@ use taskmanager_fd_bridge::is_pidfd_unsupported;
 use taskmanager_fd_bridge::pidfd_open;
 #[cfg(target_os = "linux")]
 use taskmanager_fd_bridge::pidfd_send_signal;
+#[cfg(target_os = "linux")]
+use taskmanager_perf_ioctl::set_process_io_priority;
 #[cfg(windows)]
 use taskmanager_windows_api::ProcessPriorityClass;
 #[cfg(windows)]
@@ -69,6 +71,7 @@ enum Operation {
     Suspend,
     Resume,
     Priority(i32),
+    IoPriority(u16),
     Signal(SignalName),
     Affinity(Vec<u32>),
 }
@@ -133,6 +136,17 @@ impl Operation {
                 }
                 Ok(Self::Priority(nice))
             }
+            value if value.starts_with("io-priority:") => {
+                let priority = value
+                    .strip_prefix("io-priority:")
+                    .unwrap_or_default()
+                    .parse::<u16>()
+                    .map_err(|_| HelperError::Rejected("invalid I/O priority".to_owned()))?;
+                if priority >> 13 > 3 || priority & 0x1fff > 7 {
+                    return Err(HelperError::Rejected("invalid I/O priority".to_owned()));
+                }
+                Ok(Self::IoPriority(priority))
+            }
             value if value.starts_with("signal:") => {
                 let signal = value.strip_prefix("signal:").unwrap_or_default();
                 Ok(Self::Signal(SignalName::parse(signal)?))
@@ -168,6 +182,7 @@ impl Operation {
             Self::Suspend => "suspend".to_owned(),
             Self::Resume => "resume".to_owned(),
             Self::Priority(nice) => format!("priority:{nice}"),
+            Self::IoPriority(priority) => format!("io-priority:{priority}"),
             Self::Signal(signal) => format!("signal:{}", signal.contract_name()),
             Self::Affinity(cpus) => {
                 let values = cpus.iter().map(u32::to_string).collect::<Vec<_>>();
@@ -378,6 +393,31 @@ fn apply_operation(pid: u32, expected: u64, operation: &Operation) -> Result<(),
         Operation::Priority(nice) => {
             validate_start_token(pid, expected)?;
             set_priority(pid, *nice)
+        }
+        Operation::IoPriority(priority) => {
+            #[cfg(target_os = "linux")]
+            {
+                validate_start_token(pid, expected)?;
+                set_process_io_priority(pid, *priority).map_err(|error| match error.kind() {
+                    std::io::ErrorKind::PermissionDenied => {
+                        HelperError::PermissionDenied("setting I/O priority denied".to_owned())
+                    }
+                    std::io::ErrorKind::NotFound => {
+                        HelperError::IdentityChanged("process disappeared".to_owned())
+                    }
+                    std::io::ErrorKind::InvalidInput => {
+                        HelperError::Rejected("invalid I/O priority".to_owned())
+                    }
+                    _ => HelperError::OperationFailed(error.to_string()),
+                })
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let _ = (pid, expected, priority);
+                Err(HelperError::Unsupported(
+                    "I/O priority adjustment is unsupported on this platform".to_owned(),
+                ))
+            }
         }
         Operation::Affinity(cpus) => {
             // `sched_setaffinity(2)` is Linux-only; other Unix targets answer

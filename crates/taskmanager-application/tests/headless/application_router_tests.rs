@@ -87,6 +87,8 @@ fn default_shortcuts_route_to_exhaustive_typed_actions() {
         // acknowledges the action and the owning frontend presents its
         // page (Iced intercepts the chord in its navigation layer).
         (KeyCode::Digit8, Modifiers::ALT, AppAction::OpenAlerts),
+        (KeyCode::Digit9, Modifiers::ALT, AppAction::OpenContainers),
+        (KeyCode::Digit0, Modifiers::ALT, AppAction::OpenHealth),
         (
             KeyCode::F5,
             Modifiers::NONE,

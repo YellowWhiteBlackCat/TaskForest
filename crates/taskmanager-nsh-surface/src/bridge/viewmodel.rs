@@ -17,6 +17,7 @@ use taskmanager_shell::presentation::trend::{self, TrendSeries};
 use taskmanager_shell::presentation::{latest_samples, uninterruptible_process_summary};
 
 use crate::theme_binding::AppearanceBinding;
+use crate::ui::toast::ToastReceipt;
 
 use super::SmartLease;
 use super::overlay::overlay_info;
@@ -104,8 +105,18 @@ impl Session {
             .then(|| diagnostic_text(self.diag_state.as_ref()));
         let service_details = self.service_details_view(unix_millis(SystemTime::now()) * 1000);
         let affinity = self.affinity_view();
+        let resource_limits = self.resource_limits_view();
         let containers = (self.local_bar == LocalBar::Containers)
             .then(|| health::containers_text(store.containers.as_ref(), units));
+        let feedback_toast = self
+            .shell
+            .feedback_presentation()
+            .map(|feedback| ToastReceipt {
+                text: feedback.text().to_owned(),
+                severity: feedback.status_kind(),
+            });
+        let container_surface = (self.local_bar == LocalBar::Containers)
+            .then(|| health::containers_surface(store.containers.as_ref(), units));
         let health_active = self.system_section == SystemPageSection::Health
             || self.local_bar == LocalBar::SystemHealth;
         let system_health = if health_active {
@@ -420,6 +431,8 @@ impl Session {
             list_cursor,
             about,
             history: self.application_history(units),
+            snapshot_diff: self.snapshot_diff_view(units),
+            leaderboard_evolution: self.leaderboard_evolution_view(units),
             performance_replay: self.performance_replay(),
             settings,
             appearance: AppearanceBinding::from_config(&self.config_snapshot, self.appearance),
@@ -456,7 +469,9 @@ impl Session {
             } else {
                 Default::default()
             },
+            feedback_toast,
             containers,
+            container_surface,
             health: health_text,
             properties,
             process_menu: self.process_menu(),
@@ -485,6 +500,7 @@ impl Session {
             run_draft: self.run_draft.clone(),
             run_error: self.run_error.clone(),
             affinity,
+            resource_limits,
             rows: self.process_rows(process_page, selected, units),
             process_page,
             process_view: self.process_view(),

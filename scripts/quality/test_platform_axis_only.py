@@ -10,6 +10,7 @@ outside the census.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
@@ -36,19 +37,26 @@ def relevant(path: Path, root: Path) -> bool:
 
 
 def findings(root: Path) -> list[str]:
+    if not root.exists():
+        return []
     found: list[str] = []
-    for path in sorted(root.rglob("*.rs")):
-        if not relevant(path, root) or "/tests/" in path.as_posix():
-            continue
-        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            if RUST_HIT.search(line):
-                found.append(f"{path.relative_to(root)}:{number}: frontend cfg")
-    for path in sorted(root.rglob("Cargo.toml")):
-        if not relevant(path, root):
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if any(pattern.search(text) for pattern in MANIFEST_HITS):
-            found.append(f"{path.relative_to(root)}: frontend feature")
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in IGNORED)
+        current = Path(dirpath)
+        for name in sorted(filenames):
+            path = current / name
+            if name.endswith(".rs"):
+                if "/tests/" in path.as_posix():
+                    continue
+                for number, line in enumerate(
+                    path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+                ):
+                    if RUST_HIT.search(line):
+                        found.append(f"{path.relative_to(root)}:{number}: frontend cfg")
+            elif name == "Cargo.toml":
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if any(pattern.search(text) for pattern in MANIFEST_HITS):
+                    found.append(f"{path.relative_to(root)}: frontend feature")
     return sorted(found)
 
 

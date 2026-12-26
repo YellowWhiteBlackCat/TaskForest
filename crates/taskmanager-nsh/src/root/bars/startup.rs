@@ -11,7 +11,9 @@ use super::publish;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::primitives::{font_weight, style_pill_button};
 use taskmanager_nsh_surface::ui::startup_boot::desktop_boot_rows;
+use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
 
 /// Status-filter pills over the Startup list (shell-owned filter
 /// vocabulary; labels are the owner's localized strings).
@@ -37,38 +39,40 @@ pub(crate) fn startup_filter_rows(
                     |filter| filter.key().to_owned(),
                     move |item: ReadSignal<StartupStatusFilter>, _index: ReadSignal<usize>| {
                         let press_session = press_session.clone();
-                        crate::root::action_button()
-                            .test_id(&format!(
-                                "nsh-startup-filter-{}",
-                                item.get_untracked().key()
-                            ))
-                            .selected(move || {
-                                list_model.with(|model| model.startup_filter == item.get().key())
-                            })
-                            .on_press({
-                                let press_session = press_session.clone();
-                                move || {
-                                    let filter = item.get();
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.set_startup_filter(filter);
+                        let active = move || {
+                            list_model.with(|model| model.startup_filter == item.get().key())
+                        };
+                        style_pill_button(
+                            nsh_base::button()
+                                .test_id(&format!(
+                                    "nsh-startup-filter-{}",
+                                    item.get_untracked().key()
+                                ))
+                                .selected(active)
+                                .on_press({
+                                    let press_session = press_session.clone();
+                                    move || {
+                                        let filter = item.get();
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.set_startup_filter(filter);
+                                        }
+                                        publish(&press_session, bar_model, bar_rows, bar_search);
                                     }
-                                    publish(&press_session, bar_model, bar_rows, bar_search);
-                                }
-                            })
-                            .child(
-                                text(move || {
-                                    let filter = item.get();
-                                    let marker = if list_model.get().startup_filter == filter.key()
-                                    {
-                                        "▸ "
+                                }),
+                            active,
+                        )
+                        .child(
+                            text(move || item.get().label().to_owned())
+                                .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                                .text_color(move || {
+                                    if active() {
+                                        theme().primary_foreground
                                     } else {
-                                        ""
-                                    };
-                                    format!("{marker}{}", filter.label())
-                                })
-                                .text_color(move || theme().foreground),
-                            )
+                                        theme().foreground
+                                    }
+                                }),
+                        )
                     },
                 ))
                 .child(when(

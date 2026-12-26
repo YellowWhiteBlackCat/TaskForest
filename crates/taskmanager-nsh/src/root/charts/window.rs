@@ -9,6 +9,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 
+use super::export;
 use super::plot::plot_view;
 use super::publish;
 use taskmanager_nsh_surface::bridge::chart_cards::ChartId;
@@ -26,6 +27,7 @@ pub(crate) fn chart_window(
                 .map_or_else(String::new, |info| info.title.clone())
         })
     };
+    let live = borrow_session(&session).live_enabled();
     let close = move || {
         borrow_session(&session).close_chart();
         publish(&session, model, rows, search);
@@ -43,6 +45,7 @@ pub(crate) fn chart_window(
             }
         })
         .content(move || {
+            let preview = signal(None);
             view()
                 .size_full()
                 .flex_col()
@@ -61,12 +64,19 @@ pub(crate) fn chart_window(
                                 .truncate()
                                 .text_color(move || theme().foreground),
                         )
+                        .child(export::button(model, ChartId::Detached, preview))
                         .child(
                             nsh_base::button().on_press(close.clone()).child(
                                 text(t("common.close")).text_color(move || theme().foreground),
                             ),
                         ),
                 )
-                .child(plot_view(model, ChartId::Detached, || true))
+                .child(
+                    when(
+                        move || preview.with(Option::is_some),
+                        move || export::panel(preview, live),
+                    )
+                    .otherwise(move || plot_view(model, ChartId::Detached, || true).into_element()),
+                )
         })
 }

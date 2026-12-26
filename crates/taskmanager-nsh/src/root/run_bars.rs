@@ -13,6 +13,7 @@ use super::{CompositionState, publish};
 use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
 
 use taskmanager_nsh_surface::ui::affinity::editor;
+use taskmanager_nsh_surface::ui::resource_limits;
 
 fn draft_input() -> Input {
     let ime = use_context::<CompositionState>();
@@ -151,6 +152,34 @@ pub(super) fn affinity_bar(
                 None,
                 move |action| {
                     borrow_session(&session).affinity_action(action);
+                    publish(&session, bar_model, bar_rows, bar_search);
+                },
+                move |editing| {
+                    if let Some(state) = composition {
+                        state.0.set(editing);
+                    }
+                },
+            )
+        },
+    )
+}
+
+pub(super) fn resource_limits_bar(
+    bar_session: SharedSession,
+    bar_model: Signal<ViewModel>,
+    bar_rows: Signal<Vec<ProcRow>>,
+    bar_search: Signal<String>,
+) -> impl IntoElement {
+    let composition = use_context::<CompositionState>();
+    let model = computed(move || bar_model.with(|vm| vm.resource_limits.clone()));
+    when(
+        move || model.with(Option::is_some),
+        move || {
+            let session = bar_session.clone();
+            resource_limits::editor(
+                model,
+                move |action| {
+                    borrow_session(&session).resource_limits_action(action);
                     publish(&session, bar_model, bar_rows, bar_search);
                 },
                 move |editing| {

@@ -7,7 +7,7 @@ use taskforest_core::{
 use super::PreviousProcessView;
 use super::procfs::{
     FdCount, ProcIoFields, ProcStatFields, clock_ticks_per_second, read_fd_count, read_proc_io,
-    read_proc_oom_score, read_proc_stat, read_proc_status_memory,
+    read_proc_oom_score, read_proc_stat, read_proc_status_memory, read_process_io_priority,
 };
 use super::rates::{ProcessRateInput, ProcessRateState};
 use taskforest_core::ProcessMetadataFailure;
@@ -40,6 +40,7 @@ struct ProcessScalarInputs {
     fds: Option<Result<FdCount, FailureKind>>,
     memory: Result<u64, FailureKind>,
     io: Result<ProcIoFields, FailureKind>,
+    io_priority: Result<u16, FailureKind>,
     oom_score: Option<u32>,
 }
 
@@ -58,6 +59,7 @@ struct CurrentProcessInputs {
     stat: ProcStatFields,
     memory: Result<u64, FailureKind>,
     io: Result<ProcIoFields, FailureKind>,
+    io_priority: Result<u16, FailureKind>,
 }
 
 pub(super) fn observe_process_scalars<P: PreviousProcessView + ?Sized>(
@@ -74,6 +76,7 @@ pub(super) fn observe_process_scalars<P: PreviousProcessView + ?Sized>(
     };
     let memory = read_proc_status_memory(pid);
     let io = read_proc_io(pid);
+    let io_priority = read_process_io_priority(pid);
     let oom_score = read_proc_oom_score(pid);
     // `stat` is the enumeration read — the same payload that produced the
     // row's identity, so name and scalars can never describe two different
@@ -92,6 +95,7 @@ pub(super) fn observe_process_scalars<P: PreviousProcessView + ?Sized>(
             fds,
             memory,
             io,
+            io_priority,
             oom_score,
         },
         context,
@@ -126,6 +130,7 @@ fn observations_from_results<P: PreviousProcessView + ?Sized>(
         fds,
         memory,
         io,
+        io_priority,
         oom_score,
     } = inputs;
     let observed_at_ms = context.observed_at_ms;
@@ -160,6 +165,7 @@ fn observations_from_results<P: PreviousProcessView + ?Sized>(
                 stat,
                 memory,
                 io,
+                io_priority,
             },
             context,
             rate_state,
@@ -247,6 +253,7 @@ fn observations_for_current_identity<P: PreviousProcessView + ?Sized>(
         stat,
         memory,
         io,
+        io_priority,
     } = inputs;
     let ProcessObservationContext {
         boot_time,
@@ -260,6 +267,7 @@ fn observations_for_current_identity<P: PreviousProcessView + ?Sized>(
     let (read_bytes, write_bytes) = io_fields(io);
     observations.disk_read_bytes_total = scalar_from_result(read_bytes, observed_at_ms);
     observations.disk_write_bytes_total = scalar_from_result(write_bytes, observed_at_ms);
+    observations.io_priority = scalar_from_result(io_priority, observed_at_ms);
     let rates = rate_state.observe(ProcessRateInput {
         pid,
         start_token,
@@ -319,6 +327,7 @@ fn unavailable_identity_observations(failure: FailureKind) -> ProcessScalarObser
         cpu_time_secs: ScalarObservation::unavailable(failure),
         fds: ScalarObservation::unavailable(failure),
         nice: ScalarObservation::unavailable(failure),
+        io_priority: ScalarObservation::unavailable(failure),
     }
 }
 

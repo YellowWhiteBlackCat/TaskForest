@@ -13,16 +13,37 @@ pub(super) fn pct(value: Option<f32>) -> String {
     observed_precise_percentage(value)
 }
 
+/// One page-summary fact: its label and its already-formatted value.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct SummaryFact {
+    pub label: String,
+    pub value: String,
+}
+
+/// The page summary's facts, in product order.
+///
+/// This is the single authority for what the summary says: the plain text line
+/// and the card row both render these facts, so the two can never diverge.
+pub(super) fn summary_facts(model: &ViewModel) -> Vec<SummaryFact> {
+    [
+        (t("common.cpu"), pct(model.cpu_percent)),
+        (t("common.memory"), pct(model.mem_used_percent)),
+        (t("common.up_time"), optional_duration(model.uptime_secs)),
+    ]
+    .into_iter()
+    .map(|(label, value)| SummaryFact {
+        label: label.to_owned(),
+        value,
+    })
+    .collect()
+}
+
 pub(super) fn stats_line(model: &ViewModel) -> String {
-    format!(
-        "{} {} · {} {} · {} {}",
-        t("common.cpu"),
-        pct(model.cpu_percent),
-        t("common.memory"),
-        pct(model.mem_used_percent),
-        t("common.up_time"),
-        optional_duration(model.uptime_secs),
-    )
+    summary_facts(model)
+        .iter()
+        .map(|fact| format!("{} {}", fact.label, fact.value))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 pub(super) fn header_text(model: &ViewModel) -> String {

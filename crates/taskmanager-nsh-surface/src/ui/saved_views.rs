@@ -14,6 +14,7 @@ use zhuge_ui_core::row_page::RowPage;
 
 use crate::bridge::{SavedViewRowView, SavedViewsAction, SavedViewsDocument, SavedViewsLease};
 use crate::snapshot::cells::clip;
+use crate::ui::primitives::surface_card_plain;
 
 #[derive(Clone, Copy)]
 pub enum SavedViewsLayout {
@@ -97,8 +98,10 @@ impl SavedViews {
                     .font_weight(FontWeight(FONT_WEIGHT_HEADER.0 as u16)),
             );
         match self.layout {
-            // The desktop inspector owns a fixed Close above its scroll.
-            SavedViewsLayout::Points => heading,
+            // The desktop inspector owns a fixed Close above its scroll, and
+            // the action pills ride on the heading's line: one row carries the
+            // page title and its controls instead of stacking two lines.
+            SavedViewsLayout::Points => heading.child(self.controls()),
             SavedViewsLayout::Cells { .. } => heading.child(self.control(
                 "nsh-saved-views-close",
                 "common.close",
@@ -113,28 +116,43 @@ impl SavedViews {
         let model = self.model;
         let layout = self.layout;
         let status = self.clone();
-        let body = self.column().child(self.controls()).child(when(
-            move || {
+        let notice = move || {
+            status.label(move || {
                 model.with(|doc| {
                     doc.as_ref()
-                        .is_some_and(|doc| doc.notice.is_some() || doc.transfer_feedback.is_some())
+                        .and_then(|doc| {
+                            doc.notice.clone().or_else(|| doc.transfer_feedback.clone())
+                        })
+                        .unwrap_or_default()
                 })
-            },
-            move || {
-                status.label(move || {
-                    model.with(|doc| {
-                        doc.as_ref()
-                            .and_then(|doc| {
-                                doc.notice.clone().or_else(|| doc.transfer_feedback.clone())
-                            })
-                            .unwrap_or_default()
-                    })
-                })
-            },
-        ));
+            })
+        };
         let body = match layout {
-            SavedViewsLayout::Points => body.child(self.label(|| t("saved_views.help").to_owned())),
-            SavedViewsLayout::Cells { .. } => body,
+            SavedViewsLayout::Points => {
+                // One info line carries the status notice and the help copy.
+                let line = self.control_line().child(when(
+                    move || {
+                        model.with(|doc| {
+                            doc.as_ref().is_some_and(|doc| {
+                                doc.notice.is_some() || doc.transfer_feedback.is_some()
+                            })
+                        })
+                    },
+                    notice,
+                ));
+                self.column()
+                    .child(line.child(self.label(|| t("saved_views.help").to_owned())))
+            }
+            SavedViewsLayout::Cells { .. } => self.column().child(self.controls()).child(when(
+                move || {
+                    model.with(|doc| {
+                        doc.as_ref().is_some_and(|doc| {
+                            doc.notice.is_some() || doc.transfer_feedback.is_some()
+                        })
+                    })
+                },
+                notice,
+            )),
         };
         body.child(self.column().role(AccessibilityRole::List).child(each(
             move || {
@@ -226,50 +244,136 @@ impl SavedViews {
         let selected =
             move || model.with(|doc| doc.as_ref().is_some_and(|doc| doc.selected == Some(id)));
         let send = self.send.clone();
-        let title = self
-            .style_control(
-                button()
-                    .test_id(&format!("nsh-saved-view-{id}"))
-                    .selected(selected)
-                    .on_press(move || send(SavedViewsAction::Select(id))),
-            )
-            .child(self.label(move || {
-                row.with(|row| {
-                    if matches!(layout, SavedViewsLayout::Cells { .. }) && selected() {
-                        format!("› {}", row.title)
+        let title = match layout {
+            SavedViewsLayout::Points => button()
+                .test_id(&format!("nsh-saved-view-{id}"))
+                .selected(selected)
+                .on_press(move || send(SavedViewsAction::Select(id)))
+                .flex_row()
+                .items_center()
+                .self_start()
+                .min_w_0()
+                .focus_visible(|s| s.border_1().border_color(move || theme().ring))
+                .child(
+                    self.label(move || row.with(|row| row.title.clone()))
+                        .font_weight(FontWeight(FONT_WEIGHT_HEADER.0 as u16)),
+                ),
+            SavedViewsLayout::Cells { .. } => self
+                .style_control(
+                    button()
+                        .test_id(&format!("nsh-saved-view-{id}"))
+                        .selected(selected)
+                        .on_press(move || send(SavedViewsAction::Select(id))),
+                )
+                .child(self.label(move || {
+                    row.with(|row| {
+                        if selected() {
+                            format!("› {}", row.title)
+                        } else {
+                            row.title.clone()
+                        }
+                    })
+                })),
+        };
+        match layout {
+            SavedViewsLayout::Points => surface_card_plain()
+                .test_id(&format!("nsh-saved-view-card-{id}"))
+                .role(AccessibilityRole::Option)
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .p_3()
+                // A selectable row keeps its own hairline: the accent edge is
+                // how the selection reads, and it is not the card's
+                // elevation (which the shadow carries).
+                .border_1()
+                .border_color(move || {
+                    if selected() {
+                        theme().primary
                     } else {
-                        row.title.clone()
+                        theme().border
                     }
                 })
-            }));
-        let actions = self
-            .control_line()
-            .child(
-                self.label(move || row.with(|row| row.hidden_text.clone()))
-                    .flex_1(),
-            )
-            .child(self.control(
-                &format!("nsh-saved-view-apply-{id}"),
-                "common.apply",
-                "",
-                SavedViewsAction::Apply(id),
-            ));
-        let actions = if row.with_untracked(|row| row.built_in) {
-            actions
-        } else {
-            actions.child(self.control(
-                &format!("nsh-saved-view-remove-{id}"),
-                "common.remove",
-                "",
-                SavedViewsAction::Remove(id),
-            ))
-        };
-        self.column()
-            .test_id(&format!("nsh-saved-view-card-{id}"))
-            .role(AccessibilityRole::Option)
-            .child(title)
-            .child(self.label(move || row.with(|row| row.detail.clone())))
-            .child(actions)
+                .bg(move || {
+                    if selected() {
+                        theme().secondary
+                    } else {
+                        theme().card
+                    }
+                })
+                .child(
+                    view()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.0))
+                        .child(title)
+                        .child(
+                            self.label(move || row.with(|row| row.detail.clone()))
+                                .text_color(move || theme().muted_foreground),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .flex_shrink_0()
+                        .child(
+                            self.label(move || row.with(|row| row.hidden_text.clone()))
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(self.control(
+                            &format!("nsh-saved-view-apply-{id}"),
+                            "common.apply",
+                            "",
+                            SavedViewsAction::Apply(id),
+                        ))
+                        .child(when(move || !row.with(|row| row.built_in), {
+                            let ui = self.clone();
+                            move || {
+                                ui.control(
+                                    &format!("nsh-saved-view-remove-{id}"),
+                                    "common.remove",
+                                    "",
+                                    SavedViewsAction::Remove(id),
+                                )
+                            }
+                        })),
+                ),
+            SavedViewsLayout::Cells { .. } => {
+                let actions = self
+                    .control_line()
+                    .child(
+                        self.label(move || row.with(|row| row.hidden_text.clone()))
+                            .flex_1(),
+                    )
+                    .child(self.control(
+                        &format!("nsh-saved-view-apply-{id}"),
+                        "common.apply",
+                        "",
+                        SavedViewsAction::Apply(id),
+                    ));
+                let actions = if row.with_untracked(|row| row.built_in) {
+                    actions
+                } else {
+                    actions.child(self.control(
+                        &format!("nsh-saved-view-remove-{id}"),
+                        "common.remove",
+                        "",
+                        SavedViewsAction::Remove(id),
+                    ))
+                };
+                self.column()
+                    .test_id(&format!("nsh-saved-view-card-{id}"))
+                    .role(AccessibilityRole::Option)
+                    .child(title)
+                    .child(self.label(move || row.with(|row| row.detail.clone())))
+                    .child(actions)
+            }
+        }
     }
 
     fn import_stage(&self, lease: SavedViewsLease) -> View {

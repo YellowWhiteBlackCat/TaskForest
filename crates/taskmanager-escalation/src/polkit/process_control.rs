@@ -54,6 +54,7 @@ pub enum ForeignProcessControlOperation {
     Suspend,
     Resume,
     SetPriority(i32),
+    SetIoPriority(u16),
     Signal(ForeignProcessSignal),
     SetAffinity(Vec<u32>),
 }
@@ -72,6 +73,7 @@ impl ForeignProcessControlOperation {
             Self::Suspend => "suspend".to_owned(),
             Self::Resume => "resume".to_owned(),
             Self::SetPriority(nice) => format!("priority:{nice}"),
+            Self::SetIoPriority(priority) => format!("io-priority:{priority}"),
             Self::Signal(signal) => format!("signal:{}", signal.argument()),
             Self::SetAffinity(cpus) => {
                 let values = cpus.iter().map(u32::to_string).collect::<Vec<_>>();

@@ -1,3 +1,4 @@
+pub(crate) mod backlight;
 pub mod collector;
 pub(crate) mod desktop_appearance;
 pub mod hardware;
@@ -9,7 +10,10 @@ pub mod runtime_evidence;
 pub mod sensors;
 pub mod services;
 pub mod session;
+pub(crate) mod sleep_inhibit;
 pub mod smart;
 pub mod startup;
 pub mod storage_health;
+pub(crate) mod storage_pools;
 pub(crate) mod storage_target;
+pub(crate) mod usb_runtime_pm;

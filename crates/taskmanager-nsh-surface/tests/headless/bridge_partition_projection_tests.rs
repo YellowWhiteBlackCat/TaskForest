@@ -12,7 +12,7 @@ use taskmanager_shell::fixture::health::seed_shell_health;
 use taskmanager_shell::fixture::{ProjectionSeedFact, seed_projection_fact};
 use taskmanager_shell::presentation::missing_value;
 
-use crate::bridge::{Session, SystemRow, ViewModel};
+use crate::bridge::{Session, SystemGroup, SystemRow, ViewModel};
 use crate::snapshot::body_rows_at;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -343,4 +343,60 @@ fn partition_usage_preserves_a_measured_zero_but_not_a_zero_denominator() {
     assert!(view.disk_partition_lines[1].contains(" · 0% · ["));
     assert!(view.disk_partition_lines[1].ends_with("░]"));
     assert_eq!(view.disk_partition_lines[3], t("disk.usage_unavailable"));
+}
+
+#[test]
+fn health_surface_renders_space_and_inode_depletion_countdowns() {
+    use taskmanager_application::i18n::{Language, with_language};
+
+    with_language(Language::En, || {
+        let mut session = Session::demo();
+        seed_shell_health(&mut session.shell);
+        session.act(AppAction::SelectPage(AppPage::System));
+        session.set_system_section(SystemPageSection::Health);
+        let view = session.view_model();
+        let group_for = |mount: &str| {
+            let prefix = format!("{mount} · ");
+            view.system_health
+                .iter()
+                .find(|group| {
+                    group
+                        .title
+                        .as_ref()
+                        .is_some_and(|title| title.starts_with(&prefix))
+                })
+                .expect("filesystem health group")
+        };
+        let fact = |group: &SystemGroup, label: &str| -> Option<String> {
+            group.rows.iter().find_map(|row| match row {
+                SystemRow::Fact {
+                    label: row_label,
+                    value,
+                    ..
+                } if row_label == label => Some(value.clone()),
+                _ => None,
+            })
+        };
+        let root = group_for("/");
+        assert!(
+            fact(root, t("health.space_countdown"))
+                .is_some_and(|value| value.contains("12d 03h") && value.contains("2.0 GiB/h")),
+            "the root filesystem projects a space countdown from two ordered samples"
+        );
+        assert!(
+            fact(root, t("health.inode_countdown")).is_none(),
+            "an unobserved inode axis adds no fabricated countdown"
+        );
+
+        let archive = group_for("/srv/archive");
+        assert!(
+            fact(archive, t("health.inode_countdown"))
+                .is_some_and(|value| value.contains("3d 04h") && value.contains("1000.0/h")),
+            "the archive filesystem projects an inode countdown independently"
+        );
+        assert!(
+            fact(archive, t("health.space_countdown")).is_none(),
+            "an unmeasured partition space axis adds no fabricated countdown"
+        );
+    });
 }

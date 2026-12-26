@@ -245,6 +245,109 @@ impl<'a> ChartCard<'a> {
         }
     }
 
+    /// The vertical domain `[low, high]` this card's drawn window maps onto.
+    ///
+    /// A percentage is the one unit with a declared full scale (`0..100`), and
+    /// a window that has not yet filled the frame's capacity is normally a
+    /// small slice of it: a core idling in the teens would draw as a flat line
+    /// pinned to the baseline no matter how much it moves. Such a window is
+    /// therefore scaled to its own observed range with a 15% margin, so its
+    /// variation fills the plot, and the lower bound never drops below zero
+    /// for a non-negative window. Once the history fills the frame the
+    /// declared scale takes over, so a settled chart reads against a stable,
+    /// comparable axis. Every other unit already scales to its own window
+    /// (`ChartUnit::peak`) or to a ceiling the user declared (a network link
+    /// speed), and those ceilings are never overridden. Provider gaps are
+    /// ignored, and a window without two distinct finite observations keeps
+    /// the declared scale instead of inventing amplitude.
+    ///
+    /// This is the single owner of the card's y-domain: the desktop canvas,
+    /// the SVG export and the terminal cells all consume it, so a hover
+    /// marker, an exported curve and a cell glyph can never disagree about
+    /// where a sample sits vertically.
+    #[must_use]
+    pub fn axis(&self) -> [f32; 2] {
+        let declared = if self.peak.is_finite() && self.peak > 0.0 {
+            self.peak
+        } else {
+            1.0
+        };
+        if self.unit == ChartUnit::Percent
+            && self.traces.span() >= 2
+            && self.traces.span() < self.capacity
+        {
+            let mut low = f32::INFINITY;
+            let mut high = f32::NEG_INFINITY;
+            for lane in [
+                self.traces.primary,
+                self.traces.secondary,
+                self.traces.aggregate,
+            ] {
+                for &sample in lane {
+                    if sample.is_finite() {
+                        low = low.min(sample);
+                        high = high.max(sample);
+                    }
+                }
+            }
+            let variation = high - low;
+            if low.is_finite() && high.is_finite() && variation > 0.0 {
+                let margin = variation * 0.15;
+                let axis_low = if low >= 0.0 {
+                    (low - margin).max(0.0)
+                } else {
+                    low - margin
+                };
+                let axis_high = high + margin;
+                if axis_low.is_finite() && axis_high.is_finite() && axis_high > axis_low {
+                    return [axis_low, axis_high];
+                }
+            }
+        }
+        [0.0, declared]
+    }
+
+    /// The card's current value alone, without the window summary. A compact
+    /// cell shows this beside its proportion bar: the reader wants "how busy
+    /// is this core now", not a six-fact sentence.
+    #[must_use]
+    pub fn current_value(&self) -> String {
+        if !self.available {
+            return missing_value().to_owned();
+        }
+        match self.traces.at(0)[0] {
+            Some(value) => self.format_value(Some(value)),
+            None => missing_value().to_owned(),
+        }
+    }
+
+    /// The newest observed share of the card's scale, as a fraction.
+    ///
+    /// A percentage is measured against its own full scale (100%), never
+    /// against the window peak: scaling to the peak would paint a quiet core
+    /// as full merely because it was the busiest sample in its own short
+    /// window. Other units fall back to the window peak, which is the only
+    /// scale they declare. A card without an observation has no share: the
+    /// caller draws no bar rather than an empty one.
+    #[must_use]
+    pub fn utilization_share(&self) -> Option<f32> {
+        if !self.available {
+            return None;
+        }
+        let newest = self.traces.at(0)[0]?;
+        if !newest.is_finite() {
+            return None;
+        }
+        let full_scale = match self.unit {
+            ChartUnit::Percent => 100.0,
+            _ => self.peak,
+        };
+        if full_scale <= 0.0 {
+            return None;
+        }
+        Some((newest / full_scale).clamp(0.0, 1.0))
+    }
+
     #[must_use]
     pub fn status_key(&self) -> Option<&'static str> {
         if self.available {
@@ -452,10 +555,7 @@ impl<'a> PerformanceCharts<'a> {
                     .perf_detail
                     .as_ref()
                     .and_then(|d| d.core_labels.get(index))
-                    .map_or_else(
-                        || format!("{} {}", t("common.cores"), index + 1),
-                        |label| format!("{} {}: {label}", t("common.cores"), index + 1),
-                    );
+                    .map_or_else(|| format!("C{}", index + 1), Clone::clone);
                 Some(ChartCard::single(
                     vm,
                     id,

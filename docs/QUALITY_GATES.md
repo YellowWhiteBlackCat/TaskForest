@@ -22,7 +22,7 @@
 | CORE-04 functional matrix | 验证每个产品意图在 NSH/TUI 都有显式 surface decision |
 | capability delivery registry | 拒绝参考层把语义合同能力声明为已挂载组件（`Reference`）；语义合同须声明 `Ported`，集合只按挂载证据增长 |
 
-CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.100.0；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
+CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.101.0；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
 所有 Cargo 验证使用锁文件，并行度不超过四。Windows 原生边界以及 macOS 编译/库测试在每次 PR 与 main push 的
 portability workflow 中阻塞运行；macOS 打包和真实设备视觉验证仍然 deferred，跨平台编译不能替代原生 API 或设备证据。
 
@@ -36,6 +36,11 @@ portability workflow 中阻塞运行；macOS 打包和真实设备视觉验证�
 doctest，并且必须带 `-j 4`；裸测试命令、带 `--tests` 的变体或其它非 doctest
 形式都会被 `scripts/quality/test_runner_guard.py` 拒绝。`cargo nextest list` 仅用于发现，
 不能替代实际的 `nextest run`。
+
+门禁脚本以 `-j "${TM_NEXTTEST_JOBS:-4}"` 保留同一默认：默认值就是四，guard 同时
+接受字面 `-j 4` 与该默认-4 变量形式；宿主 cargo 准入预算把 nextest 测试线程上限
+压到 2 时，由调用方显式设置 `TM_NEXTTEST_JOBS=2`，任何把默认写成 4 以外值的形式
+仍被拒绝。
 
 统一入口为：
 
@@ -68,7 +73,7 @@ Windows telemetry、测试和 helper 不使用 PowerShell 或其他命令解释�
 
 ### 依赖解析与 API 兼容门禁
 
-- **公共 API 兼容门禁（semver）**：阶段名 `semver-checks`，属 standard 层（要重建当前树与基线树，放不进 quick 预算）；缺 `cargo-semver-checks` 时本地 SKIP、CI 必装并阻塞；**scratch 写不下也记 SKIP（exit 2，门不可用）**：门先在选定 scratch（`SEMVER_SCRATCH` → `TMPDIR` → 仓库忽略的 `.tmp`）上做 128 MiB 实写容量探针，配额/空间不足的 I/O 失败绝不报成「破坏了公开 API」（R125 前 `/tmp` qgroup 耗尽即产生过这种假 FAIL）。基线遵循 ADR-060：发布库用 `taskforest-*` 命名空间，**首次发布前**基线是 git rev（`--baseline-rev`），**首次发布后**改用该已发布版本；基线里不存在的包名按新 crate 记 SKIP（改名后首批发布正属此形态），但**一个都没比较就判失败**——不接受「全员 SKIP 读成绿色」。通过只表示相对基线没有 Rust 签名级破坏，不证明行为/存档/协议兼容或平台运行正确性。**未发布的 breaking 版本 bump 不得假绿**：`cargo-semver-checks 0.51.0` 见到 major bump（含 `0.5→0.6` 的 0.x 破坏步）会输出 `0 checks: 260 skip` 并判 `no semver update required`；门现在把当前 rustdoc JSON 的版本强制回基线版本，让所有 lint 真跑，只有 `N major and 0 minor/patch checks failed` 才记为 `planned major bump`（列出被删 API 并提示发布后才能成为新基线），任何 minor/patch 级破坏仍 FAIL；quick 阶 `semver-major-bump-self` 三格钉住纯 major / 纯 minor / mixed 三类摘要不会被互相放过。
+- **公共 API 兼容门禁（semver）**：阶段名 `semver-checks`，属 standard 层（要重建当前树与基线树，放不进 quick 预算）；缺 `cargo-semver-checks` 时本地 SKIP、CI 必装并阻塞；**scratch 写不下也记 SKIP（exit 2，门不可用）**：门先在选定 scratch（`SEMVER_SCRATCH` → `TMPDIR` → 仓库忽略的 `.tmp`）上做 128 MiB 实写容量探针，配额/空间不足的 I/O 失败绝不报成「破坏了公开 API」（R125 前 `/tmp` qgroup 耗尽即产生过这种假 FAIL）。基线遵循 ADR-060：发布库用 `taskforest-*` 命名空间，**首次发布前**基线是 git rev（`--baseline-rev`），**首次发布后**改用该已发布版本；基线里不存在的包名按新 crate 记 SKIP（改名后首批发布正属此形态），但**一个都没比较就判失败**——不接受「全员 SKIP 读成绿色」。通过只表示相对基线没有 Rust 签名级破坏，不证明行为/存档/协议兼容或平台运行正确性。**未发布的 breaking 版本 bump 不得假绿**：`cargo-semver-checks 0.51.0` 见到 major bump（含 `0.5→0.6` 的 0.x 破坏步）会输出 `0 checks: 260 skip` 并判 `no semver update required`；门现在把当前 rustdoc JSON 的版本强制回基线版本，让所有 lint 真跑，只有 `N major and 0 minor/patch checks failed` 才记为 `planned major bump`（列出被删 API 并提示发布后才能成为新基线），任何 minor/patch 级破坏仍 FAIL；quick 阶 `semver-major-bump-self` 三格钉住纯 major / 纯 minor / mixed 三类摘要不会被互相放过。计划内破坏信号取「crate 自身版本步进」或「工作区根版本步进」二者之一：发布 tag 跟根版本走，`release-version-boundary` 保证全仓统一版本，因此基线里已提前携带该版本、仅根版本在发布轮次步进的 crate 仍按计划内破坏全量扫描。两侧 rustdoc JSON 各用独立 target lane（`target/semver-doc-current` / `target/semver-doc-baseline`），不同源码树不共享 `debug/build` 产物，避免把构建缓存串扰误报成 API 破坏。
   **锁文件钉住的两侧构建**：0.51.0 无 `--locked`（基线侧本由工具占位工作区解析，不受仓库锁文件钉住）；门禁默认改走 `--current-rustdoc`/`--baseline-rustdoc`：`git archive` 落地基线树，两侧各以**自己那棵树**的 `cargo rustdoc --locked` 生成 rustdoc JSON（需 nightly；`SEMVER_RUSTDOC_TOOLCHAIN`/`SEMVER_RUSTDOC_JSON` 可控），工具只比对两份 JSON，于是**两侧都受各自锁文件钉住**，"所有 Cargo 验证使用锁文件"不再有例外；该流程不可用（工具太旧/缺 nightly/python3）时显式记录并回退 `--baseline-rev`，只改变基线侧钉法，不改变结论口径。
 - **依赖解析与 lint 事实源门禁**：resolver v3（ADR-057）让依赖解析尊重 `rust-version` 下限；根
   `[workspace.lints]`（ADR-056）是唯一 lint 事实源，业务 crate 继承它，四个 unsafe 信任根 crate 显式声明例外，
@@ -96,6 +101,14 @@ Windows telemetry、测试和 helper 不使用 PowerShell 或其他命令解释�
 - 每个 crate 必须有 Role、Boundary、Contract and verification；
 - 当前文档不能链接历史、评分、TODO 或真实回执；
 - 规则变化直接重写正文，不追加日期流水。
+
+## 4.1 覆盖率门禁
+
+extended 层跑 `cargo llvm-cov nextest --workspace --all-targets --features
+test-support --lcov`，先过工作区总下限（`--fail-under-lines 71`），再对同一份
+lcov 报告执行**逐 crate 下限**（`docs/quality/coverage-floors.toml`）：全局下限
+会让热 crate 静默下滑、覆盖率「转移」到别的 crate。下限只上不下，两个 unsafe
+信任根的成功路径口径见 [docs/quality/COVERAGE.md](quality/COVERAGE.md)。
 
 ## 5. 发布物门禁
 

@@ -29,6 +29,78 @@ fn typed_memory_scalars_distinguish_real_zero_from_unavailable() {
     assert_eq!(unavailable.current_used_rate_mib_per_sec(), None);
 }
 
+/// The swap percentage is a RATIO, so it needs two observed facts and a
+/// trustworthy denominator: a swap capacity of zero has no percentage, and
+/// a missing swap observation stays missing rather than becoming 0%.
+///
+/// This is the only coverage of `swap_percentage_observed`; without it the
+/// ratio's denominator guard and its `None` branches are unproven.
+#[test]
+fn swap_percentage_needs_an_observed_capacity_and_never_invents_a_ratio() {
+    let swap_truth = |total: u64, used: u64| {
+        MemoryMetrics::from_observations(
+            MemoryScalarObservations {
+                swap_total_bytes: ScalarObservation::available(total, 10),
+                swap_used_bytes: ScalarObservation::available(used, 10),
+                ..Default::default()
+            },
+            Default::default(),
+        )
+    };
+
+    // A real ratio: 2 of 10 swap bytes in use is 20%.
+    assert_eq!(swap_truth(10, 2).swap_percentage_observed(), Some(20.0));
+    // A full swap is 100%, an empty one 0% — both are REAL observations.
+    assert_eq!(swap_truth(10, 10).swap_percentage_observed(), Some(100.0));
+    assert_eq!(swap_truth(10, 0).swap_percentage_observed(), Some(0.0));
+    // A zero capacity has NO percentage: the denominator is untrustworthy,
+    // so the ratio stays missing instead of becoming a division by zero.
+    assert_eq!(swap_truth(0, 0).swap_percentage_observed(), None);
+    // A missing capacity is missing too, never a fabricated 0%.
+    let no_capacity = MemoryMetrics::from_observations(
+        MemoryScalarObservations {
+            swap_used_bytes: ScalarObservation::available(5, 10),
+            ..Default::default()
+        },
+        Default::default(),
+    );
+    assert_eq!(no_capacity.swap_percentage_observed(), None);
+    // A missing used figure keeps the ratio missing as well.
+    let no_used = MemoryMetrics::from_observations(
+        MemoryScalarObservations {
+            swap_total_bytes: ScalarObservation::available(10, 10),
+            ..Default::default()
+        },
+        Default::default(),
+    );
+    assert_eq!(no_used.swap_percentage_observed(), None);
+    // An unavailable swap group stays unavailable — never a silent 0%.
+    let denied = MemoryMetrics::from_observations(
+        MemoryScalarObservations::unavailable(FailureKind::PermissionDenied),
+        MemoryOptionalObservations::unavailable(FailureKind::PermissionDenied),
+    );
+    assert_eq!(denied.swap_percentage_observed(), None);
+}
+
+/// The physical-memory percentage shares the ratio's shape: it needs an
+/// observed capacity and reports a missing ratio as missing.
+#[test]
+fn used_percentage_needs_an_observed_capacity() {
+    let physical = |total: u64, used: u64| {
+        MemoryMetrics::from_observations(
+            MemoryScalarObservations {
+                total_bytes: ScalarObservation::available(total, 10),
+                used_bytes: ScalarObservation::available(used, 10),
+                ..Default::default()
+            },
+            Default::default(),
+        )
+    };
+
+    assert_eq!(physical(100, 40).used_percentage_observed(), Some(40.0));
+    assert_eq!(physical(0, 0).used_percentage_observed(), None);
+}
+
 #[test]
 fn legacy_only_wire_hydrates_when_total_is_a_trustworthy_denominator() {
     let memory: MemoryMetrics = serde_json::from_value(serde_json::json!({
@@ -364,4 +436,293 @@ fn older_memory_payloads_default_the_zfs_and_mm_stat_facts_to_unknown() {
     // Sibling facts from the same payload stay intact.
     assert_eq!(decoded.current_cached_bytes(), Some(100));
     assert_eq!(decoded.current_compressed_swap_used_bytes(), Some(700));
+}
+
+#[test]
+fn windows_kernel_pool_observations_are_distinct_typed_facts() {
+    let observed = MemoryMetrics::from_observations(
+        scalar_truth(1_000, 400, 10),
+        MemoryOptionalObservations {
+            composition: MemoryCompositionObservations {
+                paged_pool_bytes: OptionalObservation::present(640, 10),
+                nonpaged_pool_bytes: OptionalObservation::present(128, 10),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+    assert_eq!(observed.current_paged_pool_bytes(), Some(640));
+    assert_eq!(observed.current_nonpaged_pool_bytes(), Some(128));
+    assert_eq!(
+        observed.current_reclaimable_bytes(),
+        None,
+        "paged pool is not silently promoted to generic reclaimable memory"
+    );
+    assert_eq!(
+        observed.current_inactive_bytes(),
+        None,
+        "non-paged pool is not silently promoted to generic inactive memory"
+    );
+
+    // A payload written before these fields existed keeps both facts unknown.
+    let mut value = serde_json::to_value(&observed).expect("memory metrics serialize");
+    let composition = value
+        .pointer_mut("/optional_observations/composition")
+        .expect("composition group serializes")
+        .as_object_mut()
+        .expect("composition group serializes as an object");
+    composition.remove("paged_pool_bytes");
+    composition.remove("nonpaged_pool_bytes");
+    let decoded: MemoryMetrics =
+        serde_json::from_value(value).expect("pre-pool payload should deserialize");
+    assert_eq!(decoded.current_paged_pool_bytes(), None);
+    assert_eq!(decoded.current_nonpaged_pool_bytes(), None);
+    assert_eq!(
+        decoded
+            .optional_observations()
+            .composition
+            .paged_pool_bytes
+            .availability(),
+        ScalarAvailability::Unknown
+    );
+    assert_eq!(
+        decoded
+            .optional_observations()
+            .composition
+            .nonpaged_pool_bytes
+            .availability(),
+        ScalarAvailability::Unknown
+    );
+}
+
+#[test]
+fn shared_memory_mapping_classifier_recognizes_objects_and_deleted_suffixes() {
+    use crate::core::metrics::{
+        SharedMemoryMappingKind::{Memfd, Posix, Sysv},
+        classify_shared_memory_mapping,
+    };
+
+    assert_eq!(
+        classify_shared_memory_mapping("/dev/shm/metrics-ring"),
+        Some((Posix, "metrics-ring"))
+    );
+    assert_eq!(
+        classify_shared_memory_mapping("/dev/shm/metrics-ring (deleted)"),
+        Some((Posix, "metrics-ring"))
+    );
+    assert_eq!(
+        classify_shared_memory_mapping("/SYSV00001234 (deleted)"),
+        Some((Sysv, "00001234"))
+    );
+    assert_eq!(
+        classify_shared_memory_mapping("/memfd:telemetry-ring (deleted)"),
+        Some((Memfd, "telemetry-ring"))
+    );
+    assert_eq!(
+        classify_shared_memory_mapping("memfd:bare"),
+        Some((Memfd, "bare"))
+    );
+    assert_eq!(classify_shared_memory_mapping("/dev/shm/sem.guard"), None);
+    assert_eq!(classify_shared_memory_mapping("/dev/shm/nested/seg"), None);
+    assert_eq!(classify_shared_memory_mapping("/dev/shm/"), None);
+    assert_eq!(classify_shared_memory_mapping("/SYSV1234"), None);
+    assert_eq!(classify_shared_memory_mapping("/SYSVzzzzzzzz"), None);
+    assert_eq!(classify_shared_memory_mapping("/usr/lib/libc.so"), None);
+    assert_eq!(classify_shared_memory_mapping("[heap]"), None);
+}
+
+#[test]
+fn shared_memory_cross_audit_correlates_pids_and_orders_segments() {
+    use crate::core::metrics::{
+        SharedMemoryMappingKind::{Memfd, Posix, Sysv},
+        SharedMemoryMappingReference, shared_memory_cross_audit,
+    };
+
+    let reference = |pid: u32,
+                     kind: crate::core::metrics::SharedMemoryMappingKind,
+                     name: &str,
+                     inode: u64,
+                     mapping_count: u64,
+                     mapped_bytes: u64| SharedMemoryMappingReference {
+        pid,
+        kind,
+        name: name.to_owned(),
+        inode,
+        mapping_count,
+        mapped_bytes,
+    };
+    let audit = shared_memory_cross_audit(&[
+        reference(4300, Memfd, "ring", 77, 1, 1_024),
+        reference(4242, Memfd, "ring", 77, 2, 2_048),
+        reference(4242, Posix, "metrics", 9, 1, 4_096),
+        reference(4300, Posix, "metrics", 9, 2, 8_192),
+        reference(4242, Sysv, "00001234", 327_681, 1, 16_384),
+        reference(4300, Sysv, "00001234", 327_681, 1, 16_384),
+        reference(5100, Posix, "large-single", 10, 1, 999_999),
+        reference(0, Posix, "zero-pid", 11, 1, 1),
+        reference(4242, Posix, "zero-count", 12, 0, 1),
+    ]);
+
+    assert_eq!(audit.truncated_count, 0);
+    assert_eq!(audit.segments.len(), 4);
+    assert_eq!(audit.cross_process_count(), 3);
+    assert!(!audit.is_empty());
+    assert_eq!(
+        (audit.segments[0].kind, audit.segments[0].inode),
+        (Sysv, 327_681)
+    );
+    assert_eq!(audit.segments[0].pids, [4242, 4300]);
+    assert_eq!(audit.segments[0].mapping_count, 2);
+    assert_eq!(audit.segments[0].mapped_bytes, 32_768);
+    assert_eq!(
+        (audit.segments[1].kind, audit.segments[1].inode),
+        (Posix, 9)
+    );
+    assert_eq!(audit.segments[1].mapping_count, 3);
+    assert_eq!(audit.segments[1].mapped_bytes, 12_288);
+    assert_eq!(
+        (audit.segments[2].kind, audit.segments[2].inode),
+        (Memfd, 77)
+    );
+    assert_eq!(audit.segments[2].mapping_count, 3);
+    assert_eq!(audit.segments[2].pids, [4242, 4300]);
+    assert_eq!(audit.segments[3].pids, [5100]);
+    assert!(
+        !audit.segments[3].crosses_processes(),
+        "a single-process mapping is carried but not counted as cross-process"
+    );
+    assert!(
+        audit
+            .segments
+            .iter()
+            .all(|segment| segment.name != "zero-pid" && segment.name != "zero-count"),
+        "PID zero and zero-mapping references are ignored"
+    );
+
+    let split = shared_memory_cross_audit(&[
+        reference(1, Posix, "same-name", 100, 1, 10),
+        reference(2, Posix, "same-name", 101, 1, 10),
+    ]);
+    assert_eq!(
+        split.segments.len(),
+        2,
+        "same display name with different inodes stays two objects"
+    );
+    assert!(split.segments.iter().all(|segment| segment.pids.len() == 1));
+}
+
+#[test]
+fn shared_memory_cross_audit_bounds_segments_and_reports_truncation() {
+    use crate::core::metrics::{
+        MAX_SHARED_MEMORY_CROSS_AUDIT_SEGMENTS, SharedMemoryMappingKind::Memfd,
+        SharedMemoryMappingReference, shared_memory_cross_audit,
+    };
+
+    let references: Vec<SharedMemoryMappingReference> = (0..MAX_SHARED_MEMORY_CROSS_AUDIT_SEGMENTS
+        + 5)
+        .map(|index| SharedMemoryMappingReference {
+            pid: 4_000 + index as u32,
+            kind: Memfd,
+            name: format!("seg-{index:04}"),
+            inode: 100 + index as u64,
+            mapping_count: 1,
+            mapped_bytes: 4_096,
+        })
+        .collect();
+    let audit = shared_memory_cross_audit(&references);
+    assert_eq!(audit.segments.len(), MAX_SHARED_MEMORY_CROSS_AUDIT_SEGMENTS);
+    assert_eq!(audit.truncated_count, 5);
+    assert_eq!(audit.segments[0].inode, 100);
+    assert_eq!(audit.segments[0].name, "seg-0000");
+
+    let empty = shared_memory_cross_audit(&[]);
+    assert!(empty.is_empty());
+    assert_eq!(empty.cross_process_count(), 0);
+}
+
+#[test]
+fn shared_memory_security_audit_flags_world_access_in_order() {
+    let sysv = [
+        SysvShmSegment {
+            id: 30,
+            key: 0,
+            perms: 0o666,
+            size_bytes: 4096,
+            creator_pid: None,
+            last_pid: None,
+            attached_count: 0,
+        },
+        SysvShmSegment {
+            id: 10,
+            key: 0,
+            perms: 0o600,
+            size_bytes: 4096,
+            creator_pid: None,
+            last_pid: None,
+            attached_count: 0,
+        },
+        SysvShmSegment {
+            id: 20,
+            key: 0,
+            perms: 0o640,
+            size_bytes: 4096,
+            creator_pid: None,
+            last_pid: None,
+            attached_count: 0,
+        },
+    ];
+    let posix = [
+        PosixShmSegment {
+            name: "z-private".into(),
+            perms: 0o600,
+            size_bytes: 1024,
+        },
+        PosixShmSegment {
+            name: "a-world-read".into(),
+            perms: 0o644,
+            size_bytes: 1024,
+        },
+        PosixShmSegment {
+            name: "m-state-bits-ignored".into(),
+            perms: 0o100_004,
+            size_bytes: 1024,
+        },
+    ];
+    let exposures = shared_memory_security_audit(&sysv, &posix);
+    assert_eq!(exposures.len(), 3);
+    assert_eq!(exposures[0].segment, SharedMemorySegmentId::Sysv(30));
+    assert_eq!(exposures[0].perms, 0o666);
+    assert!(exposures[0].world_readable && exposures[0].world_writable);
+    assert_eq!(
+        exposures[1].segment,
+        SharedMemorySegmentId::Posix("a-world-read".into())
+    );
+    assert!(exposures[1].world_readable);
+    assert!(!exposures[1].world_writable);
+    assert_eq!(
+        exposures[2].segment,
+        SharedMemorySegmentId::Posix("m-state-bits-ignored".into())
+    );
+    assert_eq!(exposures[2].perms, 0o004);
+    assert!(shared_memory_security_audit(&[], &[]).is_empty());
+    assert!(
+        shared_memory_security_audit(
+            &[SysvShmSegment {
+                id: 1,
+                key: 0,
+                perms: 0o600,
+                size_bytes: 1,
+                creator_pid: None,
+                last_pid: None,
+                attached_count: 0,
+            }],
+            &[PosixShmSegment {
+                name: "private".into(),
+                perms: 0o600,
+                size_bytes: 1,
+            }],
+        )
+        .is_empty(),
+        "owner-only segments raise no exposure"
+    );
 }

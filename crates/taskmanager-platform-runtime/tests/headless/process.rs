@@ -209,6 +209,9 @@ fn spawn_fixture(state: FixtureState) -> (PlatformHandle, FixtureState) {
                     value: ProcessThreads {
                         state: DeviceState::healthy(observed_at_ms),
                         threads: Vec::new(),
+                        tls: None,
+                        churn: None,
+                        wakeup_frequency: None,
                     },
                 })
             },

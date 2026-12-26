@@ -88,6 +88,20 @@ pub(super) fn key_rows(host: GlobalHost) -> Vec<KeyRow> {
             on: GlobalAction::Alerts,
             bind: &[("alt+8", false)],
         });
+        rows.push(KeyRow {
+            keys: "Alt+9",
+            label: "tab.containers",
+            description: Some("containers.header"),
+            on: GlobalAction::Containers,
+            bind: &[("alt+9", false)],
+        });
+        rows.push(KeyRow {
+            keys: "Alt+0",
+            label: "health.title",
+            description: Some("health.system_health_alerts"),
+            on: GlobalAction::Health,
+            bind: &[("alt+0", false)],
+        });
     }
     rows
 }

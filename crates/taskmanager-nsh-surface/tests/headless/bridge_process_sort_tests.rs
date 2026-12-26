@@ -312,8 +312,12 @@ fn unchanged_or_invalid_sort_publications_preserve_the_selected_process() {
     session.select_list_row(1);
     let selected = session.view_model().list_cursor;
     assert_eq!(selected, 1);
+    // PSS has no persisted hidden preference now; an explicit empty set
+    // also guarantees the legacy sort token can take effect.
     session.apply_config_snapshot(Arc::new(Config {
         process_sort_col: "PSS".to_owned(),
+        process_hidden_columns: Vec::new(),
+        process_hidden_columns_configured: true,
         ..initial
     }));
     assert_eq!(session.shell.process_sort, (SortCol::Pss, SortDir::Asc));

@@ -32,12 +32,13 @@ mod sidebar;
 mod sort_header;
 mod table;
 
+use crate::capture::apply_demo_overrides;
 use bars::{
     about_bar, alert_events_bar, alert_rules_bar, alerts_bar, columns_bar, containers_bar,
     health_bar, properties_bar, saved_views_bar, service_details_bar, smart_details_bar,
 };
 use frame::Frame;
-use run_bars::{affinity_bar, diagnostic_bar, first_run_bar, run_task_bar};
+use run_bars::{affinity_bar, diagnostic_bar, first_run_bar, resource_limits_bar, run_task_bar};
 use settings_bar::settings_bar;
 use taskmanager_nsh_surface::bridge::{
     PageKind, ProcRow, ProcessActionMenu, Session, SharedSession, ViewModel, borrow_session,
@@ -46,7 +47,9 @@ use taskmanager_nsh_surface::theme_binding::FontBinding;
 use taskmanager_nsh_surface::ui::lifecycle::{
     apply_session, bind_appearance, drive_session, mount_session,
 };
+use taskmanager_nsh_surface::ui::primitives::style_action_button;
 use taskmanager_nsh_surface::ui::scene::{SurfaceScene, scene_body};
+use taskmanager_nsh_surface::ui::toast::toast;
 
 #[derive(Clone, PartialEq, Props)]
 pub(crate) struct DesktopProps {
@@ -95,6 +98,10 @@ fn set_projection(
 #[component]
 pub(crate) fn TaskForestRoot(props: DesktopProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let (session, initial) = mount_session(props.demo.get());
+    let initial = apply_demo_overrides(props.demo.get(), &session, initial);
+    let capture_process_menu = crate::capture::open_process_menu_on_mount()
+        .then(|| initial.process_menu.clone())
+        .flatten();
     let smoothing = smoothing_for(&initial.text_rendering);
     let rows = signal(if initial.page == PageKind::Applications {
         initial.rows.clone()
@@ -126,20 +133,24 @@ pub(crate) fn TaskForestRoot(props: DesktopProps, _cx: Scope<NoEvent>) -> impl I
             model.with(|vm| Frame::for_window(viewport, vm, nav_orientation.get()))
         }),
         tools: signal(false),
-        expanded: signal(false),
-        process_menu_lease: signal(None),
+        expanded: signal(capture_process_menu.is_some()),
+        process_menu_lease: signal(capture_process_menu),
     };
     provide_context(ui.frame);
+    let chrome = computed(move || ui.frame.get().chrome());
+    provide_context(chrome);
     provide_context(CompositionState(ui.composing));
     ui.bind_shortcuts();
     let key_ui = ui.clone();
     let panel_ui = ui.clone();
     let workspace_ui = ui.clone();
     let confirm_ui = ui.clone();
+    let toast_ui = ui.clone();
     // Windows are independent of the active page. Do not destroy a detached
     // chart just because a dialog temporarily occupies the content slot.
     view()
         .test_id("nsh-root")
+        .relative()
         .flex_1()
         .min_w_0()
         .min_h_0()
@@ -152,10 +163,21 @@ pub(crate) fn TaskForestRoot(props: DesktopProps, _cx: Scope<NoEvent>) -> impl I
         .child(scene_body(
             computed(move || model.with(SurfaceScene::from_model)),
             move || confirm_ui.confirmation().into_element(),
-            move || panel_ui.panel().into_element(),
+            move || {
+                view()
+                    .flex_1()
+                    .child(panel_ui.navigation_only())
+                    .child(panel_ui.panel())
+                    .into_element()
+            },
             move || workspace_ui.workspace().into_element(),
         ))
         .child(ui.bind(charts::chart_window))
+        .child(toast(
+            chrome,
+            computed(move || model.with(|vm| vm.feedback_toast.clone())),
+            move || toast_ui.dispatch(Session::clear_feedback_notice),
+        ))
 }
 
 /// Only renderer state lives here. The model is the authoritative selection,
@@ -183,18 +205,11 @@ struct CompositionState(Signal<bool>);
 /// NSH Base supplies keyboard and accessibility semantics, but leaves all
 /// sizing and focus feedback to the host. Use the same target in every bar.
 fn action_button() -> nsh_base::ButtonElement {
-    style_action_button(nsh_base::button())
+    style_root_action_button(nsh_base::button())
 }
 
-fn style_action_button(button: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
-    let button = button
-        .min_w_0()
-        .px_2()
-        .justify_center()
-        .rounded(move || theme().radius)
-        .bg(move || theme().background)
-        .hover(|s| s.bg(move || theme().muted))
-        .focus_visible(|s| s.border_1().border_color(move || theme().ring));
+fn style_root_action_button(button: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    let button = style_action_button(button);
     if let Some(frame) = use_context::<Memo<Frame>>() {
         button.min_h(move || px(frame.get().control))
     } else {
@@ -266,58 +281,72 @@ impl ShellUi {
             .test_id("nsh-panel")
             .flex_1()
             .min_h_0()
+            .items_center()
             .p(move || px(frame.get().layout.page_padding))
-            .child(when(
-                move || model.with(|vm| vm.properties.is_none()),
-                move || {
-                    let close = close.clone();
-                    view().flex_row().justify_end().child(
-                        nsh_base::button()
-                            .test_id("nsh-panel-close")
-                            .min_h(move || px(frame.get().control))
-                            .px_3()
-                            .justify_center()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().secondary)
-                            .focus_visible(|s| s.border_1().border_color(move || theme().ring))
-                            .on_press(move || close.dispatch(Session::dismiss_panel))
-                            .child(text(t("common.close")).text_color(move || theme().foreground)),
-                    )
-                },
-            ))
             .child(
-                when(
-                    move || model.with(|vm| vm.properties.is_some()),
-                    move || properties.bind(properties_bar).into_element(),
-                )
-                .otherwise(move || {
-                    scroll()
-                        .test_id("nsh-inspector")
-                        .min_h_0()
-                        .flex_1()
-                        .bg(move || theme().card)
-                        .child(
-                            view()
-                                .gap_2()
-                                .p(move || px(frame.get().layout.page_padding))
-                                .child(other.bind(about_bar))
-                                .child(other.bind(diagnostic_bar))
-                                .child(other.bind(first_run_bar))
-                                .child(other.bind(run_task_bar))
-                                .child(other.bind(affinity_bar))
-                                .child(other.bind(bars::startup_boot_report))
-                                .child(other.bind(service_details_bar))
-                                .child(other.bind(settings_bar))
-                                .child(other.bind(alerts_bar))
-                                .child(other.bind(alert_rules_bar))
-                                .child(other.bind(saved_views_bar))
-                                .child(other.bind(containers_bar))
-                                .child(other.bind(health_bar))
-                                .child(other.bind(smart_details_bar))
-                                .child(other.bind(columns_bar)),
+                view()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .w_full()
+                    .max_w(px(900.0))
+                    .gap_2()
+                    .child(when(
+                        move || model.with(|vm| vm.properties.is_none()),
+                        move || {
+                            let close = close.clone();
+                            view().flex_row().justify_end().child(
+                                style_root_action_button(
+                                    nsh_base::button()
+                                        .test_id("nsh-panel-close")
+                                        .on_press(move || close.dispatch(Session::dismiss_panel)),
+                                )
+                                .child(
+                                    text(t("common.close")).text_color(move || theme().foreground),
+                                ),
+                            )
+                        },
+                    ))
+                    .child(
+                        when(
+                            move || model.with(|vm| vm.properties.is_some()),
+                            move || properties.bind(properties_bar).into_element(),
                         )
-                        .into_element()
-                }),
+                        .otherwise(move || {
+                            scroll()
+                                .test_id("nsh-inspector")
+                                .min_h_0()
+                                .flex_1()
+                                .rounded_lg()
+                                .border_1()
+                                .border_color(move || theme().border)
+                                .shadow_sm()
+                                .bg(move || theme().background)
+                                .child(
+                                    view()
+                                        .gap_3()
+                                        .p(move || px(frame.get().layout.page_padding))
+                                        .child(other.bind(about_bar))
+                                        .child(other.bind(diagnostic_bar))
+                                        .child(other.bind(first_run_bar))
+                                        .child(other.bind(run_task_bar))
+                                        .child(other.bind(affinity_bar))
+                                        .child(other.bind(resource_limits_bar))
+                                        .child(other.bind(bars::startup_boot_report))
+                                        .child(other.bind(service_details_bar))
+                                        .child(other.bind(settings_bar))
+                                        .child(other.bind(alerts_bar))
+                                        .child(other.bind(alert_rules_bar))
+                                        .child(other.bind(saved_views_bar))
+                                        .child(other.bind(containers_bar))
+                                        .child(other.bind(health_bar))
+                                        .child(other.bind(smart_details_bar))
+                                        .child(other.bind(columns_bar)),
+                                )
+                                .into_element()
+                        }),
+                    ),
             )
     }
 }

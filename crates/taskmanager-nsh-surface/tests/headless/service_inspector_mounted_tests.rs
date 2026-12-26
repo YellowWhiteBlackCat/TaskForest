@@ -9,6 +9,7 @@ use nsh_core::{ApproxTextEngine, Core, EventKind, EventPayload, MountItem, NodeI
 use taskforest_core::core::services::ServiceLogLevel;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{AppAction, AppPage};
+use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, FONT_WEIGHT_NORMAL};
 
 use super::{ServiceLogLayout, desktop_service_inspector, service_log_controls};
 use crate::bridge::{ServiceDetailsView, ServiceLogAction, ServiceLogLine, Session};
@@ -71,6 +72,7 @@ fn CellLogFixture() -> impl IntoElement {
 struct Seen {
     ids: HashMap<String, NodeId>,
     text: HashMap<NodeId, String>,
+    weights: HashMap<NodeId, u16>,
 }
 
 impl Seen {
@@ -87,6 +89,9 @@ impl Seen {
                         }
                     }
                     MountItem::Text { id, text, .. } => {
+                        if let Some(span) = text.spans.first() {
+                            self.weights.insert(id, span.style.font_weight);
+                        }
                         self.text.insert(id, text.text.clone());
                     }
                     _ => {}
@@ -97,6 +102,13 @@ impl Seen {
 
     fn includes(&self, text: &str) -> bool {
         self.text.values().any(|line| line.contains(text))
+    }
+
+    fn weight_of(&self, text: &str) -> Option<u16> {
+        self.text
+            .iter()
+            .find(|(_, line)| line.as_str() == text)
+            .and_then(|(id, _)| self.weights.get(id).copied())
     }
 }
 
@@ -132,6 +144,16 @@ fn actual_service_inspector_layouts_share_the_frozen_controls_and_labels() {
             assert!(seen.includes(t("svc.logs_read_only")));
             assert!(seen.includes(t("svc.logs_source_snapshot")));
             assert!(seen.includes("selected-unit sample"));
+            let header = FONT_WEIGHT_HEADER.0 as u16;
+            let body = FONT_WEIGHT_NORMAL.0 as u16;
+            assert_ne!(header, body);
+            assert_eq!(seen.weight_of(t("svc.lifecycle")), Some(header));
+            assert_eq!(seen.weight_of(t("svc.dependencies")), Some(header));
+            assert_eq!(seen.weight_of(t("svc.logs")), Some(header));
+            let fixture = report();
+            let (fact_label, fact_value) = &fixture.sections[0].facts[0];
+            assert_eq!(seen.weight_of(fact_label), Some(body));
+            assert_eq!(seen.weight_of(fact_value), Some(body));
         }
         let denied = seen.ids["nsh-service-log-f"];
         core.component_event(denied, EventKind::Press, &EventPayload::None);

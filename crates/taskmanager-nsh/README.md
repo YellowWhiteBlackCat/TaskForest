@@ -72,11 +72,11 @@ cargo nextest run --locked -p taskmanager-nsh-tui -j 4
 | Surface | NSH behavior tests | Shared contract counterparts |
 | --- | --- | --- |
 | Applications + properties | `processes_view` rows, properties facets | `bridge_census_tests.rs`, `bridge_tests.rs` |
-| Performance (per device) | `perf_views`, CPU/GPU/memory details | `bridge_sidebar_tests.rs`, `bridge_census_tests.rs` |
+| Performance (per device) | `perf_views`, CPU/GPU/memory details | `bridge_sidebar_tests.rs`, `bridge_perf_detail_tests.rs`, `bridge_census_tests.rs` |
 | Services + log feed | services rows, log stream gates | `bridge_census_tests.rs`, `bridge_pages_tests.rs` |
 | Startup + boot timeline | `startup_view`, `boot_evidence` deltas | `bridge_pages_tests.rs` (filter, waterfall, baseline deltas) |
 | Users | users six-column census | `bridge_pages_tests.rs` |
-| System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs` |
+| System (Dashboard/Hardware/Health) | `system_view` sections/tiles/inventory, dashboard panels | `bridge_pages_tests.rs`, `bridge_hardware_tests.rs`, `bridge_sidebar_tests.rs`, `bridge_perf_detail_tests.rs` |
 | Dashboard panels (alerts/events/saved views) | `dashboard/panels.rs` | `bridge_pages_tests.rs` (rules, events center, saved views) |
 
 Snapshot of record (Stage 89, headless only): `taskmanager-nsh` 169/169
@@ -111,7 +111,7 @@ src/root/run_bars.rs   Run Task and CPU-affinity bars
 src/root/settings_bar.rs Settings axes over the owner snapshot
 src/root/sidebar.rs    Performance device sidebar and width drag
 src/root/sort_header.rs column headers, sort clicks, drag handles
-src/root/table.rs      horizontally scrolling 16-column table band
+src/root/table.rs      elastic 16-column table band (identity column flexes to fit)
 ```
 
 Session, view-model and bridge projections live in the shared
@@ -127,24 +127,16 @@ Session, view-model and bridge projections live in the shared
   The settings bar says so via the owner unavailable-mode copy instead
   of claiming an effect. Density binds row leading, motion binds
   dialog animation, and interface size binds the root text size.
-- Feature coverage is declared in `src/feature_coverage.rs` (225 features:
-  120 `Ported`, 93 `Divergent`, 12 `Unsupported` as of Stage 89). A feature
-  is `Ported` only when this crate renders the shared projection facet that
-  backs it with matching semantics; a fact that reaches NSH only through a
-  summary text projection stays `Divergent`; the twelve `Unsupported`
-  features (`NpuInferenceTelemetry`, `HandleReversePathSearch`,
-  `UnresponsiveAppDetection`, `DbusServiceTopology`, `DbusIntrospection`,
-  `PipeDeadlockDiagnosis`, `PmuCounterAbstraction`,
-  `SyscallDistributionProfiling`, `SlowSyscallTrap`, `CpuFlameGraph`,
-  `TimeTravelScrubber`, `HistoryChartImageExport`) have no NSH surface yet.
-  Those twelve declarations are the whole NSH `Missing` census: twelve
-  features times the three platform axes are the 36 cells the platform
-  gate's NSH ceiling records. A `Divergent` -> `Ported` promotion moves a
-  cell from `Partial` to `Ready`; it never changes that ceiling.
-  Three systematic sweeps (owner-data token greps, spec-field presence,
-  provider-semantics checks) found no remaining `Divergent`/`Unsupported`
-  feature with a bindable owner data lane — each promotion above was
-  locked by a dedicated-surface test before its declaration moved.
+- `src/feature_coverage.rs` declares 176 `Reference` and 49 `Unsupported`
+  features under ADR-066. The latter include 38 summary-only declarations
+  and 11 missing surfaces. The platform gate counts 147 missing cells across
+  three platforms. These counts describe declarations only.
+- **Export SVG** on the Performance headline or detached window freezes the
+  current history traces, including gaps. **Save SVG as…** writes the preview
+  to a chosen `.svg` path. **Copy SVG source** sends it to the clipboard.
+  Demo mode permits preview only. The terminal has no SVG export control.
+  `chart_export_tests.rs` and `charts_mounted_tests.rs` cover the document
+  and the desktop preview flow.
   Sidebar device icons bind the owner SVG assets; their tint follows the
   backend's `currentColor` handling, which headless rendering cannot
   visually verify.

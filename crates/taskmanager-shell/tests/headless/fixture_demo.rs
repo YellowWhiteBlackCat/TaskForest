@@ -185,3 +185,150 @@ fn both_demo_tracks_read_the_same_history_sequence() {
         "the waveform tail returns to the current CPU fact"
     );
 }
+
+/// The demo device list is a long-tail topology: two disks, two adapters,
+/// one battery and one fan channel, all under the owner's `family:identity`
+/// key prefix so the single `DeviceFamily` icon mapping covers them.
+#[test]
+fn demo_devices_cover_the_long_tail_family_keys() {
+    let app = demo_app();
+    let projection = app.projection();
+    let snapshot = projection.snapshot.as_ref().expect("demo snapshot");
+    let disk_ids: Vec<&str> = snapshot
+        .disks
+        .iter()
+        .map(|disk| disk.device_id.as_str())
+        .collect();
+    assert_eq!(
+        disk_ids,
+        ["disk:demo:nvme0", "disk:demo:sata"],
+        "two distinct demo disks with the owner's family prefix"
+    );
+    let net_ids: Vec<&str> = snapshot
+        .networks
+        .iter()
+        .map(|net| &*net.device_id)
+        .collect();
+    assert_eq!(
+        net_ids,
+        ["network:demo:wlan0", "network:demo:eth0"],
+        "wireless and wired adapters with the owner's family prefix"
+    );
+    let batteries = &projection
+        .power_supplies
+        .as_ref()
+        .expect("demo battery")
+        .batteries;
+    assert_eq!(batteries.len(), 1);
+    assert_eq!(batteries[0].id, "BAT0");
+    assert_eq!(batteries[0].current_capacity_pct(), Some(78));
+    let readings = &projection.sensors.as_ref().expect("demo sensors").readings;
+    let fan = readings
+        .iter()
+        .find(|reading| reading.id() == "cpu_fan")
+        .expect("demo fan channel");
+    assert_eq!(readings.len(), 2, "fan plus its companion temperature");
+    assert_eq!(
+        fan.device_id().as_str(),
+        readings
+            .iter()
+            .find(|reading| reading.id() == "package_temp")
+            .expect("companion temperature")
+            .device_id()
+            .as_str(),
+        "the fan's temperature lane shares its device identity"
+    );
+    // These are synthetic demo facts, never a live provider read.
+    assert!(
+        i18n::t("status.demo_snapshot").contains('·'),
+        "demo snapshot copy keeps its separator"
+    );
+}
+
+/// Every long-tail device and dynamic channel owns a deterministic history
+/// waveform, so the sidebar thumbnails and detail pages have real curves.
+#[test]
+fn demo_history_covers_every_long_tail_device_and_dynamic_channel() {
+    let app = demo_app();
+    let history = &app.history.store().system_history;
+    for id in [
+        "disk:demo:nvme0",
+        "disk:demo:sata",
+        "network:demo:wlan0",
+        "network:demo:eth0",
+    ] {
+        let device = DeviceId::new(id.to_owned());
+        assert!(
+            history
+                .storage_rate(&device)
+                .or_else(|| history.network_rate(&device))
+                .is_some_and(|series| series.samples().len() >= 2),
+            "{id} owns a deterministic history window"
+        );
+    }
+    // The power-supply and sensor channels live in the dynamic history
+    // domains: they are runtime-device channels, not part of the correlated
+    // per-domain series.
+    let dynamic = history.dynamic_history();
+    let battery = DeviceId::new("BAT0".to_owned());
+    assert!(
+        dynamic
+            .battery_capacity_pct(&battery)
+            .is_some_and(|series| series.samples().len() >= 2)
+    );
+    assert!(
+        dynamic
+            .battery_power_w(&battery)
+            .is_some_and(|series| series.samples().len() >= 2)
+    );
+    for channel in ["cpu_fan", "package_temp"] {
+        let id = DeviceId::new(channel.to_owned());
+        assert!(
+            dynamic
+                .fan_rpm(&id)
+                .or_else(|| dynamic.fan_temperature_c(&id))
+                .is_some_and(|series| series.samples().len() >= 2),
+            "{channel} owns a deterministic history window"
+        );
+    }
+}
+
+/// Per-core history is a set of independent deterministic waveforms, not
+/// copies of the global curve shifted by a constant index.
+#[test]
+fn demo_per_core_history_carries_real_variance() {
+    let app = demo_app();
+    let cores = app.history.store().system_history.cpu_core_usage();
+    assert_eq!(cores.len(), 22, "the demo topology has 22 logical cores");
+    for (index, core) in cores.iter().enumerate() {
+        let values: Vec<f32> = core
+            .samples()
+            .into_iter()
+            .filter_map(|sample| sample.value.filter(|value| value.is_finite()))
+            .collect();
+        assert_eq!(values.len(), 25, "core {index} spans the whole demo window");
+        let distinct = values
+            .iter()
+            .map(|value| value.round() as i32)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert!(
+            distinct.len() >= 4,
+            "core {index} has a real waveform, not a constant: {values:?}"
+        );
+    }
+    let first: Vec<i32> = cores[0]
+        .samples()
+        .into_iter()
+        .filter_map(|sample| sample.value.map(|value| value.round() as i32))
+        .collect();
+    let second: Vec<i32> = cores[1]
+        .samples()
+        .into_iter()
+        .filter_map(|sample| sample.value.map(|value| value.round() as i32))
+        .collect();
+    let deltas: Vec<i32> = first.iter().zip(&second).map(|(a, b)| a - b).collect();
+    assert!(
+        deltas.iter().max().copied().unwrap_or(0) - deltas.iter().min().copied().unwrap_or(0) >= 5,
+        "neighbouring cores do not move in lockstep: {deltas:?}"
+    );
+}

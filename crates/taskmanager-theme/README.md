@@ -19,6 +19,10 @@ severity itself.
 material it still wears — fill, edge, shadow, sheen and whether the backdrop
 is still sampled — so a renderer that cannot run the optical pipeline never
 has to decide for itself what a fallback Card looks like.
+`Theme::card_fill_gradient` and `Theme::card_shadow_geometry` are the raised
+card's lift in the owner's own units: the card tier's sheen stops and its two
+shadow layers (offset and blur per layer, resolved from REM at the active root
+size), so a frontend paints the card's elevation without re-deriving it.
 
 ## Boundary
 

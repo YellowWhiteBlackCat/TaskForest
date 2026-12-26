@@ -16,7 +16,7 @@ Requires:   polkit
 %description
 TaskForest daemon runs as a continuous system service (systemd) providing
 7x24 background telemetry persistence and IPC metric streaming for TaskForest
-frontends (GPUI, Iced, TUI, Bevy).
+NSH product surfaces (TaskForest-N and TaskForest-T).
 
 %prep
 

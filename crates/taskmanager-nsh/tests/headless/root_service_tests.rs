@@ -20,7 +20,7 @@ fn services_table_and_explicit_review_stay_bound_to_the_filtered_service() {
         app.mount
             .texts
             .values()
-            .any(|value| value == "Network manager")
+            .any(|value| value == &format!("[{}] Network manager", t("svc.scope_system")))
     );
     app.click("nsh-service-sort-name");
     assert!(
@@ -38,7 +38,7 @@ fn services_table_and_explicit_review_stay_bound_to_the_filtered_service() {
         app.mount
             .texts
             .values()
-            .any(|value| value == "Recovery required")
+            .any(|value| value == &format!("[{}] Recovery required", t("svc.scope_user")))
     );
     app.click("svc.restart");
     app.visible("nsh-confirmation", 1020.0, 700.0);
@@ -55,6 +55,12 @@ fn services_table_and_explicit_review_stay_bound_to_the_filtered_service() {
 
     app.click("dialog.service_details");
     assert!(app.has("nsh-service-details"));
+    assert!(
+        app.mount
+            .texts
+            .values()
+            .any(|value| value == t("svc.scope_user"))
+    );
     assert!(
         app.mount
             .texts

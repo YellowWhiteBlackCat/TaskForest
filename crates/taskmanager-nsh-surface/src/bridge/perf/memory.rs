@@ -1,6 +1,8 @@
 //! Memory detail-page projection: ordered stat rows and total readout mirroring GPUI `memory_page_stats`.
 
+use super::fact_icon::{fact_row, pair_row};
 use super::*;
+use taskforest_core::core::metrics::SharedMemoryCrossAudit;
 use taskmanager_shell::memory::{MemSegmentKind, memory_segments, swap_breakdown};
 
 /// Colorless memory-composition facts shared by the desktop card and the
@@ -64,15 +66,48 @@ pub(crate) fn memory_composition(memory: &MemoryMetrics) -> Option<MemoryComposi
     })
 }
 
+/// The snapshot-owned inventories the memory detail page renders beside
+/// the scalar rows. Bundled so the projection takes one context instead
+/// of a parameter list that grows with every inventory the page learns.
+pub(crate) struct MemoryDetailInventories<'a> {
+    pub(crate) sysv_shm: &'a [SysvShmSegment],
+    pub(crate) posix_shm: &'a [PosixShmSegment],
+    pub(crate) fd_pool: Option<FdPoolReadout>,
+    pub(crate) msg_queues: &'a MessageQueueInventory,
+    pub(crate) semaphores: &'a SemaphoreInventory,
+    pub(crate) file_locks: &'a [FileLockReadout],
+    pub(crate) shared_memory_cross_audit: &'a SharedMemoryCrossAudit,
+}
+
+fn in_use_text(memory: &MemoryMetrics, units: UnitPreferences) -> Option<String> {
+    match (
+        memory.current_used_bytes(),
+        memory.used_percentage_observed(),
+    ) {
+        (Some(used), Some(percentage)) => Some(format!(
+            "{} ({})",
+            units.format_quantity(used, QuantityFamily::Memory, false),
+            percent_text(percentage)
+        )),
+        (Some(used), None) => Some(units.format_quantity(used, QuantityFamily::Memory, false)),
+        _ => None,
+    }
+}
+
 pub(crate) fn memory_detail(
     memory: &MemoryMetrics,
     units: UnitPreferences,
-    sysv_shm: &[SysvShmSegment],
-    fd_pool: Option<FdPoolReadout>,
-    msg_queues: &MessageQueueInventory,
-    semaphores: &SemaphoreInventory,
-    file_locks: &[FileLockReadout],
+    inventories: MemoryDetailInventories<'_>,
 ) -> PerfDetailView {
+    let MemoryDetailInventories {
+        sysv_shm,
+        posix_shm,
+        fd_pool,
+        msg_queues,
+        semaphores,
+        file_locks,
+        shared_memory_cross_audit,
+    } = inventories;
     let qty = |value: Option<u64>| {
         value.map(|value| units.format_quantity(value, QuantityFamily::Memory, false))
     };
@@ -83,43 +118,39 @@ pub(crate) fn memory_detail(
         _ => None,
     };
     let mut rows = vec![
-        StatRow::text(
-            t("mem.in_use"),
-            match (
-                memory.current_used_bytes(),
-                memory.used_percentage_observed(),
-            ) {
-                (Some(used), Some(percentage)) => Some(format!(
-                    "{} ({})",
-                    units.format_quantity(used, QuantityFamily::Memory, false),
-                    percent_text(percentage)
-                )),
-                (Some(used), None) => {
-                    Some(units.format_quantity(used, QuantityFamily::Memory, false))
-                }
-                _ => None,
-            },
+        fact_row("mem.in_use", t("mem.in_use"), in_use_text(memory, units)),
+        fact_row(
+            "mem.available",
+            t("mem.available"),
+            qty(memory.projected_available_bytes()),
         ),
-        StatRow::text(t("mem.available"), qty(memory.projected_available_bytes())),
-        StatRow::text(
+        fact_row(
+            "mem.hardware_reserved",
             t("mem.hardware_reserved"),
             qty(memory.current_hardware_reserved_bytes()),
         ),
-        StatRow::text(t("mem.cached"), qty(memory.current_cached_bytes())),
-        StatRow::pair(
+        fact_row(
+            "mem.cached",
+            t("mem.cached"),
+            qty(memory.current_cached_bytes()),
+        ),
+        pair_row(
+            "mem.swap",
             t("mem.swap"),
             pair(
                 memory.current_swap_used_bytes(),
                 memory.current_swap_total_bytes(),
             ),
         ),
-        StatRow::text(
+        fact_row(
+            "common.speed",
             t("common.speed"),
             memory
                 .current_speed_mhz()
                 .map(|speed| format!("{speed} MT/s")),
         ),
-        StatRow::pair(
+        pair_row(
+            "mem.slots",
             t("mem.slots"),
             match (memory.current_slots_used(), memory.current_slots_total()) {
                 (Some(used), Some(total)) => Some(format!("{used} / {total}")),
@@ -128,21 +159,71 @@ pub(crate) fn memory_detail(
         ),
     ];
     if let Some(value) = memory.current_buffers_bytes() {
-        rows.insert(4, StatRow::text(t("mem.buffers"), qty(Some(value))));
+        rows.insert(
+            4,
+            fact_row("mem.buffers", t("mem.buffers"), qty(Some(value))),
+        );
+    }
+    if !posix_shm.is_empty() {
+        rows.push(fact_row(
+            "mem.posix_shm_segments",
+            t("mem.posix_shm_segments"),
+            Some(posix_shm.len().to_string()),
+        ));
+        for object in posix_shm.iter().take(16) {
+            rows.push(StatRow::text(
+                format!("posix shm {}", object.name),
+                Some(format!(
+                    "{} · {:03o}",
+                    units.format_quantity(object.size_bytes, QuantityFamily::Memory, false),
+                    object.perms,
+                )),
+            ));
+        }
+    }
+    if let Some(audit) = shared_memory_security_summary(sysv_shm, posix_shm) {
+        rows.push(fact_row("mem.shm_audit", t("mem.shm_audit"), Some(audit)));
+        for (label, detail) in shared_memory_exposure_rows(sysv_shm, posix_shm) {
+            rows.push(StatRow::text(label, Some(detail)));
+        }
+    }
+    if let Some(summary) = shared_memory_cross_audit_summary(shared_memory_cross_audit) {
+        rows.push(fact_row(
+            "mem.shm_cross_audit",
+            t("mem.shm_cross_audit"),
+            Some(summary),
+        ));
+        for (label, detail) in shared_memory_cross_audit_rows(shared_memory_cross_audit, sysv_shm) {
+            rows.push(StatRow::text(label, Some(detail)));
+        }
+    }
+    if let Some(summary) = orphan_ipc_reclamation_summary(sysv_shm, semaphores) {
+        rows.push(fact_row(
+            "mem.orphan_ipc",
+            t("mem.orphan_ipc"),
+            Some(summary),
+        ));
+        for (label, detail) in orphan_ipc_reclamation_rows(sysv_shm, semaphores) {
+            rows.push(StatRow::text(label, Some(detail)));
+        }
     }
     if let Some(arc) = memory.current_zfs_arc_bytes() {
         let insertion = rows
             .iter()
             .position(|row| row.label() == t("mem.swap"))
             .unwrap_or(rows.len());
-        rows.insert(insertion, StatRow::text(t("mem.zfs_arc"), qty(Some(arc))));
+        rows.insert(
+            insertion,
+            fact_row("mem.zfs_arc", t("mem.zfs_arc"), qty(Some(arc))),
+        );
     }
     if let (Some(committed), Some(limit)) = (
         memory.current_committed_bytes(),
         memory.current_commit_limit_bytes(),
     ) && limit > 0
     {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.committed",
             t("mem.committed"),
             pair(Some(committed), Some(limit)),
         ));
@@ -152,22 +233,29 @@ pub(crate) fn memory_detail(
         memory.current_compressed_swap_capacity_bytes(),
     ) && capacity > 0
     {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.zram_swap",
             t("mem.zram_swap"),
             pair(Some(used), Some(capacity)),
         ));
     }
     if let Some(ratio) = memory.current_compressed_swap_ratio() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.compression_ratio",
             t("mem.compression_ratio"),
             Some(format!("{ratio:.1}:1")),
         ));
     }
     if let Some(ram) = memory.current_compressed_swap_memory_used_bytes() {
-        rows.push(StatRow::text(t("mem.zram_ram_used"), qty(Some(ram))));
+        rows.push(fact_row(
+            "mem.zram_ram_used",
+            t("mem.zram_ram_used"),
+            qty(Some(ram)),
+        ));
     }
     if let Some(enabled) = memory.current_compressed_swap_cache_enabled() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.zswap",
             t("mem.zswap"),
             Some(
                 t(if enabled {
@@ -183,31 +271,52 @@ pub(crate) fn memory_detail(
         .current_used_rate_mib_per_sec()
         .filter(|rate| memory_usage_rate_is_visible(*rate))
     {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.usage_rate",
             t("mem.usage_rate"),
             Some(signed_memory_rate_text(units, rate)),
         ));
     }
     if let Some(rate) = memory.current_swap_in_bytes_per_sec() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.swap_in_rate",
             t("mem.swap_in_rate"),
             Some(units.format_quantity(rate, QuantityFamily::Memory, true)),
         ));
     }
     if let Some(rate) = memory.current_swap_out_bytes_per_sec() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.swap_out_rate",
             t("mem.swap_out_rate"),
             Some(units.format_quantity(rate, QuantityFamily::Memory, true)),
         ));
     }
     if let Some(verdict) = oom_imminent_warning(memory) {
-        rows.push(StatRow::text(t("mem.oom_risk"), Some(verdict)));
+        rows.push(fact_row("mem.oom_risk", t("mem.oom_risk"), Some(verdict)));
     }
     if let Some(dirty) = memory.current_dirty_bytes() {
-        rows.push(StatRow::text(t("mem.dirty"), qty(Some(dirty))));
+        rows.push(fact_row("mem.dirty", t("mem.dirty"), qty(Some(dirty))));
     }
     if let Some(writeback) = memory.current_writeback_bytes() {
-        rows.push(StatRow::text(t("mem.writeback"), qty(Some(writeback))));
+        rows.push(fact_row(
+            "mem.writeback",
+            t("mem.writeback"),
+            qty(Some(writeback)),
+        ));
+    }
+    if let Some(paged_pool) = memory.current_paged_pool_bytes() {
+        rows.push(fact_row(
+            "mem.paged_pool",
+            t("mem.paged_pool"),
+            qty(Some(paged_pool)),
+        ));
+    }
+    if let Some(nonpaged_pool) = memory.current_nonpaged_pool_bytes() {
+        rows.push(fact_row(
+            "mem.nonpaged_pool",
+            t("mem.nonpaged_pool"),
+            qty(Some(nonpaged_pool)),
+        ));
     }
     if let Some(fd_pool) = fd_pool {
         let value = if fd_pool.max > 0 {
@@ -221,7 +330,7 @@ pub(crate) fn memory_detail(
         } else {
             format!("{} / {}", fd_pool.allocated, fd_pool.max)
         };
-        rows.push(StatRow::text(t("mem.fd_pool"), Some(value)));
+        rows.push(fact_row("mem.fd_pool", t("mem.fd_pool"), Some(value)));
     }
     let msg_total = msg_queues.sysv.len() + msg_queues.posix_names.len();
     if msg_total > 0
@@ -229,7 +338,8 @@ pub(crate) fn memory_detail(
         || msg_queues.max_bytes.is_some()
         || msg_queues.max_msg_bytes.is_some()
     {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.msg_queues",
             t("mem.msg_queues"),
             Some(msg_total.to_string()),
         ));
@@ -250,16 +360,22 @@ pub(crate) fn memory_detail(
             ));
         }
         if let Some(max_queues) = msg_queues.max_queues {
-            rows.push(StatRow::text(
+            rows.push(fact_row(
+                "mem.msg_max_queues",
                 t("mem.msg_max_queues"),
                 Some(max_queues.to_string()),
             ));
         }
         if let Some(max_bytes) = msg_queues.max_bytes {
-            rows.push(StatRow::text(t("mem.msg_max_bytes"), qty(Some(max_bytes))));
+            rows.push(fact_row(
+                "mem.msg_max_bytes",
+                t("mem.msg_max_bytes"),
+                qty(Some(max_bytes)),
+            ));
         }
         if let Some(max_msg_bytes) = msg_queues.max_msg_bytes {
-            rows.push(StatRow::text(
+            rows.push(fact_row(
+                "mem.msg_max_msg_bytes",
                 t("mem.msg_max_msg_bytes"),
                 qty(Some(max_msg_bytes)),
             ));
@@ -267,7 +383,8 @@ pub(crate) fn memory_detail(
     }
     let sem_total = semaphores.sysv.len() + semaphores.posix_names.len();
     if sem_total > 0 {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.semaphores",
             t("mem.semaphores"),
             Some(sem_total.to_string()),
         ));
@@ -285,7 +402,8 @@ pub(crate) fn memory_detail(
         }
     }
     if !file_locks.is_empty() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.file_locks",
             t("mem.file_locks"),
             Some(file_locks.len().to_string()),
         ));
@@ -303,22 +421,29 @@ pub(crate) fn memory_detail(
         }
     }
     if let Some(verdict) = ipc_buffer_saturation(msg_queues, fd_pool) {
-        rows.push(StatRow::text(t("mem.ipc_saturation"), Some(verdict)));
+        rows.push(fact_row(
+            "mem.ipc_saturation",
+            t("mem.ipc_saturation"),
+            Some(verdict),
+        ));
     }
     if let Some(rate) = memory.current_compaction_stall_per_sec() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.compaction_stall",
             t("mem.compaction_stall"),
             Some(rate.to_string()),
         ));
     }
     if let Some(rate) = memory.current_thp_fault_alloc_per_sec() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.thp_fault_alloc",
             t("mem.thp_fault_alloc"),
             Some(rate.to_string()),
         ));
     }
     if !sysv_shm.is_empty() {
-        rows.push(StatRow::text(
+        rows.push(fact_row(
+            "mem.shm_segments",
             t("mem.shm_segments"),
             Some(sysv_shm.len().to_string()),
         ));

@@ -7,8 +7,8 @@ mod relation;
 
 pub use control::ServiceAction;
 pub use inventory::{
-    ServiceDiagnostics, ServiceFailureCause, ServiceItem, ServiceOomCause, ServiceStatus,
-    service_exit_status_label,
+    ServiceDiagnostics, ServiceFailureCause, ServiceItem, ServiceOomCause, ServiceScope,
+    ServiceStatus, service_exit_status_label,
 };
 pub use log::{
     ServiceLogAvailability, ServiceLogEntries, ServiceLogEntry, ServiceLogErrorKind,

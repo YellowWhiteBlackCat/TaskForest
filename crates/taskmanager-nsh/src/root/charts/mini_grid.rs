@@ -7,6 +7,10 @@ use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
     DirectoryUsageAction, DirectoryUsageRow, directory_usage_rows,
 };
+use taskmanager_nsh_surface::ui::primitives::{
+    inline_empty, section_heading, style_action_button, surface_card,
+};
+use taskmanager_ui_contract::IconId;
 
 use super::publish;
 use super::selected_family;
@@ -21,14 +25,21 @@ pub(super) fn partition_panel(bar_model: Signal<ViewModel>) -> impl IntoElement 
                 && !panel_model.get().disk_partition_lines.is_empty()
         },
         move || {
-            view()
-                .flex_col()
+            surface_card()
+                .w_full()
+                .p_3()
                 .gap_2()
-                .child(text(t("disk.partitions")).text_color(move || theme().foreground))
-                .child(
-                    text(move || panel_model.get().disk_partition_lines.join("\n"))
-                        .text_color(move || theme().foreground),
-                )
+                .child(section_heading(|| t("disk.partitions").to_owned(), None))
+                .child(view().flex_col().gap_1().w_full().child(each(
+                    move || panel_model.get().disk_partition_lines.clone(),
+                    |line: &String| line.clone(),
+                    move |line: ReadSignal<String>, _: ReadSignal<usize>| {
+                        // A partition line is one fact: the icon marks
+                        // it as a storage row and the text says what
+                        // it is, instead of a wall of joined lines.
+                        inline_empty(IconId::Disk, move || line.get())
+                    },
+                )))
         },
     )
 }
@@ -41,19 +52,18 @@ fn scan_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> AnyElement {
-    nsh_base::button()
-        .on_press({
-            let press_session = bar_session.clone();
-            move || {
-                {
-                    let mut guard = borrow_session(&press_session);
-                    guard.start_directory_scan(root.clone());
-                }
-                publish(&press_session, bar_model, bar_rows, bar_search);
+    style_action_button(nsh_base::button().on_press({
+        let press_session = bar_session.clone();
+        move || {
+            {
+                let mut guard = borrow_session(&press_session);
+                guard.start_directory_scan(root.clone());
             }
-        })
-        .child(text(label).text_color(move || theme().foreground))
-        .into_element()
+            publish(&press_session, bar_model, bar_rows, bar_search);
+        }
+    }))
+    .child(text(label).text_color(move || theme().foreground))
+    .into_element()
 }
 
 fn cancel_button(
@@ -62,19 +72,18 @@ fn cancel_button(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> AnyElement {
-    nsh_base::button()
-        .on_press({
-            let press_session = bar_session.clone();
-            move || {
-                {
-                    let mut guard = borrow_session(&press_session);
-                    guard.cancel_directory_scan();
-                }
-                publish(&press_session, bar_model, bar_rows, bar_search);
+    style_action_button(nsh_base::button().on_press({
+        let press_session = bar_session.clone();
+        move || {
+            {
+                let mut guard = borrow_session(&press_session);
+                guard.cancel_directory_scan();
             }
-        })
-        .child(text(t("disk.usage_cancel")).text_color(move || theme().foreground))
-        .into_element()
+            publish(&press_session, bar_model, bar_rows, bar_search);
+        }
+    }))
+    .child(text(t("disk.usage_cancel")).text_color(move || theme().foreground))
+    .into_element()
 }
 
 pub(super) fn directory_usage_panel(
@@ -97,14 +106,21 @@ pub(super) fn directory_usage_panel(
             let lines_model = bar_model;
             move || {
                 let rows_model_inner = rows_model;
-                view()
-                    .flex_col()
+                surface_card()
+                    .w_full()
+                    .p_3()
                     .gap_2()
-                    .child(text(t("disk.usage_analysis")).text_color(move || theme().foreground))
-                    .child(
-                        text(move || lines_model.get().disk_usage_lines.join("\n"))
-                            .text_color(move || theme().foreground),
-                    )
+                    .child(section_heading(
+                        || t("disk.usage_analysis").to_owned(),
+                        None,
+                    ))
+                    .child(view().flex_col().gap_1().w_full().child(each(
+                        move || lines_model.get().disk_usage_lines.clone(),
+                        |line: &String| line.clone(),
+                        move |line: ReadSignal<String>, _: ReadSignal<usize>| {
+                            inline_empty(IconId::Disk, move || line.get())
+                        },
+                    )))
                     .child(each(
                         move || directory_usage_rows(&rows_model_inner.get()),
                         |row: &DirectoryUsageRow| row.key(),

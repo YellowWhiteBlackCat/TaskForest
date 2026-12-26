@@ -56,7 +56,7 @@ crates/*/docs/*.md       crate 专题章程：单个 crate 的深层细节，由
 | 架构、分层和数据方向 | [ARCH.md](ARCH.md)、[HOST_ARCHITECTURE.md](HOST_ARCHITECTURE.md) |
 | 状态、生命周期和刷新时序 | [STATE_OWNERSHIP.md](STATE_OWNERSHIP.md) |
 | Rust、模块和测试标准 | [STANDARDS.md](STANDARDS.md)、[TEST_LAYOUT.md](TEST_LAYOUT.md) |
-| CI、测试和发布门禁 | [QUALITY_GATES.md](QUALITY_GATES.md) |
+| CI、测试和发布门禁 | [QUALITY_GATES.md](QUALITY_GATES.md)、[quality/COVERAGE.md](quality/COVERAGE.md)（覆盖率下限口径）、[quality/MUTATION_TESTING.md](quality/MUTATION_TESTING.md)（变异测试口径） |
 | 发布物和打包格式 | [RELEASE.md](RELEASE.md) |
 | 贡献、安全上报和发布变更记录 | [../CONTRIBUTING.md](../CONTRIBUTING.md)、[../SECURITY.md](../SECURITY.md)、[../CHANGELOG.md](../CHANGELOG.md) |
 | 权限、helper 和 unsafe 边界 | [PERMISSION_MODEL.md](PERMISSION_MODEL.md) |

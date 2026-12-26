@@ -365,3 +365,113 @@ fn cpu_temperature_source_qualifier_note_key_reports_expected_keys() {
     assert_eq!(CpuTemperatureSource::K10temp.qualifier_note_key(), None);
     assert_eq!(CpuTemperatureSource::Zenpower.qualifier_note_key(), None);
 }
+
+#[test]
+fn softirq_saturation_diagnoses_concentration_dominant_vector_and_malformed_shapes() {
+    use crate::core::metrics::{
+        CpuSoftirqSnapshot, SOFTIRQ_CONCENTRATION_THRESHOLD_PCT, SoftirqVector,
+        diagnose_softirq_saturation,
+    };
+
+    let snapshot = CpuSoftirqSnapshot {
+        per_kind: vec![
+            SoftirqVector {
+                kind: "NET_RX".into(),
+                per_logical_cpu: vec![600, 100],
+            },
+            SoftirqVector {
+                kind: "TIMER".into(),
+                per_logical_cpu: vec![100, 200],
+            },
+        ],
+    };
+    let saturation = diagnose_softirq_saturation(&snapshot).expect("softirq counters diagnose");
+    assert_eq!(saturation.total, 1_000);
+    assert_eq!(saturation.per_logical_cpu, vec![700, 300]);
+    assert_eq!(saturation.busiest_cpu, Some((0, 700)));
+    assert_eq!(saturation.busiest_share_pct, Some(70.0));
+    assert_eq!(saturation.dominant_kind.as_deref(), Some("NET_RX"));
+    assert_eq!(saturation.dominant_share_pct, Some(70.0));
+    assert!(saturation.concentrated);
+    assert_eq!(SOFTIRQ_CONCENTRATION_THRESHOLD_PCT, 50.0);
+
+    let balanced = CpuSoftirqSnapshot {
+        per_kind: vec![SoftirqVector {
+            kind: "NET_RX".into(),
+            per_logical_cpu: vec![500, 500],
+        }],
+    };
+    let saturation = diagnose_softirq_saturation(&balanced).expect("balanced counters diagnose");
+    assert!(
+        !saturation.concentrated,
+        "an evenly distributed softirq load is not a bottleneck"
+    );
+    assert_eq!(saturation.busiest_cpu, Some((0, 500)));
+    assert_eq!(saturation.busiest_share_pct, Some(50.0));
+    assert_eq!(saturation.dominant_share_pct, Some(100.0));
+
+    assert_eq!(
+        diagnose_softirq_saturation(&CpuSoftirqSnapshot::default()),
+        None,
+        "an empty snapshot is an honest absence"
+    );
+    assert_eq!(
+        diagnose_softirq_saturation(&CpuSoftirqSnapshot {
+            per_kind: vec![SoftirqVector {
+                kind: "NET_RX".into(),
+                per_logical_cpu: vec![0, 0],
+            }],
+        }),
+        None,
+        "zero observed events never fabricate a bottleneck"
+    );
+    assert_eq!(
+        diagnose_softirq_saturation(&CpuSoftirqSnapshot {
+            per_kind: vec![
+                SoftirqVector {
+                    kind: "NET_RX".into(),
+                    per_logical_cpu: vec![1, 2],
+                },
+                SoftirqVector {
+                    kind: "TIMER".into(),
+                    per_logical_cpu: vec![1],
+                },
+            ],
+        }),
+        None,
+        "mismatched per-CPU vector widths are rejected"
+    );
+}
+
+/// The cumulative softirq snapshot is an OPTIONAL fact: a host whose kernel
+/// exposes no parseable `/proc/softirqs` rows has NO snapshot, and that must
+/// stay missing rather than becoming an empty-but-present measurement.
+#[test]
+fn softirq_snapshot_is_optional_and_never_invents_an_empty_measurement() {
+    let mut metrics = CpuMetrics::default();
+    assert_eq!(metrics.softirqs(), None);
+
+    metrics.softirqs = Some(CpuSoftirqSnapshot {
+        per_kind: vec![SoftirqVector {
+            kind: "TIMER".into(),
+            per_logical_cpu: vec![1, 2, 3],
+        }],
+    });
+    let snapshot = metrics
+        .softirqs()
+        .expect("the observed snapshot is present");
+    assert_eq!(snapshot.per_kind.len(), 1);
+    assert_eq!(snapshot.per_kind[0].kind, "TIMER");
+    assert_eq!(snapshot.per_kind[0].per_logical_cpu, vec![1, 2, 3]);
+
+    // The accessor hands out the SAME snapshot, not a copy: a caller must not
+    // be able to observe a different fact than the one collected.
+    assert!(std::ptr::eq(
+        metrics
+            .softirqs()
+            .expect("the observed snapshot is present"),
+        metrics
+            .softirqs()
+            .expect("the observed snapshot is present"),
+    ));
+}

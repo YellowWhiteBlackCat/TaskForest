@@ -96,7 +96,10 @@ fn shortcut(command: CommandId) -> &'static str {
         })
 }
 
-const fn chord_label(key: KeyCode, modifiers: Modifiers) -> &'static str {
+/// The single shared spelling of a typed chord, used by page help and by
+/// extension-entry tooltips so no renderer invents a second shortcut format.
+#[must_use]
+pub const fn chord_label(key: KeyCode, modifiers: Modifiers) -> &'static str {
     match (key, modifiers.control, modifiers.alt, modifiers.shift) {
         (KeyCode::F, true, false, false) => "Ctrl+F",
         (KeyCode::Space, true, false, false) => "Ctrl+Space",
@@ -108,6 +111,8 @@ const fn chord_label(key: KeyCode, modifiers: Modifiers) -> &'static str {
         (KeyCode::Digit6, false, true, false) => "Alt+6",
         (KeyCode::Digit7, false, true, false) => "Alt+7",
         (KeyCode::Digit8, false, true, false) => "Alt+8",
+        (KeyCode::Digit9, false, true, false) => "Alt+9",
+        (KeyCode::Digit0, false, true, false) => "Alt+0",
         (KeyCode::Tab, false, false, true) => "Shift+Tab",
         (KeyCode::Tab, false, false, false) => "Tab",
         (KeyCode::PageUp, false, false, false) => "PageUp",

@@ -21,6 +21,12 @@ pub struct HostRuntimeFacts {
     pub pressure: ScalarObservation<crate::core::metrics::SystemPressureSnapshot>,
     #[serde(default)]
     pub load_average: ScalarObservation<SystemLoadAverage>,
+    #[serde(default)]
+    pub sleep_inhibitors: ScalarObservation<crate::core::power::SleepInhibitAudit>,
+    #[serde(default)]
+    pub usb_runtime_pm: ScalarObservation<crate::core::power::UsbRuntimePmAudit>,
+    #[serde(default)]
+    pub display_backlights: ScalarObservation<crate::core::power::DisplayBacklightAudit>,
 }
 
 /// One independently scheduled host-runtime observation.

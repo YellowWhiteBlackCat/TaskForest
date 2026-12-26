@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::fixture::{ProjectionSeedDomain, ProjectionSeedFact};
+use taskforest_core::core::storage_depletion::StorageDepletionObservation;
 
 use super::{ShellApp, device_rows::DeviceRowFamily};
 
@@ -12,6 +13,7 @@ impl ShellApp {
         match fact {
             ProjectionSeedFact::Snapshot(value) => {
                 self.data.snapshot = *value;
+                self.data.refresh_storage_depletion();
                 for family in [
                     DeviceRowFamily::Storage,
                     DeviceRowFamily::Network,
@@ -81,7 +83,14 @@ impl ShellApp {
             ProjectionSeedFact::ProcessAffinity(value) => {
                 self.request_sessions.seed_affinity(value);
             }
-            ProjectionSeedFact::ProcessInsights(value) => self.data.process_insights = *value,
+            ProjectionSeedFact::ProcessInsights(value) => {
+                if let Some(projection) = value.as_ref() {
+                    self.data.observe_projection_insights(projection);
+                } else {
+                    self.data.reset_process_insight_tracking();
+                }
+                self.data.process_insights = *value;
+            }
             ProjectionSeedFact::AdvanceRevision(domain) => match domain {
                 ProjectionSeedDomain::Processes => {
                     self.data.process_revision = self.data.process_revision.saturating_add(1);
@@ -105,5 +114,12 @@ impl ShellApp {
             self.prune_stale_selection();
         }
         self.data.refresh_count = self.data.refresh_count.saturating_add(1);
+    }
+
+    pub(crate) fn seed_fixture_storage_depletion_observation(
+        &mut self,
+        observation: &StorageDepletionObservation,
+    ) {
+        self.data.seed_storage_depletion_observation(observation);
     }
 }

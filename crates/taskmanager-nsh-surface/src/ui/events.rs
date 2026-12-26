@@ -10,7 +10,7 @@ use nsh_core::prelude::*;
 use taskforest_core::core::alerts::AlertSeverity;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::presentation::ProcessLifecycleEvent;
-use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, SPACE_4, SPACE_6, SPACE_8};
+use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, SPACE_6, SPACE_8};
 
 use super::ChromeMetrics;
 use crate::bridge::{
@@ -18,7 +18,9 @@ use crate::bridge::{
     lifecycle_trace_text,
 };
 use crate::snapshot::cells::wrap;
-use crate::theme_binding::panel_radius;
+use crate::ui::primitives::{
+    FACT_ROW_HEIGHT, FACT_ROW_TEST_ID, paint_card_separation, paint_card_sheen,
+};
 
 #[derive(Clone, Copy)]
 pub enum EventLayout {
@@ -95,8 +97,9 @@ impl Events {
                 .child(
                     scroll
                         .p(move || metrics.get().padding)
-                        .rounded(panel_radius)
-                        .bg(move || theme().card),
+                        .rounded_lg()
+                        .style_with(paint_card_sheen)
+                        .style_with(paint_card_separation),
                 ),
             EventLayout::Cells { .. } => panel.child(heading).child(scroll),
         }
@@ -107,13 +110,6 @@ impl Events {
         let model = self.model;
         self.column()
             .child(self.controls())
-            .child(when(
-                move || model.with(|doc| doc.as_ref().is_some_and(|doc| doc.changed)),
-                move || {
-                    copy(layout, move || t("events.clear_changed").to_owned(), true)
-                        .test_id("nsh-events-changed")
-                },
-            ))
             .child(
                 self.column()
                     .test_id("nsh-events-alert-history")
@@ -193,16 +189,17 @@ impl Events {
 
     fn controls(&self) -> View {
         let model = self.model;
-        let mut filters = self.control_line();
+        let mut line = self.control_line();
         for filter in EventFilter::ALL {
-            filters = filters.child(self.action(
+            line = line.child(self.action(
                 &format!("nsh-events-filter-{}", filter.token()),
                 filter.label_key(),
                 EventCenterIntent::Filter(filter),
             ));
         }
         let actions = self.clone();
-        self.column().child(filters).child(each(
+        let layout = self.layout;
+        line.child(each(
             move || {
                 model.with(|doc| {
                     doc.as_ref()
@@ -214,24 +211,28 @@ impl Events {
             |batch: &EventBatch| *batch,
             move |item: ReadSignal<EventBatch>, _| {
                 let batch = item.get_untracked();
-                actions
-                    .control_line()
-                    .child(
-                        actions
-                            .action(
-                                "nsh-events-mark-read",
-                                "events.mark_all_read",
-                                EventCenterIntent::MarkRead(batch),
-                            )
-                            .disabled(move || {
-                                model.with(|doc| doc.as_ref().is_none_or(|doc| doc.unread == 0))
-                            }),
+                let mark_read = actions
+                    .action(
+                        "nsh-events-mark-read",
+                        "events.mark_all_read",
+                        EventCenterIntent::MarkRead(batch),
                     )
-                    .child(actions.action(
-                        "nsh-events-clear",
-                        "common.clear",
-                        EventCenterIntent::AskClear(batch),
-                    ))
+                    .disabled(move || {
+                        model.with(|doc| doc.as_ref().is_none_or(|doc| doc.unread == 0))
+                    });
+                let clear = actions.action(
+                    "nsh-events-clear",
+                    "common.clear",
+                    EventCenterIntent::AskClear(batch),
+                );
+                [mark_read.into_element(), clear.into_element()]
+            },
+        ))
+        .child(when(
+            move || model.with(|doc| doc.as_ref().is_some_and(|doc| doc.changed)),
+            move || {
+                copy(layout, move || t("events.clear_changed").to_owned(), true)
+                    .test_id("nsh-events-changed")
             },
         ))
     }
@@ -299,13 +300,6 @@ fn section(layout: EventLayout, key: &'static str) -> Text {
 }
 
 fn alert_card(layout: EventLayout, row: ReadSignal<AlertEventRow>) -> View {
-    let ink = move || {
-        row.with(|row| match row.severity {
-            AlertSeverity::Info => theme().primary,
-            AlertSeverity::Warning => theme().chart_3,
-            AlertSeverity::Critical => theme().destructive,
-        })
-    };
     let label = copy(
         layout,
         move || {
@@ -315,26 +309,47 @@ fn alert_card(layout: EventLayout, row: ReadSignal<AlertEventRow>) -> View {
             })
         },
         false,
-    )
-    .text_color(ink)
-    .font_weight(FontWeight(FONT_WEIGHT_HEADER.0 as u16));
+    );
     let detail = copy(
         layout,
         move || row.with(|row| format!("{} · {}", row.details(), row.stamp)),
         true,
     );
+    let (label, detail) = match layout {
+        EventLayout::Points(_) => (
+            label.number_of_lines(1).truncate(),
+            detail.number_of_lines(1).truncate(),
+        ),
+        EventLayout::Cells { .. } => (label, detail),
+    };
+    let row_shell = match layout {
+        EventLayout::Points(_) => view()
+            .test_id(FACT_ROW_TEST_ID)
+            .h(px(FACT_ROW_HEIGHT))
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .min_w_0()
+            .child(label.flex_1().min_w_0())
+            .child(detail.flex_shrink_0()),
+        EventLayout::Cells { .. } => view().min_w_0().child(label).child(detail),
+    };
     let card = view()
         .test_id(&format!("nsh-event-{}", row.get_untracked().id.get()))
         .min_w_0()
         .flex_shrink_0()
-        .child(label)
-        .child(detail);
+        .child(row_shell);
     match layout {
         EventLayout::Points(_) => card
             .px(px(SPACE_8.0))
-            .py(px(SPACE_4.0))
             .border_l(px(2.0))
-            .border_color(ink)
+            .border_color(move || {
+                row.with(|row| match row.severity {
+                    AlertSeverity::Info => theme().primary,
+                    AlertSeverity::Warning => theme().chart_3,
+                    AlertSeverity::Critical => theme().destructive,
+                })
+            })
             .rounded(move || theme().radius)
             .bg(move || theme().background),
         EventLayout::Cells { .. } => card,

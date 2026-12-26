@@ -21,6 +21,24 @@ use crate::theme::{RadiusScale, Theme};
 /// design fact rather than three literals.
 pub const CHART_AREA_TOP_ALPHA: f32 = 0.35;
 
+/// Alpha of a chart's grid rules: readable as a grid against the card, faint
+/// enough to stay behind the curve. Every graphical frontend binds this one
+/// token, so the grid's weight stays one design fact rather than a literal
+/// per surface.
+pub const CHART_GRID_ALPHA: f32 = 0.16;
+
+/// The spacing between a chart's vertical grid rules, in points. A chart
+/// draws one rule every this many points, so a bigger frame carries more
+/// rules and the grid never turns into a hatch nor a lone pair of lines. The
+/// value matches the release surface's own grid: a wide headline plot
+/// carries six vertical divisions.
+pub const CHART_GRID_SPACING: f32 = 96.0;
+
+/// The spacing between a chart's horizontal grid rules, in points. Shorter
+/// than the column spacing because a plot is wide by nature: the release
+/// surface's headline carried four horizontal rules over its height.
+pub const CHART_GRID_ROW_SPACING: f32 = 32.0;
+
 /// Card / graph / panel corner radius for the active skin — the scale's
 /// [`RadiusScale::Large`] tier.
 pub fn card_radius(t: &Theme) -> Length {
@@ -139,6 +157,13 @@ pub const FONT_BODY: FontSize = FontSize(14.0);
 pub const FONT_HEADER: FontSize = FontSize(12.0);
 /// Caption tier — badges, the Trend micro-label (one step below body).
 pub const FONT_CAPTION: FontSize = FontSize(10.0);
+/// Dense table body text — process names and data cells at the release
+/// desktop baseline (13 px, one rung below the 14 px shared `FONT_BODY`).
+/// Owned here so the table rung never becomes a per-frontend literal.
+pub const FONT_TABLE_BODY: FontSize = FontSize(13.0);
+/// Dense table column-header text — one rung below [`FONT_TABLE_BODY`],
+/// matching the release baseline's 11 px semibold headers.
+pub const FONT_TABLE_HEADER: FontSize = FontSize(11.0);
 
 /// The micro tier as a root-relative factor — the smallest type the product
 /// paints (a service-log timestamp, a dense inline stamp). A renderer that
@@ -231,6 +256,36 @@ impl UiSize {
             Self::Standard => Length(12.0),
             Self::Large => Length(14.0),
         }
+    }
+
+    /// Dense process-table cell/body rung. `Standard` matches the release
+    /// desktop baseline (13 px) so a table shows at least as many rows at the
+    /// same height; `Small` and `Large` keep the same one-rung-below-body step.
+    pub const fn table_font_size(self) -> Length {
+        match self {
+            Self::Small => Length(FONT_12.0),
+            Self::Standard => Length(FONT_TABLE_BODY.0),
+            Self::Large => Length(FONT_15.0),
+        }
+    }
+
+    /// Dense process-table column-header rung, one step below
+    /// [`Self::table_font_size`] and set semibold by the header's weight token.
+    pub const fn table_header_font_size(self) -> Length {
+        match self {
+            Self::Small => Length(FONT_10.0),
+            Self::Standard => Length(FONT_TABLE_HEADER.0),
+            Self::Large => Length(FONT_12.0),
+        }
+    }
+
+    /// Vertical pitch of one process-table row, folded from the dense table
+    /// rung and the density axis. This is deliberately one rung tighter than
+    /// [`Self::body_font_size`]'s line box so the table's visible row count is
+    /// never lower than the release baseline at the same viewport height.
+    #[must_use]
+    pub const fn table_row_height(self, density: RowDensity) -> Length {
+        Length(self.table_font_size().0 * density.line_height().0 + density.row_padding_y().0 * 2.0)
     }
 
     /// Section heading used inside cards and sidebars.

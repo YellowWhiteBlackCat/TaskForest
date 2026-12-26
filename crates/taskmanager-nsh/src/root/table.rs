@@ -6,8 +6,14 @@ use nsh_base::theme;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
+use taskmanager_nsh_surface::bridge::columns::{
+    ColumnBand, NAME_TOKEN, table_band_inset, table_width,
+};
 use taskmanager_nsh_surface::bridge::{
     ColView, MAX_ROWS, ProcRow, ProcessView, Session, borrow_session,
+};
+use taskmanager_nsh_surface::ui::primitives::{
+    chrome_metrics_context, read_metrics, style_pill_button,
 };
 use taskmanager_nsh_surface::ui::process_tree::process_tree_switch;
 
@@ -18,6 +24,9 @@ use super::sort_header::header_row;
 #[derive(Clone)]
 pub(super) struct Table {
     pub ui: ShellUi,
+    /// The visible column set with its resolved widths. The identity
+    /// column's width is the FLEXED one: it is computed against the
+    /// measured band, so a band that fits never scrolls.
     pub columns: Memo<Vec<ColView>>,
     pub gray_zero: Memo<bool>,
 }
@@ -28,24 +37,67 @@ impl Table {
             self.ui.dispatch(action);
         }
     }
+
+    /// The total painted width of the band: the marker cell, every column's
+    /// own width, the gaps and the CPU column's trend span.
+    fn band_width(&self) -> f32 {
+        let columns = self.columns.get();
+        table_width(&columns)
+    }
 }
 
 pub(super) fn applications_table(ui: ShellUi) -> impl IntoElement {
     let model = ui.model;
+    // The measured band: the table slot's own width. It is the ONE elastic
+    // number the page reports, and the shared column layout turns it into
+    // the identity column's width.
+    let measured = signal(0.0_f32);
+    let columns = computed(move || {
+        let columns = model.with(|vm| vm.columns.clone());
+        let available = measured.get() - table_band_inset();
+        if available <= 0.0 {
+            // Before the first measurement the content floors stand: a
+            // column set is never wider than its floors.
+            return columns;
+        }
+        let band = ColumnBand::of(&columns);
+        let name = band.name_width(available);
+        columns
+            .into_iter()
+            .map(|column| {
+                if column.token == NAME_TOKEN {
+                    ColView {
+                        width: name,
+                        ..column
+                    }
+                } else {
+                    column
+                }
+            })
+            .collect()
+    });
     let table = Table {
         ui: ui.clone(),
-        columns: computed(move || model.with(|vm| vm.columns.clone())),
+        columns,
         gray_zero: computed(move || model.with(|vm| vm.gray_zero_values)),
     };
     let drag = table.clone();
     let release = table.clone();
     let cancel = table.clone();
 
+    let header = table.clone();
+    let list = table.clone();
     view()
         .test_id("nsh-process-table")
         .flex_1()
         .min_h_0()
         .min_w_0()
+        // The table band is the elastic slot: report its real width once per
+        // resize so the shared column layout can spend it on the identity
+        // column instead of leaving the last column clipped.
+        .on_layout(move |bounds: &Bounds<Points>| {
+            measured.set(bounds.size.width.0);
+        })
         .on_mouse_move(move |event: &MouseEvent| {
             if event.pressed_button.is_some() {
                 drag.drag(|session| session.drag_col_to(event.page_position.x.0));
@@ -55,21 +107,26 @@ pub(super) fn applications_table(ui: ShellUi) -> impl IntoElement {
         })
         .on_mouse_up(move |_: &MouseEvent| release.drag(Session::end_col_drag))
         .on_mouse_leave(move |_: &MouseEvent| cancel.drag(Session::cancel_col_drag))
-        .child(page_controls(ui, Pager::Processes))
         .child(
             scroll()
                 .test_id("nsh-process-list")
                 .horizontal()
                 .flex_1()
                 .min_h_0()
+                .rounded_lg()
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().card)
+                .shadow_sm()
+                .overflow_hidden()
                 .child(
                     view()
                         .flex_col()
                         .flex_none()
                         .h_full()
-                        .w(move || px(model.with(|vm| vm.table_width)))
-                        .child(header_row(table.clone()))
-                        .child(process_list(table)),
+                        .w(move || px(table.band_width()))
+                        .child(header_row(header))
+                        .child(process_list(list)),
                 ),
         )
 }
@@ -121,7 +178,7 @@ fn process_list(table: Table) -> impl IntoElement {
     .element_ref(&list_ref)
     .key_at(move |i| rows.with(|items| items.get(i).map(ProcRow::mount_key)))
     .initial_scroll_index(initial)
-    .estimated_item_size(move || px(frame.get().row))
+    .estimated_item_size(move || px(frame.get().table_row))
     .viewability(Viewability {
         item_visible_threshold: Some(Percentage(1.0)),
         ..Viewability::default()
@@ -153,6 +210,7 @@ impl Pager {
 }
 
 pub(super) fn page_controls(ui: ShellUi, pager: Pager) -> impl IntoElement {
+    let metrics = chrome_metrics_context();
     let model = ui.model;
     let frame = ui.frame;
     let page = computed(move || {
@@ -174,15 +232,17 @@ pub(super) fn page_controls(ui: ShellUi, pager: Pager) -> impl IntoElement {
                 move || pager == Pager::Processes,
                 move || {
                     let mode = mode.clone();
-                    process_tree_switch(
-                        move || model.with(|vm| vm.process_view),
-                        move || mode.dispatch(Session::toggle_process_view),
+                    style_pill_button(
+                        process_tree_switch(
+                            move || model.with(|vm| vm.process_view),
+                            move || mode.dispatch(Session::toggle_process_view),
+                        ),
+                        || false,
                     )
                     .px_2()
-                    .py_1()
+                    .py(px(2.0))
                     .flex_shrink_0()
-                    .rounded(move || theme().radius)
-                    .bg(move || theme().secondary)
+                    .text_size(move || read_metrics(metrics).caption_font)
                     .text_color(move || theme().foreground)
                 },
             ))

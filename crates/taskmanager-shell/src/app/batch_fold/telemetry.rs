@@ -64,6 +64,7 @@ pub(super) fn apply_system_telemetry(
     }
     if committed_snapshot {
         store.commit_device_row_family_changes();
+        store.refresh_storage_depletion();
     } else {
         for family in accepted_families {
             store.note_device_row_family_changed(family);

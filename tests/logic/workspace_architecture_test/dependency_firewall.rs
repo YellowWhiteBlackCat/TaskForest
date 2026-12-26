@@ -455,7 +455,11 @@ fn workspace_dependency_dag_matches_the_inward_firewall() {
         // privileged attack surface minimal.
         (
             "taskmanager-process-control-helper",
-            &["taskmanager-windows-api", "taskmanager-fd-bridge"][..],
+            &[
+                "taskmanager-windows-api",
+                "taskmanager-fd-bridge",
+                "taskmanager-perf-ioctl",
+            ][..],
         ),
         // ADR-023 C1: ONE authority for SMBIOS record parsing — a pure-safe
         // zero-dependency leaf consumed by BOTH the unprivileged Linux

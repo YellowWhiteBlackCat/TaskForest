@@ -16,7 +16,7 @@ use super::ChromeMetrics;
 use crate::bridge::overlay::OverlayInfo;
 use crate::snapshot::cells::wrap;
 use crate::text::one_line;
-use crate::theme_binding::panel_radius;
+use crate::ui::primitives::{paint_card_separation, paint_card_sheen};
 
 #[derive(Clone, Copy)]
 pub enum ReviewLayout {
@@ -101,8 +101,9 @@ pub fn confirmation(
             .m(move || metrics.get().padding)
             .p(move || metrics.get().padding)
             .gap(px(SPACE_8.0))
-            .bg(move || theme().card)
-            .rounded(panel_radius);
+            .rounded_lg()
+            .style_with(paint_card_sheen)
+            .style_with(paint_card_separation);
     }
     surface.child(
         when(ready, move || {

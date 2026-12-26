@@ -112,9 +112,8 @@ pub fn append_process_semantic_rows<'process>(
                 let selectable = row_key.is_some();
                 let selected = row_key.is_some_and(&mut is_selected);
                 let name = name_for(row, process);
-                let (cpu_percent, memory_percent, observations) = process.map_or_else(
-                    || (None, None, None),
-                    |process| {
+                let (cpu_percent, memory_percent, observations) =
+                    process.map_or((None, None, None), |process| {
                         let observations = ProcessRowObservations::new(
                             process.scalar_observations().cpu_percentage,
                             process.scalar_observations().memory_bytes,
@@ -125,8 +124,7 @@ pub fn append_process_semantic_rows<'process>(
                             .zip(memory_total_bytes.filter(|total| *total > 0))
                             .map(|(memory, total)| memory as f64 / total as f64 * 100.0);
                         (cpu_percent, memory_percent, Some(observations))
-                    },
-                );
+                    });
                 let behavior = if *has_children {
                     ProcessRowBehavior::TreeItem {
                         expanded: !collapsed,

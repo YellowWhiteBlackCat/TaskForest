@@ -147,12 +147,12 @@ impl Settings {
                         },
                         true,
                     ))
-                    .child(self.tap(
+                    .child(self.row().child(self.tap(
                         "nsh-settings-shortcuts",
                         move || model.with(|_| t("help.open_shortcuts").to_owned()),
                         || false,
                         SettingsAction::OpenShortcuts,
-                    )),
+                    ))),
             )
             .child(self.choices(
                 "settings.startup_page",

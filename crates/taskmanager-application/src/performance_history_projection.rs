@@ -5,7 +5,7 @@ use crate::{
     HistoryReplayRequestId, HistoryReplayRow,
 };
 use std::sync::Arc;
-use taskforest_core::core::history::HistoryWindow;
+use taskforest_core::core::history::{HistoryReplayPlayback, HistoryWindow};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PerformanceHistoryProjection {
@@ -17,6 +17,7 @@ pub struct PerformanceHistoryProjection {
     pub refreshing: bool,
     pub failure: Option<HistoryReplayError>,
     pub loaded_at_ms: Option<u64>,
+    pub playback: HistoryReplayPlayback,
     pub unavailable_reason: Option<ApplicationHistoryUnavailableReason>,
 }
 

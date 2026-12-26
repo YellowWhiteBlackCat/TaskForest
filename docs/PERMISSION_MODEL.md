@@ -7,7 +7,7 @@
 
 业务与产品 crate 使用 `#![forbid(unsafe_code)]`。`unsafe` 仅允许存在于四个最小审计边界：
 
-- `taskmanager-perf-ioctl`：`perf_event_open`；
+- `taskmanager-perf-ioctl`：`perf_event_open` 与 `ioprio_get`/`ioprio_set`；
 - `taskmanager-afpacket`：AF_PACKET；
 - `taskmanager-fd-bridge`：SCM_RIGHTS；
 - `taskmanager-windows-api`：最小 Windows performance/locale/Known Folder/exact-process/WTS/SCM、

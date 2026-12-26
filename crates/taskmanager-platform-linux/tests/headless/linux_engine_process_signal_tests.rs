@@ -6,8 +6,8 @@
 /// round-trip (the last valid id must come back unchanged) and pins the typed
 /// `Rejected` contract.
 use super::{
-    classify_nix_process_errno, classify_rustix_process_errno, cpus_to_cpuset, cpuset_to_cpus,
-    validated_raw_pid,
+    classify_io_priority_error, classify_nix_process_errno, classify_rustix_process_errno,
+    cpus_to_cpuset, cpuset_to_cpus, validated_raw_pid,
 };
 use taskforest_core::FailureKind;
 
@@ -95,4 +95,44 @@ fn process_errno_classifiers_preserve_actionable_failure_kinds() {
 fn invalid_native_pids_are_rejected_before_syscall() {
     assert_eq!(validated_raw_pid(0), Err(FailureKind::Rejected));
     assert_eq!(validated_raw_pid(u32::MAX), Err(FailureKind::Rejected));
+}
+
+/// `classify_io_priority_error` maps each `std::io::ErrorKind` arm to its own
+/// `FailureKind`. Every arm is asserted independently, so deleting or
+/// reordering an arm is observable; the catch-all arm is pinned by an error
+/// kind that has no dedicated mapping.
+#[cfg(target_os = "linux")]
+#[test]
+fn classify_io_priority_error_maps_each_kind_arm() {
+    let cases = [
+        (
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied"),
+            FailureKind::PermissionDenied,
+        ),
+        (
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid"),
+            FailureKind::Rejected,
+        ),
+        (
+            std::io::Error::new(std::io::ErrorKind::NotFound, "gone"),
+            FailureKind::IdentityChanged,
+        ),
+        (
+            std::io::Error::new(std::io::ErrorKind::Unsupported, "unsupported"),
+            FailureKind::Unsupported,
+        ),
+        // Error kinds with no dedicated arm fall to the catch-all.
+        (std::io::Error::other("other"), FailureKind::ProviderFault),
+        (
+            std::io::Error::new(std::io::ErrorKind::BrokenPipe, "broken"),
+            FailureKind::ProviderFault,
+        ),
+        (
+            std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "refused"),
+            FailureKind::ProviderFault,
+        ),
+    ];
+    for (error, expected) in cases {
+        assert_eq!(classify_io_priority_error(&error), expected);
+    }
 }

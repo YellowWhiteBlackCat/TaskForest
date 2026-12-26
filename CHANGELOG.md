@@ -6,10 +6,10 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
-## [0.7.0] — Unreleased
+## [0.7.0] — 2026-12-26
 
-0.7.0 是当前版本线候选；发布 tag 与正式 Release 仍须经所有者授权。工作区版本
-统一为 0.7.0，0.6.2 从未发布，其补丁收口内容并入本条目。
+0.7.0 是当前正式发布版本线。工作区版本统一为 0.7.0，0.6.2 从未发布，其补丁
+收口内容并入本条目。
 
 ### 变更
 
@@ -22,7 +22,10 @@
 - **NSH reference 声明**：CORE-04 的 16 个产品意图全部映射到真实 route；
   feature coverage 的已交付面统一声明 `Reference`，只有摘要文本或未交付面保留
   带原因的 `Unsupported`。
-- **NSH 框架升级**：NSH 桌面与终端宿主升级到 `nsh-*` 0.10.1。
+- **NSH 框架升级**：NSH 桌面与终端宿主升级到 `nsh-*` 0.11.0。
+- **Rust 工具链升级到 1.101.0**：`rust-toolchain.toml`、全部 workspace
+  `rust-version`、CI 与本地门禁脚本同步到当前最新稳定版 1.101.0；下游需先升级
+  Rust 工具链后才能解析本工作区依赖。
 
 ### 新增
 

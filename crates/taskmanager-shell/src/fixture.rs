@@ -18,7 +18,7 @@ use taskforest_core::core::npu::NpuInventorySnapshot;
 use taskforest_core::core::power::PowerSupplySnapshot;
 use taskforest_core::core::process::ProcessItem;
 use taskforest_core::core::sensors::SensorCenterSnapshot;
-use taskforest_core::core::services::{ServiceItem, ServiceStatus};
+use taskforest_core::core::services::{ServiceDiagnostics, ServiceItem, ServiceStatus};
 use taskforest_core::core::session::SessionItem;
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::core::startup::{
@@ -36,7 +36,9 @@ pub mod alerts;
 mod cpu_topology;
 pub mod dashboard_history;
 mod demo_history;
+mod dynamic;
 pub mod health;
+mod insight_seeds;
 mod inventory;
 pub mod setup;
 pub mod smbios_memory;
@@ -306,6 +308,17 @@ pub fn demo_app() -> ShellApp {
             item_count: 2,
         }]),
     });
+    // The battery and fan channels are synthetic demo facts, not live power
+    // or sensor reads. They enter through the shell's lifecycle authority so
+    // the sidebar and dynamic detail pages see them as real typed devices.
+    seed_projection_fact(
+        &mut app,
+        ProjectionSeedFact::PowerSupplies(Some(dynamic::power_supplies())),
+    );
+    seed_projection_fact(
+        &mut app,
+        ProjectionSeedFact::Sensors(Some(dynamic::sensors())),
+    );
     // Seed the rolling suggestion window with exactly the demo snapshot, so the
     // threshold-suggestions overlay reflects the honest "just-launched" state
     // (every numeric metric below the 20-sample floor, never a fabricated
@@ -378,7 +391,9 @@ fn seed_demo_history(app: &mut ShellApp) {
     let Some(seed) = app.projection().snapshot.clone() else {
         return;
     };
-    record_demo_history_frame(app, &seed, None, None);
+    let power = dynamic::power_supplies();
+    let sensors = dynamic::sensors();
+    record_demo_history_frame(app, &seed, Some(&power), Some(&sensors));
     let first_revision = app.history.store().system_history.revision();
     for offset in 1..=demo_history::DEMO_HISTORY_FRAMES {
         let mut next = seed.clone();
@@ -386,12 +401,14 @@ fn seed_demo_history(app: &mut ShellApp) {
             .timestamp_ms
             .saturating_add(offset.saturating_mul(1_000));
         next.cpu = demo_history::demo_cpu_frame(&next.cpu, next.timestamp_ms, offset);
+        let power = demo_history::demo_power_frame(&power, next.timestamp_ms, offset);
+        let sensors = demo_history::demo_sensor_frame(&sensors, next.timestamp_ms, offset);
         record_demo_history_frame_into(
             &app.ensure_history_ingestor(),
             first_revision.saturating_add(offset),
             &next,
-            None,
-            None,
+            Some(&power),
+            Some(&sensors),
         );
     }
 }
@@ -400,14 +417,24 @@ fn seed_demo_history(app: &mut ShellApp) {
 /// receives, including its one honest seed frame and 24 adjacent frames.
 fn seed_demo_history_into(ingestor: &CorrelatedSystemTelemetryIngestor) {
     let seed = snapshot();
-    record_demo_history_frame_into(ingestor, 1, &seed, None, None);
+    let power = dynamic::power_supplies();
+    let sensors = dynamic::sensors();
+    record_demo_history_frame_into(ingestor, 1, &seed, Some(&power), Some(&sensors));
     for offset in 1..=demo_history::DEMO_HISTORY_FRAMES {
         let mut next = seed.clone();
         next.timestamp_ms = next
             .timestamp_ms
             .saturating_add(offset.saturating_mul(1_000));
         next.cpu = demo_history::demo_cpu_frame(&next.cpu, next.timestamp_ms, offset);
-        record_demo_history_frame_into(ingestor, offset.saturating_add(1), &next, None, None);
+        let power = demo_history::demo_power_frame(&power, next.timestamp_ms, offset);
+        let sensors = demo_history::demo_sensor_frame(&sensors, next.timestamp_ms, offset);
+        record_demo_history_frame_into(
+            ingestor,
+            offset.saturating_add(1),
+            &next,
+            Some(&power),
+            Some(&sensors),
+        );
     }
 }
 

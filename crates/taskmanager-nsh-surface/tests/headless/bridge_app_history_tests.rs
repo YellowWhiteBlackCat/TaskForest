@@ -70,6 +70,22 @@ fn old_window_stays_identified_and_missing_peaks_remain_missing() {
 }
 
 #[test]
+fn seeded_demo_history_renders_rows_through_the_replay_controller() {
+    let mut session = Session::demo();
+    session.seed_demo_app_history();
+    session.act(AppAction::SelectPage(AppPage::AppHistory));
+    let view = session.view_model().history;
+    assert!(view.replay_enabled);
+    assert!(view.notice.is_none());
+    assert_eq!(view.rows.len(), 5);
+    assert_eq!(view.rows[0].name, "code-indexer");
+    assert_eq!(view.rows[0].peak_cpu, "42.5%");
+    assert_eq!(view.rows[0].peak_memory, "1.2 GiB");
+    assert_eq!(view.rows[0].peak_processes, "12");
+    assert!(view.rows.iter().all(|row| row.name != missing_value()));
+}
+
+#[test]
 fn disabled_demo_never_invents_a_replay_or_accepts_a_request() {
     let mut session = Session::demo();
     session.act(AppAction::SelectPage(AppPage::AppHistory));

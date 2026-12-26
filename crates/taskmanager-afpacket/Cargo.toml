@@ -2,7 +2,7 @@
 name = "taskmanager-afpacket"
 version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "Apache-2.0"
 description = "Audited AF_PACKET boundary crate — the second unsafe trust root for TaskForest (per-process network accounting)"
 readme = "README.md"

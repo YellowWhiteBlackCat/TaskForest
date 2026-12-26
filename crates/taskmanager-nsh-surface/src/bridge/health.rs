@@ -8,6 +8,7 @@
 use taskforest_core::core::metrics::{DiskMetrics, ScalarAvailability};
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::smart::{SmartSelfTestKind, SmartSelfTestPhase};
+use taskforest_core::core::storage_depletion::StorageDepletionProjection;
 use taskforest_core::core::storage_health::{FilesystemHealth, FilesystemHealthStatus};
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 use taskforest_core::core::{ContainerRollup, DeviceStatus, IsolationKind};
@@ -23,9 +24,11 @@ use super::{MAX_ROWS, SmartLease, SystemGroup, SystemIntent, SystemRow, SystemTo
 use taskmanager_shell::ShellApp;
 use taskmanager_shell::presentation::health_review::{sensor_groups, storage_groups};
 use taskmanager_shell::presentation::smart::self_test_supported;
+use taskmanager_shell::presentation::storage_depletion::depletion_rows;
 use taskmanager_shell::presentation::storage_health::{
     PartitionHealthFact, partition_health_facts,
 };
+use taskmanager_shell::presentation::storage_pool::{storage_pool_rows, storage_pool_summary};
 
 fn runtime_label(kind: &IsolationKind) -> &'static str {
     match kind {
@@ -46,6 +49,110 @@ fn filesystem_status_label(status: FilesystemHealthStatus) -> &'static str {
         FilesystemHealthStatus::Healthy => "device.healthy",
         FilesystemHealthStatus::ReadOnly => "health.read_only",
         FilesystemHealthStatus::ErrorsReported => "health.errors_reported",
+    }
+}
+
+/// One container row: the typed facts a reader scans.
+///
+/// The containers panel used to flatten every container into one text
+/// line with separators, so a reader had to know the field order to
+/// read it. These rows carry the fields by name, and the panel renders
+/// them as a mark, the container's identity and its measured facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerRow {
+    /// Stable rollup key (the cgroup-relative locator).
+    pub key: String,
+    /// The container's display label.
+    pub name: String,
+    /// The runtime family, when the platform recognized one.
+    pub runtime: Option<String>,
+    /// Aggregated CPU share, formatted; absent stays a typed dash.
+    pub cpu: String,
+    /// Resident memory, formatted; absent stays a typed dash.
+    pub memory: String,
+    /// The number of member processes, when membership was enumerable.
+    pub processes: Option<u32>,
+    /// The declared quota readout, when the container declares one.
+    pub quota: String,
+}
+
+/// The containers surface's typed rows plus its own state line.
+///
+/// `None` means the rollup itself is unavailable; an empty `rows` with a
+/// state means the host is healthy but holds no containers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerSurface {
+    /// The owner's state line (waiting, unsupported, denied, empty, …).
+    pub state: String,
+    /// The container rows, in the owner's order.
+    pub rows: Vec<ContainerRow>,
+}
+
+/// Project the containers rollup into typed rows.
+pub(super) fn containers_surface(
+    rollup: Option<&ContainerRollup>,
+    units: UnitPreferences,
+) -> ContainerSurface {
+    let Some(rollup) = rollup else {
+        return ContainerSurface {
+            state: t("status.waiting_for_snapshot").to_owned(),
+            rows: Vec::new(),
+        };
+    };
+    match rollup.state.status {
+        DeviceStatus::Unsupported => ContainerSurface {
+            state: t("containers.unsupported").to_owned(),
+            rows: Vec::new(),
+        },
+        DeviceStatus::PermissionDenied => ContainerSurface {
+            state: t("containers.permission_denied").to_owned(),
+            rows: Vec::new(),
+        },
+        DeviceStatus::Stale => ContainerSurface {
+            state: t("containers.unavailable").to_owned(),
+            rows: Vec::new(),
+        },
+        DeviceStatus::Healthy | DeviceStatus::MissingTool => {
+            if rollup.containers.is_empty() {
+                return ContainerSurface {
+                    state: t("containers.no_containers").to_owned(),
+                    rows: Vec::new(),
+                };
+            }
+            let shown = rollup.containers.len().min(MAX_ROWS);
+            let rows = rollup.containers[..shown]
+                .iter()
+                .map(|container| ContainerRow {
+                    key: container.id.clone(),
+                    name: container.name.clone(),
+                    runtime: container
+                        .runtime
+                        .as_ref()
+                        .map(|kind| runtime_label(kind).to_owned()),
+                    cpu: match container.cpu_percentage.availability() {
+                        ScalarAvailability::Available | ScalarAvailability::Partial(_) => container
+                            .cpu_percentage
+                            .current_value()
+                            .copied()
+                            .map_or_else(missing_value, precise_percent_text),
+                        _ => missing_value(),
+                    },
+                    memory: container
+                        .memory_bytes
+                        .current_value()
+                        .map_or_else(missing_value, |bytes| {
+                            units.format_quantity(*bytes, QuantityFamily::Memory, false)
+                        }),
+                    processes: (!container.member_pids.is_empty())
+                        .then_some(container.member_pids.len() as u32),
+                    quota: quota_readout(&container_quota_view(container)),
+                })
+                .collect();
+            ContainerSurface {
+                state: String::new(),
+                rows,
+            }
+        }
     }
 }
 
@@ -141,14 +248,25 @@ pub(super) fn health_groups(
             ));
         }
         groups.push(SystemGroup::report(t("health.storage"), status));
+        if !filesystems.pools.is_empty() {
+            groups.push(SystemGroup::report(
+                t("health.storage_pools"),
+                vec![status_row(filesystems.state.status)],
+            ));
+        }
+        for pool in filesystems.pools.iter().take(MAX_ROWS) {
+            let title = format!("{} · {}", pool.label, storage_pool_summary(pool));
+            let rows = storage_pool_rows(pool)
+                .into_iter()
+                .map(|(label, value)| SystemRow::fact(label, value))
+                .collect();
+            groups.push(SystemGroup::report(title, rows));
+        }
         let partitions = partition_health_facts(disks, Some(filesystems));
-        groups.extend(
-            filesystems
-                .filesystems
-                .iter()
-                .take(MAX_ROWS)
-                .map(|fs| filesystem_group(fs, &partitions, disks, units)),
-        );
+        groups.extend(filesystems.filesystems.iter().take(MAX_ROWS).map(|fs| {
+            let depletion = store.storage_depletion_projection(&fs.mount_point);
+            filesystem_group(fs, &partitions, disks, units, depletion)
+        }));
     } else {
         groups.push(SystemGroup::report(t("health.storage"), vec![waiting()]));
     }
@@ -302,6 +420,7 @@ fn filesystem_group(
     partitions: &[PartitionHealthFact<'_>],
     disks: &[DiskMetrics],
     units: UnitPreferences,
+    depletion: Option<StorageDepletionProjection>,
 ) -> SystemGroup {
     let title = format!(
         "{} · {} · {}",
@@ -342,6 +461,13 @@ fn filesystem_group(
             fs.error_count.map_or_else(missing_value, |n| n.to_string()),
         ),
     ];
+    if let Some(projection) = depletion {
+        rows.extend(
+            depletion_rows(&projection)
+                .into_iter()
+                .map(|(label, value)| SystemRow::fact(label, value)),
+        );
+    }
     if fs.state.status != DeviceStatus::Healthy {
         rows.insert(1, status_row(fs.state.status));
     }

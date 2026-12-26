@@ -43,7 +43,9 @@ mod test_support;
 mod window_capture_runtime;
 mod worker_fault;
 use diagnostic_bundle_runtime::DiagnosticBundleCoordinator;
-pub use diagnostic_bundle_runtime::{DiagnosticBundleClient, DiagnosticBundleRuntimeStartError};
+pub use diagnostic_bundle_runtime::{
+    DiagnosticBundleClient, DiagnosticBundleRuntimeStartError, save_chart_svg,
+};
 pub use frame_timing_sink::FrameTimingSink;
 pub use frame_timing_sink::observe_opt_in_frame;
 pub use frame_timing_sink::{

@@ -2,7 +2,7 @@
 name = "taskmanager-platform-linux"
 version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "Apache-2.0"
 description = "Worker-backed Linux application-port adapters for TaskForest"
 readme = "README.md"
