@@ -2,7 +2,7 @@
 name = "taskmanager-platform-runtime"
 version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "Apache-2.0"
 description = "OS-neutral bounded capability runtime for TaskForest native adapters"
 readme = "README.md"
@@ -19,7 +19,7 @@ bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5"
 taskmanager-application = { path = "../taskmanager-application", version = "0.7.0" }
 taskforest-core = { path = "../taskforest-core", version = "0.7.0" }
-taskforest-contract = { path = "../taskforest-contract", version = "0.6.2" }
+taskforest-contract = { path = "../taskforest-contract", version = "0.7.0" }
 
 [lib]
 name = "taskmanager_platform_runtime"

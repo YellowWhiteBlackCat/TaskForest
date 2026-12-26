@@ -4,6 +4,23 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+mod backlight;
+pub use backlight::{
+    CorrelatedDisplayBacklight, DISPLAY_BACKLIGHT_ESTIMATE_FULL_POWER_W, DisplayBacklightAudit,
+    DisplayBacklightReading, MAX_DISPLAY_BACKLIGHTS, correlate_display_backlights,
+    display_backlight_audit,
+};
+mod inhibit;
+pub use inhibit::{
+    MAX_SLEEP_INHIBITORS, SleepInhibitAudit, SleepInhibitor, SleepInhibitorMode,
+    sleep_inhibit_audit,
+};
+mod usb_runtime_pm;
+pub use usb_runtime_pm::{
+    MAX_USB_RUNTIME_PM_DEVICES, UsbRuntimePmAudit, UsbRuntimePmControl, UsbRuntimePmDevice,
+    UsbRuntimePmStatus, usb_runtime_pm_audit,
+};
+
 use crate::core::device_state::{
     DeviceLifecycle, DeviceLifecycleDelta, DeviceLifecycleRegistry, DeviceRefreshOutcome,
     DeviceState,
@@ -507,6 +524,18 @@ impl PowerSupplyLifecycleTracker {
 #[cfg(test)]
 #[path = "../../tests/headless/core_core_power_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/core_core_power_backlight_tests.rs"]
+mod backlight_tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/core_core_power_inhibit_tests.rs"]
+mod inhibit_tests;
+
+#[cfg(test)]
+#[path = "../../tests/headless/core_core_power_usb_runtime_pm_tests.rs"]
+mod usb_runtime_pm_tests;
 
 #[cfg(test)]
 #[path = "../../tests/headless/core_core_power_power_gap_tests.rs"]

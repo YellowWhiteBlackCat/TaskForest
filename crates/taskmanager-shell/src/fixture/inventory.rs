@@ -6,6 +6,7 @@ use taskforest_core::core::process::{
     ProcessScalarObservations,
 };
 
+use taskforest_core::core::services::ServiceScope;
 use taskforest_core::core::session::{SessionFamily, SessionFamilyFact};
 
 pub(super) fn services() -> Vec<ServiceItem> {
@@ -38,7 +39,7 @@ pub(super) fn services() -> Vec<ServiceItem> {
     ]
     .into_iter()
     .map(|(name, status, description)| {
-        ServiceItem::from_inventory(
+        let mut item = ServiceItem::from_inventory(
             ServiceId::new(format!("fixture.service:{name}")),
             name,
             status,
@@ -46,7 +47,23 @@ pub(super) fn services() -> Vec<ServiceItem> {
             "",
             "",
             "",
-        )
+        );
+        item.scope = Some(if name == "demo-failed.service" {
+            ServiceScope::User
+        } else {
+            ServiceScope::System
+        });
+        if name == "NetworkManager.service" {
+            item.with_diagnostics(ServiceDiagnostics {
+                unit_file_state: Some("enabled".into()),
+                drop_in_paths: vec![
+                    "/etc/systemd/system/NetworkManager.service.d/10-taskforest.conf".into(),
+                ],
+                ..ServiceDiagnostics::default()
+            })
+        } else {
+            item
+        }
     })
     .collect()
 }

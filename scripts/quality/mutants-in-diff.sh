@@ -21,6 +21,13 @@
 #   --timeout <sec>    per-cargo-command deadline passed to cargo mutants
 #                      (default 300)
 #
+# Environment:
+#   TM_MUTANTS_TIMEOUT  whole-run deadline in seconds (default 14400). A
+#                      full diff holds ~1000 mutants and each one costs a
+#                      build plus a test run, so the deadline scales with the
+#                      work: a run cut short reports "interrupted" and no
+#                      score at all.
+#
 # Usage: scripts/quality/mutants-in-diff.sh [<base-ref>] [options]
 #   Default base is the merge-base with origin/main (fallback HEAD~1).
 
@@ -102,14 +109,27 @@ if ! git diff "$base" -- . ':(exclude)Cargo.lock' >"$diff_file"; then
 fi
 
 echo "mutants-in-diff: base=$base packages=${packages[*]:-<diff-scope>} diff-lines=$(wc -l <"$diff_file")"
+# The whole run's deadline. A full diff can hold ~1000 mutants, and each one
+# costs a build plus a test run, so the deadline must scale with the work
+# instead of being a fixed wall-clock guess: a hard-killed run reports
+# "interrupted" and no score, which is worse than a slow honest run.
+# TM_MUTANTS_TIMEOUT overrides it; the default is generous enough for a
+# thousand mutants on a loaded machine.
+run_timeout="${TM_MUTANTS_TIMEOUT:-14400}"
 output=""
-output="$(timeout --kill-after=30s 3600 cargo mutants --in-diff "$diff_file" \
+output="$(timeout --kill-after=30s "$run_timeout" cargo mutants --in-diff "$diff_file" \
     "${package_args[@]}" --gitignore true --test-tool nextest -j 4 \
     -t "$mutants_timeout" -o "$scratch/out" 2>&1)"
 rc=$?
 echo "$output"
 # cargo-mutants exit codes: 0 = clean, 2 = run finished with missed mutants
-# (the normal "test gap" signal), anything else = tool/run failure.
+# (the normal "test gap" signal), 124 = the run's deadline fired, anything
+# else = tool/run failure.
+if [[ $rc -eq 124 ]]; then
+    echo "FAIL mutants-in-diff: the run hit its ${run_timeout}s deadline before every mutant was tested;" \
+        "raise TM_MUTANTS_TIMEOUT to measure the whole diff" >&2
+    exit 1
+fi
 if [[ $rc -ne 0 && $rc -ne 2 ]]; then
     echo "FAIL mutants-in-diff: cargo mutants exited $rc"
     exit 1

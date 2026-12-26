@@ -113,6 +113,14 @@ fn palette_api_discovers_available_commands_and_explains_every_exclusion() {
         CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
     );
     assert_eq!(
+        CommandId::ShowContainers.palette_disposition(),
+        CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
+    );
+    assert_eq!(
+        CommandId::ShowHealth.palette_disposition(),
+        CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::FrontendOwnedSurface)
+    );
+    assert_eq!(
         CommandId::CopySelectedRow.palette_disposition(),
         CommandPaletteDisposition::Excluded(CommandPaletteExclusionReason::SelectionContext)
     );
@@ -127,4 +135,20 @@ fn canonical_key_names_parse_without_driving_routing_by_strings() {
         Ok(KeyChord::new(KeyCode::F, Modifiers::CONTROL))
     );
     assert_eq!(KeyCode::parse("control-f"), Err(KeyParseError::UnknownKey));
+}
+
+/// `KeyCode::parse` maps every digit arm (`"0"`..`"9"`) to its digit key.
+/// Each arm is asserted independently so deleting any one of them is caught.
+#[test]
+fn key_code_parse_maps_every_digit_arm() {
+    assert_eq!(KeyCode::parse("0"), Ok(KeyCode::Digit0));
+    assert_eq!(KeyCode::parse("1"), Ok(KeyCode::Digit1));
+    assert_eq!(KeyCode::parse("2"), Ok(KeyCode::Digit2));
+    assert_eq!(KeyCode::parse("3"), Ok(KeyCode::Digit3));
+    assert_eq!(KeyCode::parse("4"), Ok(KeyCode::Digit4));
+    assert_eq!(KeyCode::parse("5"), Ok(KeyCode::Digit5));
+    assert_eq!(KeyCode::parse("6"), Ok(KeyCode::Digit6));
+    assert_eq!(KeyCode::parse("7"), Ok(KeyCode::Digit7));
+    assert_eq!(KeyCode::parse("8"), Ok(KeyCode::Digit8));
+    assert_eq!(KeyCode::parse("9"), Ok(KeyCode::Digit9));
 }

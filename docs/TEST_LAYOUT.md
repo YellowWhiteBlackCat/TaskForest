@@ -15,8 +15,8 @@ crates/<crate>/
     ├── common/            # fixtures、fake provider、assertion helpers
     ├── headless.rs       # 无 GUI 测试入口
     ├── headless/          # unit-like/integration/headless behavior tests
-    ├── gui.rs            # 需要 GUI/窗口的测试入口
-    └── gui/               # GPUI/Iced/TUI/Bevy window/render interaction tests
+    ├── gui.rs            # 需要终端或宿主交互的测试入口
+    └── gui/               # TUI 终端渲染/键盘与 NSH 宿主交互测试
 ```
 
 `foo.rs + foo/` 是唯一模块形状；禁止 `mod.rs`。某一类没有测试时可以不创建对应
@@ -24,13 +24,14 @@ crates/<crate>/
 
 ### 工作区共享测试树（根 `tests/`）
 
-根包 `taskmanager-gates`（ADR-051，无二进制、无生产依赖表）承载跨 crate 结构守门
-套件：`tests/logic.rs`（工作区架构守门 + CLI 中性模式测试）、`tests/performance.rs`
+根包 `taskmanager-gates`（无二进制、无生产依赖表）承载跨 crate 结构守门套件：
+`tests/logic.rs`（工作区架构守门 + CLI 中性模式测试）、`tests/performance.rs`
 （确定性性能预算）、`tests/common/` 与 `tests/fixtures/`（挂载共享支持与 /proc
-fixture）。产品专属验收目标在产品 crate 声明：`taskmanager-gpui` 以
-`[[test]] path = "../../tests/gui.rs"` 声明 GUI 交互套件，以
-`tests/architecture.rs`（`#[path]` 挂载 `tests/logic/` 下的 gpui 闭包守门）运行
-gpui 作用域套件——目标归属决定依赖闭包，源文件物理位置允许留在共享树。
+fixture）。产品专属验收目标在产品 crate 内声明：`taskmanager-nsh-tui` 以 lib 内
+`#[path]` 挂载 `tests/gui/` 与 `tests/headless/`，并以独立
+`[[test]] perf_budget_alloc` 运行计数分配器场景；`taskmanager-nsh` 以 lib 内
+`#[path]` 挂载 `tests/headless/` 的 bridge/page 语义套件。目标归属决定依赖闭包，
+源文件物理位置允许留在共享树。
 
 ## 分类边界
 
@@ -41,7 +42,7 @@ gpui 作用域套件——目标归属决定依赖闭包，源文件物理位置
 
 `headless` 与 `gui` 自动化测试一律零系统副作用：不弹真实窗口/对话框/通知/托盘，不
 调用交互或特权二进制，不启动真实事件循环或真实终端；只有显式 capture 流程
-（`--with-gui`/截图脚本）才允许产生 OS 可见 UI。测试不得调用
+（截图脚本）才允许产生 OS 可见 UI。测试不得调用
 `NativeAppHost::production()`（真实用户配置/历史路径）；Windows 子进程 spawn 必须
 `CREATE_NO_WINDOW`，禁止控制台闪窗。临时文件自建自清，优先仓库 `.tmp/`。机械门禁见
 `scripts/quality/headless_side_effect_guard.py`（enforce）。

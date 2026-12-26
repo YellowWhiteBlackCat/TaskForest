@@ -1,8 +1,8 @@
 [package]
 name = "taskmanager-setup-helper"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "Apache-2.0"
 description = "Fixed Linux first-run setup helper for TaskForest's optional RAPL udev rule"
 publish = false

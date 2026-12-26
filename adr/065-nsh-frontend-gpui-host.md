@@ -1,7 +1,7 @@
 # ADR-065: NSH fifth frontend, GPUI hosts NSH
 
-Status: accepted (amends ADR-051's four-product enumeration; freezes the
-GPUI product pending the parity hard cutover)
+Status: accepted, amended by ADR-066 (NSH is the only desktop product;
+the GPUI product is removed and GPUI remains the NSH host)
 
 ## Context
 
@@ -33,7 +33,7 @@ GPUI product pending the parity hard cutover)
    workspace lints, `#![forbid(unsafe_code)]`, `run_gui` only
    (`snapshot_text`/`capture_window` absent, honestly unsupported).
 2. **GPUI serves NSH.** The host backend is `nsh-platform-gpui` pinned
-   exactly (`=0.9.0`, same-day-release pin precedent of Iced's 0.14.0)
+   exactly (`=0.11.0`, same-day-release pin precedent of Iced's 0.14.0)
    with `default-features = false`: no JS engine, webview, dev server,
    updater, sound, or video feature compiles in — the root is a
    pure-Rust NSH component. The gpui-fast application owns window and

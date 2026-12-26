@@ -39,3 +39,13 @@ changing the crate:
 ```bash
 cargo nextest run -p taskmanager-fd-bridge -j 4
 ```
+
+The fuzz seam's own contract is proven by the unprivileged test run as well
+as by the fuzzer: the seam (`find_scm_rights_in_control`) is behind the
+`test-support` feature, and the headless suite asserts the same totality
+rule the fuzz target asserts — any bytes and any reported length yield
+exactly the fds a well-formed `SCM_RIGHTS` cmsg carries, or `None`:
+
+```bash
+cargo nextest run -p taskmanager-fd-bridge --features test-support -j 4
+```

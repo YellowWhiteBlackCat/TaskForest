@@ -38,7 +38,7 @@ condition::
     {
       "entries": [
         {
-          "frontend": "<gpui|iced|tui|bevy>",
+          "frontend": "<nsh|tui>",
           "intent": "<ProductIntent>",
           "kind": "unsupported_but_implemented",
           "reason": "why the owner accepts the contradiction for now",
@@ -81,28 +81,18 @@ FINDING_CODES = {
     DECLARATION_UNPARSED: "PARITY-DECL-000",
 }
 
-# Frontends that own a CORE-04 declaration. Bevy's product crate is
-# ``taskmanager-bevy-ui``; the contract crate itself is not a frontend.
+# Frontends that own a committed CORE-04 declaration. NSH is the reference
+# surface; TUI declares its deliberate porting decisions against it.
 FRONTENDS: tuple[tuple[str, str, str], ...] = (
     (
-        "gpui",
-        "crates/taskmanager-gpui",
-        "crates/taskmanager-gpui/src/gpui_app/functional.rs",
-    ),
-    (
-        "iced",
-        "crates/taskmanager-iced",
-        "crates/taskmanager-iced/src/functional.rs",
-    ),
-    (
-        "bevy",
-        "crates/taskmanager-bevy-ui",
-        "crates/taskmanager-bevy-ui/src/functional.rs",
+        "nsh",
+        "crates/taskmanager-nsh",
+        "crates/taskmanager-nsh/src/functional.rs",
     ),
     (
         "tui",
-        "crates/taskmanager-tui",
-        "crates/taskmanager-tui/src/functional.rs",
+        "crates/taskmanager-nsh-tui",
+        "crates/taskmanager-nsh-tui/src/functional.rs",
     ),
 )
 

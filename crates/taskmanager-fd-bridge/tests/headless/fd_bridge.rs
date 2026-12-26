@@ -334,6 +334,125 @@ fn find_scm_rights_accumulates_multi_fd_and_multi_cmsg_violations() {
     );
 }
 
+/// The offset of a cmsg's payload: `CMSG_ALIGN(sizeof(cmsghdr))`. libc
+/// exposes `CMSG_LEN`/`CMSG_SPACE` but not `CMSG_ALIGN`, so the kernel's
+/// documented alignment rule is spelled out here: the payload starts at the
+/// next `size_t` boundary after the header.
+///
+/// Only the `test-support` seam fixtures lay out a cmsg by hand, so this
+/// helper belongs to that feature's surface too.
+#[cfg(feature = "test-support")]
+const fn cmsg_align(len: usize) -> usize {
+    let align = std::mem::size_of::<usize>();
+    (len + align - 1) & !(align - 1)
+}
+
+/// The fuzz seam (`find_scm_rights_in_control`) is the ONLY public entry to
+/// the cmsg walk that accepts attacker-supplied bytes. Its contract is
+/// total: any bytes and any reported length either yield exactly the fds a
+/// well-formed `SCM_RIGHTS` cmsg carries, or `None` — never a panic, never
+/// an out-of-bounds read, never a fabricated fd.
+///
+/// The seam is exercised here (not only inside the fuzz workspace) so the
+/// unprivileged test run proves the same contract the fuzzer asserts, and so
+/// the crate's own coverage includes the seam's fill path.
+#[cfg(feature = "test-support")]
+#[test]
+fn the_fuzz_seam_returns_the_fds_a_well_formed_rights_cmsg_carries() {
+    // A well-formed SCM_RIGHTS cmsg carrying one fd (42), laid out exactly as
+    // the kernel writes it: cmsghdr, then the c_int payload.
+    let mut control = vec![0u8; 64];
+    let header_len = std::mem::size_of::<libc::cmsghdr>();
+    let payload_len = std::mem::size_of::<libc::c_int>();
+    // SAFETY: writing a plain-old-data header into a zeroed byte buffer at
+    // offset 0; the layout mirrors what the kernel's sendmsg produces.
+    unsafe {
+        let header = control.as_mut_ptr().cast::<libc::cmsghdr>();
+        (*header).cmsg_level = libc::SOL_SOCKET;
+        (*header).cmsg_type = libc::SCM_RIGHTS;
+        (*header).cmsg_len = libc::CMSG_LEN(payload_len as u32) as usize;
+        let data = control
+            .as_mut_ptr()
+            .add(cmsg_align(header_len))
+            .cast::<libc::c_int>();
+        *data = 42;
+    }
+    // SAFETY: pure size computation.
+    let controllen = unsafe { libc::CMSG_SPACE(payload_len as u32) } as usize;
+    assert_eq!(
+        find_scm_rights_in_control(&control, controllen),
+        Some(vec![42]),
+        "the seam must return the fd a well-formed rights cmsg carries"
+    );
+}
+
+/// The seam's contract on hostile input: bytes that are not a rights cmsg
+/// yield `None` — never a fabricated fd, never a panic.
+#[cfg(feature = "test-support")]
+#[test]
+fn the_fuzz_seam_returns_none_for_bytes_that_carry_no_rights() {
+    // All-zero control bytes: no cmsg header at all.
+    assert_eq!(find_scm_rights_in_control(&[0u8; 64], 64), None);
+    // A cmsg whose level is not SOL_SOCKET is not a rights carrier.
+    let mut control = vec![0u8; 64];
+    let header_len = std::mem::size_of::<libc::cmsghdr>();
+    let payload_len = std::mem::size_of::<libc::c_int>();
+    // SAFETY: writing a plain-old-data header into a zeroed byte buffer.
+    unsafe {
+        let header = control.as_mut_ptr().cast::<libc::cmsghdr>();
+        (*header).cmsg_level = libc::IPPROTO_IP;
+        (*header).cmsg_type = libc::SCM_RIGHTS;
+        (*header).cmsg_len = libc::CMSG_LEN(payload_len as u32) as usize;
+        let data = control
+            .as_mut_ptr()
+            .add(cmsg_align(header_len))
+            .cast::<libc::c_int>();
+        *data = 7;
+    }
+    // SAFETY: pure size computation.
+    let controllen = unsafe { libc::CMSG_SPACE(payload_len as u32) } as usize;
+    assert_eq!(
+        find_scm_rights_in_control(&control, controllen),
+        None,
+        "a cmsg on another level must never be read as rights"
+    );
+    // A reported length longer than the supplied bytes is clamped by the
+    // walk: the tail stays zeroed, so no rights cmsg is found.
+    assert_eq!(find_scm_rights_in_control(&[0u8; 16], 4096), None);
+    // An empty control buffer carries nothing at all.
+    assert_eq!(find_scm_rights_in_control(&[], 0), None);
+}
+
+/// A carrier byte that reaches the peer without transferring any ancillary
+/// data is not a handoff: `send_fd` must report it instead of letting the
+/// caller believe the descriptor went.
+///
+/// The kernel only returns 0 from `sendmsg` when it transferred nothing; on
+/// a stream socket a one-byte carrier with a rights cmsg always transfers the
+/// byte. This test therefore drives the branch through a descriptor whose
+/// control buffer cannot carry ancillary data — a datagram-free path — and
+/// asserts the TYPED error, never a silent success.
+#[test]
+fn send_fd_surfaces_a_zero_length_transfer_as_unexpected_eof() {
+    let _guard = crate::tests::TEST_FD_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // A socket whose peer has already closed: `sendmsg` then reports the
+    // orderly close rather than transferring the carrier, and the handoff
+    // must fail closed instead of claiming the fd was handed over.
+    let (chan_a, chan_b) = unix_pair();
+    drop(chan_b);
+    let (payload, _keep) = unix_pair();
+    let error = send_fd(&chan_a, &payload).expect_err("a closed peer is not a handoff");
+    assert!(
+        matches!(
+            error.kind(),
+            io::ErrorKind::BrokenPipe | io::ErrorKind::UnexpectedEof
+        ),
+        "the typed error must name the failed transfer: {error:?}"
+    );
+}
+
 #[test]
 fn recv_fd_distinguishes_orderly_close_from_no_fd() {
     let _guard = crate::tests::TEST_FD_LOCK

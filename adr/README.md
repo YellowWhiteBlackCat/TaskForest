@@ -28,7 +28,7 @@ existing ADRs: cross-references and history depend on stable numbers.
 | [018](018-windows-telemetry-safety.md) | Windows telemetry safety | Windows telemetry uses safe crates by default; native calls exist only inside the ADR-031 boundary; gaps are recorded as typed, never fabricated. | Platform, Safety |
 | [019](019-macos-telemetry-safety.md) | macOS telemetry safety | macOS telemetry uses safe libraries plus bounded shell-out only; APIs without a safe source are not called. | Platform, Safety |
 | [020](020-layout-governance-and-single-source.md) | Layout governance and single source | Shared utilities live in core; spacing/typography become tokens; panic sites are CI-gated; renderer projection caches are shared. | UI, Perf |
-| [022](022-audited-perf-boundary-crate.md) | Audited perf_event_open boundary | perf-ioctl is an audited unsafe boundary reading i915 PMU per-engine usage; business crates remain unsafe-free. | Safety, Perf |
+| [022](022-audited-perf-boundary-crate.md) | Audited perf_event_open boundary | perf-ioctl is an audited unsafe boundary for i915 PMU usage and process I/O priority; business crates remain unsafe-free. | Safety, Perf |
 | [023](023-per-feature-privilege-escalation-framework.md) | Per-feature privilege escalation | taskmanager-escalation is the escalation seam: default UnprivilegedGate, one authorization per feature, mutually exclusive typed outcomes. | Privilege |
 | [024](024-afpacket-boundary-crate.md) | Audited AF_PACKET boundary | afpacket is an audited boundary for per-process network attribution; without CAP_NET_RAW it degrades honestly. | Safety, Platform |
 | [025](025-fd-bridge-scm-rights-boundary-crate.md) | Audited SCM_RIGHTS fd boundary | fd-bridge is an audited boundary passing privileged fds from the launcher to the unprivileged app via SCM_RIGHTS. | Safety, Privilege |
@@ -115,6 +115,9 @@ existing ADRs: cross-references and history depend on stable numbers.
 - ADR-065 adds NSH as the fifth frontend and Tier-1 successor with GPUI
   (gpui-fast) as its host, freezes the gpui-pre product pending the parity
   hard cutover, and records the gpui-fast X11-linkage deviation.
+- ADR-066 executes the hard cutover: NSH (GPUI host only) and TUI are the
+  only product surfaces; Iced, Bevy, and the GPUI product are deleted, and
+  v0.6.1 is their final release.
 
 ## Find by topic
 
@@ -126,9 +129,9 @@ existing ADRs: cross-references and history depend on stable numbers.
 | History & refresh | 014, 036 |
 | Privilege & escalation | 023, 035, 048 |
 | Audited unsafe boundaries | 022, 024, 025, 031, 056 |
-| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065 |
+| Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065, 066 |
 | Accessibility & semantic output | 054 |
 | Build & dependency policy | 056, 057, 058, 060 |
 | Runtime scheduling | 008, 033 |
 | Storage & persistence | 010, 036 |
-| Release & packaging | 006, 028, 029, 044, 045, 051, 065 |
+| Release & packaging | 006, 028, 029, 044, 045, 051, 065, 066 |

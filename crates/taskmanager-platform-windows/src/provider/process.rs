@@ -77,6 +77,7 @@ fn resource_snapshot(memory_usage_bytes: u64, observed_at_ms: u64) -> ProcessRes
             resource_groups: unsupported_resource(),
             memory_usage_bytes: ResourceObservation::current(memory_usage_bytes, observed_at_ms),
             memory_limit: unsupported_resource(),
+            memory_high_limit: unsupported_resource(),
             cpu_time_quota_micros: unsupported_resource(),
             cpu_time_period_micros: unsupported_resource(),
             process_count: unsupported_resource(),

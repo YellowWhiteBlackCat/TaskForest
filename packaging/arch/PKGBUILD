@@ -2,11 +2,11 @@
 pkgname=taskforest-git
 pkgver=0.1.0.r0.g0000000
 pkgrel=1
-pkgdesc='Eye-friendly native system monitor built with GPUI'
+pkgdesc='Eye-friendly native system monitor built with NSH'
 arch=('x86_64' 'aarch64')
 url='https://github.com/YellowWhiteBlackCat/TaskForest'
 license=('Apache-2.0')
-# GPUI Kit 0.7.3's GPUI 0.3.9 WGPU/Vulkan backend loads libvulkan at runtime
+# The NSH GPUI host loads libvulkan at runtime
 # (no ELF NEEDED entry, verified via ldd), so the app needs the loader even
 # though it is not a hard link — hence vulkan-icd-loader is a hard dependency.
 depends=('fontconfig' 'freetype2' 'libxkbcommon' 'wayland' 'vulkan-icd-loader')
@@ -36,16 +36,16 @@ prepare() {
 
 build() {
   cd "$pkgname"
-  # GPUI-only release surface (owner decision 2026-08-24): the Iced frontend
-  # stays a supported product surface but is not distributed in packages yet.
-  # Binaries: the GPUI app, the fixed setup helper, and the per-feature
+  # Two-surface release (ADR-066): NSH desktop and terminal. This Arch package is
+  # the desktop product; the TUI ships through its own package recipe.
+  # Binaries: the NSH app, the fixed setup helper, and the per-feature
   # privileged helpers the manifest
   # authorizes for package install (ADR-023 Boundary 2).
   # taskmanager-process-control-helper ships in-package (owner decision
   # 2026-08-14); the standalone conflict-safe installer
   # (scripts/manage-polkit-install.sh) remains for non-package hosts.
   cargo build --frozen --release \
-    -p taskmanager-gpui \
+    -p taskmanager-nsh \
     -p taskmanager-setup-helper \
     -p taskmanager-privilege-helper \
     -p taskmanager-net-launcher \
@@ -53,7 +53,7 @@ build() {
     -p taskmanager-smbios-helper \
     -p taskmanager-rapl-helper \
     -p taskmanager-msr-helper
-  # ADR-051: the GPUI product binary is emitted as target/release/taskforest-g
+  # ADR-066: the NSH product binary is emitted as target/release/taskforest-n
   # directly; no rename step is needed.
   # Third-party notices: generated from the Cargo.lock dependency closure so
   # the package carries every shipped dependency's license terms (the OFL
@@ -77,8 +77,7 @@ package() {
   # the deb and rpm builders replay these exact lines through
   # packaging/linux/stage-release-tree.sh, so Arch, deb, and rpm installs
   # stay byte-for-byte identical by construction.
-  install -Dm755 target/release/taskforest-g "$pkgdir/usr/bin/taskmanager"
-  install -Dm755 target/release/taskforest-g "$pkgdir/usr/bin/taskforest-g"
+  install -Dm755 target/release/taskforest-n "$pkgdir/usr/bin/taskforest-n"
   install -Dm755 target/release/taskmanager-setup-helper \
     "$pkgdir/usr/libexec/taskforest-setup-helper"
   # Per-feature privileged helpers + their polkit actions (ADR-023 Boundary 2).
@@ -117,10 +116,10 @@ package() {
     "$pkgdir/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.msr-helper.policy"
   install -Dm644 polkit/io.github.YellowWhiteBlackCat.TaskForest.smart-self-test.policy.in \
     "$pkgdir/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.smart-self-test.policy"
-  install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForestG.desktop \
-    "$pkgdir/usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestG.desktop"
-  install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForestG.metainfo.xml \
-    "$pkgdir/usr/share/metainfo/io.github.YellowWhiteBlackCat.TaskForestG.metainfo.xml"
+  install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForestN.desktop \
+    "$pkgdir/usr/share/applications/io.github.YellowWhiteBlackCat.TaskForestN.desktop"
+  install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForestN.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.YellowWhiteBlackCat.TaskForestN.metainfo.xml"
   install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForest.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/taskforest-taskboard.svg"
   install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForest.svg \
@@ -163,7 +162,7 @@ package() {
     "$pkgdir/usr/share/taskforest/setup/99-taskforest.rules"
   install -Dm644 packaging/linux/io.github.YellowWhiteBlackCat.TaskForest.setup.policy \
     "$pkgdir/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.setup.policy"
-  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/taskforest/LICENSE"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/taskforest-n/LICENSE"
   install -Dm644 target/release/THIRD-PARTY-NOTICES.txt \
-    "$pkgdir/usr/share/licenses/taskforest/THIRD-PARTY-NOTICES.txt"
+    "$pkgdir/usr/share/licenses/taskforest-n/THIRD-PARTY-NOTICES.txt"
 }

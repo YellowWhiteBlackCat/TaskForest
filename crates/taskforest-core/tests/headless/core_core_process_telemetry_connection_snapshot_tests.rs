@@ -110,6 +110,61 @@ fn connection_state_classification_predicates_and_defaults() {
 }
 
 #[test]
+fn orphan_socket_leak_audit_reports_close_wait_and_ownerless_listeners() {
+    use crate::core::metrics::{ListeningSocket, OrphanListeningSocket, orphan_socket_leak_audit};
+
+    let connection = |state: ConnectionState, port: u16| ProcessConnection {
+        transport: ConnectionTransport::Tcp,
+        family: ConnectionAddressFamily::Ipv4,
+        local: SocketAddr::from(([127, 0, 0, 1], port)).into(),
+        remote: SocketAddr::from(([10, 20, 0, 8], 443)).into(),
+        state,
+        provider_key: None,
+        rtt_ms: None,
+        send_queue_bytes: None,
+        recv_queue_bytes: None,
+    };
+    let listener = |transport: ConnectionTransport, port: u16, pid: Option<u32>| ListeningSocket {
+        transport,
+        family: ConnectionAddressFamily::Ipv4,
+        local: SocketAddr::from(([0, 0, 0, 0], port)).into(),
+        pid,
+        process_name: pid.map(|_| "daemon".to_owned()),
+    };
+
+    let clean = orphan_socket_leak_audit(
+        &[connection(ConnectionState::Established, 40_000)],
+        &[listener(ConnectionTransport::Tcp, 8080, Some(4242))],
+    );
+    assert!(
+        clean.is_empty() && clean.total() == 0,
+        "established connections and owned listeners are not leaks"
+    );
+
+    let audit = orphan_socket_leak_audit(
+        &[
+            connection(ConnectionState::CloseWait, 40_000),
+            connection(ConnectionState::CloseWait, 40_001),
+            connection(ConnectionState::Established, 40_002),
+        ],
+        &[
+            listener(ConnectionTransport::Tcp, 8080, Some(4242)),
+            listener(ConnectionTransport::Udp, 5353, None),
+        ],
+    );
+    assert_eq!(audit.half_closed_connections, 2);
+    assert_eq!(audit.total(), 3);
+    assert_eq!(
+        audit.orphan_listeners,
+        vec![OrphanListeningSocket {
+            transport: ConnectionTransport::Udp,
+            family: ConnectionAddressFamily::Ipv4,
+            local: "0.0.0.0:5353".parse::<SocketAddr>().unwrap().into(),
+        }]
+    );
+}
+
+#[test]
 fn connection_state_hash_and_equality() {
     use std::collections::HashSet;
 

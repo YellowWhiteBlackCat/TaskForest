@@ -38,11 +38,11 @@ eval "$(scripts/agent-workdir.sh enter tui-capture)"
 # The shared sccache socket exceeds Linux SUN_LEN for this repository path;
 # keep Cargo on the shared target but use rustc directly for this bounded run.
 export RUSTC_WRAPPER=
-# ADR-051: the TUI product binary is taskmanager-tui's taskforest-t target.
-APP="$CAPTURE_RUN_ROOT/bin/taskforest-t"
+# ADR-066: the TUI product binary is taskmanager-nsh-tui's taskforest-nt target.
+APP="$CAPTURE_RUN_ROOT/bin/taskforest-nt"
 OUT="$REPO/target/tui-evidence/latest"
 EVIDENCE_ROOT="$REPO/target/tui-evidence"
-APP_ID="taskmanager-tui"
+APP_ID="taskforest-nt"
 CAPTURE_PREBUILT_BINARY="${TM_TUI_CAPTURE_PREBUILT_BINARY:-}"
 source "$REPO/scripts/capture_tui_terminal_env.sh"
 CAPTURE_PAGE="${TM_TUI_CAPTURE_PAGE:-performance}"
@@ -319,22 +319,22 @@ if [ -n "$CAPTURE_PREBUILT_BINARY" ]; then
     /*) PREBUILT_PATH="$CAPTURE_PREBUILT_BINARY" ;;
     *) PREBUILT_PATH="$REPO/$CAPTURE_PREBUILT_BINARY" ;;
   esac
-  if [ "$PREBUILT_PATH" != "$REPO/target/debug/taskforest-t" ] \
+  if [ "$PREBUILT_PATH" != "$REPO/target/debug/taskforest-nt" ] \
     || [ ! -f "$PREBUILT_PATH" ] || [ ! -x "$PREBUILT_PATH" ]; then
-    printf 'prebuilt TUI binary must be executable target/debug/taskforest-t: %s\n' \
+    printf 'prebuilt TUI binary must be executable target/debug/taskforest-nt: %s\n' \
       "$PREBUILT_PATH" >&2
     exit 2
   fi
   cp -- "$PREBUILT_PATH" "$APP"
   chmod 0555 "$APP"
   BINARY_PROVISION=prebuilt
-  BINARY_SOURCE=target/debug/taskforest-t
+  BINARY_SOURCE=target/debug/taskforest-nt
 else
   (cd "$REPO" && timeout --kill-after=10s 20m python3 scripts/capture_build.py \
-    --repo-root "$REPO" --source "$REPO/target/debug/taskforest-t" \
-    --destination "$APP" -- cargo build --locked --quiet -p taskmanager-tui --bin taskforest-t)
+    --repo-root "$REPO" --source "$REPO/target/debug/taskforest-nt" \
+    --destination "$APP" -- cargo build --locked --quiet -p taskmanager-nsh-tui --bin taskforest-nt)
   BINARY_PROVISION=capture-build
-  BINARY_SOURCE=target/debug/taskforest-t
+  BINARY_SOURCE=target/debug/taskforest-nt
 fi
 BINARY_SHA256="$(sha256sum "$APP" | cut -d' ' -f1)"
 APP_RELATIVE="${APP#"$REPO/"}"
@@ -345,7 +345,7 @@ hotkey-overlay {
     skip-at-startup
 }
 window-rule {
-    match app-id="taskmanager-tui"
+    match app-id="taskforest-nt"
     open-floating true
 }
 KDL
@@ -654,3 +654,7 @@ PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 "$REPO/scripts/validate_tui_eviden
 PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 "$REPO/scripts/capture_publish.py" \
   --repo-root "$REPO" --frontend tui --run-root "$RUN_DIR" --run-uuid "$RUN_ID"
 printf 'TUI capture evidence: PASS -> %s\n' "$RUN_DIR"
+if [[ "${TM_CAPTURE_ISOLATION_HOLD_SECONDS:-0}" =~ ^[0-9]+$ ]] \
+  && [ "$TM_CAPTURE_ISOLATION_HOLD_SECONDS" -gt 0 ]; then
+  sleep "$TM_CAPTURE_ISOLATION_HOLD_SECONDS"
+fi

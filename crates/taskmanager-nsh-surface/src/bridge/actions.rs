@@ -1,0 +1,746 @@
+//! Frontend-local bar actions and command submission for the bridge.
+//!
+//! These methods own only presence state and draft text; every effect
+//! still travels the shared shell/platform seams.
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use taskforest_contract::CapabilityId;
+use taskforest_core::config::Config;
+use taskforest_core::core::alerts::{NotificationPolicy, QuietHours};
+use taskforest_core::core::config::{
+    TEXT_RENDERING_GRAYSCALE, TEXT_RENDERING_PLATFORM_DEFAULT, TEXT_RENDERING_SUBPIXEL,
+};
+use taskforest_core::core::process::{FrozenProcessIdentity, ProcessBatchAction, ProcessLiveKey};
+use taskforest_core::core::services::ServiceLogEntry;
+use taskforest_core::core::setup::SetupScriptAction;
+use taskforest_core::core::time::unix_millis;
+use taskforest_core::core::{DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticSource};
+use taskmanager_application::diagnostics::{DiagnosticBundleTarget, DiagnosticBundleUiState};
+use taskmanager_application::first_run::FirstRunPhase;
+use taskmanager_application::i18n::{
+    Language, current_language, language_from_locale, set_language, t,
+};
+use taskmanager_application::system_timeline::SystemPageSection;
+use taskmanager_application::{
+    AppAction, CommandLaunchRequest, ConfigPublicationOutcome, ConfigSubmitError, TelemetryInterval,
+};
+use taskmanager_theme::tokens::{MotionPolicy, RowDensity, UiSize};
+use taskmanager_theme::{FontChoice, FontRole, Skin};
+
+use super::LocalBar;
+use super::Session;
+use super::service_details::{
+    service_logs_export_contents, service_logs_export_file_name, visible_log_lines,
+};
+use super::settings_axes::resolve_startup_page;
+use crate::theme_binding::{font_availability, next_font_choice};
+use taskforest_core::core::{DirectoryScanBounds, DirectoryScanSpec, DirectoryScanStatus};
+use taskmanager_application::PlatformEffect;
+use taskmanager_application::{DirectoryUsageRequest, ResourceRevealRequest, UrlOpenRequest};
+use taskmanager_shell::ProcessStatusFilter;
+use taskmanager_shell::presentation::search_url_for;
+use taskmanager_shell::{
+    FeedbackLifecycle, FeedbackSeverity, FeedbackSource, ShellApp, queue_effect,
+};
+
+impl Session {
+    /// Open the frontend-local System Information surface (the shell has
+    /// no about state; GPUI keeps the same surface window-local).
+    pub fn open_about(&mut self) {
+        self.show_bar(LocalBar::About);
+    }
+
+    /// Close the System Information surface.
+    pub fn close_about(&mut self) {
+        self.close_bar(LocalBar::About);
+    }
+
+    /// Open the frontend-local product About bar.
+    pub fn open_about_app(&mut self) {
+        self.show_bar(LocalBar::AboutApp);
+    }
+
+    /// Close the product About bar.
+    pub fn close_about_app(&mut self) {
+        self.close_bar(LocalBar::AboutApp);
+    }
+
+    /// Open the frontend-local Help bar (shared command-help rows).
+    pub fn open_help(&mut self) {
+        self.show_bar(LocalBar::Help);
+    }
+
+    /// Close the Help bar.
+    pub fn close_help(&mut self) {
+        self.close_bar(LocalBar::Help);
+    }
+
+    /// Toggle whether the feed polls for new entries.
+    pub fn toggle_service_log_follow(&mut self) {
+        if self.log_controls_ready()
+            && self
+                .inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .is_none()
+        {
+            self.shell.toggle_service_log_follow();
+        }
+    }
+
+    /// Toggle the open feed between running and paused.
+    pub fn toggle_service_log_pause(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
+        self.shell.toggle_service_log_paused();
+    }
+
+    /// Cycle the open feed's level filter.
+    pub fn cycle_service_log_level(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
+        self.shell.cycle_service_log_level();
+        self.service_log_copy_feedback = None;
+    }
+
+    /// Cycle the open feed's time filter.
+    pub fn cycle_service_log_time(&mut self) {
+        if !self.log_controls_ready() {
+            return;
+        }
+        self.shell.cycle_service_log_time();
+        self.service_log_copy_feedback = None;
+    }
+
+    /// The visible log lines joined for clipboard copy (GPUI
+    /// `copy_text` parity); `None` when the feed shows nothing.
+    pub fn service_log_copy_text(&self, now_micros: u64) -> Option<String> {
+        self.selected_log_service()?;
+        visible_log_lines(&self.shell, now_micros).map(|lines| lines.join("\n"))
+    }
+
+    /// Export the visible log entries as pretty JSON through the
+    /// diagnostic-bundle file runtime (GPUI `export_logs` parity):
+    /// `taskmanager-{name}-logs.json` in the current directory, with
+    /// the typed notice folded into the details text. No installed
+    /// runtime (demo) fails honestly with the Unavailable code.
+    pub fn export_service_logs(&mut self, now_micros: u64) {
+        let Some(service) = self.selected_log_service() else {
+            return;
+        };
+        let entries: Vec<ServiceLogEntry> = self
+            .shell
+            .visible_service_log_entries(now_micros)
+            .map_or_else(Vec::new, |entries| {
+                entries.iter().map(|entry| (*entry).clone()).collect()
+            });
+        if entries.is_empty() {
+            self.service_log_export_notice = Some(t("svc.logs_nothing_to_export").to_owned());
+            return;
+        }
+        let fail = |this: &mut Self, detail: String| {
+            this.service_log_export_notice =
+                Some(format!("{}: {detail}", t("svc.logs_export_failed")));
+        };
+        let contents = match service_logs_export_contents(&entries) {
+            Ok(contents) => contents,
+            Err(error) => {
+                fail(self, error);
+                return;
+            }
+        };
+        let plan = match DiagnosticBundlePlan::prepare(
+            vec![DiagnosticSource {
+                name: "service-logs.json".to_owned(),
+                contents,
+            }],
+            [],
+        ) {
+            Ok(plan) => plan,
+            Err(error) => {
+                fail(self, error.to_string());
+                return;
+            }
+        };
+        let file_name = service_logs_export_file_name(&service.name);
+        let Some(session) = self.service_log_export.as_mut() else {
+            fail(
+                self,
+                DiagnosticBundleErrorKind::Unavailable
+                    .stable_code()
+                    .to_owned(),
+            );
+            return;
+        };
+        match session.submit(
+            plan,
+            DiagnosticBundleTarget::current_directory(file_name.clone()),
+        ) {
+            Ok(_) => {
+                self.service_log_export_notice =
+                    Some(format!("{} · {}", t("svc.logs_exporting"), file_name));
+            }
+            Err(error) => fail(self, error.to_string()),
+        }
+    }
+
+    /// Queue at most one incremental stream follow per second while the
+    /// details bar is open (called from the drain tick, never rendering).
+    pub fn poll_service_log_follow(&mut self) {
+        if !self.log_controls_ready()
+            || self
+                .inventory_capability_failure(&CapabilityId::SERVICE_LOG_STREAM)
+                .is_some()
+        {
+            return;
+        }
+        let effect = self.shell.poll_service_log(unix_millis(SystemTime::now()));
+        self.queue(effect);
+    }
+
+    /// Open the shared ProcessProperties surface for the selected row
+    /// and request its insight facets (refresh path de-duplicates while
+    /// a collection for the same target is already running).
+    pub fn open_properties(&mut self) {
+        // An explicit panel-to-panel request releases its old inspector
+        // before sending the base-page action. Raw callbacks cannot.
+        if self.shell.interaction_surface().is_some()
+            || self.confirmation_active()
+            || self.focused_process().is_none()
+            || self.failed.is_some()
+        {
+            return;
+        }
+        if self.local_bar != LocalBar::None {
+            self.dismiss_panel();
+        }
+        self.act(AppAction::OpenProperties);
+        self.refresh_process_properties();
+    }
+
+    /// Close the shared ProcessProperties surface.
+    pub fn close_properties(&mut self) {
+        if self.shell.process_properties_target().is_some() {
+            self.shell.dismiss_overlay();
+        }
+    }
+
+    /// Open the frontend-local Alerts surface (the shell reducer only
+    /// acknowledges `OpenAlerts`; each frontend presents its own list
+    /// from the shared alert-center projection).
+    pub fn open_alerts(&mut self) {
+        self.show_bar(LocalBar::Alerts);
+    }
+
+    /// Close the Alerts surface.
+    pub fn close_alerts(&mut self) {
+        self.close_bar(LocalBar::Alerts);
+    }
+
+    /// Open the frontend-local Containers surface.
+    pub fn open_containers(&mut self) {
+        self.show_bar(LocalBar::Containers);
+    }
+
+    /// Close the Containers surface.
+    pub fn close_containers(&mut self) {
+        self.close_bar(LocalBar::Containers);
+    }
+
+    /// Set the System-page section (frontend-local state, GPUI parity:
+    /// the section lives in the window's dashboard state there).
+    pub fn set_system_section(&mut self, section: SystemPageSection) {
+        self.system_section = section;
+    }
+
+    /// Open the frontend-local System Health surface.
+    pub fn open_health(&mut self) {
+        self.show_bar(LocalBar::SystemHealth);
+    }
+
+    /// Close the System Health surface.
+    pub fn close_health(&mut self) {
+        self.close_bar(LocalBar::SystemHealth);
+    }
+
+    /// Open the frontend-local Run Task bar.
+    pub fn open_run_task(&mut self) {
+        if !self.show_bar(LocalBar::RunTask) {
+            return;
+        }
+        self.run_error = None;
+    }
+
+    /// Close the Run Task bar.
+    pub fn close_run_task(&mut self) {
+        self.close_bar(LocalBar::RunTask);
+    }
+
+    /// Store the Run Task draft from its text widget.
+    pub fn set_run_draft(&mut self, text: &str) {
+        if self.local_bar == LocalBar::RunTask && !self.confirmation_active() {
+            self.run_draft = text.to_owned();
+        }
+    }
+
+    /// Submit the draft through the shell-ui action lane and the platform
+    /// command-launch port — the sole launch path, mirroring GPUI.
+    pub fn submit_run_command(&mut self) {
+        if self.local_bar != LocalBar::RunTask || self.confirmation_active() {
+            return;
+        }
+        let Some(request) = CommandLaunchRequest::from_draft(&self.run_draft) else {
+            self.run_error = Some(t("search.run_command").to_owned());
+            return;
+        };
+        if let Some(reason) = self.run_task_availability().reason_key() {
+            self.run_error = Some(t(reason).to_owned());
+            return;
+        }
+        self.run_error = None;
+        let Some(platform) = self.platform.as_mut() else {
+            self.run_error = Some(t("feedback.provider_unavailable").to_owned());
+            return;
+        };
+        queue_effect(
+            &mut self.shell,
+            platform,
+            PlatformEffect::CommandLaunch(request),
+        );
+        self.local_bar = LocalBar::None;
+    }
+
+    /// Open the affinity editor for the selected row and queue the read.
+    pub fn open_affinity(&mut self) {
+        if !self.show_bar(LocalBar::Affinity) {
+            return;
+        }
+        self.affinity_draft = None;
+        let effect = self.shell.request_process_affinity();
+        self.queue(effect);
+    }
+
+    /// Close the affinity editor and its shell request session.
+    pub fn close_affinity(&mut self) {
+        self.shell.close_process_affinity();
+        self.affinity_draft = None;
+        self.close_bar(LocalBar::Affinity);
+    }
+
+    /// Fold pending owner-configuration publications into runtime
+    /// language, history recording, and the local snapshot copy.
+    pub(super) fn drain_config(&mut self) {
+        let Some(client) = self.config.as_mut() else {
+            return;
+        };
+        if let Some(latest) = client.drain().latest().cloned() {
+            let error = match latest.outcome() {
+                ConfigPublicationOutcome::SaveFailed { error, .. } => Some(
+                    t("settings.config_not_saved").replace("{kind}", error.kind().stable_code()),
+                ),
+                _ => None,
+            };
+            if let Some(text) = &error {
+                self.note_saved_views_rollback(latest.snapshot(), text);
+            }
+            self.apply_config_snapshot(latest.snapshot().clone());
+            if let Some(error) = error {
+                self.report_config_edit_error(error);
+            }
+        }
+    }
+
+    pub(super) fn apply_config_snapshot(&mut self, snapshot: Arc<Config>) {
+        if let Some(language) = snapshot.language.as_deref() {
+            set_language(language_from_locale(language));
+        }
+        self.set_history_persistence(snapshot.history_persistence);
+        // Runtime folds mirroring GPUI's config sync: the collector
+        // interval and the alert notification policy follow the
+        // persisted snapshot, and the startup-page policy applies once.
+        let interval = TelemetryInterval::clamped(Duration::from_millis(snapshot.refresh_ms));
+        self.shell.set_telemetry_interval(interval);
+        self.shell
+            .set_history_capacity(snapshot.graph_data_points as usize);
+        let policy = self.shell.projection().alert_center.policy().clone();
+        self.shell.set_alert_policy(NotificationPolicy {
+            enabled: snapshot.notify_enabled,
+            quiet_hours: snapshot.notify_quiet_hours.map(|(start, end)| QuietHours {
+                start_minutes: start,
+                end_minutes: end,
+            }),
+            ..policy
+        });
+        if !self.startup_page_applied {
+            self.startup_page_applied = true;
+            let page = resolve_startup_page(&snapshot);
+            if page != self.shell.page() {
+                let _ = self.shell.apply_action(AppAction::SelectPage(page));
+                self.reset_list_cursor();
+            }
+        }
+        self.restore_saved_views_from(&snapshot);
+        self.restore_process_sort(&snapshot);
+        self.discard_replaced_column_drag(&snapshot);
+        self.config_snapshot = snapshot;
+    }
+
+    pub(super) fn mutate_config(&mut self, mutate: impl FnOnce(&mut Config)) {
+        let _ = self.try_mutate_config(mutate);
+    }
+
+    pub(super) fn try_mutate_config(
+        &mut self,
+        mutate: impl FnOnce(&mut Config),
+    ) -> Result<(), ConfigSubmitError> {
+        let previous = self.config_snapshot.clone();
+        let mut next = (*previous).clone();
+        mutate(&mut next);
+        if let Some(client) = self.config.as_ref()
+            && let Err(error) = client.try_submit_transition(previous.clone(), next.clone())
+        {
+            self.report_config_edit_error(
+                t("settings.config_not_queued").replace("{error}", &error.to_string()),
+            );
+            return Err(error);
+        }
+        if next.graph_data_points != previous.graph_data_points {
+            self.shell
+                .set_history_capacity(next.graph_data_points as usize);
+        }
+        self.config_snapshot = Arc::new(next);
+        Ok(())
+    }
+
+    fn report_config_edit_error(&mut self, text: String) {
+        self.shell.report_notice(
+            FeedbackSource::Settings,
+            FeedbackSeverity::Error,
+            FeedbackLifecycle::UntilReplaced,
+            text,
+        );
+    }
+
+    /// Open the frontend-local Settings bar.
+    pub fn open_settings(&mut self) {
+        self.show_bar(LocalBar::Settings);
+    }
+
+    /// Close the Settings bar.
+    pub fn close_settings(&mut self) {
+        self.close_bar(LocalBar::Settings);
+    }
+
+    /// Advance the runtime language to the next owner-catalog locale and
+    /// persist the choice through the configuration client.
+    pub fn toggle_language(&mut self) {
+        let current = current_language();
+        let next = Language::ALL
+            .iter()
+            .copied()
+            .find(|language| *language != current)
+            .unwrap_or(Language::En);
+        self.set_settings_language(next);
+    }
+
+    /// Flip continuous history recording and persist the preference.
+    pub fn toggle_history_persistence(&mut self) {
+        let enabled = !self.config_snapshot.history_persistence;
+        self.set_history_persistence(enabled);
+        self.mutate_config(|config| config.history_persistence = enabled);
+    }
+
+    /// Advance to the next owner-catalog skin and persist its token; the
+    /// root rebinds NSH tokens from the matching owner palette.
+    pub fn cycle_skin(&mut self) {
+        let current = Skin::from_config_token(&self.config_snapshot.skin).unwrap_or(Skin::Gnome);
+        let index = Skin::ALL
+            .iter()
+            .position(|skin| *skin == current)
+            .unwrap_or(0);
+        let next = Skin::ALL[(index + 1) % Skin::ALL.len()];
+        self.set_settings_skin(next);
+    }
+
+    /// Open the diagnostic-bundle review bar with a freshly prepared
+    /// sanitized plan (privacy review before any write).
+    pub fn open_diagnostic(&mut self) {
+        if !self.show_bar(LocalBar::Diagnostic) {
+            return;
+        }
+        if let Some(session) = self.diag_session.as_mut() {
+            session.close();
+        }
+        self.diag_state = Some(DiagnosticBundleUiState::prepared(
+            self.shell
+                .projection()
+                .prepare_diagnostic_bundle(Some(&self.config_snapshot)),
+        ));
+    }
+
+    /// Confirm the reviewed plan and queue the background bundle write.
+    pub fn confirm_diagnostic(&mut self) {
+        let stamp = self
+            .shell
+            .projection()
+            .snapshot
+            .as_ref()
+            .map_or(0, |snapshot| snapshot.timestamp_ms);
+        let target = DiagnosticBundleTarget::current_directory(format!(
+            "taskmanager-diagnostics-{stamp}.json"
+        ));
+        if let Some(state) = self.diag_state.as_mut() {
+            state.confirm(self.diag_session.as_mut(), target);
+        }
+    }
+
+    /// Close the diagnostic bar and its background session.
+    pub fn close_diagnostic(&mut self) {
+        if let Some(session) = self.diag_session.as_mut() {
+            session.close();
+        }
+        self.diag_state = None;
+        self.close_bar(LocalBar::Diagnostic);
+    }
+
+    /// Open the first-run setup bar, starting discovery when idle.
+    pub fn open_first_run(&mut self) {
+        if !self.show_bar(LocalBar::FirstRun) {
+            return;
+        }
+        if self.first_run.view().phase == FirstRunPhase::Hidden {
+            let _ = self
+                .first_run
+                .observe(self.platform.as_mut(), unix_millis(SystemTime::now()));
+        }
+    }
+
+    /// Close the first-run bar (controller state persists).
+    pub fn close_first_run(&mut self) {
+        self.close_bar(LocalBar::FirstRun);
+    }
+
+    /// Queue one explicit setup-script action through the controller.
+    pub fn run_setup_action(&mut self, action: SetupScriptAction) {
+        self.first_run.request(
+            action,
+            self.platform.as_mut(),
+            unix_millis(SystemTime::now()),
+        );
+    }
+
+    /// Move to the visible Applications coordinate for the active view.
+    /// A painted pointer hit uses `select_process_row` instead, with its
+    /// exact projection lease.
+    pub fn select_row(&mut self, index: usize) {
+        if self.process_view() == super::ProcessView::Tree {
+            self.focus_tree_at(index);
+        } else if self.process_table_active() && self.shell.select_row(index) {
+            self.proc_action_feedback = None;
+        }
+    }
+
+    /// Select the Applications process-state bucket through the
+    /// shell-owned filter (GPUI segmented-control parity; the shell
+    /// resets its cursor to the first row of the new projection).
+    pub fn set_process_status_filter(&mut self, filter: ProcessStatusFilter) {
+        if !self.process_table_active() {
+            return;
+        }
+        self.shell.set_process_status_filter(filter);
+        self.reset_table_cursor();
+    }
+
+    /// Record the transient process-action feedback line.
+    pub fn set_proc_action_feedback(&mut self, feedback: Option<String>) {
+        self.proc_action_feedback = feedback;
+    }
+
+    /// Arm (or immediately submit) a process batch action for the
+    /// current selection through the one shell confirmation gate
+    /// (GPUI Kill/Suspend/Resume menu parity).
+    pub fn request_process_batch(&mut self, action: ProcessBatchAction) {
+        if !self.process_actions_available() {
+            return;
+        }
+        self.proc_action_feedback = None;
+        let effect = self.shell.request_process_batch(action);
+        self.queue(effect);
+    }
+
+    /// Freeze the selected process tree into the shared batch
+    /// confirmation slot (GPUI End-process-tree parity).
+    pub fn request_process_tree_end(&mut self) {
+        if !self.process_table_active() {
+            return;
+        }
+        self.proc_action_feedback = None;
+        let Some(identity) = self
+            .focused_process()
+            .and_then(ProcessLiveKey::from_process)
+        else {
+            return;
+        };
+        self.shell.request_process_tree_end(identity);
+    }
+
+    /// The selected process field, only for the typed clipboard action.
+    pub(super) fn selected_process_copy_text(&self, field: super::ProcCopyField) -> Option<String> {
+        self.focused_process().map(|item| match field {
+            super::ProcCopyField::Name => item.name.clone(),
+            super::ProcCopyField::Pid => item.pid.to_string(),
+            super::ProcCopyField::Cmdline => item.cmdline.clone(),
+        })
+    }
+
+    /// Frozen exact identity of the selected row (menu-action target
+    /// authority; `None` without a validated start token).
+    /// Reveal the selected process's executable location through the
+    /// shared effect lane (GPUI `request_reveal_process` parity).
+    pub fn request_reveal_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.focused_process() else {
+            return;
+        };
+        let Some(target) = FrozenProcessIdentity::from_process(item) else {
+            self.proc_action_feedback = Some(format!(
+                "{}: process identity unavailable",
+                t("hint.could_not_open_location")
+            ));
+            return;
+        };
+        let request = ResourceRevealRequest {
+            target,
+            cached_executable: item.current_exe_path().map(ToOwned::to_owned),
+        };
+        self.queue(Some(PlatformEffect::RevealResource(request)));
+    }
+
+    /// Open a web search for the selected process name through the
+    /// shared effect lane (GPUI `apply_search_online` parity); an
+    /// empty name surfaces the typed no-name feedback instead.
+    pub fn request_search_online_selected(&mut self) {
+        self.proc_action_feedback = None;
+        let Some(item) = self.focused_process() else {
+            return;
+        };
+        if item.name.trim().is_empty() {
+            self.proc_action_feedback = Some(t("hint.no_process_name").to_owned());
+            return;
+        }
+        let request = UrlOpenRequest {
+            url: search_url_for(&item.name),
+        };
+        self.queue(Some(PlatformEffect::OpenUrl(request)));
+    }
+
+    pub(super) fn queue(&mut self, effect: Option<PlatformEffect>) {
+        if let Some(effect) = effect
+            && let Some(platform) = self.platform.as_mut()
+        {
+            queue_effect(&mut self.shell, platform, effect);
+        }
+    }
+
+    /// Start (or supersede with) a bounded directory-usage scan of
+    /// `root` through the shared shell effect lane (GPUI
+    /// `start_directory_scan` parity; demo/no-platform is a no-op).
+    pub fn start_directory_scan(&mut self, root: String) {
+        let spec = DirectoryScanSpec {
+            root,
+            bounds: DirectoryScanBounds::default(),
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::StartScan(spec));
+        self.queue(Some(effect));
+    }
+
+    /// Cancel the currently-running scan, if any (GPUI
+    /// `cancel_directory_scan` parity: terminal snapshots keep their
+    /// result and are never cancellable).
+    pub fn cancel_directory_scan(&mut self) {
+        let Some(scan_id) = self
+            .shell
+            .projection()
+            .directory_usage
+            .as_ref()
+            .filter(|snapshot| snapshot.status == DirectoryScanStatus::Scanning)
+            .map(|snapshot| snapshot.scan_id)
+        else {
+            return;
+        };
+        let effect = ShellApp::request_directory_usage(DirectoryUsageRequest::Cancel(scan_id));
+        self.queue(Some(effect));
+    }
+
+    /// Advance the interface font through the owner ladder (bundled →
+    /// system → observed custom families) against the enumerated host
+    /// catalog.
+    pub fn cycle_ui_font(&mut self) {
+        self.cycle_font(true);
+    }
+
+    /// Advance the monospace font through the same owner ladder.
+    pub fn cycle_mono_font(&mut self) {
+        self.cycle_font(false);
+    }
+
+    fn cycle_font(&mut self, ui_role: bool) {
+        let availability = font_availability();
+        let (token, role) = if ui_role {
+            (self.config_snapshot.ui_font.clone(), FontRole::Ui)
+        } else {
+            (self.config_snapshot.mono_font.clone(), FontRole::Mono)
+        };
+        let current = FontChoice::from_config_token(&token, role, availability);
+        let next = next_font_choice(current, availability);
+        self.set_settings_font(role, next);
+    }
+
+    /// Advance the text-rendering axis (platform default → subpixel →
+    /// grayscale) and persist its owner token. The root binds the token
+    /// to the NSH `FontSmoothing` style; persistence is shared with the
+    /// GPUI product, which honors the same config field.
+    pub fn cycle_text_rendering(&mut self) {
+        const LADDER: [&str; 3] = [
+            TEXT_RENDERING_PLATFORM_DEFAULT,
+            TEXT_RENDERING_SUBPIXEL,
+            TEXT_RENDERING_GRAYSCALE,
+        ];
+        let current = self.config_snapshot.text_rendering.clone();
+        let index = LADDER
+            .iter()
+            .position(|token| *token == current)
+            .unwrap_or(0);
+        let next = LADDER[(index + 1) % LADDER.len()];
+        self.mutate_config(|config| config.text_rendering = next.to_owned());
+    }
+
+    /// Advance the UI-size axis and persist its token.
+    pub fn cycle_ui_size(&mut self) {
+        let current = UiSize::from_config_token(&self.config_snapshot.ui_size);
+        let next = next_in(&UiSize::ALL, current);
+        self.set_settings_size(next);
+    }
+
+    /// Advance the row-density axis and persist its token.
+    pub fn cycle_density(&mut self) {
+        let current = RowDensity::from_config_token(&self.config_snapshot.density)
+            .unwrap_or(RowDensity::Comfortable);
+        let next = next_in(&RowDensity::ALL, current);
+        self.set_settings_density(next);
+    }
+
+    /// Advance the motion-preference axis and persist its token.
+    pub fn cycle_motion(&mut self) {
+        let current = MotionPolicy::from_config_token(&self.config_snapshot.motion);
+        let next = next_in(&MotionPolicy::ALL, current);
+        self.mutate_config(|config| config.motion = next.config_token().to_owned());
+    }
+}
+
+fn next_in<T: Copy + PartialEq>(all: &[T], current: T) -> T {
+    let index = all.iter().position(|value| *value == current).unwrap_or(0);
+    all[(index + 1) % all.len()]
+}

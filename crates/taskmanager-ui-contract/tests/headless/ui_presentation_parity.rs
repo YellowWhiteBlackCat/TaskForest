@@ -13,7 +13,7 @@ fn the_probe_grid_is_boundary_bearing_not_a_constant_replay() {
     let mut runways = std::collections::HashSet::new();
     let mut inventories = std::collections::HashSet::new();
     for probe in PROBES {
-        let shape = verdict(FrontendShape::Gpui, *probe);
+        let shape = verdict(FrontendShape::Nsh, *probe);
         profiles.insert(format!("{:?}", shape.profile));
         verticals.insert(format!("{:?}", shape.vertical_space));
         runways.insert(format!("{:?}", shape.runway));
@@ -52,7 +52,7 @@ fn the_reference_shape_classifies_the_reference_window_to_its_known_verdict() {
         .iter()
         .find(|probe| probe.name == "desktop-1280x720")
         .expect("reference window is in the grid");
-    let shape = verdict(FrontendShape::Gpui, *probe);
+    let shape = verdict(FrontendShape::Nsh, *probe);
     assert_eq!(shape.profile, LayoutProfile::Standard);
     assert_eq!(shape.vertical_space, VerticalSpace::Standard);
     assert_eq!(shape.runway, PerformanceVerticalRunway::Charts);
@@ -77,7 +77,7 @@ fn every_shape_pair_agrees_or_the_difference_is_registered() {
 #[test]
 fn pure_folds_are_shared_by_every_shape_on_every_probe() {
     for probe in PROBES {
-        let reference = verdict(FrontendShape::Gpui, *probe);
+        let reference = verdict(FrontendShape::Nsh, *probe);
         for shape in FrontendShape::ALL {
             let candidate = verdict(shape, *probe);
             assert_eq!(
@@ -101,7 +101,7 @@ fn pure_folds_are_shared_by_every_shape_on_every_probe() {
 
 #[test]
 fn the_registered_axes_cover_every_field_that_may_differ() {
-    let registered = divergent_axes(FrontendShape::Gpui, FrontendShape::Iced);
+    let registered = divergent_axes(FrontendShape::Nsh, FrontendShape::Tui);
     for field in VerdictField::ALL {
         if field.axes_governing().is_empty() {
             assert!(

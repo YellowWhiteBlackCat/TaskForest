@@ -8,54 +8,50 @@ use std::rc::Rc;
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
-use taskforest_core::core::services::ServiceAction;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{
-    PageKind, ProcRow, ServiceFilter, Session, SharedSession, ViewModel, borrow_session,
+use taskmanager_nsh_surface::bridge::{
+    ListRow, PageKind, ProcRow, ServiceFilter, SharedSession, ViewModel, borrow_session,
 };
+use taskmanager_nsh_surface::ui::performance::smart::smart_inspector;
+use taskmanager_nsh_surface::ui::primitives::{
+    empty_state_card, fact_tone_color, font_weight, icon_glyph, style_pill_button, surface_card,
+    surface_subcard,
+};
+use taskmanager_nsh_surface::ui::system::{containers_panel, health_panel};
+use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
+use taskmanager_ui_contract::{FactTone, IconId};
 
 mod alert_events;
 mod alert_rules;
 mod columns;
 mod hardware;
+mod inventory;
 mod proc_menu;
 mod proc_status;
+mod properties;
 mod saved_views;
 mod service_details;
 mod startup;
-mod system;
 mod users;
 
 pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use columns::columns_bar;
 pub(super) use hardware::hardware_actions_bar;
+pub(super) use inventory::{inventory_cells, inventory_header, inventory_toolbar};
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
+pub(super) use properties::properties_bar;
 pub(super) use saved_views::saved_views_bar;
-pub(super) use service_details::{service_control_button, service_details_bar};
-pub(super) use startup::startup_page_controls;
-pub(super) use system::system_section_rows;
-pub(super) use users::users_controls;
-
-pub(super) fn properties_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.properties.is_some(),
-        |model| model.properties.clone().unwrap_or_default(),
-        Session::close_properties,
-    )
-}
+pub(super) use service_details::{
+    service_cells, service_details_bar, services_header, services_toolbar,
+};
+pub(super) use startup::{
+    startup_boot_report, startup_boot_timeline_bar, startup_filter_rows, startup_source_notice_bar,
+};
+pub(super) use users::users_source_notice;
 
 pub(super) fn alerts_bar(
     bar_session: SharedSession,
@@ -77,98 +73,220 @@ pub(super) fn alerts_bar(
         let views_model = bar_model;
         let views_rows = bar_rows;
         let views_search = bar_search;
-        let close_session = bar_session.clone();
-        let close_model = bar_model;
-        let close_rows = bar_rows;
-        let close_search = bar_search;
         move || {
             view()
                 .flex_col()
-                .gap_2()
+                .gap_3()
                 .child(
-                    text(move || {
-                        let bound = shown_model.get();
-                        match &bound.alerts {
-                            Some(rows) if rows.is_empty() => t("tab.alerts").to_owned(),
-                            Some(rows) => rows
-                                .iter()
-                                .map(|row| format!("{}  {}", row.title, row.detail))
-                                .collect::<Vec<_>>()
-                                .join("\n"),
-                            None => String::new(),
+                    // A non-empty list reads as one icon-led row per alert:
+                    // the mark is the scan anchor and the title/detail share
+                    // a single line instead of a stacked paragraph.
+                    when(
+                        move || {
+                            shown_model
+                                .get()
+                                .alerts
+                                .as_ref()
+                                .is_some_and(|rows| !rows.is_empty())
+                        },
+                        {
+                            let list_model = shown_model;
+                            move || {
+                                surface_card()
+                                    .w_full()
+                                    .p_3()
+                                    .gap_2()
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                view()
+                                                    .flex_shrink_0()
+                                                    .w(px(20.0))
+                                                    .h(px(20.0))
+                                                    .rounded_full()
+                                                    .bg(move || {
+                                                        fact_tone_color(FactTone::Health)
+                                                            .opacity(0.16)
+                                                    })
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .child(icon_glyph(
+                                                        IconId::Alert,
+                                                        || px(12.0),
+                                                        || fact_tone_color(FactTone::Health),
+                                                    )),
+                                            )
+                                            .child(
+                                                text(t("tab.alerts"))
+                                                    .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                                                    .text_color(move || theme().foreground),
+                                            ),
+                                    )
+                                    .child(each(
+                                        move || list_model.get().alerts.clone().unwrap_or_default(),
+                                        |row: &ListRow| row.key.clone(),
+                                        |item: ReadSignal<ListRow>, _: ReadSignal<usize>| {
+                                            alert_row(item)
+                                        },
+                                    ))
+                            }
+                        },
+                    )
+                    .otherwise({
+                        let state_model = shown_model;
+                        move || {
+                            empty_state_card(
+                                IconId::Alert,
+                                || t("tab.alerts").to_owned(),
+                                move || {
+                                    let bound = state_model.get();
+                                    match &bound.alerts {
+                                        Some(rows) if !rows.is_empty() => rows
+                                            .iter()
+                                            .map(|row| format!("{}  {}", row.title, row.detail))
+                                            .collect::<Vec<_>>()
+                                            .join("\n"),
+                                        _ => t("alerts.empty").to_owned(),
+                                    }
+                                },
+                            )
                         }
-                    })
-                    .text_color(move || theme().foreground),
+                    }),
                 )
                 .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = manage_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_alert_rules();
-                                }
-                                publish(&press_session, manage_model, manage_rows, manage_search);
-                            }
-                        })
-                        .child(text(t("alerts.manage")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = events_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_alert_events();
-                                }
-                                publish(&press_session, events_model, events_rows, events_search);
-                            }
-                        })
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .justify_center()
+                        .items_center()
+                        .gap_2()
                         .child(
-                            text(move || {
-                                let bound = shown_model.get();
-                                let title = t("events.title");
-                                if bound.alert_events_unread > 0 {
-                                    format!("{title} ({})", bound.alert_events_unread)
-                                } else {
-                                    title.to_owned()
-                                }
-                            })
-                            .text_color(move || theme().foreground),
+                            crate::root::action_button()
+                                .on_press({
+                                    let press_session = manage_session.clone();
+                                    move || {
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.open_alert_rules();
+                                        }
+                                        publish(
+                                            &press_session,
+                                            manage_model,
+                                            manage_rows,
+                                            manage_search,
+                                        );
+                                    }
+                                })
+                                .child(icon_label(IconId::Settings, || {
+                                    t("alerts.manage").to_owned()
+                                })),
+                        )
+                        .child(
+                            crate::root::action_button()
+                                .on_press({
+                                    let press_session = events_session.clone();
+                                    move || {
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.open_alert_events();
+                                        }
+                                        publish(
+                                            &press_session,
+                                            events_model,
+                                            events_rows,
+                                            events_search,
+                                        );
+                                    }
+                                })
+                                .child(icon_label(IconId::Alert, move || {
+                                    let bound = shown_model.get();
+                                    let title = t("events.title");
+                                    if bound.alert_events_unread > 0 {
+                                        format!("{title} ({})", bound.alert_events_unread)
+                                    } else {
+                                        title.to_owned()
+                                    }
+                                })),
+                        )
+                        .child(
+                            crate::root::action_button()
+                                .on_press({
+                                    let press_session = views_session.clone();
+                                    move || {
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.open_saved_views();
+                                        }
+                                        publish(
+                                            &press_session,
+                                            views_model,
+                                            views_rows,
+                                            views_search,
+                                        );
+                                    }
+                                })
+                                .test_id("nsh-open-saved-views")
+                                .child(icon_label(IconId::Search, || {
+                                    t("saved_views.title").to_owned()
+                                })),
                         ),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = views_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_saved_views();
-                                }
-                                publish(&press_session, views_model, views_rows, views_search);
-                            }
-                        })
-                        .child(text(t("saved_views.title")).text_color(move || theme().foreground)),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = close_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.close_alerts();
-                                }
-                                publish(&press_session, close_model, close_rows, close_search);
-                            }
-                        })
-                        .child(text(t("common.close")).text_color(move || theme().foreground)),
                 )
         }
     })
+}
+
+/// One action pill: a small semantic mark beside its label.
+fn icon_label(icon: IconId, label: impl Fn() -> String + 'static) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .child(icon_glyph(icon, || px(12.0), || theme().foreground))
+        .child(text(label).text_color(move || theme().foreground))
+}
+
+/// One alert in the Alerts list: its mark, its title and its detail on ONE
+/// line, so a stack of alerts scans as a list instead of a paragraph.
+fn alert_row(row: ReadSignal<ListRow>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_w_0()
+        .w_full()
+        .child(
+            view()
+                .flex_shrink_0()
+                .w(px(20.0))
+                .h(px(20.0))
+                .rounded_full()
+                .bg(move || fact_tone_color(FactTone::Health).opacity(0.16))
+                .items_center()
+                .justify_center()
+                .child(icon_glyph(
+                    IconId::Alert,
+                    || px(12.0),
+                    || fact_tone_color(FactTone::Health),
+                )),
+        )
+        .child(
+            text(move || row.get().title.clone())
+                .flex_shrink_0()
+                .number_of_lines(1)
+                .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            text(move || row.get().detail.clone())
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .number_of_lines(1)
+                .text_color(move || theme().muted_foreground),
+        )
 }
 
 pub(super) fn about_bar(
@@ -184,58 +302,49 @@ pub(super) fn about_bar(
         bar_search,
         |model| model.about.is_some(),
         |model| model.about.clone().unwrap_or_default(),
-        Session::close_about,
     )
 }
 
 pub(super) fn containers_bar(
-    bar_session: SharedSession,
+    _bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    _bar_rows: Signal<Vec<ProcRow>>,
+    _bar_search: Signal<String>,
 ) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.containers.is_some(),
-        |model| model.containers.clone().unwrap_or_default(),
-        Session::close_containers,
+    when(
+        move || bar_model.get().containers.is_some(),
+        move || {
+            // The owner publishes typed container rows; the panel reads them
+            // instead of re-parsing a flattened text line.
+            let surface = computed(move || bar_model.with(|vm| vm.container_surface.clone()));
+            containers_panel(surface)
+        },
     )
 }
 
 pub(super) fn smart_details_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    _session: SharedSession,
+    model: Signal<ViewModel>,
+    _rows: Signal<Vec<ProcRow>>,
+    _search: Signal<String>,
 ) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.smart_details.is_some(),
-        |model| model.smart_details.clone().unwrap_or_default(),
-        Session::close_smart_details,
-    )
+    smart_inspector(computed(move || model.with(|vm| vm.smart_details.clone())))
 }
 
 pub(super) fn health_bar(
-    bar_session: SharedSession,
+    _bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    _bar_rows: Signal<Vec<ProcRow>>,
+    _bar_search: Signal<String>,
 ) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.health.is_some(),
-        |model| model.health.clone().unwrap_or_default(),
-        Session::close_health,
+    when(
+        move || bar_model.get().health.is_some(),
+        move || {
+            // The owner already publishes the typed groups; the panel reads
+            // them directly instead of re-parsing a flattened text blob.
+            let groups = computed(move || bar_model.with(|vm| vm.system_health.clone()));
+            health_panel(groups)
+        },
     )
 }
 
@@ -251,35 +360,44 @@ pub(super) fn service_filter_rows(
         let press_session_outer = bar_session.clone();
         move || {
             let press_session = press_session_outer.clone();
-            view().flex_row().gap_2().child(each(
+            view().flex_row().flex_wrap().gap_2().child(each(
                 move || ServiceFilter::ALL.to_vec(),
                 |filter| filter.id_str().to_owned(),
                 move |item: ReadSignal<ServiceFilter>, _index: ReadSignal<usize>| {
                     let press_session = press_session.clone();
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                let filter = item.get();
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.set_service_filter(filter);
+                    let active =
+                        move || list_model.with(|vm| vm.service_filter == item.get().id_str());
+                    style_pill_button(
+                        nsh_base::button()
+                            .test_id(&format!(
+                                "nsh-service-filter-{}",
+                                item.get_untracked().id_str()
+                            ))
+                            .selected(active)
+                            .on_press({
+                                let press_session = press_session.clone();
+                                move || {
+                                    let filter = item.get();
+                                    {
+                                        let mut guard = borrow_session(&press_session);
+                                        guard.set_service_filter(filter);
+                                    }
+                                    publish(&press_session, bar_model, bar_rows, bar_search);
                                 }
-                                publish(&press_session, bar_model, bar_rows, bar_search);
-                            }
-                        })
-                        .child(
-                            text(move || {
-                                let filter = item.get();
-                                let marker = if list_model.get().service_filter == filter.id_str() {
-                                    "▸ "
+                            }),
+                        active,
+                    )
+                    .child(
+                        text(move || t(item.get().label_key()).to_owned())
+                            .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                            .text_color(move || {
+                                if active() {
+                                    theme().primary_foreground
                                 } else {
-                                    ""
-                                };
-                                format!("{marker}{}", t(filter.label_key()))
-                            })
-                            .text_color(move || theme().foreground),
-                        )
+                                    theme().foreground
+                                }
+                            }),
+                    )
                 },
             ))
         }
@@ -295,186 +413,12 @@ pub(super) fn action_bar(
     view()
         .flex_row()
         .gap_2()
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.request_end_task();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                                spawn_confirm_dialog(
-                                    &press_session,
-                                    press_model,
-                                    press_rows,
-                                    press_search,
-                                );
-                            }
-                        })
-                        .child(text(t("proc.end_task")).text_color(move || theme().foreground))
-                }
-            },
+        .child(proc_menu::primary_process_actions(
+            bar_session.clone(),
+            bar_model,
+            bar_rows,
+            bar_search,
         ))
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_properties();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                            }
-                        })
-                        .child(
-                            text(t("command.open_properties.label"))
-                                .text_color(move || theme().foreground),
-                        )
-                }
-            },
-        ))
-        .child(when(
-            move || {
-                let bound = bar_model.get();
-                bound.page == PageKind::Applications && bound.selected_pid.is_some()
-            },
-            {
-                let press_session = bar_session.clone();
-                let press_model = bar_model;
-                let press_rows = bar_rows;
-                let press_search = bar_search;
-                move || {
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.open_affinity();
-                                }
-                                publish(&press_session, press_model, press_rows, press_search);
-                            }
-                        })
-                        .child(text(t("proc.affinity")).text_color(move || theme().foreground))
-                }
-            },
-        ))
-        .child(when(move || bar_model.get().page == PageKind::Services, {
-            let start_session = bar_session.clone();
-            let start_model = bar_model;
-            let start_rows = bar_rows;
-            let start_search = bar_search;
-            let stop_session = bar_session.clone();
-            let stop_model = bar_model;
-            let stop_rows = bar_rows;
-            let stop_search = bar_search;
-            let restart_session = bar_session.clone();
-            let restart_model = bar_model;
-            let restart_rows = bar_rows;
-            let restart_search = bar_search;
-            let enable_session = bar_session.clone();
-            let enable_model = bar_model;
-            let enable_rows = bar_rows;
-            let enable_search = bar_search;
-            let disable_session = bar_session.clone();
-            let disable_model = bar_model;
-            let disable_rows = bar_rows;
-            let disable_search = bar_search;
-            let details_session = bar_session.clone();
-            let details_model = bar_model;
-            let details_rows = bar_rows;
-            let details_search = bar_search;
-            move || {
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .child(service_control_button(
-                        ServiceAction::Start,
-                        "svc.start",
-                        start_session.clone(),
-                        start_model,
-                        start_rows,
-                        start_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Stop,
-                        "svc.stop",
-                        stop_session.clone(),
-                        stop_model,
-                        stop_rows,
-                        stop_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Restart,
-                        "svc.restart",
-                        restart_session.clone(),
-                        restart_model,
-                        restart_rows,
-                        restart_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Enable,
-                        "svc.enable",
-                        enable_session.clone(),
-                        enable_model,
-                        enable_rows,
-                        enable_search,
-                    ))
-                    .child(service_control_button(
-                        ServiceAction::Disable,
-                        "svc.disable",
-                        disable_session.clone(),
-                        disable_model,
-                        disable_rows,
-                        disable_search,
-                    ))
-                    .child(
-                        nsh_base::button()
-                            .on_press({
-                                let press_session = details_session.clone();
-                                move || {
-                                    {
-                                        let mut guard = borrow_session(&press_session);
-                                        guard.open_service_details();
-                                    }
-                                    publish(
-                                        &press_session,
-                                        details_model,
-                                        details_rows,
-                                        details_search,
-                                    );
-                                }
-                            })
-                            .child(
-                                text(t("dialog.service_details"))
-                                    .text_color(move || theme().foreground),
-                            ),
-                    )
-            }
-        }))
         .child(when(
             move || bar_model.get().page == PageKind::Performance,
             {
@@ -483,7 +427,7 @@ pub(super) fn action_bar(
                 let press_rows = bar_rows;
                 let press_search = bar_search;
                 move || {
-                    nsh_base::button()
+                    crate::root::action_button()
                         .on_press({
                             let press_session = press_session.clone();
                             move || {
@@ -504,82 +448,6 @@ pub(super) fn action_bar(
                 }
             },
         ))
-        .child(when(move || bar_model.get().page == PageKind::Startup, {
-            let toggle_session = bar_session.clone();
-            let toggle_model = bar_model;
-            let toggle_rows = bar_rows;
-            let toggle_search = bar_search;
-            move || {
-                nsh_base::button()
-                    .on_press({
-                        let press_session = toggle_session.clone();
-                        move || {
-                            {
-                                let mut guard = borrow_session(&press_session);
-                                guard.request_startup_toggle();
-                            }
-                            publish(&press_session, toggle_model, toggle_rows, toggle_search);
-                            spawn_confirm_dialog(
-                                &press_session,
-                                toggle_model,
-                                toggle_rows,
-                                toggle_search,
-                            );
-                        }
-                    })
-                    .child(
-                        text(move || {
-                            let bound = toggle_model.get();
-                            bound.startup.get(bound.list_cursor).map_or_else(
-                                || t("common.enable").to_owned(),
-                                |row| {
-                                    t(if row.enabled {
-                                        "common.disable"
-                                    } else {
-                                        "common.enable"
-                                    })
-                                    .to_owned()
-                                },
-                            )
-                        })
-                        .text_color(move || theme().foreground),
-                    )
-            }
-        }))
-}
-
-pub(super) fn about_app_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.about_app.is_some(),
-        |model| model.about_app.clone().unwrap_or_default(),
-        Session::close_about_app,
-    )
-}
-
-pub(super) fn help_bar(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    info_bar(
-        bar_session,
-        bar_model,
-        bar_rows,
-        bar_search,
-        |model| model.help.is_some(),
-        |model| model.help.clone().unwrap_or_default(),
-        Session::close_help,
-    )
 }
 
 pub(super) fn spawn_confirm_dialog(
@@ -614,13 +482,12 @@ pub(super) fn spawn_confirm_dialog(
 }
 
 fn info_bar<F, G>(
-    bar_session: SharedSession,
+    _bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
+    _bar_rows: Signal<Vec<ProcRow>>,
+    _bar_search: Signal<String>,
     present: F,
     text_of: G,
-    close: fn(&mut Session),
 ) -> impl IntoElement
 where
     F: Fn(&ViewModel) -> bool + 'static,
@@ -629,33 +496,11 @@ where
     let text_of = Rc::new(text_of);
     when(move || present(&bar_model.get()), {
         let shown_model = bar_model;
-        let close_session = bar_session.clone();
-        let close_model = bar_model;
-        let close_rows = bar_rows;
-        let close_search = bar_search;
         move || {
             let text_of = Rc::clone(&text_of);
-            view()
-                .flex_col()
-                .gap_2()
-                .child(
-                    text(move || text_of(&shown_model.get()))
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = close_session.clone();
-                            move || {
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    close(&mut guard);
-                                }
-                                publish(&press_session, close_model, close_rows, close_search);
-                            }
-                        })
-                        .child(text(t("common.close")).text_color(move || theme().foreground)),
-                )
+            surface_subcard().gap_3().p_3().child(
+                text(move || text_of(&shown_model.get())).text_color(move || theme().foreground),
+            )
         }
     })
 }

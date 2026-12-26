@@ -12,12 +12,13 @@
 use super::ShellApp;
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::process::FrozenProcessIdentity;
+use taskforest_core::core::process_telemetry::ResourceGroupLimitRequest;
 use taskforest_core::core::target::ServiceId;
 use taskmanager_application::{
     DirectoryUsageRequest, GpuEngineRowsRequest, MsrReadoutRequest, NpuInventoryRequest,
-    PlatformEffect, ProcessAffinityControlRequest, ProcessAffinityRequest, RaplPowerRequest,
-    ServiceDependenciesRequest, ServiceLogSnapshotRequest, SmartControlRequest,
-    SmbiosMemoryRequest,
+    PlatformEffect, ProcessAffinityControlRequest, ProcessAffinityRequest,
+    ProcessResourceControlRequest, RaplPowerRequest, ServiceDependenciesRequest,
+    ServiceLogSnapshotRequest, SmartControlRequest, SmbiosMemoryRequest,
 };
 
 impl ShellApp {
@@ -141,6 +142,32 @@ impl ShellApp {
     ) -> Option<PlatformEffect> {
         Some(PlatformEffect::ProcessAffinityControl(
             ProcessAffinityControlRequest { target, cpus },
+        ))
+    }
+
+    /// Freeze the selected process identity and queue a cgroup-v2 resource
+    /// limit WRITE; completion arrives as `ProcessEvent::ResourceLimitsApplied`
+    /// and folds into the shared process-control feedback.
+    #[must_use]
+    pub fn request_process_resource_limits(
+        &mut self,
+        limits: ResourceGroupLimitRequest,
+    ) -> Option<PlatformEffect> {
+        self.selected_process_identity()
+            .and_then(|target| self.request_process_resource_limits_for(target, limits))
+    }
+
+    /// Queue a resource-limit WRITE for an already frozen identity. Editors
+    /// keep the exact target observed at open time so a recycled PID cannot
+    /// receive the painted limits.
+    #[must_use]
+    pub fn request_process_resource_limits_for(
+        &mut self,
+        target: FrozenProcessIdentity,
+        limits: ResourceGroupLimitRequest,
+    ) -> Option<PlatformEffect> {
+        Some(PlatformEffect::ResourceGroupControl(
+            ProcessResourceControlRequest { target, limits },
         ))
     }
 }

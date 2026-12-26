@@ -55,7 +55,7 @@ def validate_manifest(path: Path) -> list[str]:
 def self_test() -> int:
     valid_data = {
         "app-id": EXPECTED_APP_ID,
-        "command": "taskforest-g",
+        "command": "taskforest-n",
         "finish-args": list(REQUIRED_FINISH_ARGS),
         "modules": [{"name": "taskforest"}],
     }

@@ -189,10 +189,10 @@ fn the_shared_bands_are_stated_once_at_their_exact_values() {
         // The smallest admissible window is a per-shape band and lives in the
         // threshold registry, not here: this module owns the bands every
         // shape spends, and a shape that spends no window floor (the terminal
-        // owns its viewport, Bevy takes the compositor's size) cannot be
+        // owns its viewport, TUI takes the compositor's size) cannot be
         // expressed by a shared constant.
-        let min_width = number(crate::FrontendShape::Gpui, LayoutAxis::MinimumWindowWidth);
-        let min_height = number(crate::FrontendShape::Gpui, LayoutAxis::MinimumWindowHeight);
+        let min_width = number(crate::FrontendShape::Nsh, LayoutAxis::MinimumWindowWidth);
+        let min_height = number(crate::FrontendShape::Nsh, LayoutAxis::MinimumWindowHeight);
         assert!(MAX_WINDOW_WIDTH > min_width && MAX_WINDOW_HEIGHT > min_height);
         assert!(
             min_width - NAV_RAIL_WIDTH - BOTTOM_SAFETY_BAND < ULTRA_COMPACT_CONTENT_WIDTH,

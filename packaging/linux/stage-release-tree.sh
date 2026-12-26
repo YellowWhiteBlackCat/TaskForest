@@ -14,7 +14,7 @@
 #      helper and that nothing landed outside /usr.
 #
 # Prerequisites: release binaries must exist under target/release —
-# taskforest-g, taskmanager-setup-helper,
+# taskforest-n, taskmanager-setup-helper,
 # taskmanager-privilege-helper, taskmanager-smart-self-test-helper,
 # taskmanager-net-launcher,
 # taskmanager-process-control-helper, taskmanager-smbios-helper,

@@ -80,6 +80,16 @@ observation_group! {
         /// Bytes currently being written back (meminfo `Writeback`).
         #[serde(default)]
         writeback_bytes: OptionalObservation<u64>,
+        /// Kernel paged-pool resident bytes (Windows kernel paged pool).
+        /// A typed absence on platforms without the counter, never a
+        /// fabricated zero or a generic reclaimable stand-in.
+        #[serde(default)]
+        paged_pool_bytes: OptionalObservation<u64>,
+        /// Kernel non-paged-pool resident bytes (Windows kernel non-paged pool).
+        /// A typed absence on platforms without the counter, never a
+        /// fabricated zero or a generic inactive stand-in.
+        #[serde(default)]
+        nonpaged_pool_bytes: OptionalObservation<u64>,
     }
 }
 
@@ -160,7 +170,7 @@ impl MemoryCompressionObservations {
             .compressed_swap_compressed_bytes
             .current_value()
             .copied()?;
-        (compressed > 0).then(|| original as f32 / compressed as f32)
+        (compressed > 0).then_some(original as f32 / compressed as f32)
     }
 }
 
@@ -225,6 +235,18 @@ impl MemoryMetrics {
     #[must_use]
     pub fn current_writeback_bytes(&self) -> Option<u64> {
         self.current_optional(&self.optional_observations.composition.writeback_bytes)
+    }
+
+    /// Kernel paged-pool resident bytes, when reported.
+    #[must_use]
+    pub fn current_paged_pool_bytes(&self) -> Option<u64> {
+        self.current_optional(&self.optional_observations.composition.paged_pool_bytes)
+    }
+
+    /// Kernel non-paged-pool resident bytes, when reported.
+    #[must_use]
+    pub fn current_nonpaged_pool_bytes(&self) -> Option<u64> {
+        self.current_optional(&self.optional_observations.composition.nonpaged_pool_bytes)
     }
 
     /// Total reclaimable bytes: slab-reclaimable plus the ZFS ARC.

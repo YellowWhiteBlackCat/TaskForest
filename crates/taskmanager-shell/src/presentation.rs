@@ -15,11 +15,13 @@ use taskforest_core::core::time::LocalTimeRulesObservation;
 use taskforest_core::core::units::{QuantityFamily, UnitPreferences};
 pub mod about;
 pub mod chart_slots;
+mod connection_audit;
 mod constants;
 pub mod container_quota;
 mod cpu;
 pub mod device_caption;
 pub mod diagnostics;
+pub mod energy;
 pub mod feedback;
 pub mod first_run;
 pub mod gpu_chart_metric;
@@ -29,44 +31,96 @@ pub mod graph_window;
 pub mod health_review;
 mod help;
 pub mod history_replay;
+mod ipc_reclamation;
+mod leaderboard;
+mod malicious_connection;
 pub mod memory;
+mod mutex_contention;
 mod network;
 mod percent;
+mod pipe_graph;
+mod pipe_peers;
+pub mod power;
 pub mod privilege_center;
 mod process;
+mod process_label;
 pub mod process_lifecycle;
 mod service_exit;
 pub mod smart;
 pub mod smart_tool;
+mod snapshot_diff;
 pub mod startup;
 mod storage;
+pub mod storage_depletion;
 pub mod storage_health;
+pub mod storage_pool;
 pub mod system_information;
 pub mod system_timeline;
 mod telemetry;
+mod tracing_gate;
 pub mod trend;
+mod uds_peers;
+mod vma_diff;
+mod wakeup;
 
 pub use chart_slots::ChartSlots;
+pub use connection_audit::{
+    MAX_DISPLAYED_CONNECTION_AUDIT, connection_audit_event_text, connection_audit_rows,
+    connection_audit_summary, connection_transport_label,
+};
 pub use constants::{ALERT_MARKER, MISSING_VALUE, SUCCESS_MARKER};
 pub use cpu::*;
 pub use device_caption::{append_status_badge, battery_caption, fan_caption};
+pub use energy::process_energy_impact_summary;
 pub use feedback::status_marker;
 pub use gpu_engine_rows::{format_engine_cycles, format_engine_time};
 pub use graph_readout::*;
 pub use graph_window::*;
 pub use help::*;
-pub use history_replay::format_peak;
-pub use memory::{
-    IPC_PRESSURE_RATIO, IPC_SATURATION_RATIO, MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC,
-    OOM_WARNING_AVAILABLE_RATIO, OOM_WATCH_AVAILABLE_RATIO, ipc_buffer_saturation,
-    memory_usage_rate_is_visible, oom_imminent_warning,
+mod history_bookmarks;
+pub use history_bookmarks::{
+    history_bookmark_error_text, history_bookmark_outside_text, history_bookmark_row_text,
 };
+pub use history_replay::{format_peak, replay_clock_text};
+pub use ipc_reclamation::{
+    MAX_DISPLAYED_ORPHAN_IPC, orphan_ipc_reclamation_rows, orphan_ipc_reclamation_summary,
+};
+pub use leaderboard::{
+    LeaderboardRowText, leaderboard_position_text, leaderboard_row_texts, leaderboard_summary,
+};
+pub use malicious_connection::malicious_connection_summary;
+pub use memory::{
+    IPC_PRESSURE_RATIO, IPC_SATURATION_RATIO, MAX_DISPLAYED_MEMORY_PROBE_SIGNATURES,
+    MAX_DISPLAYED_MEMORY_PROBE_STRINGS, MEMORY_USAGE_RATE_NOISE_FLOOR_MIB_PER_SEC,
+    OOM_WARNING_AVAILABLE_RATIO, OOM_WATCH_AVAILABLE_RATIO, allocator_inference_summary,
+    code_injection_summary, ipc_buffer_saturation, memory_probe_rows, memory_probe_summary,
+    memory_rollup_summary, memory_usage_rate_is_visible, oom_imminent_warning,
+    shared_memory_cross_audit_rows, shared_memory_cross_audit_summary, shared_memory_exposure_rows,
+    shared_memory_security_summary, writeback_pressure_summary,
+};
+pub use mutex_contention::{MAX_DISPLAYED_MUTEX_CONTENTION, mutex_contention_summary};
 pub use network::*;
 pub use percent::{observed_percentage, observed_precise_percentage, scalar_text};
+pub use pipe_graph::{MAX_DISPLAYED_PIPE_GRAPH_EDGES, pipe_graph_rows, pipe_graph_summary};
+pub use pipe_peers::{MAX_DISPLAYED_PIPE_PEER_LINKS, pipe_peer_rows, pipe_peer_summary};
+pub use power::{
+    MAX_DISPLAYED_DISPLAY_BACKLIGHTS, MAX_DISPLAYED_SLEEP_INHIBITORS,
+    MAX_DISPLAYED_USB_RUNTIME_PM_DEVICES, display_backlight_audit_rows,
+    display_backlight_audit_summary, sleep_inhibit_audit_rows, sleep_inhibit_audit_summary,
+    usb_runtime_pm_rows, usb_runtime_pm_summary,
+};
 pub use process::*;
+pub use process_label::{
+    process_custom_label_badge, process_custom_label_error_text, process_custom_label_name,
+    process_custom_label_row_text,
+};
 pub use process_lifecycle::{
     MAX_PROCESS_LIFECYCLE_EVENTS, ProcessLifecycleEvent, ProcessLifecycleKind,
     process_lifecycle_events,
+};
+pub use snapshot_diff::{
+    SnapshotDiffProcessRow, SnapshotDiffResourceRow, snapshot_diff_process_rows,
+    snapshot_diff_process_summary, snapshot_diff_resource_rows, snapshot_diff_timestamp_text,
 };
 pub use startup::{startup_impact_text, startup_source_text};
 pub use storage::*;
@@ -76,6 +130,10 @@ use taskforest_core::core::percent::precise_percent_text;
 use taskmanager_application::i18n;
 use taskmanager_application::process_details_vm::format_local_timestamp_seconds;
 pub use telemetry::*;
+pub use tracing_gate::tracing_capability_summary;
+pub use uds_peers::{MAX_DISPLAYED_UDS_PEER_LINKS, uds_peer_rows, uds_peer_summary};
+pub use vma_diff::{MAX_VMA_DIFF_ROWS, vma_diff_rows, vma_diff_summary, vma_permission_code};
+pub use wakeup::process_wakeup_frequency_summary;
 
 /// Stable service IDs participating in an observed ordering or strict
 /// requirement cycle. The graph algorithms remain owned by core; this shell
@@ -261,6 +319,20 @@ pub fn process_batch_action_label(action: ProcessBatchAction) -> String {
             "{} ({})",
             i18n::t("proc.priority"),
             priority_tier_label(tier)
+        ),
+        ProcessBatchAction::SetIoPriority(priority) => format!(
+            "{} ({})",
+            i18n::t("proc.io_priority"),
+            match priority.class {
+                taskforest_core::core::process::ProcessIoPriorityClass::RealTime =>
+                    i18n::t("proc.io_priority_realtime"),
+                taskforest_core::core::process::ProcessIoPriorityClass::BestEffort =>
+                    i18n::t("proc.io_priority_best_effort"),
+                taskforest_core::core::process::ProcessIoPriorityClass::Idle =>
+                    i18n::t("proc.io_priority_idle"),
+                taskforest_core::core::process::ProcessIoPriorityClass::None =>
+                    i18n::t("proc.io_priority_none"),
+            }
         ),
         ProcessBatchAction::SetEfficiencyMode(enable) => {
             if enable {

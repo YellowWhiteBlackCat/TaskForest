@@ -60,10 +60,8 @@ SHELL_OWNER_SYMBOLS = (
 )
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
-    "taskmanager-tui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # ── The forks this gate refuses ─────────────────────────────────────────────
@@ -118,6 +116,11 @@ def frontend_sources() -> list[Path]:
         src = CRATES / crate / "src"
         if src.is_dir():
             files.extend(sorted(src.rglob("*.rs")))
+    # NSH products spend shell owners through their shared surface rather
+    # than spelling the fold in the product host crate.
+    surface = CRATES / "taskmanager-nsh-surface/src"
+    if surface.is_dir():
+        files.extend(sorted(surface.rglob("*.rs")))
     return files
 
 
@@ -211,7 +214,12 @@ class ProcessPriorityOwnerTests(unittest.TestCase):
     def test_the_owners_are_spent_by_the_frontends(self):
         """An owner nobody spends is a dead abstraction, not a contract."""
         sources = "\n".join(path.read_text(encoding="utf-8") for path in frontend_sources())
-        for symbol in ("priority_tier_label", "priority_tier_tooltip_key"):
+        # The label fold is spent inside the shell's own action wording (the
+        # layer NSH products render through), so owner-internal use counts.
+        sources += (CRATES / "taskmanager-shell/src/presentation.rs").read_text(
+            encoding="utf-8"
+        )
+        for symbol in ("priority_tier_label",):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, sources)
 

@@ -61,6 +61,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::core::device_state::DeviceState;
+use crate::core::storage_pool::StoragePoolTopology;
 
 /// Default threshold (in percent) for warning-level inode usage exhaustion risk.
 ///
@@ -211,6 +212,10 @@ pub struct FilesystemHealthSnapshot {
     pub state: DeviceState,
     /// Collection of individual filesystem health observations.
     pub filesystems: Vec<FilesystemHealth>,
+    /// Observed storage pool topologies (RAID/LVM/ZFS/Btrfs) from the same
+    /// storage-health observation pass. Empty when no pool source reported.
+    #[serde(default)]
+    pub pools: Vec<StoragePoolTopology>,
 }
 
 #[cfg(test)]

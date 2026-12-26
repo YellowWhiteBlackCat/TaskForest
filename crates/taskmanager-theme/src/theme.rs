@@ -894,6 +894,50 @@ impl Theme {
         top.with_alpha(if self.dark { 0.14 } else { 0.24 })
     }
 
+    /// Vertical fill gradient for a raised card.
+    ///
+    /// The card's tier sheen ([`Theme::glass_gradient`] of
+    /// [`GlassTier::Card`]) is the product's one card look: a top stop that
+    /// lifts and a bottom stop that settles, so a raised surface reads as a
+    /// lit pane rather than a flat fill.
+    ///
+    /// The stops keep the sheen sheet's own alpha: the sheet is what a card
+    /// paints OVER its opaque fill, so the renderer composites it there (an
+    /// opaque card stays opaque — [`crate::palette::Palette::surface`]
+    /// forbids otherwise).
+    ///
+    /// A high-contrast variant keeps the flat fill: its surfaces must not
+    /// carry a sheen.
+    #[must_use]
+    pub fn card_fill_gradient(self) -> [Color; 2] {
+        self.glass_gradient(GlassTier::Card)
+    }
+
+    /// The card tier's two-layer shadow geometry, resolved from REM into the
+    /// owner's own logical units (`root_rem_size`).
+    ///
+    /// A renderer that paints shadows in absolute lengths (a GPU surface, a
+    /// canvas) reads the offsets and blur radii here instead of re-deriving
+    /// the tier's REM ladder — the theme owner stays the one authority for
+    /// the geometry, exactly as it is for the ink.
+    ///
+    /// The order is the paint order: the wide ambient layer first, then the
+    /// tight contact layer over it.
+    #[must_use]
+    pub fn card_shadow_geometry(self) -> [(f32, f32); 2] {
+        let root = if self.root_rem_size.is_finite() && self.root_rem_size > 0.0 {
+            self.root_rem_size
+        } else {
+            STANDARD_ROOT_REM_SIZE
+        };
+        let (ambient_y, ambient_blur) = GlassTier::Card.ambient_shadow_rem();
+        let (contact_y, contact_blur) = GlassTier::Card.contact_shadow_rem();
+        [
+            (ambient_y * root, ambient_blur * root),
+            (contact_y * root, contact_blur * root),
+        ]
+    }
+
     /// Accent-gradient END stop: the accent sunk 16% toward black — the
     /// darker bottom edge that gives a 90° button gradient its depth.
     pub const fn gradient_to(self) -> Color {
@@ -943,3 +987,7 @@ fn apply_high_contrast(t: &mut Theme) {
 #[cfg(test)]
 #[path = "../tests/headless/theme.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/headless/theme_card_elevation.rs"]
+mod card_elevation_tests;

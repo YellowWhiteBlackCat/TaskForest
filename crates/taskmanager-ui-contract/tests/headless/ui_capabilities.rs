@@ -24,7 +24,7 @@ fn full_declaration(
 }
 
 /// The reference shape's honest declaration: `Reference` (a mounted
-/// `taskmanager-ui` component) for ordinary capabilities, `Ported`
+/// `taskmanager-nsh` component) for ordinary capabilities, `Ported`
 /// (frontend-local composition) for the registered semantic contracts that no
 /// shape mounts.
 fn honest_reference_support(capability: ComponentCapability) -> CapabilitySupport {
@@ -63,7 +63,7 @@ fn all_covers_every_capability_exactly_once() {
         ComponentCapability::ALL
             .iter()
             .all(|capability| !capability.reference_path().is_empty()),
-        "every capability names its taskmanager-ui reference path (GPUI-05)"
+        "every capability names its taskmanager-nsh reference path (NSH-05)"
     );
 }
 
@@ -72,16 +72,16 @@ fn all_covers_every_capability_exactly_once() {
 /// explicit decisions with reasons).
 #[test]
 fn total_declarations_produce_no_drift_or_findings() {
-    let reference = full_declaration(FrontendShape::Gpui, honest_reference_support);
+    let reference = full_declaration(FrontendShape::Nsh, honest_reference_support);
     assert!(capability_drift(&capability_report(&reference)).is_empty());
     assert!(capability_findings(&reference).is_empty());
 
-    let porting = full_declaration(FrontendShape::Iced, |capability| match capability {
+    let porting = full_declaration(FrontendShape::Tui, |capability| match capability {
         ComponentCapability::Toast => CapabilitySupport::Divergent {
             reason: "feedback rides the footer activity line",
         },
         ComponentCapability::Scrollbar => CapabilitySupport::Native {
-            via: "iced scrollable",
+            via: "ratatui scroll state",
         },
         ComponentCapability::Tooltip => CapabilitySupport::Unsupported {
             reason: "no hover surface",
@@ -120,7 +120,7 @@ fn silent_omission_is_drift() {
 /// for one capability cannot both be the shape's decision.
 #[test]
 fn duplicated_declaration_is_drift() {
-    let mut declaration = full_declaration(FrontendShape::Iced, |_| CapabilitySupport::Ported);
+    let mut declaration = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Ported);
     let first = declaration.entries[0];
     declaration.entries.push(first);
     let drift = capability_drift(&capability_report(&declaration));
@@ -130,22 +130,20 @@ fn duplicated_declaration_is_drift() {
     assert_eq!(
         capability_findings(&declaration),
         vec![CapabilityFinding {
-            frontend: FrontendShape::Iced,
+            frontend: FrontendShape::Tui,
             capability: first.capability,
             kind: CapabilityFindingKind::Duplicated,
         }]
     );
 }
 
-/// Only the GPUI shape may own `Reference` semantics (GPUI-05); a porting
+/// Only the NSH shape may own `Reference` semantics (NSH-05); a porting
 /// shape claiming the reference role is a finding even though the cell is
 /// explicit.
 #[test]
 fn reference_role_belongs_to_the_reference_shape() {
-    assert!(FrontendShape::Gpui.is_capability_reference_shape());
-    assert!(!FrontendShape::Iced.is_capability_reference_shape());
+    assert!(FrontendShape::Nsh.is_capability_reference_shape());
     assert!(!FrontendShape::Tui.is_capability_reference_shape());
-    assert!(!FrontendShape::Bevy.is_capability_reference_shape());
 
     let stolen = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Reference);
     assert!(capability_drift(&capability_report(&stolen)).is_empty());
@@ -159,9 +157,9 @@ fn reference_role_belongs_to_the_reference_shape() {
 }
 
 /// The reference shape cannot defer itself: `Ported`/`Divergent`/
-/// `Unsupported` in the GPUI declaration means the vocabulary outran the
-/// reference layer — the capability must not exist until taskmanager-ui
-/// grows it (GPUI-05).
+/// `Unsupported` in the NSH declaration means the vocabulary outran the
+/// reference layer — the capability must not exist until taskmanager-nsh
+/// grows it (NSH-05).
 #[test]
 fn the_reference_shape_cannot_port_diverge_or_defer() {
     for deferred in [
@@ -169,12 +167,12 @@ fn the_reference_shape_cannot_port_diverge_or_defer() {
         CapabilitySupport::Divergent { reason: "why" },
         CapabilitySupport::Unsupported { reason: "why" },
     ] {
-        let mut declaration = full_declaration(FrontendShape::Gpui, honest_reference_support);
+        let mut declaration = full_declaration(FrontendShape::Nsh, honest_reference_support);
         declaration.entries[0].support = deferred;
         assert_eq!(
             capability_findings(&declaration),
             vec![CapabilityFinding {
-                frontend: FrontendShape::Gpui,
+                frontend: FrontendShape::Nsh,
                 capability: declaration.entries[0].capability,
                 kind: CapabilityFindingKind::ReferenceShapeCannotDefer,
             }],
@@ -184,7 +182,7 @@ fn the_reference_shape_cannot_port_diverge_or_defer() {
 }
 
 /// The semantic-contract registration is explicit and evidence-pinned: the
-/// audited set is exactly the capabilities whose `taskmanager-ui` module owns
+/// audited set is exactly the capabilities whose `taskmanager-nsh` module owns
 /// the semantics while no production path mounts the component. Adding a
 /// capability, or unmounting a component, must fail here rather than let a
 /// `Reference` claim slide in.
@@ -211,22 +209,22 @@ fn only_the_audited_capabilities_are_semantic_contracts() {
 /// or refusing the semantics stays forbidden.
 #[test]
 fn semantic_contract_capability_cannot_claim_a_mounted_reference_component() {
-    let overclaim = full_declaration(FrontendShape::Gpui, |_| CapabilitySupport::Reference);
+    let overclaim = full_declaration(FrontendShape::Nsh, |_| CapabilitySupport::Reference);
     let expected: Vec<_> = audited_semantic_contracts()
         .iter()
         .map(|capability| CapabilityFinding {
-            frontend: FrontendShape::Gpui,
+            frontend: FrontendShape::Nsh,
             capability: *capability,
             kind: CapabilityFindingKind::ReferenceComponentNotMounted,
         })
         .collect();
     assert_eq!(capability_findings(&overclaim), expected);
 
-    let honest = full_declaration(FrontendShape::Gpui, honest_reference_support);
+    let honest = full_declaration(FrontendShape::Nsh, honest_reference_support);
     assert!(capability_findings(&honest).is_empty());
 
     for &capability in &audited_semantic_contracts() {
-        let mut refusing = full_declaration(FrontendShape::Gpui, honest_reference_support);
+        let mut refusing = full_declaration(FrontendShape::Nsh, honest_reference_support);
         refusing
             .entries
             .iter_mut()
@@ -236,7 +234,7 @@ fn semantic_contract_capability_cannot_claim_a_mounted_reference_component() {
         assert_eq!(
             capability_findings(&refusing),
             vec![CapabilityFinding {
-                frontend: FrontendShape::Gpui,
+                frontend: FrontendShape::Nsh,
                 capability,
                 kind: CapabilityFindingKind::ReferenceShapeCannotDefer,
             }],
@@ -256,12 +254,12 @@ fn deliberate_differences_carry_non_empty_explanations() {
         CapabilitySupport::Divergent { reason: "" },
         CapabilitySupport::Unsupported { reason: "" },
     ] {
-        let mut declaration = full_declaration(FrontendShape::Iced, |_| CapabilitySupport::Ported);
+        let mut declaration = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Ported);
         declaration.entries[0].support = empty;
         assert_eq!(
             capability_findings(&declaration),
             vec![CapabilityFinding {
-                frontend: FrontendShape::Iced,
+                frontend: FrontendShape::Tui,
                 capability: declaration.entries[0].capability,
                 kind: CapabilityFindingKind::EmptyExplanation,
             }],

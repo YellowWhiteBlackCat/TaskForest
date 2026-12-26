@@ -229,15 +229,12 @@ impl super::FeatureId {
             | Self::CodeSectionIntegrityAudit => Requires(PROCESS_ROW_LANES),
             Self::MemoryCompressionZswap => Requires(MEMORY_COMPRESSION_LANES),
             Self::MemoryVmaMap => Requires(MEMORY_VMA_LANES),
+            Self::MemoryReadOnlyStringProbing => Requires(MEMORY_VMA_LANES),
             Self::SharedMemorySegmentCrossAudit => Requires(PROCESS_HANDLE_LANES),
-            Self::WindowsCommitKernelPools => Requires(PROCESS_RESOURCE_LANES),
+            Self::WindowsCommitKernelPools => Requires(MEMORY_TELEMETRY_LANES),
             Self::UserspaceAllocatorInference => NotApplicable(
                 "allocator runtime state is inferred heuristically from virtual memory area \
                  fragmentation patterns in shared projections",
-            ),
-            Self::MemoryReadOnlyStringProbing => NotApplicable(
-                "safe memory string probing operates on inspected memory snapshots \
-                 without additional platform data sources",
             ),
             Self::VmaSnapshotDiff => NotApplicable(
                 "virtual memory area differentials are computed across two historical address \

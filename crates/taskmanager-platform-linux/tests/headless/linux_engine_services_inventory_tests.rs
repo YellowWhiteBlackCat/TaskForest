@@ -51,6 +51,37 @@ fn snapshot(init: InitSystem, runner: &mut FakeRunner) -> PartialSourceSnapshot<
 }
 
 #[test]
+fn user_service_aggregation_keeps_same_name_units_and_failures_separate() {
+    use InventoryCommandResult::{Failure, Success};
+    let line = "demo.service loaded active running Demo";
+    let mut items = parse_systemd_inventory(line).items;
+    let mut sources = Vec::new();
+    let mut runner = FakeRunner::new([
+        Success("Id=demo.service\nResult=success".into()),
+        Success(line.into()),
+        Success("Id=demo.service\nResult=timeout".into()),
+    ]);
+    enrich_live_systemd_snapshot(&mut items, &mut sources, &mut runner);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].name, items[1].name);
+    assert_ne!(items[0].id, items[1].id);
+    assert_eq!(items[0].scope, Some(ServiceScope::System));
+    assert_eq!(items[1].scope, Some(ServiceScope::User));
+    assert_eq!(items[0].diagnostics.result.as_deref(), Some("success"));
+    assert_eq!(items[1].diagnostics.result.as_deref(), Some("timeout"));
+    let mut runner = FakeRunner::new([
+        Success(String::new()),
+        Failure(FailureKind::PermissionDenied),
+    ]);
+    let mut items = parse_systemd_inventory(line).items;
+    sources.clear();
+    enrich_live_systemd_snapshot(&mut items, &mut sources, &mut runner);
+    assert_eq!(items.len(), 1);
+    assert!(sources.iter().any(|s| s.provider == SYSTEMD_USER_PROVIDER
+        && s.outcome == SourceOutcome::Unavailable(FailureKind::PermissionDenied)));
+}
+
+#[test]
 fn runtime_selection_runs_only_the_selected_backend() {
     let mut systemd = FakeRunner::new([InventoryCommandResult::Success(SYSTEMD_VALID.to_string())]);
     let systemd_snapshot = snapshot(InitSystem::Systemd, &mut systemd);

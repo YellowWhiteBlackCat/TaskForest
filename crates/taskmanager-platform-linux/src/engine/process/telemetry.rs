@@ -28,6 +28,8 @@ pub mod gpu;
 pub mod gpu_engines;
 pub mod isolation;
 pub mod memory_maps;
+mod memory_probe;
+mod uds_peers;
 // The AF_PACKET attribution join consumes the Linux-only boundary crate; the
 // rest of this telemetry hub compiles on every target.
 #[cfg(target_os = "linux")]

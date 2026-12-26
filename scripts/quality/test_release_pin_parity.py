@@ -19,8 +19,6 @@ ROOT = Path(__file__).resolve().parents[2]
 KIT_PACKAGES = (
     "zhuge-ui-core",
     "zhuge-ui-tokens",
-    "zhuge-ui-kit-iced",
-    "zhuge-ui-kit-bevy",
 )
 REGISTRY_SOURCE = "registry+https://github.com/rust-lang/crates.io-index"
 PACKAGE = re.compile(r"(?ms)^\[\[package\]\]\n(.*?)(?=^\[\[package\]\]\n|\Z)")

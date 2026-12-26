@@ -5,7 +5,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use taskforest_contract::PartialSourceSnapshot;
-use taskforest_core::core::services::ServiceDiagnostics;
+use taskforest_core::core::services::{ServiceDiagnostics, ServiceScope};
 use taskforest_core::{FailureKind, ProviderId, SourceOutcome, SourceStatus};
 
 use super::parsing::{extract_openrc_description, parse_systemctl_show_inventory};
@@ -25,7 +25,7 @@ const INIT_DETECTION_PROVIDER: ProviderId = ProviderId::borrowed("linux.service.
 const SYSTEMD_USER_PROVIDER: ProviderId = ProviderId::borrowed("linux.service.systemd-user");
 const SYSTEMD_DIAGNOSTICS_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.service.systemd-diagnostics");
-const SYSTEMD_DIAGNOSTIC_PROPERTIES: &str = "Id,UnitFileState,Result,ExecMainCode,ExecMainStatus,OOMKilled,MemoryMax,MemoryCurrent,StartLimitHit,NeedDaemonReload,NextElapseUSecRealtime,NextElapseUSecMonotonic,NRestarts,StartLimitIntervalUSec,StartLimitBurst,JobTimeoutUSec,TimeoutStartUSec,User,Triggers,TriggeredBy,Requires,Wants,Requisite,BindsTo,PartOf,Conflicts,Before,After,WantedBy,RequiredBy,UpheldBy";
+const SYSTEMD_DIAGNOSTIC_PROPERTIES: &str = "Id,UnitFileState,DropInPaths,Result,ExecMainCode,ExecMainStatus,OOMKilled,MemoryMax,MemoryCurrent,StartLimitHit,NeedDaemonReload,NextElapseUSecRealtime,NextElapseUSecMonotonic,NRestarts,StartLimitIntervalUSec,StartLimitBurst,JobTimeoutUSec,TimeoutStartUSec,User,Triggers,TriggeredBy,Requires,Wants,Requisite,BindsTo,PartOf,Conflicts,Before,After,WantedBy,RequiredBy,UpheldBy";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum InventoryCommandResult {
@@ -182,6 +182,9 @@ fn enrich_live_systemd_snapshot(
     sources: &mut Vec<SourceStatus>,
     runner: &mut impl InventoryCommandRunner,
 ) {
+    for service in items.iter_mut() {
+        service.scope = Some(ServiceScope::System);
+    }
     if let InventoryCommandResult::Success(output) = runner.run(
         "systemctl",
         &[
@@ -205,7 +208,7 @@ fn enrich_live_systemd_snapshot(
         });
     }
 
-    if let InventoryCommandResult::Success(output) = runner.run(
+    let user_result = runner.run(
         "systemctl",
         &[
             "--user",
@@ -216,9 +219,14 @@ fn enrich_live_systemd_snapshot(
             "--all",
             "--no-legend",
         ],
-    ) {
-        let mut user_items = parse_systemd_inventory(&output).items;
+    );
+    if let InventoryCommandResult::Success(output) = user_result {
+        let ParsedInventory {
+            items: mut user_items,
+            malformed,
+        } = parse_systemd_inventory(&output);
         for item in &mut user_items {
+            item.scope = Some(ServiceScope::User);
             let native = native_unit_name(&item.name);
             item.id = super::target::systemd_user_service_id(&native);
         }
@@ -227,7 +235,11 @@ fn enrich_live_systemd_snapshot(
         items.extend(user_items);
         sources.push(SourceStatus {
             provider: SYSTEMD_USER_PROVIDER,
-            outcome: if item_count == 0 {
+            outcome: if malformed && item_count == 0 {
+                SourceOutcome::Unavailable(FailureKind::ProviderFault)
+            } else if malformed {
+                SourceOutcome::Partial(FailureKind::ProviderFault)
+            } else if item_count == 0 {
                 SourceOutcome::Empty
             } else {
                 SourceOutcome::Available
@@ -248,6 +260,12 @@ fn enrich_live_systemd_snapshot(
             let records = parse_systemctl_show_inventory(&output, true);
             attach_systemd_inventory_details(&mut items[system_item_count..], &records);
         }
+    } else if let InventoryCommandResult::Failure(failure) = user_result {
+        sources.push(SourceStatus {
+            provider: SYSTEMD_USER_PROVIDER,
+            outcome: SourceOutcome::Unavailable(failure),
+            item_count: 0,
+        });
     }
     sources.sort_by(|left, right| left.provider.cmp(&right.provider));
 }

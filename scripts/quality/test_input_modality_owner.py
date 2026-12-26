@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""One input modality vocabulary, one focus-visible rule (GPUI / Iced / Bevy).
+"""One input modality vocabulary, one focus-visible rule.
 
-No toolkit attaches an input origin to focus state, so every graphical
-frontend synthesizes focus-visible from its own small tracker. Three trackers
-carried three copies of the same three-state vocabulary and three copies of
-the same rule ("only keyboard modality paints the ring"), each copy
-self-described as mirroring the others — parity maintained by hand.
+NSH's GPUI host owns the desktop input origin; TUI owns its terminal cursor
+and has no pointer/keyboard modality split. No product crate may declare a
+second modality vocabulary, re-derive the focus-ring rule, or re-export the
+owner type.
 
 The owner is `taskmanager_ui_contract::InputModality` (toolkit-neutral
 focus policy). This check fails the shapes that made the drift possible:
@@ -38,13 +37,6 @@ OWNER_SYMBOLS = (
     "pub enum InputModality",
     "pub const fn shows_focus_ring(",
     "pub fn transition(",
-)
-
-# The graphical frontends that track an input modality.
-SURFACES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
 )
 
 # A locally declared modality vocabulary: a second owner.
@@ -128,26 +120,6 @@ class InputModalityOwnerTests(unittest.TestCase):
             [],
             "consumers import the owner module; no forwarding facade:\n"
             + "\n".join(offenders),
-        )
-
-    def test_every_graphical_surface_binds_the_owner(self):
-        missing: list[str] = []
-        for crate in SURFACES:
-            sources = crate_sources(crate)
-            if not sources:
-                missing.append(crate)
-                continue
-            bound = any(
-                OWNER_BINDING.search(path.read_text(encoding="utf-8"))
-                for path in sources
-            )
-            if not bound:
-                missing.append(crate)
-        self.assertEqual(
-            missing,
-            [],
-            "every graphical surface must bind the shared modality vocabulary:\n"
-            + "\n".join(missing),
         )
 
     def test_a_local_copy_is_caught(self):

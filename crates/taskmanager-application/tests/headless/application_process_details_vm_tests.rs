@@ -70,6 +70,7 @@ fn fully_observed_item() -> ProcessItem {
         cpu_time_secs: ScalarObservation::available(3_690, 42),
         fds: ScalarObservation::available(42, 42),
         nice: ScalarObservation::available(10, 42),
+        io_priority: ScalarObservation::available(16_390, 42),
     });
     item
 }
@@ -155,6 +156,10 @@ fn fully_observed_row_folds_every_field_to_text() {
         assert_eq!(
             value(&rows, ProcessDetailsField::SchedPolicy),
             &DetailValue::Text("Normal (SCHED_OTHER)".to_owned())
+        );
+        assert_eq!(
+            value(&rows, ProcessDetailsField::IoPriority),
+            &DetailValue::Text("best-effort (6)".to_owned())
         );
         assert_eq!(
             value(&rows, ProcessDetailsField::OomScore),
@@ -717,4 +722,21 @@ fn decimated_memory_rows_print_the_retained_measurement_not_a_blank() {
             "the derived shared figure must come from the same retained USS"
         );
     });
+}
+
+/// `format_io_priority` maps each I/O class arm (1 realtime, 2 best-effort,
+/// 3 idle) and the catch-all to its own spelling — each arm is asserted
+/// independently, so deleting one arm is observable.
+#[test]
+fn io_priority_renders_each_class_arm_independently() {
+    // Every class arm is asserted, not only the ordinary best-effort one.
+    assert_eq!(format_io_priority(1 << 13), "realtime (0)");
+    assert_eq!(format_io_priority((1 << 13) | 7), "realtime (7)");
+    assert_eq!(format_io_priority(2 << 13), "best-effort (0)");
+    assert_eq!(format_io_priority((2 << 13) | 6), "best-effort (6)");
+    assert_eq!(format_io_priority(3 << 13), "idle (0)");
+    assert_eq!(format_io_priority((3 << 13) | 4095), "idle (4095)");
+    // An unrecognized class (0, or anything above 3) falls to the catch-all.
+    assert_eq!(format_io_priority(0), "none (0)");
+    assert_eq!(format_io_priority(4 << 13), "none (0)");
 }

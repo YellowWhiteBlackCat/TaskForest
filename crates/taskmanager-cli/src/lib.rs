@@ -1,4 +1,4 @@
-//! Shared CLI composition harness for the four frontend products
+//! Shared CLI composition harness for the frontend products
 //! (ADR-051): argv parsing, the UI-neutral modes (`--json`,
 //! `--suggest-thresholds`, `--gpu-engines`, `--memory-smbios`,
 //! `--package-power`, `--msr`), help, tracing initialization, and the
@@ -17,7 +17,7 @@ pub mod cli_package_power;
 pub mod cli_process_gpu;
 pub mod run;
 
-pub use run::{FrontendHandlers, run};
+pub use run::{FrontendHandlers, FrontendHost, run};
 
 // Mounted for the Linux-only /proc fixture tests that the cli_process_gpu
 // module pulls in through `#[path]` (see cli_process_gpu_tests.rs). The cfg

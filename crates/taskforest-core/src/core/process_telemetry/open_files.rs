@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::device_state::DeviceState;
 
+use super::pipe_peers::PipePeerLink;
+use super::uds_peers::UdsPeerLink;
+
 /// Coarse classification of an open file-descriptor target.
 ///
 /// Derived solely from the readlink of `/proc/<pid>/fd/<n>`; the raw target
@@ -149,6 +152,153 @@ impl fmt::Display for OpenFileKind {
     }
 }
 
+/// Coarse class of a character or block device node handle.
+///
+/// Derived from the verbatim device target path (`/dev/...`); the class is
+/// only meaningful when the descriptor resolves to [`OpenFileKind::Device`].
+/// An unknown device node stays [`Self::Other`], never a guessed class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceNodeClass {
+    /// GPU primary/compute node (`/dev/dri/card*`, `/dev/nvidia*`, `/dev/kfd`).
+    Gpu,
+    /// Hardware acceleration render node (`/dev/dri/renderD*`, `/dev/accel/*`).
+    Acceleration,
+    /// Virtualization device (`/dev/kvm`, `/dev/vfio/*`, `/dev/vhost-*`).
+    Virtualization,
+    /// Input device (`/dev/input/*`, `/dev/uinput`).
+    Input,
+    /// Block storage device (`/dev/sd*`, `/dev/nvme*`, `/dev/dm-*`, ...).
+    Storage,
+    /// Terminal device (`/dev/tty*`, `/dev/pts/*`, `/dev/console`).
+    Tty,
+    /// Audio device (`/dev/snd/*`).
+    Sound,
+    /// Network device (`/dev/net/*`).
+    Network,
+    /// Any other device node (for example `/dev/null`).
+    Other,
+}
+
+impl DeviceNodeClass {
+    /// Stable machine name for the device class.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Gpu => "gpu",
+            Self::Acceleration => "acceleration",
+            Self::Virtualization => "virtualization",
+            Self::Input => "input",
+            Self::Storage => "storage",
+            Self::Tty => "tty",
+            Self::Sound => "sound",
+            Self::Network => "network",
+            Self::Other => "other",
+        }
+    }
+
+    /// Returns `true` for GPU nodes.
+    #[must_use]
+    pub const fn is_gpu(self) -> bool {
+        matches!(self, Self::Gpu)
+    }
+
+    /// Returns `true` for hardware-acceleration nodes.
+    #[must_use]
+    pub const fn is_acceleration(self) -> bool {
+        matches!(self, Self::Acceleration)
+    }
+
+    /// Returns `true` for virtualization nodes.
+    #[must_use]
+    pub const fn is_virtualization(self) -> bool {
+        matches!(self, Self::Virtualization)
+    }
+}
+
+impl fmt::Display for DeviceNodeClass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Returns `true` when `target` names a Linux device node path.
+///
+/// Pseudo-filesystems mounted below `/dev` (`/dev/shm`, `/dev/mqueue`,
+/// `/dev/hugepages`) hold regular files and IPC objects, not device nodes,
+/// so they stay excluded. A trailing ` (deleted)` marker is ignored so a
+/// removed-but-held node keeps its device classification.
+#[must_use]
+pub fn is_device_node_target(target: &str) -> bool {
+    let target = target.strip_suffix(" (deleted)").unwrap_or(target);
+    if !target.starts_with("/dev/") || target.len() == "/dev/".len() {
+        return false;
+    }
+    let rest = &target["/dev/".len()..];
+    !["shm/", "mqueue/", "hugepages/"]
+        .iter()
+        .any(|prefix| rest.starts_with(prefix))
+}
+
+/// Classify a device node path into its coarse [`DeviceNodeClass`].
+///
+/// Returns `None` when `target` is not a device node path. The caller decides
+/// whether an `Other` class is worth rendering.
+#[must_use]
+pub fn classify_device_node_target(target: &str) -> Option<DeviceNodeClass> {
+    if !is_device_node_target(target) {
+        return None;
+    }
+    let target = target.strip_suffix(" (deleted)").unwrap_or(target);
+    let class = if target.starts_with("/dev/dri/card")
+        || target.starts_with("/dev/dri/by-path/") && target.ends_with("-card")
+        || target.starts_with("/dev/nvidia")
+        || target == "/dev/kfd"
+    {
+        DeviceNodeClass::Gpu
+    } else if target.starts_with("/dev/dri/renderD")
+        || target.starts_with("/dev/dri/by-path/") && target.ends_with("-render")
+        || target.starts_with("/dev/accel/")
+    {
+        DeviceNodeClass::Acceleration
+    } else if target == "/dev/kvm"
+        || target.starts_with("/dev/vfio/")
+        || target.starts_with("/dev/vhost-")
+        || target.starts_with("/dev/xen/")
+    {
+        DeviceNodeClass::Virtualization
+    } else if target.starts_with("/dev/input/") || target == "/dev/uinput" {
+        DeviceNodeClass::Input
+    } else if target.starts_with("/dev/snd/") {
+        DeviceNodeClass::Sound
+    } else if target.starts_with("/dev/net/") {
+        DeviceNodeClass::Network
+    } else if target.starts_with("/dev/tty")
+        || target.starts_with("/dev/pts/")
+        || target == "/dev/console"
+        || target == "/dev/ptmx"
+    {
+        DeviceNodeClass::Tty
+    } else if target.starts_with("/dev/sd")
+        || target.starts_with("/dev/nvme")
+        || target.starts_with("/dev/vd")
+        || target.starts_with("/dev/loop")
+        || target.starts_with("/dev/dm-")
+        || target.starts_with("/dev/mapper/")
+        || target.starts_with("/dev/md")
+        || target.starts_with("/dev/mmcblk")
+        || target.starts_with("/dev/sr")
+        || target.starts_with("/dev/hd")
+        || target.starts_with("/dev/xvd")
+        || target.starts_with("/dev/disk/")
+    {
+        DeviceNodeClass::Storage
+    } else {
+        DeviceNodeClass::Other
+    };
+    Some(class)
+}
+
 /// One open file descriptor belonging to a process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenFileEntry {
@@ -231,10 +381,10 @@ impl OpenFileEntry {
     /// Returns `true` if this descriptor represents a regular file on disk.
     ///
     /// Returns `true` when [`OpenFileKind::File`] is present and the descriptor is
-    /// neither a socket, pipe, nor eventfd.
+    /// neither a socket, pipe, eventfd, nor a device node path.
     #[must_use]
     pub fn is_regular_file(&self) -> bool {
-        if self.is_socket() || self.is_pipe() || self.is_eventfd() {
+        if self.is_socket() || self.is_pipe() || self.is_eventfd() || self.is_device_node() {
             return false;
         }
         self.kind.is_regular_file()
@@ -255,7 +405,26 @@ impl OpenFileEntry {
     /// Returns `true` if this descriptor represents a character or block device.
     #[must_use]
     pub fn is_device(&self) -> bool {
-        self.kind.is_device()
+        self.kind.is_device() || self.is_device_node()
+    }
+
+    /// Returns `true` when the verbatim target names a device node path.
+    #[must_use]
+    pub fn is_device_node(&self) -> bool {
+        self.target.as_deref().is_some_and(is_device_node_target)
+    }
+
+    /// Returns the coarse device class when this descriptor is a device node.
+    ///
+    /// A non-device descriptor (or an unreadable target) returns `None`; a
+    /// device node with an unrecognized path returns [`DeviceNodeClass::Other`].
+    #[must_use]
+    pub fn device_class(&self) -> Option<DeviceNodeClass> {
+        let target = self.target.as_deref()?;
+        if !self.is_device() {
+            return None;
+        }
+        classify_device_node_target(target)
     }
 
     /// Returns `true` if this descriptor represents an epoll instance.
@@ -325,6 +494,8 @@ impl OpenFileEntry {
             OpenFileKind::Pidfd
         } else if self.is_memfd() {
             OpenFileKind::Memfd
+        } else if self.is_device_node() {
+            OpenFileKind::Device
         } else {
             self.kind
         }
@@ -334,6 +505,105 @@ impl OpenFileEntry {
     #[must_use]
     pub fn target_or<'a>(&'a self, fallback: &'a str) -> &'a str {
         self.target.as_deref().unwrap_or(fallback)
+    }
+}
+
+/// The kind of kernel asynchronous-notification primitive one open
+/// descriptor carries.
+///
+/// Only the three anonymous-inode notification primitives the unprivileged
+/// procfs layer can observe are enumerated; anything else is an
+/// [`OpenFileKind`] the caller classifies separately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KernelNotifierKind {
+    /// `anon_inode:[eventfd]` / `eventfd(2)`: a wait/set-one counter.
+    Eventfd,
+    /// `anon_inode:[signalfd]` / `signalfd(2)`: a signal delivery mask.
+    Signalfd,
+    /// `anon_inode:[timerfd]` / `timerfd_create(2)`: a timer clock.
+    Timerfd,
+}
+
+impl KernelNotifierKind {
+    /// Stable machine name for the notifier kind.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Eventfd => "eventfd",
+            Self::Signalfd => "signalfd",
+            Self::Timerfd => "timerfd",
+        }
+    }
+}
+
+/// The typed facts the kernel's `fdinfo` exposes for one open
+/// asynchronous-notification descriptor.
+///
+/// Each counter is independently optional: a kernel or a restricted procfs
+/// mount that hides a counter leaves it `None` rather than fabricating a
+/// zero or a failed facet. `fd` is the descriptor that owns the notifier so
+/// the projection can cross-reference the open-file inventory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KernelEventNotifier {
+    /// The file descriptor the notifier is bound to.
+    pub fd: u32,
+    /// Which notification primitive this descriptor is.
+    pub kind: KernelNotifierKind,
+    /// `eventfd(2)` read/write counter (`eventfd-count` in `fdinfo`).
+    #[serde(default)]
+    pub eventfd_count: Option<u64>,
+    /// Whether the `eventfd(2)` object was opened in semaphore mode
+    /// (`eventfd-semaphore` in `fdinfo`).
+    #[serde(default)]
+    pub eventfd_semaphore: Option<bool>,
+    /// `signalfd(2)` delivery mask (`sigmask` in `fdinfo`).
+    #[serde(default)]
+    pub signal_mask: Option<u64>,
+    /// `timerfd(2)` clock identifier (`clockid` in `fdinfo`).
+    #[serde(default)]
+    pub timer_clock_id: Option<i32>,
+}
+
+/// One epoll(7) subscription observed from the kernel's `fdinfo` block of an
+/// epoll instance.
+///
+/// Linux exposes each registered watch as a `tfd:` / `events:` / `data:`
+/// triple followed by that watched file's `pos`/`ino`/`sdev` record. The
+/// interest mask is a kernel `EPOLL_*` bitmask; it is carried verbatim rather
+/// than reinterpreted, so the projection never invents a readiness the kernel
+/// did not request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpollSubscription {
+    /// The epoll instance descriptor this watch is registered on.
+    pub epoll_fd: u32,
+    /// The watched file descriptor (`tfd` in `fdinfo`).
+    pub watched_fd: u32,
+    /// The requested interest mask (`EPOLL_*` bits, `events` in `fdinfo`).
+    pub events: u32,
+    /// The userdata value stored with `epoll_ctl` (`data` in `fdinfo`).
+    #[serde(default)]
+    pub data: Option<u64>,
+}
+
+impl EpollSubscription {
+    /// `EPOLLIN`: the kernel will report the watched file when it is
+    /// readable. The mask is the kernel's own bit, read verbatim.
+    const READ_INTEREST: u32 = 0x001;
+    /// `EPOLLOUT`: the kernel will report the watched file when it is
+    /// writable.
+    const WRITE_INTEREST: u32 = 0x004;
+
+    /// Whether this watch requests read-readiness notifications.
+    #[must_use]
+    pub const fn is_read_interested(&self) -> bool {
+        self.events & Self::READ_INTEREST != 0
+    }
+
+    /// Whether this watch requests write-readiness notifications.
+    #[must_use]
+    pub const fn is_write_interested(&self) -> bool {
+        self.events & Self::WRITE_INTEREST != 0
     }
 }
 
@@ -350,6 +620,28 @@ pub struct ProcessOpenFiles {
     /// Each is also present in [`Self::entries`] with `target: None`; this
     /// scalar lets a caller surface "X unreadable" without re-scanning.
     pub unreadable_count: u32,
+    /// The kernel asynchronous-notification primitives bound to this
+    /// process's open descriptors, folded from the same `fdinfo` sources.
+    /// Ordered by ascending fd so downstream diffing is stable; empty on
+    /// platforms that expose no such primitive.
+    #[serde(default)]
+    pub notifiers: Vec<KernelEventNotifier>,
+    /// The epoll(7) subscriptions observed from the epoll instances in this
+    /// process's open-file inventory. Ordered by ascending watched fd for
+    /// stable diffing; empty on platforms that expose no epoll `fdinfo`.
+    #[serde(default)]
+    pub epoll_subscriptions: Vec<EpollSubscription>,
+    /// Cross-process anonymous pipe links resolved from shared kernel pipe
+    /// inodes. Sorted by inode, local fd, and peer identity; empty when the
+    /// platform cannot enumerate peer processes or no pipe is shared.
+    #[serde(default)]
+    pub pipe_peer_links: Vec<PipePeerLink>,
+    /// Connected Unix-domain socket peer associations resolved from this
+    /// process's socket descriptors and the observed socket-diag endpoints.
+    /// Empty when no socket has an observed peer or the platform exposes no
+    /// Unix socket diagnostics.
+    #[serde(default)]
+    pub uds_peer_links: Vec<UdsPeerLink>,
 }
 
 #[cfg(test)]

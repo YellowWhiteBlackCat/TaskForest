@@ -106,6 +106,7 @@ fn a_partition_resolves_its_filesystem_health_fact() {
     let filesystems = FilesystemHealthSnapshot {
         state: DeviceState::healthy(1000),
         filesystems: vec![filesystem],
+        pools: Vec::new(),
     };
 
     let mut partition = DiskPartition::new("nvme0n1p2");
@@ -136,6 +137,7 @@ fn an_unmounted_or_unmatched_partition_resolves_no_filesystem_fact() {
             state: DeviceState::healthy(1000),
             integrity_state: DeviceState::healthy(1000),
         }],
+        pools: Vec::new(),
     };
 
     let mut unmounted = DiskPartition::new("nvme0n1p3");

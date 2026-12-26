@@ -221,6 +221,7 @@ impl ProcessListProvider for WinProcessListProvider {
                 ),
                 fds: fd_observation,
                 nice: nice_obs,
+                io_priority: ScalarObservation::unavailable(FailureKind::Unsupported),
             };
 
             let user_name = if let Some((start, u)) = self.previous_users.get(&pid_value) {

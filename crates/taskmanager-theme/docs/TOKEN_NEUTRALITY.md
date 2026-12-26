@@ -1,23 +1,23 @@
 # Token neutrality
 
-The crate is neutral unconditionally (ADR-026, ADR-051): it carries zero
-toolkit dependencies and zero features on every target. Each frontend owns
-its token→toolkit binding inside its own dependency closure — the GPUI
-binding in [`taskmanager-ui::theme_binding`](../../taskmanager-ui), the iced
-binding in `taskmanager-iced::theme_binding`.
+The crate is neutral unconditionally (ADR-026, ADR-066): it carries zero
+toolkit dependencies and zero features on every target. The unified NSH surface
+(`taskmanager-nsh-surface`) binds these design tokens once for both product
+hosts — `taskmanager-nsh` (`taskforest-n`) on desktop and `taskmanager-nsh-tui`
+(`taskforest-nt`) in the terminal.
 
 Platform compensation (font-weight stem darkening) is decided once in the
-neutral `platform` module and projected by BOTH bindings; its decision table
-runs on every host, and the theme-neutrality gate asserts the dependency
-table names no toolkit. The TUI keeps its lossy terminal color quantization
-locally by design (ADR-026).
+neutral `platform` module and projected by `taskmanager-nsh-surface::theme_binding`;
+its decision table runs on every host, and the theme-neutrality gate asserts the
+dependency table names no toolkit. Terminal color quantization stays localized to
+the terminal surface (`nsh-platform-tui` / `taskmanager-nsh-tui`) by design
+(ADR-026).
 
 ## UiSize codec
 
 `UiSize` is the desktop readability axis: Small/Standard/Large map the body
 baseline to 14/16/18 logical pixels. `FontSize` tokens are authored on the
-14px baseline so GPUI can resolve them through its window rem while Iced
-keeps the raw values and applies product zoom at the application boundary.
+14px baseline so the NSH host can resolve them through its window rem.
 Density owns row whitespace only and must never alter type size.
 
 `UiSize::config_token` and `UiSize::from_config_token` are the sole persisted

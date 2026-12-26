@@ -16,11 +16,10 @@ mode owns stdout exclusively.
 
 ## Frontend handlers
 
-The handler struct carries all shape differences: a
-required `run_gui` handler plus optional `snapshot_text` (TUI product) and
-`capture_window` (Windows GPUI product). There is no `cfg`, no feature, and
-no frontend identity anywhere in this crate; a fifth frontend is a new
-product crate plus one handler struct.
+The handler struct carries all shape differences: a required `run_gui`
+handler plus optional `snapshot_text` (TUI product). There is no `cfg`, no
+feature, and no frontend identity anywhere in this crate; a new product is a
+new product crate plus one handler struct.
 
 ## Verification
 

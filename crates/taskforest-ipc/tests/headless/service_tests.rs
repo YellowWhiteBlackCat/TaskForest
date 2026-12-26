@@ -64,7 +64,7 @@ fn e2e_uds_handshake_subscribe_and_telem_stream() {
     let mut client = IpcClient::connect_uds(&socket_path).unwrap();
 
     // 1. Handshake
-    let welcome = client.handshake("taskforest-g", "0.3.0").unwrap();
+    let welcome = client.handshake("taskforest-n", "0.3.0").unwrap();
     if let DaemonMessage::Welcome { daemon_version, .. } = welcome {
         assert_eq!(daemon_version, "0.3.0");
     } else {

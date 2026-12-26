@@ -30,13 +30,11 @@ use std::path::{Path, PathBuf};
 
 use taskmanager_theme::{BUNDLED_FONT_FAMILIES, FontRole, LightDark, ModePreference, Skin};
 
-/// The trees that paint UI: the four products plus the shared component layer.
-const RENDER_TREES: [&str; 5] = [
-    "crates/taskmanager-gpui/src",
-    "crates/taskmanager-iced/src",
-    "crates/taskmanager-tui/src",
-    "crates/taskmanager-bevy-ui/src",
-    "crates/taskmanager-ui/src",
+/// The trees that paint UI: the unified NSH desktop, surface, and terminal crates.
+const RENDER_TREES: [&str; 3] = [
+    "crates/taskmanager-nsh/src",
+    "crates/taskmanager-nsh-tui/src",
+    "crates/taskmanager-nsh-surface/src",
 ];
 
 /// The files allowed to name a font family: the theme's bundled collection, its

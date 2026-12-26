@@ -15,7 +15,7 @@ mechanical:
   — AppStream attributes a component by file name AND id, so a metadata file
   that names another component is wrong even when the install succeeds;
 * the AppImage assembler derives the release name
-  ``TaskForest-G-<version>-<platform>.AppImage`` (docs/PRODUCT_IDENTITY.md) and
+  ``TaskForest-N-<version>-<platform>.AppImage`` (docs/PRODUCT_IDENTITY.md) and
   stages a complete AppDir payload — verified headlessly, without linuxdeploy,
   FUSE, or network.
 
@@ -152,7 +152,7 @@ def validate_appimage() -> list[str]:
 
     # The name is derived from docs/PRODUCT_IDENTITY.md, not chosen by a caller.
     named = _run(["bash", str(APPIMAGE_SCRIPT), "--print-name", "0.1.0-rc5", "x64"])
-    expected = "TaskForest-G-0.1.0-rc5-x64.AppImage"
+    expected = "TaskForest-N-0.1.0-rc5-x64.AppImage"
     if named.returncode != 0 or named.stdout.strip() != expected:
         errors.append(
             f"the AppImage artifact name must be '{expected}'; got "
@@ -184,14 +184,14 @@ def self_test() -> int:
         )
         bad = {
             "app-id": APP_ID,
-            "command": "taskforest-g",
+            "command": "taskforest-n",
             "finish-args": list(flatpak.REQUIRED_FINISH_ARGS),
             "modules": [
                 {
                     "name": "taskforest",
                     "build-commands": [
                         f"install -Dm644 {root / (APP_ID + '.metainfo.xml')} /app/share/metainfo/{APP_ID}.metainfo.xml",
-                        "install -Dm755 target/release/taskforest-g /app/bin/taskforest-g",
+                        "install -Dm755 target/release/taskforest-n /app/bin/taskforest-n",
                         f"install -Dm644 packaging/linux/x.desktop /app/share/applications/{APP_ID}.desktop",
                     ],
                 }

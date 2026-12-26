@@ -7,7 +7,9 @@ use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::percent::{percent_text, precise_percent_text};
 use taskforest_core::core::process::{format_ancestor_lineage, process_ancestor_lineage};
 use taskforest_core::core::process_telemetry::{
-    OpenFileEntry, ProcessResourceSnapshot, ProcessThreadInfo, ThreadState, ThreadWaitKind,
+    DeviceNodeClass, EpollSubscription, KernelEventNotifier, KernelNotifierKind, OpenFileEntry,
+    OpenFileKind, ProcessResourceSnapshot, ProcessThreadInfo, ThreadPoolRole, ThreadState,
+    ThreadWaitKind,
 };
 use taskmanager_application::{ProcessInsightFacet, i18n, i18n::t, project_process_resources};
 
@@ -135,6 +137,202 @@ pub fn off_cpu_blocking_summary(threads: &[ProcessThreadInfo]) -> Option<String>
             parts.join(" · ")
         )
     })
+}
+
+/// Worker-pool census over one process's threads: the active, standby, and
+/// unsampled-unknown role counts derived from the shared thread projection.
+///
+/// An empty inventory or a fully-unsampled inventory renders no line; the
+/// caller omits the summary rather than claiming a worker pool that the
+/// projection does not support. A measured zero standby thread stays visible
+/// as a real zero, never dropped.
+#[must_use]
+pub fn thread_pool_worker_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    if threads.is_empty() {
+        return None;
+    }
+    let mut active = 0_usize;
+    let mut standby = 0_usize;
+    let mut unknown = 0_usize;
+    for thread in threads {
+        match thread.pool_role() {
+            ThreadPoolRole::Active => active += 1,
+            ThreadPoolRole::Standby => standby += 1,
+            ThreadPoolRole::Unknown => unknown += 1,
+        }
+    }
+    // A fully-unsampled inventory has no classifiable worker pool to report;
+    // the caller omits the line instead of counting only unknown roles.
+    if active + standby == 0 {
+        return None;
+    }
+    Some(format!(
+        "{}: {} {} · {} {} · {} {}",
+        i18n::t("proc_insights.pool_workers"),
+        ThreadPoolRole::Active,
+        active,
+        ThreadPoolRole::Standby,
+        standby,
+        ThreadPoolRole::Unknown,
+        unknown
+    ))
+}
+
+/// Render the context-switch trigger census: voluntary vs involuntary
+/// switch totals, and the observed lock waits, I/O sleeps, and preempted
+/// threads. Returns `None` when no trigger was observed; zero-valued
+/// trigger categories are omitted rather than rendered as fabricated
+/// measurements.
+#[must_use]
+pub fn context_switch_triggers_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    let census = taskforest_core::context_switch_trigger_census(threads)?;
+    let mut parts = vec![
+        format!(
+            "{} {}",
+            i18n::t("proc_insights.cs_voluntary"),
+            census.voluntary_total
+        ),
+        format!(
+            "{} {}",
+            i18n::t("proc_insights.cs_involuntary"),
+            census.involuntary_total
+        ),
+    ];
+    if census.lock_waits > 0 {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.cs_lock_waits"),
+            census.lock_waits
+        ));
+    }
+    if census.io_sleeps > 0 {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.cs_io_sleeps"),
+            census.io_sleeps
+        ));
+    }
+    if census.preempted > 0 {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.cs_preempted"),
+            census.preempted
+        ));
+    }
+    Some(format!(
+        "{}: {}",
+        i18n::t("proc_insights.cs_triggers"),
+        parts.join(" · ")
+    ))
+}
+
+/// Render the futex contention census: the total waiting threads and each
+/// shared futex word address with its waiting tids. Returns `None` when no
+/// thread was observed blocked in a futex wait.
+#[must_use]
+pub fn futex_contention_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    let groups = taskforest_core::futex_contention_groups(threads);
+    if groups.is_empty() {
+        return None;
+    }
+    let waiting: usize = groups.iter().map(|group| group.tids.len()).sum();
+    let mut parts = vec![format!(
+        "{} {waiting}",
+        i18n::t("proc_insights.futex_waiting")
+    )];
+    for group in &groups {
+        let tids = group
+            .tids
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        parts.push(format!(
+            "{} 0x{:x} [{} {tids}]",
+            i18n::t("proc_insights.futex_uaddr"),
+            group.uaddr,
+            i18n::t("proc_insights.futex_waiters"),
+        ));
+    }
+    Some(format!(
+        "{}: {}",
+        i18n::t("proc_insights.futex_contention"),
+        parts.join(" · ")
+    ))
+}
+
+/// Render the normalized per-thread CPU contribution slices: each thread's
+/// observed `cpu_percent` share of the process's total sampled rate. Returns
+/// `None` when no thread carried an observed sample.
+#[must_use]
+pub fn thread_cpu_slice_summary(threads: &[ProcessThreadInfo]) -> Option<String> {
+    let slices = taskforest_core::thread_cpu_slices(threads);
+    if slices.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{}: {}",
+        i18n::t("proc_insights.cpu_slices"),
+        slices
+            .iter()
+            .map(|slice| format!(
+                "{} {}",
+                slice.tid,
+                precise_percent_text(slice.share_percent)
+            ))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    ))
+}
+
+/// Render the static TLS block sizing from the executable's ELF `PT_TLS`
+/// header: the per-thread static block size, its initialized portion, and
+/// its alignment. Returns `None` when no sizing counter was observed.
+#[must_use]
+pub fn thread_local_storage_summary(
+    tls: &taskforest_core::ThreadLocalStorageSizing,
+) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(value) = tls.static_block_bytes {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.tls_static_block"),
+            crate::presentation::bytes(value)
+        ));
+    }
+    if let Some(value) = tls.initialized_bytes {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.tls_initialized"),
+            crate::presentation::bytes(value)
+        ));
+    }
+    if let Some(value) = tls.align_bytes {
+        parts.push(format!(
+            "{} {}",
+            i18n::t("proc_insights.tls_align"),
+            crate::presentation::bytes(value)
+        ));
+    }
+    (!parts.is_empty()).then(|| format!("{}: {}", i18n::t("proc_insights.tls"), parts.join(" · ")))
+}
+
+/// Render the thread lifecycle churn against the previous topology frame.
+/// Returns `None` when no frame pair produced thread lifecycle events (no
+/// warning when the observed thread set did not churn).
+#[must_use]
+pub fn thread_churn_summary(churn: &taskforest_core::ThreadChurn) -> Option<String> {
+    if churn.total() == 0 {
+        return None;
+    }
+    Some(format!(
+        "{}: {} {} · {} {}",
+        i18n::t("proc_insights.thread_churn"),
+        i18n::t("proc_insights.spawned"),
+        churn.spawned,
+        i18n::t("proc_insights.exited"),
+        churn.exited,
+    ))
 }
 
 /// Long-term memory trend over one process's shared history samples
@@ -284,6 +482,10 @@ pub fn process_resource_rows(resources: &ProcessResourceSnapshot) -> Vec<(String
         .map_or(memory.clone(), |percent| {
             memory.map(|value| format!("{value} ({})", percent_text(percent)))
         });
+    let memory_high = projection.memory_high_limit.map(|limit| match limit {
+        LimitValue::Unlimited => "∞".to_owned(),
+        LimitValue::Value(limit) => bytes(limit),
+    });
     let cpu_quota = match (
         projection.cpu_time_quota_micros,
         projection.cpu_time_period_micros,
@@ -320,6 +522,7 @@ pub fn process_resource_rows(resources: &ProcessResourceSnapshot) -> Vec<(String
 
     [
         ("common.memory", memory),
+        ("proc_insights.memory_high", memory_high),
         ("proc_insights.cpu_quota", cpu_quota),
         ("proc_insights.pids", pids),
         ("proc_insights.resource_group", resource_group),
@@ -386,15 +589,19 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         .target
         .clone()
         .unwrap_or_else(|| unreadable.to_string());
+    let kind = match entry.resolved_kind() {
+        OpenFileKind::Device => match entry.device_class() {
+            Some(class) if class != DeviceNodeClass::Other => {
+                format!("device:{}", class.as_str())
+            }
+            _ => "device".to_owned(),
+        },
+        kind => kind.as_str().to_owned(),
+    };
     let mut row = if entry.deleted {
-        format!(
-            "fd {} [{}] → {} [deleted]",
-            entry.fd,
-            entry.resolved_kind(),
-            target
-        )
+        format!("fd {} [{kind}] → {target} [deleted]", entry.fd)
     } else {
-        format!("fd {} [{}] → {}", entry.fd, entry.resolved_kind(), target)
+        format!("fd {} [{kind}] → {target}", entry.fd)
     };
     if let Some(seals) = entry.seals {
         let names = memfd_seal_names(seals);
@@ -406,6 +613,109 @@ pub fn format_open_file_row(entry: &OpenFileEntry, unreadable: &str) -> String {
         row.push_str(&format!(" · {} {decoded}", i18n::t("proc_insights.seals")));
     }
     row
+}
+
+/// Render the kernel asynchronous-notification inventory of one process's
+/// open descriptors: a shared header with the observed count and one line
+/// per notifier naming its descriptor, primitive kind, and the typed fdinfo
+/// facts that were observed. Absent counters are omitted, never fabricated.
+///
+/// An empty inventory yields `None` so the caller omits the section instead
+/// of claiming an event-notifier surface with no notifier.
+#[must_use]
+pub fn kernel_event_notifier_summary(notifiers: &[KernelEventNotifier]) -> Option<String> {
+    if notifiers.is_empty() {
+        return None;
+    }
+    let mut lines = vec![format!(
+        "{} · {}",
+        i18n::t("proc_insights.kernel_notifiers"),
+        notifiers.len()
+    )];
+    for notifier in notifiers {
+        let mut parts = vec![format!("fd {} [{}]", notifier.fd, notifier.kind.as_str())];
+        match notifier.kind {
+            KernelNotifierKind::Eventfd => {
+                if let Some(count) = notifier.eventfd_count {
+                    parts.push(format!(
+                        "{} {count}",
+                        i18n::t("proc_insights.notifier_count")
+                    ));
+                }
+                if notifier.eventfd_semaphore == Some(true) {
+                    parts.push(i18n::t("proc_insights.notifier_semaphore").to_owned());
+                }
+            }
+            KernelNotifierKind::Signalfd => {
+                if let Some(mask) = notifier.signal_mask {
+                    parts.push(format!(
+                        "{} 0x{mask:x}",
+                        i18n::t("proc_insights.notifier_signal_mask")
+                    ));
+                }
+            }
+            KernelNotifierKind::Timerfd => {
+                if let Some(clock_id) = notifier.timer_clock_id {
+                    parts.push(format!(
+                        "{} {clock_id}",
+                        i18n::t("proc_insights.notifier_timer_clock")
+                    ));
+                }
+            }
+        }
+        lines.push(parts.join(" · "));
+    }
+    Some(lines.join("\n"))
+}
+
+/// Render the epoll(7) subscription inventory of one process's open
+/// descriptors: a shared header with the observed count and one line per
+/// watch naming the epoll instance, the watched descriptor, the verbatim
+/// kernel interest mask, the read/write interest the mask requests, and the
+/// stored userdata when it was observed. Absent facts are omitted, never
+/// fabricated.
+///
+/// An empty inventory yields `None` so the caller omits the section instead
+/// of claiming a hotspot surface with no watch.
+#[must_use]
+pub fn epoll_subscription_summary(subscriptions: &[EpollSubscription]) -> Option<String> {
+    if subscriptions.is_empty() {
+        return None;
+    }
+    let mut lines = vec![format!(
+        "{} · {}",
+        i18n::t("proc_insights.epoll_subscriptions"),
+        subscriptions.len()
+    )];
+    for subscription in subscriptions {
+        let mut parts = vec![
+            format!(
+                "epoll {} ← {} {}",
+                subscription.epoll_fd,
+                subscription.watched_fd,
+                i18n::t("proc_insights.watched")
+            ),
+            format!(
+                "{} 0x{:x}",
+                i18n::t("proc_insights.interest_mask"),
+                subscription.events
+            ),
+        ];
+        if subscription.is_read_interested() {
+            parts.push(i18n::t("proc_insights.read_interest").to_owned());
+        }
+        if subscription.is_write_interested() {
+            parts.push(i18n::t("proc_insights.write_interest").to_owned());
+        }
+        if let Some(data) = subscription.data {
+            parts.push(format!(
+                "{} {data}",
+                i18n::t("proc_insights.watch_userdata")
+            ));
+        }
+        lines.push(parts.join(" · "));
+    }
+    Some(lines.join("\n"))
 }
 
 /// Decode an `F_SEAL_*` bitmask into seal names joined by `+`.

@@ -88,8 +88,8 @@ fn fixture_source(
 ) -> SourceStatus {
     SourceStatus {
         provider: ProviderId::borrowed(provider),
-        outcome: failure.map_or_else(
-            || {
+        outcome: failure.map_or(
+            {
                 if item_count == 0 {
                     SourceOutcome::Empty
                 } else {

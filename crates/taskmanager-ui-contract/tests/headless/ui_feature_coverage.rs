@@ -391,13 +391,13 @@ fn all_wave_deliverables_are_registered_and_tagged() {
 /// decisions with non-empty reasons).
 #[test]
 fn total_declarations_produce_no_drift_or_findings() {
-    let reference = full_declaration(FrontendShape::Gpui, |_| CapabilitySupport::Reference);
+    let reference = full_declaration(FrontendShape::Nsh, |_| CapabilitySupport::Reference);
     assert!(feature_coverage_drift(&feature_coverage_report(&reference)).is_empty());
     assert!(feature_coverage_findings(&reference).is_empty());
 
-    let porting = full_declaration(FrontendShape::Iced, |feature| match feature {
+    let porting = full_declaration(FrontendShape::Tui, |feature| match feature {
         FeatureId::ServiceLogStream => CapabilitySupport::Native {
-            via: "iced async subscription",
+            via: "ratatui log stream",
         },
         FeatureId::NpuTelemetry => CapabilitySupport::Unsupported {
             reason: "no NPU surface on this shape yet",
@@ -436,7 +436,7 @@ fn silent_omission_is_drift() {
 /// one feature cannot both be the shape's decision.
 #[test]
 fn duplicated_declaration_is_drift() {
-    let mut declaration = full_declaration(FrontendShape::Iced, |_| CapabilitySupport::Ported);
+    let mut declaration = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Ported);
     let first = declaration.entries[0];
     declaration.entries.push(first);
     let drift = feature_coverage_drift(&feature_coverage_report(&declaration));
@@ -446,7 +446,7 @@ fn duplicated_declaration_is_drift() {
     assert_eq!(
         feature_coverage_findings(&declaration),
         vec![FeatureCoverageFinding {
-            frontend: FrontendShape::Iced,
+            frontend: FrontendShape::Tui,
             feature: first.feature,
             kind: FeatureCoverageFindingKind::Duplicated,
         }]
@@ -462,12 +462,12 @@ fn deliberate_differences_carry_non_empty_explanations() {
         CapabilitySupport::Divergent { reason: "" },
         CapabilitySupport::Unsupported { reason: "" },
     ] {
-        let mut declaration = full_declaration(FrontendShape::Bevy, |_| CapabilitySupport::Ported);
+        let mut declaration = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Ported);
         declaration.entries[0].support = empty;
         assert_eq!(
             feature_coverage_findings(&declaration),
             vec![FeatureCoverageFinding {
-                frontend: FrontendShape::Bevy,
+                frontend: FrontendShape::Tui,
                 feature: declaration.entries[0].feature,
                 kind: FeatureCoverageFindingKind::EmptyExplanation,
             }],
@@ -476,11 +476,11 @@ fn deliberate_differences_carry_non_empty_explanations() {
     }
 }
 
-/// Only the GPUI reference shape may own `Reference` semantics, and that shape
-/// cannot port, diverge from, or delegate a feature (reusing the GPUI-05 rule).
+/// Only the NSH reference shape may own `Reference` semantics, and that shape
+/// cannot port, diverge from, or delegate a feature (reusing the NSH-05 rule).
 #[test]
 fn reference_role_belongs_to_the_reference_shape() {
-    assert!(FrontendShape::Gpui.is_capability_reference_shape());
+    assert!(FrontendShape::Nsh.is_capability_reference_shape());
     assert!(!FrontendShape::Tui.is_capability_reference_shape());
 
     let stolen = full_declaration(FrontendShape::Tui, |_| CapabilitySupport::Reference);
@@ -499,12 +499,12 @@ fn reference_role_belongs_to_the_reference_shape() {
         CapabilitySupport::Native { via: "why" },
     ] {
         let mut declaration =
-            full_declaration(FrontendShape::Gpui, |_| CapabilitySupport::Reference);
+            full_declaration(FrontendShape::Nsh, |_| CapabilitySupport::Reference);
         declaration.entries[0].support = forbidden;
         assert_eq!(
             feature_coverage_findings(&declaration),
             vec![FeatureCoverageFinding {
-                frontend: FrontendShape::Gpui,
+                frontend: FrontendShape::Nsh,
                 feature: declaration.entries[0].feature,
                 kind: FeatureCoverageFindingKind::ReferenceShapeCannotPort,
             }],
@@ -518,7 +518,7 @@ fn reference_role_belongs_to_the_reference_shape() {
 /// fabricated `Reference` claim - but the reason must be non-empty.
 #[test]
 fn reference_shape_may_declare_an_unsupported_gap() {
-    let declaration = full_declaration(FrontendShape::Gpui, |_| CapabilitySupport::Unsupported {
+    let declaration = full_declaration(FrontendShape::Nsh, |_| CapabilitySupport::Unsupported {
         reason: "reference surface not yet delivered",
     });
     assert!(feature_coverage_findings(&declaration).is_empty());
@@ -528,7 +528,7 @@ fn reference_shape_may_declare_an_unsupported_gap() {
     assert_eq!(
         feature_coverage_findings(&empty),
         vec![FeatureCoverageFinding {
-            frontend: FrontendShape::Gpui,
+            frontend: FrontendShape::Nsh,
             feature: empty.entries[0].feature,
             kind: FeatureCoverageFindingKind::EmptyExplanation,
         }]
@@ -572,7 +572,7 @@ fn capability_and_feature_registries_are_deliberately_asymmetric() {
     };
 
     // Feature axis (roadmap matrix): a reasoned reference gap is accepted.
-    let feature_gap = full_declaration(FrontendShape::Gpui, |_| CapabilitySupport::Unsupported {
+    let feature_gap = full_declaration(FrontendShape::Nsh, |_| CapabilitySupport::Unsupported {
         reason: "reference surface not yet delivered",
     });
     assert!(
@@ -583,7 +583,7 @@ fn capability_and_feature_registries_are_deliberately_asymmetric() {
     // Capability axis (delivered-surface vocabulary): the same declaration is
     // rejected for every capability the reference shape does not own.
     let capability_gap = FrontendCapabilityDeclaration {
-        frontend: FrontendShape::Gpui,
+        frontend: FrontendShape::Nsh,
         entries: ComponentCapability::ALL
             .iter()
             .map(|capability| CapabilityEntry {

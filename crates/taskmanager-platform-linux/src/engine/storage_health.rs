@@ -19,11 +19,18 @@ const FILESYSTEM_HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(target_os = "linux")]
 pub fn collect_filesystem_health(now_ms: u64) -> FilesystemHealthSnapshot {
-    collect_filesystem_health_from(
+    let mut snapshot = collect_filesystem_health_from(
         Path::new("/proc/self/mountinfo"),
         Path::new("/sys/fs"),
         now_ms,
-    )
+    );
+    snapshot.pools = super::storage_pools::collect_storage_pools(
+        Path::new("/sys/fs"),
+        Path::new("/sys/block"),
+        Path::new("/proc/mdstat"),
+        now_ms,
+    );
+    snapshot
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -48,6 +55,7 @@ pub fn collect_filesystem_health_from(
             return FilesystemHealthSnapshot {
                 state: DeviceState::default().transition(status, now_ms),
                 filesystems: Vec::new(),
+                pools: Vec::new(),
             };
         }
     };
@@ -80,6 +88,7 @@ pub fn collect_filesystem_health_from(
     FilesystemHealthSnapshot {
         state: DeviceState::healthy(now_ms),
         filesystems,
+        pools: Vec::new(),
     }
 }
 

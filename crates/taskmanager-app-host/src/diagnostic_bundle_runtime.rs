@@ -355,6 +355,21 @@ fn write_plan_transactionally(
     Ok(destination.to_path_buf())
 }
 
+/// Publish a frozen chart to the explicit native save-dialog destination.
+/// Call on a blocking worker. Never substitute another path or extension.
+pub fn save_chart_svg(destination: &Path, document: &str) -> io::Result<()> {
+    if !destination.is_absolute()
+        || !destination
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+        || !document.starts_with("<svg ")
+        || !document.ends_with("</svg>")
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    transactional_write(destination, document.as_bytes())
+}
+
 fn transactional_write(destination: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = destination.parent().unwrap_or_else(|| Path::new("."));
     let name = destination

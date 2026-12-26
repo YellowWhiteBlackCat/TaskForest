@@ -10,11 +10,9 @@ use std::time::SystemTime;
 
 use super::ShellApp;
 use taskforest_contract::RequestId;
-use taskforest_core::core::services::ServiceLogLevel;
 use taskforest_core::core::services::{
     ServiceLogEntry, ServiceLogFeed, ServiceLogLevelFilter, ServiceLogProviderState,
-    ServiceLogQuery, ServiceLogState, ServiceLogStreamSnapshot, ServiceLogStreamState,
-    ServiceLogTimeFilter,
+    ServiceLogQuery, ServiceLogState, ServiceLogStreamSnapshot, ServiceLogTimeFilter,
 };
 use taskforest_core::core::target::ServiceId;
 use taskforest_core::core::time::unix_millis;
@@ -195,11 +193,13 @@ impl ShellApp {
             .map(|open| open.feed.visible_entries(now_micros))
     }
 
-    /// The open stream's provider state (availability / last-success / failure)
-    /// for honest empty/unavailable rendering. `None` when no stream is open.
+    /// State belonging to the lane that supplied the displayed rows, or
+    /// an observed source if neither lane has rows. `None` without an open log.
     #[must_use]
     pub fn service_log_provider_state(&self) -> Option<&ServiceLogProviderState> {
-        self.service_log.as_ref().map(|open| &open.feed.provider)
+        self.service_log
+            .as_ref()
+            .map(|open| open.feed.provider_state())
     }
 
     /// Queue at most one incremental log follow per second for the open
@@ -223,8 +223,8 @@ impl ShellApp {
         }))
     }
 
-    /// Fold a one-shot log snapshot into the open feed by building the
-    /// equivalent stream-shaped state (full-filter query, no cursor).
+    /// Publish an accepted snapshot as text, never as resume evidence
+    /// for the independent structured stream.
     pub(super) fn apply_service_log_snapshot(
         &mut self,
         request_id: RequestId,
@@ -237,49 +237,8 @@ impl ShellApp {
         if open.lifecycle.target() != Some(&service_id) || !open.resolve_snapshot(request_id) {
             return;
         }
-        let entries = match state {
-            ServiceLogState::Ready(lines) => lines
-                .as_slice()
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(index, message)| ServiceLogEntry {
-                    cursor: format!("snapshot:{index}"),
-                    realtime_timestamp_micros: None,
-                    priority: None,
-                    level: ServiceLogLevel::Unknown,
-                    message,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
-        let state = ServiceLogStreamState::from_query_entries(
-            &ServiceLogQuery {
-                service_id,
-                level: ServiceLogLevelFilter::All,
-                time: ServiceLogTimeFilter::All,
-                after_cursor: None,
-            },
-            entries,
-        );
-        let Some(open_service_id) = open.lifecycle.target().cloned() else {
-            return;
-        };
-        open.feed.apply_at(
-            ServiceLogStreamSnapshot {
-                query: open
-                    .feed
-                    .next_follow_query(&open_service_id)
-                    .unwrap_or(ServiceLogQuery {
-                        service_id: open_service_id,
-                        level: open.feed.level,
-                        time: open.feed.time,
-                        after_cursor: None,
-                    }),
-                state,
-            },
-            unix_millis(SystemTime::now()),
-        );
+        open.feed
+            .apply_snapshot_at(state, unix_millis(SystemTime::now()));
     }
 
     /// Fold a log stream state into the open feed, keyed by the service the

@@ -300,26 +300,14 @@ def test_baseline_suppression_and_template(guard) -> None:
 
 
 def _build_end_to_end_repo(root: Path) -> None:
-    """Create the four real frontend paths, with one TUI contradiction."""
+    """Create both real frontend paths, with one TUI contradiction."""
 
     compliant = {
-        "gpui": (
-            "crates/taskmanager-gpui",
-            "crates/taskmanager-gpui/src/gpui_app/functional.rs",
+        "nsh": (
+            "crates/taskmanager-nsh",
+            "crates/taskmanager-nsh/src/functional.rs",
             "dashboard.active-alerts",
             "Reference",
-        ),
-        "iced": (
-            "crates/taskmanager-iced",
-            "crates/taskmanager-iced/src/functional.rs",
-            "alerts.page.active",
-            "Local",
-        ),
-        "bevy": (
-            "crates/taskmanager-bevy-ui",
-            "crates/taskmanager-bevy-ui/src/functional.rs",
-            "alerts.page.active",
-            "Local",
         ),
     }
     for _, (crate_rel, decl_rel, route, kind) in compliant.items():
@@ -335,7 +323,7 @@ def _build_end_to_end_repo(root: Path) -> None:
         write(root / crate_rel / "src" / "lib.rs", f'pub const ROUTE: &str = "{route}";\n')
 
     write(
-        root / "crates/taskmanager-tui/src/functional.rs",
+        root / "crates/taskmanager-nsh-tui/src/functional.rs",
         "const fn decision(intent: ProductIntent) -> SurfaceDecision {\n"
         "    match intent {\n"
         "        ProductIntent::DiagnosticBundle => SurfaceDecision::Unsupported {\n"
@@ -345,7 +333,7 @@ def _build_end_to_end_repo(root: Path) -> None:
         "}\n",
     )
     write(
-        root / "crates/taskmanager-tui/src/diagnostic_report.rs",
+        root / "crates/taskmanager-nsh-tui/src/diagnostic_report.rs",
         "use taskforest_core::DiagnosticBundlePlan;\n",
     )
 

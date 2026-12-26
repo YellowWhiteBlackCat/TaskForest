@@ -1,23 +1,22 @@
 //! The NSH shape's feature-coverage declaration (ADR-065 Tier-1 successor).
 //!
-//! NSH is a PORTING shape over the GPUI host: it renders the shared shell
-//! projections through its own surface layer. A feature is declared
-//! [`CapabilitySupport::Ported`] only when this crate really renders the
-//! shared projection facet that backs it with matching semantics (dedicated
-//! control, table column, chart series, or properties facet rows); a feature
-//! whose fact reaches NSH only through a summary text projection is declared
-//! [`CapabilitySupport::Divergent`] with that driver; a feature with no NSH
-//! surface is declared [`CapabilitySupport::Unsupported`]. Every registered
-//! feature is declared here - a gap stays visible, never silently absent.
-//! This is the honest coverage gap, not a target list: claiming `Ported`
-//! without a surface would be exactly the silent overclaim the registry
-//! exists to prevent.
+//! NSH is the product reference shape (ADR-066): it renders the shared shell
+//! projections through its own surface layer over the GPUI host. A feature is
+//! declared [`CapabilitySupport::Reference`] only when this crate really
+//! renders the shared projection facet that backs it with matching semantics
+//! (dedicated control, table column, chart series, or properties facet rows).
+//! A feature whose fact reaches NSH only through summary text, or has no NSH
+//! surface at all, is declared [`CapabilitySupport::Unsupported`] with its
+//! driver. Every registered feature is declared here - a gap stays visible,
+//! never silently absent. This is the honest coverage gap, not a target list:
+//! claiming `Reference` without a surface would be exactly the silent
+//! overclaim the registry exists to prevent.
 //!
 //! ## Honesty boundary
 //!
 //! The declaration proves DECLARATION discipline - no silent omission, every
 //! deliberate absence or simplification carries a reason. It does not prove
-//! behavioral equivalence; a `Ported` cell claims the intent to match, never
+//! behavioral equivalence; a `Reference` cell claims the intent to match, never
 //! the match itself (behavior evidence stays with this shape's tests and the
 //! committed feature-evidence anchors).
 
@@ -25,9 +24,10 @@ use taskmanager_ui_contract::{
     CapabilitySupport, FeatureCoverageDeclaration, FeatureCoverageEntry, FeatureId, FrontendShape,
 };
 
-/// Driver for facets NSH renders only as a summary text projection.
+/// Driver for facets that reach NSH only through a summary text projection.
 const SUMMARY_ONLY: &str = "NSH renders this fact through its shared properties/text \
-                            projections; the dedicated GPUI surface is not yet replicated";
+                            projections only; the dedicated reference surface is not yet \
+                            delivered";
 
 /// Declare NSH's complete feature-coverage decision set.
 #[must_use]
@@ -48,7 +48,7 @@ pub fn feature_coverage_declaration() -> FeatureCoverageDeclaration {
 /// wildcard arm, so a newly registered `FeatureId` fails to compile until this
 /// shape states its position.
 const fn support(feature: FeatureId) -> CapabilitySupport {
-    use CapabilitySupport::{Divergent, Ported, Unsupported};
+    use CapabilitySupport::{Reference, Unsupported};
     match feature {
         // -- surfaces this shape really renders with matching semantics --
         FeatureId::ProcessPriorityMapping
@@ -74,6 +74,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryTransparentHugePages
         | FeatureId::HandleTypeClassification
         | FeatureId::DeletedFileHandleWatch
+        | FeatureId::DeviceNodeHandleInspection
         | FeatureId::ThreadRunqueueLatency
         | FeatureId::ThreadUninterruptibleSleepDiagnosis
         | FeatureId::ThreadWaitChannelClassification
@@ -137,6 +138,9 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ListeningPortTopology
         | FeatureId::UdsPeerTopology
         | FeatureId::MemoryVmaMap
+        | FeatureId::MemoryReadOnlyStringProbing
+        | FeatureId::MemorySmapsRollupTiering
+        | FeatureId::MemoryDirtyPagePressure
         | FeatureId::SharedMemorySegments
         | FeatureId::GpuEngineUtilization
         | FeatureId::GpuTemperatureReadout
@@ -167,104 +171,101 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::IpcBufferSaturation
         | FeatureId::MandatoryAccessControlLabels
         | FeatureId::ThreadZombieDetection
-        | FeatureId::HandleLeakTrendAnalysis
-        | FeatureId::OffCpuBlockingAnalysis
-        | FeatureId::MemfdSealsAudit
-        | FeatureId::SandboxEnvironmentDetection => Ported,
-        // -- facts rendered only as summary text projections --------------
-        FeatureId::ProcessSchedulerPolicy
-        | FeatureId::ProcessTwoPhaseTermination
-        | FeatureId::ProcessMasqueradingDetection
-        | FeatureId::ProcessFreezeThawControl
-        | FeatureId::PowerProfilesDaemon
+        | FeatureId::ThreadPoolWorkerHeuristics
+        | FeatureId::ThreadSchedulingNiceAffinity
+        | FeatureId::ThreadFutexContention
+        | FeatureId::ContextSwitchTriggerAnalysis
+        | FeatureId::ThreadCpuSliceHeatmap
+        | FeatureId::ThreadLocalStorageAudit
+        | FeatureId::ThreadChurnWarning
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::NetworkSocketReset
-        | FeatureId::NetworkTrafficShaping
-        | FeatureId::ProcessIoPriority
-        | FeatureId::UserServiceAggregation
-        | FeatureId::ProcessCgroupResourceLimiting
-        | FeatureId::EnergyImpactScore
-        | FeatureId::ServiceUnitFileDropIns
-        | FeatureId::PipeGraphVisualization
-        | FeatureId::ProcessTrimWorkingSet
-        | FeatureId::ProcessCoreDump
-        | FeatureId::ProcessAutoRestartRule
-        | FeatureId::ProcessCustomLabel
-        | FeatureId::StorageSpaceDepletionCountdown
-        | FeatureId::StorageIoStallDiagnosis
-        | FeatureId::RaidPoolTopology
-        | FeatureId::ProcessWakeupFrequency
-        | FeatureId::SleepInhibitLocks
-        | FeatureId::DisplayBacklightPower
-        | FeatureId::UsbDeviceRuntimePm
-        | FeatureId::SessionEnergyCostCalculation
-        | FeatureId::LandlockSandboxAudit
-        | FeatureId::BinarySignatureVerification
-        | FeatureId::SoftirqSaturationAnalysis
-        | FeatureId::FilesystemLockLatency
-        | FeatureId::DnsReverseLookup
-        | FeatureId::GeoIpAsnLookup
-        | FeatureId::SocketConnectionAuditFeed
-        | FeatureId::MaliciousConnectionDetection
-        | FeatureId::WindowsIntegrityLevels
-        | FeatureId::MacosTccPermissions
-        | FeatureId::PrivilegeAnomalyDetection
         | FeatureId::CodeInjectionDetection
         | FeatureId::ApplicationProtocolInference
         | FeatureId::OrphanSocketLeakDetection
-        | FeatureId::ProcessNumaMemoryPolicy
+        | FeatureId::StorageIoStallDiagnosis
+        | FeatureId::SoftirqSaturationAnalysis
+        | FeatureId::PrivilegeAnomalyDetection
+        | FeatureId::SharedMemorySecurityAudit
+        | FeatureId::SharedMemorySegmentCrossAudit
+        | FeatureId::UserspaceAllocatorInference
+        | FeatureId::HandleLeakTrendAnalysis
+        | FeatureId::OffCpuBlockingAnalysis
+        | FeatureId::MemfdSealsAudit
+        | FeatureId::KernelEventNotifiers
+        | FeatureId::EpollSubscriptionHotspots
+        | FeatureId::MountNamespaceRootLookup
+        | FeatureId::SandboxEnvironmentDetection
+        | FeatureId::HistoryChartImageExport
+        | FeatureId::ProcessFreezeThawControl
+        | FeatureId::ProcessSchedulerPolicy
+        | FeatureId::ServiceUnitFileDropIns
+        | FeatureId::ProcessMasqueradingDetection
+        | FeatureId::UserServiceAggregation
+        | FeatureId::ProcessIoPriority
+        | FeatureId::ProcessCgroupResourceLimiting
+        | FeatureId::SleepInhibitLocks
+        | FeatureId::UsbDeviceRuntimePm
+        | FeatureId::DisplayBacklightPower
+        | FeatureId::ProcessWakeupFrequency
+        | FeatureId::EnergyImpactScore
+        | FeatureId::StorageSpaceDepletionCountdown
+        | FeatureId::VmaSnapshotDiff
+        | FeatureId::MutexContentionProfiler
+        | FeatureId::SocketConnectionAuditFeed
+        | FeatureId::PipePeerPidLookup
+        | FeatureId::MaliciousConnectionDetection
+        | FeatureId::DynamicTracingCapabilityGate
+        | FeatureId::OrphanIpcReclamation
         | FeatureId::NumaThrashingAlert
+        | FeatureId::PipeGraphVisualization
+        | FeatureId::FilesystemLockLatency
+        | FeatureId::UdsPeerAssociation
+        | FeatureId::RaidPoolTopology
+        | FeatureId::WindowsCommitKernelPools
+        | FeatureId::VariableSpeedReplayEngine
+        | FeatureId::ProcessCustomLabel
+        | FeatureId::EventTimelineBookmarks
+        | FeatureId::SystemSnapshotDiff
+        | FeatureId::LeaderboardRankEvolution => Reference,
+        // -- facts rendered only as summary text projections --------------
+        FeatureId::ProcessTwoPhaseTermination
+        | FeatureId::PowerProfilesDaemon
+        | FeatureId::NetworkSocketReset
+        | FeatureId::NetworkTrafficShaping
+        | FeatureId::ProcessTrimWorkingSet
+        | FeatureId::ProcessCoreDump
+        | FeatureId::ProcessAutoRestartRule
+        | FeatureId::SessionEnergyCostCalculation
+        | FeatureId::LandlockSandboxAudit
+        | FeatureId::BinarySignatureVerification
+        | FeatureId::DnsReverseLookup
+        | FeatureId::GeoIpAsnLookup
+        | FeatureId::WindowsIntegrityLevels
+        | FeatureId::MacosTccPermissions
+        | FeatureId::ProcessNumaMemoryPolicy
         | FeatureId::HeterogeneousInterconnectArchitecture
         | FeatureId::DbusTrafficMonitoring
         | FeatureId::WindowsNamedPipes
-        | FeatureId::KernelEventNotifiers
-        | FeatureId::SharedMemorySecurityAudit
         | FeatureId::DbusActivationLatency
-        | FeatureId::OrphanIpcReclamation
         | FeatureId::TopIpcThroughputProducers
-        | FeatureId::PipePeerPidLookup
-        | FeatureId::UdsPeerAssociation
-        | FeatureId::DeviceNodeHandleInspection
         | FeatureId::EmergencyCloseHandleAction
         | FeatureId::WindowsAccessTokenAudit
-        | FeatureId::MountNamespaceRootLookup
-        | FeatureId::EpollSubscriptionHotspots
         | FeatureId::ThreadCallstackSampling
-        | FeatureId::ThreadFutexContention
         | FeatureId::ThreadStackLayoutGuard
-        | FeatureId::ThreadSchedulingNiceAffinity
-        | FeatureId::ThreadPoolWorkerHeuristics
         | FeatureId::ThreadSuspendResumeControl
-        | FeatureId::MemorySmapsRollupTiering
-        | FeatureId::SharedMemorySegmentCrossAudit
-        | FeatureId::MemoryDirtyPagePressure
-        | FeatureId::UserspaceAllocatorInference
-        | FeatureId::WindowsCommitKernelPools
-        | FeatureId::ThreadLocalStorageAudit
-        | FeatureId::ThreadChurnWarning
-        | FeatureId::ThreadCpuSliceHeatmap
         | FeatureId::MacosMemoryClassification
-        | FeatureId::MemoryReadOnlyStringProbing
-        | FeatureId::VmaSnapshotDiff
         | FeatureId::CodeSectionIntegrityAudit
         | FeatureId::ProcessFileActivityTrace
         | FeatureId::SocketLifecycleAuditStream
         | FeatureId::DynamicAllocationProfiling
-        | FeatureId::MutexContentionProfiler
         | FeatureId::PageFaultCallchainBacktrace
-        | FeatureId::ContextSwitchTriggerAnalysis
         | FeatureId::FlightRecordingModeHook
         | FeatureId::TraceDataStandardExport
-        | FeatureId::DynamicTracingCapabilityGate
         | FeatureId::GhostProcessesCapture
-        | FeatureId::SystemSnapshotDiff
         | FeatureId::BlackboxCrashPreservation
         | FeatureId::OfflineSessionRecording
-        | FeatureId::EventTimelineBookmarks
-        | FeatureId::LeaderboardRankEvolution
         | FeatureId::BenchmarkAbComparison
-        | FeatureId::VariableSpeedReplayEngine
-        | FeatureId::EnterprisePrivacyRedaction => Divergent {
+        | FeatureId::EnterprisePrivacyRedaction => Unsupported {
             reason: SUMMARY_ONLY,
         },
         // -- typed absences ------------------------------------------------
@@ -280,8 +281,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SyscallDistributionProfiling
         | FeatureId::SlowSyscallTrap
         | FeatureId::CpuFlameGraph
-        | FeatureId::TimeTravelScrubber
-        | FeatureId::HistoryChartImageExport => Unsupported {
+        | FeatureId::TimeTravelScrubber => Unsupported {
             reason: "reference surface not yet delivered; no NSH surface \
                      renders this shared projection yet",
         },

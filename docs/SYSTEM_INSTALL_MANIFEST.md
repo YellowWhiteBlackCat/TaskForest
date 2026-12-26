@@ -19,9 +19,9 @@ This document does not copy host counts, audit dates or receipt status.
 The TSV holds exactly one authoritative row per destination. A destination
 provided by several packages keeps that single row and lists every provider in
 `install_method`, joined by ` or `. Each token is either a repository-relative
-recipe path (`packaging/arch/PKGBUILD`, `packaging/debian/build-deb-iced.sh`,
-`packaging/rpm/taskforest-i.spec`) or a parameterised Windows build
-(`packaging/windows/build-msi.sh ui=G`). For package-managed rows `install_method`
+recipe path (`packaging/arch/PKGBUILD`, `packaging/debian/build-deb-nsh.sh`,
+`packaging/rpm/taskforest-n.spec`) or a parameterised Windows build
+(`packaging/windows/build-msi.sh ui=N`). For package-managed rows `install_method`
 is the authoritative provider list, and `source` names the definition those
 providers implement — the provider recipes for Linux packages, or the WiX manifest
 `packaging/windows/taskforest.wxs` for MSI rows. For helper and developer rows
@@ -36,9 +36,8 @@ The shared hicolor icon set is the current cross-package case. The
 `taskforest-common` data package is its single DEB and RPM owner: the frontend
 packages depend on it, the frontend recipes no longer install icons, and every
 frontend `.deb` builder removes the manifest-declared common destinations from
-a caller-supplied staged tree (the GPUI builder always, the Iced/TUI/Bevy
-builders whenever a staged tree is passed; `build-rpm.sh` filters every
-frontend target). The monolithic Arch package
+a caller-supplied staged tree (the NSH builder always, the TUI builder whenever
+a staged tree is passed; `build-rpm.sh` filters every frontend target). The monolithic Arch package
 (`packaging/arch/PKGBUILD`) still ships the icons for its own single-package
 install and is credited as a provider. The manifest guard rejects any
 destination installed by both the common package and another DEB or RPM
@@ -60,7 +59,7 @@ HKLM\Software\TaskForest\            install markers (StartMenuShortcut, Version
 
 `INSTALLFOLDER` is user-selectable through `WixUI_InstallDir`, so no drive letter
 or user profile appears in the destination; the token names the WiX standard root.
-The provider token is `packaging/windows/build-msi.sh ui=<G|I|T|B>`. The frontend
+The provider token is `packaging/windows/build-msi.sh ui=<N|T>`. The frontend
 executable and Start Menu shortcut are per-UI; the process-control helper,
 `LICENSE`, `THIRD-PARTY-NOTICES.txt`, and the family install markers live in
 components whose GUID is identical in every product, so Windows Installer
@@ -101,7 +100,7 @@ and the Linux polkit helpers are not part of it.
 
 | Group | Files and responsibility | Owner / removal authority |
 |---|---|---|
-| Package base | `/usr/bin/taskmanager` compatibility entry, the `taskforest-g` GPUI binary, the TaskForestG `.desktop` entry, AppStream metadata, setup payload, setup polkit policy, and the generated third-party notices under `/usr/share/licenses/taskforest/` | Root package transaction — the same staged tree ships as the Arch package, the `.deb`, and the `.rpm` (layout authority: `packaging/arch/PKGBUILD`); remove with `pacman -Rns taskforest-git` / `dpkg -r taskforest` / `rpm -e taskforest`, never ad hoc `rm` |
+| NSH desktop package | The `taskforest-n` NSH binary, the TaskForestN `.desktop` entry, AppStream metadata, setup payload, setup polkit policy, shared polkit helpers, and the generated third-party notices under `/usr/share/licenses/taskforest-n/` | Root package transaction — the same staged tree ships as the Arch package, the `.deb`, and the `.rpm` (layout authority: `packaging/arch/PKGBUILD`); remove with `pacman -Rns taskforest-git` / `dpkg -r taskforest-n` / `rpm -e taskforest-n`, never ad hoc `rm` |
 | Shared frontend icons | Hicolor SVG and PNG ladder under `/usr/share/icons/hicolor/`, owned by the `taskforest-common` DEB/RPM data package and shipped by the monolithic Arch package | Package transaction for the owning package (`taskforest-common` for DEB/RPM, `taskforest-git` for Arch); the byte-identical asset is never installed by a second package in the same format |
 | Optional RAPL setup | `/etc/udev/rules.d/99-taskforest.rules` | Root, but only through `taskforest-setup-helper install/revert`; exact content and atomic rollback |
 | GPU PMU optional capability | `taskforest-privilege-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.perf-helper.policy` | Package transaction or [`scripts/manage-polkit-install.sh`](../scripts/manage-polkit-install.sh) `perf` transaction |
@@ -111,7 +110,7 @@ and the Linux polkit helpers are not part of it.
 | RAPL package-power optional capability | `taskforest-rapl-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.rapl-helper.policy` | Package transaction or the same manager's `rapl` transaction |
 | MSR readout optional capability | `taskforest-msr-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.msr-helper.policy` | Package transaction or the same manager's `msr` transaction |
 | SMART self-test control | `taskforest-smart-self-test-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.smart-self-test.policy` | Package transaction or the same manager's `smart-self-test` transaction |
-| Developer user integration | User-local TaskForestG/TaskForestI `.desktop` entries, shared SVG, conditional `index.theme`, and one ownership receipt | [`scripts/dev-install-frontends.sh`](../scripts/dev-install-frontends.sh); user-owned and separate from root package files |
+| Developer user integration | User-local TaskForestN `.desktop` entry, shared SVG, conditional `index.theme`, and one ownership receipt | [`scripts/dev-install-frontends.sh`](../scripts/dev-install-frontends.sh); user-owned and separate from root package files |
 | Daemon service | `/usr/bin/taskforest-daemon`, `/usr/lib/systemd/system/taskforest-daemon.service`, `/usr/lib/systemd/user/taskforest-daemon.service` | Package transaction for `taskforest-daemon` (`packaging/debian/build-deb-daemon.sh` or `packaging/rpm/taskforest-daemon.spec`) |
 | Windows MSI products | Per-UI `taskforest-<ui>.exe` and Start Menu shortcut, plus the shared process-control helper, license notices, and `HKLM\Software\TaskForest` markers | Windows Installer — one MSI per UI target; remove with `msiexec /x TaskForest-<UI>.msi` |
 
@@ -165,12 +164,12 @@ an upgrade or an unrelated administrator file from being mistaken for
 TaskForest residue.
 
 The developer frontend installer follows the same ownership rule without root:
-it may adopt pre-existing TaskForestG/TaskForestI entries and the shared icon
+it may adopt a pre-existing TaskForestN entry and the shared icon
 only when their bytes exactly match the requested install. It records hashes in
 `$XDG_DATA_HOME/taskforest/dev-install-frontends.tsv`. A pre-existing hicolor
 `index.theme` is recorded as external and is never changed or removed; when the
 index is absent, the script installs and records its own copy. Uninstall first
-verifies every managed hash, then removes only the two current desktop entries,
+verifies every managed hash, then removes only the current desktop entry,
 the shared icon, its receipt, and an index recorded as managed. The public
 installer owns only current TaskForest entries and never removes shared assets
 it did not record.
@@ -180,9 +179,8 @@ active frontend session without background service activation. The optional 7×2
 continuous background telemetry service is provided separately by the dedicated
 `taskforest-daemon` package (ADR-055), which installs systemd service units.
 
-The current writer emits receipt schema 2. Its reader accepts schema 1 receipts
-only for the same hash verification and removal rules; installation does not
-extend a receipt with any runtime service ownership.
+The current writer emits receipt schema 3. It records only the NSH desktop
+entry, the shared icon, and the hicolor index ownership.
 
 ## Manifest maintenance
 

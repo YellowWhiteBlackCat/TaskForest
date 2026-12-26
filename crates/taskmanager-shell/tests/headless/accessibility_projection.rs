@@ -50,7 +50,7 @@ fn root_name(snapshot: &SemanticSnapshot) -> Option<&str> {
 #[test]
 fn every_shape_projects_one_byte_identical_semantic_structure() {
     let shell = demo_app();
-    let expected = structure(&snapshot(FrontendShape::Gpui, &shell));
+    let expected = structure(&snapshot(FrontendShape::Nsh, &shell));
     for shape in FrontendShape::ALL {
         let actual = snapshot(shape, &shell);
         assert_eq!(root_name(&actual), Some(shape.name()));
@@ -81,10 +81,10 @@ fn owner_preserves_absence_and_bounded_row_facts() {
 #[test]
 fn a_changed_projection_changes_the_structure_signature() {
     let shell = demo_app();
-    let before = structure(&snapshot(FrontendShape::Iced, &shell));
+    let before = structure(&snapshot(FrontendShape::Tui, &shell));
     let mut changed = demo_app();
     changed.selected = shell.selected.saturating_add(1);
-    let after = structure(&snapshot(FrontendShape::Iced, &changed));
+    let after = structure(&snapshot(FrontendShape::Tui, &changed));
     assert_ne!(
         before, after,
         "the structure signature must be sensitive to projection state"

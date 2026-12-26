@@ -41,14 +41,20 @@ impl SystemProjectionStore {
         Some(outcome)
     }
 
-    /// Accept a correlated startup-control outcome; returns it only on a
-    /// request-id match.
+    /// For composed-shell requests require both the current request id and
+    /// its frozen target/intent before consuming the receipt.
     pub(super) fn apply_startup_control_outcome(
         &mut self,
-        outcome: StartupControlOutcome,
+        mut outcome: StartupControlOutcome,
     ) -> Option<StartupControlOutcome> {
-        if !self.startup_control_requests.accept(outcome.request_id) {
+        if self.startup_control_target.as_ref().is_some_and(|target| {
+            target.id != outcome.target_id || target.enabled != outcome.enabled
+        }) || !self.startup_control_requests.accept(outcome.request_id)
+        {
             return None;
+        }
+        if let Some(target) = self.startup_control_target.take() {
+            outcome.target_name = target.name;
         }
         Some(outcome)
     }

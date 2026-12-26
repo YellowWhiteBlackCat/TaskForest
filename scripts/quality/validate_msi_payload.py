@@ -92,15 +92,15 @@ def self_test() -> None:
         extraction = base / "extract"
         stage.mkdir()
         extraction.mkdir()
-        package = ET.Element("Package", Name="TaskForest-G", Version="0.2.0")
-        ET.SubElement(package, "Property", Id="ARPCOMMENTS", Value="TaskForest-G 0.2.0")
+        package = ET.Element("Package", Name="TaskForest-N", Version="0.2.0")
+        ET.SubElement(package, "Property", Id="ARPCOMMENTS", Value="TaskForest-N 0.2.0")
         ET.SubElement(package, "RegistryValue", Key=r"Software\TaskForest", Name="Version", Value="0.2.0")
         pe = bytearray(128)
         pe[:2] = b"MZ"
         struct.pack_into("<I", pe, 60, 64)
         pe[64:68] = b"PE\0\0"
         struct.pack_into("<H", pe, 68, 0x8664)
-        for identity, name in [("TaskForestExe", "taskforest-g.exe"),
+        for identity, name in [("TaskForestExe", "taskforest-n.exe"),
                                ("TaskForestProcessControlHelperExe", "taskmanager-process-control-helper.exe"),
                                ("LicenseFile", "LICENSE"), ("ThirdPartyNoticesFile", "THIRD-PARTY-NOTICES.txt")]:
             payload = bytes(pe) if name.endswith(".exe") else b"license terms"
@@ -115,10 +115,10 @@ def self_test() -> None:
             (extraction / "File" / identity).write_bytes((stage / element.get("Name")).read_bytes())
             element.set("Source", "SourceDir\\File\\" + identity)
         ET.ElementTree(package).write(xml)
-        validate(xml, stage, "G", "x64", "0.2.0", "0.2.0")
+        validate(xml, stage, "N", "x64", "0.2.0", "0.2.0")
         mutations = [lambda: package.set("Version", "0.1.0"),
                      lambda: package.find("File").set("Name", "wrong.exe"),
-                     lambda: package.find("File").set("Source", "../stage/taskforest-g.exe"),
+                     lambda: package.find("File").set("Source", "../stage/taskforest-n.exe"),
                      lambda: (extraction / "File" / "TaskForestExe").write_bytes(b"broken"),
                      lambda: package.remove(package.find("File"))]
         for mutate in mutations:
@@ -126,7 +126,7 @@ def self_test() -> None:
             mutate()
             ET.ElementTree(package).write(xml)
             try:
-                validate(xml, stage, "G", "x64", "0.2.0", "0.2.0")
+                validate(xml, stage, "N", "x64", "0.2.0", "0.2.0")
             except ValueError:
                 pass
             else:
@@ -135,7 +135,7 @@ def self_test() -> None:
             (extraction / "File" / "TaskForestExe").write_bytes(bytes(pe))
         ET.ElementTree(package).write(xml)
         try:
-            validate(xml, stage, "G", "arm64", "0.2.0", "0.2.0")
+            validate(xml, stage, "N", "arm64", "0.2.0", "0.2.0")
         except ValueError:
             pass
         else:
@@ -148,7 +148,7 @@ def main() -> None:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--xml", type=Path)
     parser.add_argument("--stage", type=Path)
-    parser.add_argument("--frontend", choices=list("GITB"))
+    parser.add_argument("--frontend", choices=list("NT"))
     parser.add_argument("--arch", choices=["x64", "arm64"])
     parser.add_argument("--version")
     parser.add_argument("--full-version")

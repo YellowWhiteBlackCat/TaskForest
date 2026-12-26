@@ -6,6 +6,7 @@ fn observations() -> ProcessResourceObservations {
         resource_groups: ResourceObservation::current(Vec::new(), 10),
         memory_usage_bytes: ResourceObservation::current(0, 10),
         memory_limit: ResourceObservation::current(LimitValue::Unlimited, 10),
+        memory_high_limit: ResourceObservation::current(LimitValue::Value(512), 10),
         cpu_time_quota_micros: ResourceObservation::current(LimitValue::Unlimited, 10),
         cpu_time_period_micros: ResourceObservation::current(0, 10),
         process_count: ResourceObservation::current(0, 10),
@@ -100,12 +101,19 @@ fn legacy_only_payload_hydrates_canonical_observations() {
         }],
         "memory_current_bytes": 0,
         "memory_max": "unlimited",
+        "memory_high": {"value": 2048},
         "pids_current": 3
     }))
     .expect("schema-v1 payload remains readable");
 
     assert_eq!(snapshot.current_memory_usage_bytes(), Some(0));
     assert_eq!(snapshot.current_memory_limit(), Some(LimitValue::Unlimited));
+    assert_eq!(
+        snapshot.current_memory_high_limit(),
+        Some(LimitValue::Value(2048))
+    );
+    let encoded = serde_json::to_value(&snapshot).expect("current memory high serializes");
+    assert_eq!(encoded["memory_high"], serde_json::json!({"value": 2048}));
     assert_eq!(snapshot.current_process_count(), Some(3));
     assert_eq!(snapshot.current_limits().unwrap().len(), 1);
     assert_eq!(
@@ -226,6 +234,7 @@ fn changed_group_blocks_cgroup_stale_but_not_independent_rlimit_stale() {
         resource_groups: ResourceObservation::current(Vec::new(), 20),
         memory_usage_bytes: ResourceObservation::unavailable(FailureKind::ProviderFault),
         memory_limit: ResourceObservation::unavailable(FailureKind::ProviderFault),
+        memory_high_limit: ResourceObservation::unavailable(FailureKind::ProviderFault),
         cpu_time_quota_micros: ResourceObservation::unavailable(FailureKind::ProviderFault),
         cpu_time_period_micros: ResourceObservation::unavailable(FailureKind::ProviderFault),
         process_count: ResourceObservation::unavailable(FailureKind::ProviderFault),

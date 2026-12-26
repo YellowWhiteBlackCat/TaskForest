@@ -25,13 +25,15 @@ pub use storage::StorageTelemetryObservation;
 use super::cpu::CpuMetrics;
 use super::disk::DiskMetrics;
 use super::gpu::GpuMetrics;
-use super::memory::{MemoryMetrics, SysvShmSegment};
+use super::memory::{MemoryMetrics, PosixShmSegment, SysvShmSegment};
 use super::network::{ListeningSocket, NetworkMetrics};
 use super::{
     DiskDiscardReadout, FdPoolReadout, FileLockReadout, GpuClientProcess, GpuLinkReadout,
-    GpuResetReadout, MessageQueueInventory, SemaphoreInventory,
+    GpuResetReadout, MessageQueueInventory, SemaphoreInventory, SharedMemoryCrossAudit,
 };
 use crate::core::device_state::{DeviceLifecycle, DeviceStatus};
+use crate::core::power::{DisplayBacklightAudit, SleepInhibitAudit, UsbRuntimePmAudit};
+use crate::core::system_health::{HealthScoreInput, SystemHealthScore};
 use crate::core::{ProviderId, SourceStatus};
 
 /// Runtime health of one independently selectable telemetry implementation.
@@ -108,6 +110,10 @@ pub struct SystemSnapshot {
     /// observation: kernel segments with owners and attachment
     /// counts. Empty when the provider collected no inventory.
     pub sysv_shm_segments: Vec<SysvShmSegment>,
+    /// POSIX shared-memory objects from the memory domain observation:
+    /// `/dev/shm` entries with permission mode and size. Empty when the
+    /// provider collected no inventory.
+    pub posix_shm_segments: Vec<PosixShmSegment>,
     /// GPU client-process inventory from the GPU domain observation:
     /// processes holding contexts on render devices with attributed
     /// memory when the provider could read it. Empty when the
@@ -134,9 +140,63 @@ pub struct SystemSnapshot {
     /// Active kernel file locks from the memory domain
     /// observation. Empty when uncollected.
     pub file_locks: Vec<FileLockReadout>,
+    /// Shared-memory segment references correlated across observed
+    /// process boundaries from the memory domain observation.
+    /// Empty when uncollected.
+    pub shared_memory_cross_audit: SharedMemoryCrossAudit,
+    /// Active sleep/suspend inhibitor locks reported by the host power
+    /// service. `None` when the host source is uncollected or unavailable.
+    pub sleep_inhibitors: Option<SleepInhibitAudit>,
+    /// USB runtime power-management audit from the host sysfs view. `None`
+    /// when the host source is uncollected or unavailable.
+    pub usb_runtime_pm: Option<UsbRuntimePmAudit>,
+    /// Display backlight brightness and power-state observations. `None` when
+    /// the host source is uncollected or unavailable.
+    pub display_backlights: Option<DisplayBacklightAudit>,
 }
 
 impl SystemSnapshot {
+    /// Aggregate the observed pressure, swap, and thermal facts into the
+    /// shared health score. Missing evidence stays `None`; the same score
+    /// rules serve every frontend and history diff surface.
+    #[must_use]
+    pub fn health_score(&self) -> Option<SystemHealthScore> {
+        let pressure = self.pressure.as_ref();
+        let swap_used_pct = self
+            .memory
+            .current_swap_used_bytes()
+            .zip(self.memory.current_swap_total_bytes())
+            .filter(|(_, total)| *total > 0)
+            .map(|(used, total)| used as f32 / total as f32 * 100.0);
+        let thermal_throttled = if self.cpu.packages.is_empty() {
+            None
+        } else {
+            Some(
+                self.cpu
+                    .packages
+                    .iter()
+                    .any(|package| package.is_currently_throttled()),
+            )
+        };
+        SystemHealthScore::calculate(HealthScoreInput {
+            cpu_some_avg10: pressure
+                .and_then(|value| value.cpu.current_value())
+                .map(|value| value.some.avg10),
+            memory_some_avg10: pressure
+                .and_then(|value| value.memory.current_value())
+                .map(|value| value.some.avg10),
+            memory_full_avg10: pressure
+                .and_then(|value| value.memory.current_value())
+                .and_then(|value| value.full)
+                .map(|value| value.avg10),
+            io_some_avg10: pressure
+                .and_then(|value| value.io.current_value())
+                .map(|value| value.some.avg10),
+            swap_used_pct,
+            thermal_throttled,
+        })
+    }
+
     /// Build the strict legacy read model only when every domain and host
     /// scalar has a current value.
     ///
@@ -253,6 +313,7 @@ impl SystemSnapshot {
             load_average: host.load_average.current_value().copied(),
             listening_sockets: domains.network.listening_sockets().to_vec(),
             sysv_shm_segments: domains.memory.sysv_shm_segments().to_vec(),
+            posix_shm_segments: domains.memory.posix_shm_segments().to_vec(),
             gpu_clients: domains.gpu.gpu_clients().to_vec(),
             gpu_resets: domains.gpu.gpu_resets().to_vec(),
             gpu_links: domains.gpu.gpu_links().to_vec(),
@@ -261,6 +322,10 @@ impl SystemSnapshot {
             msg_queues: domains.memory.msg_queues().clone(),
             semaphores: domains.memory.semaphores().clone(),
             file_locks: domains.memory.file_locks().to_vec(),
+            shared_memory_cross_audit: domains.memory.shared_memory_cross_audit().clone(),
+            sleep_inhibitors: host.sleep_inhibitors.current_value().cloned(),
+            usb_runtime_pm: host.usb_runtime_pm.current_value().cloned(),
+            display_backlights: host.display_backlights.current_value().cloned(),
         })
     }
 }

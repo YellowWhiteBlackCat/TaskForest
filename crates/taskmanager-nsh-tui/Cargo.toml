@@ -1,0 +1,45 @@
+[package]
+name = "taskmanager-nsh-tui"
+version = "0.7.0"
+edition = "2024"
+rust-version = "1.101.0"
+license = "Apache-2.0"
+description = "TaskForest NSH terminal product (taskforest-nt)"
+readme = "README.md"
+publish = false
+
+# Only NSH owns the view tree. Ratatui supplies its cell grid and
+# Crossterm transport, not a dependency on the existing TUI product.
+[dependencies]
+nsh-core = { version = "=0.11.0", default-features = false }
+nsh-platform-tui = { version = "=0.11.0", default-features = false, features = ["run-app"] }
+crossterm = { version = "0.29", default-features = false, features = ["osc52"] }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+unicode-width = "0.2"
+taskforest-core = { path = "../taskforest-core" }
+taskmanager-application = { path = "../taskmanager-application" }
+taskmanager-app-host = { path = "../taskmanager-app-host" }
+taskmanager-assets = { path = "../taskmanager-assets" }
+taskmanager-cli = { path = "../taskmanager-cli" }
+taskmanager-nsh-surface = { path = "../taskmanager-nsh-surface" }
+taskmanager-shell = { path = "../taskmanager-shell" }
+taskmanager-ui-contract = { path = "../taskmanager-ui-contract" }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = { version = "0.3.18", default-features = false }
+
+[features]
+default = ["hardware-all"]
+hardware-all = ["taskmanager-app-host/hardware-all"]
+nvidia = ["taskmanager-app-host/nvidia"]
+
+[lib]
+name = "taskmanager_nsh_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "taskforest-nt"
+path = "src/main.rs"
+
+[lints]
+workspace = true

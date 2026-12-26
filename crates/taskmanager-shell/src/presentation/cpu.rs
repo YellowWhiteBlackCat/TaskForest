@@ -4,7 +4,9 @@
 //! PROCHOT assertion from the privileged MSR lane. Each fold is
 //! renderer-neutral and never fabricates an unobserved value.
 
-use taskforest_core::core::metrics::{CpuMetrics, MsrReadoutSnapshot, MsrThermalStatusReadout};
+use taskforest_core::core::metrics::{
+    CpuMetrics, MsrReadoutSnapshot, MsrThermalStatusReadout, diagnose_numa_thrashing,
+};
 use taskmanager_application::MsrReadoutState;
 use taskmanager_application::i18n;
 
@@ -255,6 +257,93 @@ pub fn cpu_interrupt_compact_summary(cpu: &CpuMetrics) -> Option<String> {
     }
 }
 
+/// Compact softirq-saturation evidence derived from the cumulative
+/// `/proc/softirqs` vector counters: the total observed events, the busiest
+/// logical CPU with its cumulative share, the dominant vector kind with its
+/// share, and the concentration verdict. Returns `None` when the counters are
+/// absent or carry no observed event, so an unavailable source raises no
+/// fabricated bottleneck.
+#[must_use]
+pub fn cpu_softirq_summary(cpu: &CpuMetrics) -> Option<String> {
+    use taskforest_core::core::percent::precise_percent_text;
+    let saturation = taskforest_core::diagnose_softirq_saturation(cpu.softirqs.as_ref()?)?;
+    let mut parts = vec![format!(
+        "{} {}",
+        i18n::t("cpu.softirq_total"),
+        saturation.total
+    )];
+    if let (Some((logical_cpu, count)), Some(share)) =
+        (saturation.busiest_cpu, saturation.busiest_share_pct)
+    {
+        parts.push(format!(
+            "CPU{logical_cpu} {count} ({})",
+            precise_percent_text(share)
+        ));
+    }
+    if let (Some(kind), Some(share)) = (
+        saturation.dominant_kind.as_deref(),
+        saturation.dominant_share_pct,
+    ) {
+        parts.push(format!("{kind} {}", precise_percent_text(share)));
+    }
+    parts.push(
+        i18n::t(if saturation.concentrated {
+            "cpu.softirq_concentrated"
+        } else {
+            "cpu.softirq_balanced"
+        })
+        .to_owned(),
+    );
+    Some(parts.join(" · "))
+}
+
+/// Detail rows for the softirq-saturation inspection: the observed total,
+/// the busiest logical CPU with its cumulative count/share, and the dominant
+/// vector kind with its share and concentration verdict. One compact row per
+/// fact keeps every value readable in a fixed-width detail column. Returns no
+/// rows when the counters are absent or carry no observed event.
+#[must_use]
+pub fn cpu_softirq_rows(cpu: &CpuMetrics) -> Vec<(String, String)> {
+    use taskforest_core::core::percent::precise_percent_text;
+    let Some(saturation) = cpu
+        .softirqs
+        .as_ref()
+        .and_then(taskforest_core::diagnose_softirq_saturation)
+    else {
+        return Vec::new();
+    };
+    let mut rows = vec![(
+        i18n::t("cpu.softirqs").to_owned(),
+        format!("{} {}", i18n::t("cpu.softirq_total"), saturation.total),
+    )];
+    if let (Some((logical_cpu, count)), Some(share)) =
+        (saturation.busiest_cpu, saturation.busiest_share_pct)
+    {
+        rows.push((
+            i18n::t("cpu.softirq_busiest").to_owned(),
+            format!("CPU{logical_cpu} {count} ({})", precise_percent_text(share)),
+        ));
+    }
+    if let (Some(kind), Some(share)) = (
+        saturation.dominant_kind.as_deref(),
+        saturation.dominant_share_pct,
+    ) {
+        rows.push((
+            i18n::t("cpu.softirq_top_vector").to_owned(),
+            format!(
+                "{kind} {} · {}",
+                precise_percent_text(share),
+                i18n::t(if saturation.concentrated {
+                    "cpu.softirq_concentrated"
+                } else {
+                    "cpu.softirq_balanced"
+                })
+            ),
+        ));
+    }
+    rows
+}
+
 /// Compact per-package summary of the cumulative thermal-throttle trigger
 /// counters (`power.thermal-throttle-events`) carried by every
 /// `CpuPackageMetrics`: one `S{package_id}` segment per package that observed
@@ -287,6 +376,67 @@ pub fn cpu_thermal_throttle_summary(cpu: &CpuMetrics) -> Option<String> {
     }
     (!packages.is_empty()).then(|| packages.join(" | "))
 }
+
+/// Render the NUMA thrashing warning summary over packages whose observed
+/// remote-memory access crossed the core warning threshold. `None` when no
+/// package has an observed warning.
+#[must_use]
+pub fn numa_thrashing_summary(cpu: &CpuMetrics) -> Option<String> {
+    let findings = diagnose_numa_thrashing(cpu);
+    if findings.is_empty() {
+        return None;
+    }
+    let worst = findings
+        .iter()
+        .max_by(|left, right| left.remote_access_pct.total_cmp(&right.remote_access_pct))?;
+    Some(format!(
+        "{} {} · S{} {} {}",
+        findings.len(),
+        i18n::t(if findings.len() == 1 {
+            "cpu.numa_thrashing_package"
+        } else {
+            "cpu.numa_thrashing_packages"
+        }),
+        worst.package_id,
+        i18n::t("cpu.numa_remote_access"),
+        percent_text(worst.remote_access_pct)
+    ))
+}
+
+/// Render one row per NUMA thrashing warning, naming the package, its NUMA
+/// nodes, and the observed remote/local percentages.
+#[must_use]
+pub fn numa_thrashing_rows(cpu: &CpuMetrics) -> Vec<(String, String)> {
+    diagnose_numa_thrashing(cpu)
+        .into_iter()
+        .map(|finding| {
+            let nodes = if finding.numa_node_ids.is_empty() {
+                missing_value().to_owned()
+            } else {
+                finding
+                    .numa_node_ids
+                    .iter()
+                    .map(u32::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            (
+                format!("S{} · N{nodes}", finding.package_id),
+                format!(
+                    "{} {} · {} {}",
+                    i18n::t("cpu.numa_remote_access"),
+                    percent_text(finding.remote_access_pct),
+                    i18n::t("cpu.numa_local_hit"),
+                    percent_text(finding.hit_ratio_pct),
+                ),
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "../../tests/headless/presentation/cpu_tests.rs"]
+mod tests;
 
 /// The shared word for one real-time `IA32_THERM_STATUS` bit (`Some(true)` =
 /// asserted, `Some(false)` = clear). An absent bit — the register is

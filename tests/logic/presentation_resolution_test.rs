@@ -58,7 +58,7 @@ fn the_control_size_matrix_reads_the_theme_ladder_and_never_renumbers_it() {
     // second copy of the numbers.
     for ui_size in UiSize::ALL {
         let measured = sizes::resolve_size(
-            FrontendShape::Gpui,
+            FrontendShape::Nsh,
             ControlRole::Button,
             ControlState::Normal,
             ui_point(ui_size),
@@ -68,7 +68,7 @@ fn the_control_size_matrix_reads_the_theme_ladder_and_never_renumbers_it() {
     }
     for density in RowDensity::ALL {
         let measured = sizes::resolve_size(
-            FrontendShape::Gpui,
+            FrontendShape::Nsh,
             ControlRole::DataRow,
             ControlState::Normal,
             ui_point(UiSize::Standard),
@@ -95,7 +95,7 @@ fn every_shape_resolves_the_same_control_extent_in_its_own_unit() {
             for ui_size in UiSize::ALL {
                 for density in RowDensity::ALL {
                     let reference = sizes::resolve_size(
-                        FrontendShape::Gpui,
+                        FrontendShape::Nsh,
                         role,
                         state,
                         ui_point(ui_size),
@@ -142,7 +142,7 @@ fn the_hit_target_floor_survives_every_ui_size_and_state() {
         for ui_size in UiSize::ALL {
             for state in ControlState::ALL {
                 let measured = sizes::resolve_size(
-                    FrontendShape::Iced,
+                    FrontendShape::Nsh,
                     role,
                     state,
                     ui_point(ui_size),
@@ -166,7 +166,7 @@ fn the_hit_target_floor_survives_every_ui_size_and_state() {
                 }
                 if !state.changes_measurement() {
                     let normal = sizes::resolve_size(
-                        FrontendShape::Iced,
+                        FrontendShape::Nsh,
                         role,
                         ControlState::Normal,
                         ui_point(ui_size),
@@ -187,14 +187,14 @@ fn density_never_shrinks_a_control_or_its_target() {
         }
         for ui_size in UiSize::ALL {
             let comfortable = sizes::resolve_size(
-                FrontendShape::Bevy,
+                FrontendShape::Nsh,
                 role,
                 ControlState::Normal,
                 ui_point(ui_size),
                 density_point(RowDensity::Comfortable),
             );
             let compact = sizes::resolve_size(
-                FrontendShape::Bevy,
+                FrontendShape::Nsh,
                 role,
                 ControlState::Normal,
                 ui_point(ui_size),
@@ -237,7 +237,7 @@ fn every_shape_resolves_the_same_motion_intent_with_its_own_engine() {
     for role in MotionRole::ALL {
         let duration =
             MotionPolicy::Normal.animation_duration(durations.for_class(role.duration_class()));
-        let reference = motion::resolve_motion(FrontendShape::Gpui, role, duration);
+        let reference = motion::resolve_motion(FrontendShape::Nsh, role, duration);
         for shape in FrontendShape::ALL {
             let resolved = motion::resolve_motion(shape, role, duration);
             assert_eq!(resolved.duration_class, reference.duration_class);
@@ -259,13 +259,13 @@ fn the_policy_seam_never_constructs_a_zero_duration_animation() {
     for role in MotionRole::ALL {
         let base = durations.for_class(role.duration_class());
         let no_motion = motion::resolve_motion(
-            FrontendShape::Iced,
+            FrontendShape::Tui,
             role,
             MotionPolicy::NoMotion.animation_duration(base),
         );
         assert_eq!(no_motion.duration, None);
         let reduced = motion::resolve_motion(
-            FrontendShape::Iced,
+            FrontendShape::Tui,
             role,
             MotionPolicy::Reduced.animation_duration(base),
         );

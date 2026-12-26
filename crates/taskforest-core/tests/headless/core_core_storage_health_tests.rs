@@ -79,6 +79,7 @@ fn filesystem_health_snapshot_serde_roundtrip() {
     let snapshot = FilesystemHealthSnapshot {
         state: DeviceState::healthy(1000),
         filesystems: vec![health.clone()],
+        pools: Vec::new(),
     };
 
     let serialized = serde_json::to_string(&snapshot).expect("serialize snapshot");

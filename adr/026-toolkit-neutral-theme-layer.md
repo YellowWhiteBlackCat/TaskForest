@@ -1,6 +1,8 @@
 # ADR-026: Toolkit-neutral theme layer for multiple frontends
 
-Status: accepted (the feature-gated gpui/iced bindings clause is superseded by ADR-051: toolkit bindings are frontend-owned adapter functions; the theme crate carries no frontend features)
+Status: accepted (the feature-gated gpui/iced bindings clause is superseded by
+ADR-051 and ADR-066: toolkit bindings are frontend-owned adapter functions,
+the product set is NSH/TUI, and the theme crate carries no frontend features)
 
 ## Context
 

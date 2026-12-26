@@ -5,6 +5,7 @@ use crossbeam_channel::bounded;
 use taskforest_core::{HistoricalSample, HistoryMetric, HistorySeriesKey};
 use taskmanager_application::{
     HistoryReplayCompletionOutcome, HistoryReplayController, HistoryReplayErrorKind,
+    MAX_HISTORY_REPLAY_POINTS,
 };
 use taskmanager_history_store::{PersistentHistoryStore, RecordSampleOutcome, RetentionPolicy};
 
@@ -222,4 +223,141 @@ fn loader_panic_resolves_requests_and_never_masquerades_as_backpressure() {
     assert!(client.drain().is_empty());
     drop(client);
     drop(coordinator);
+}
+
+/// Exactly controlled history, without a collector or a native UI. Long
+/// series exercise the same persisted query and projection as either host.
+fn bounded_replay_fixture(
+    tag: &str,
+    count: u64,
+    sample: impl Fn(u64) -> (u64, f64),
+) -> HistoryReplayRow {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.tmp/app-host-history-replay")
+        .join(format!("{tag}-{}", std::process::id()));
+    let store = PersistentHistoryStore::open(
+        &root,
+        RetentionPolicy::for_tests(u64::MAX, u64::MAX),
+        |_| false,
+    )
+    .expect("open isolated replay fixture");
+    let key = HistorySeriesKey::system(HistoryMetric::CpuUsagePct);
+    let mut end = 0;
+    for index in 0..count {
+        let (at, value) = sample(index);
+        end = end.max(at);
+        assert_eq!(
+            store.try_record_sample(
+                key.clone(),
+                HistoricalSample {
+                    revision: index + 1,
+                    completed_at_ms: at,
+                    measured_at_ms: Some(at - 125),
+                    value: Some(value),
+                },
+            ),
+            RecordSampleOutcome::Accepted,
+        );
+    }
+    store.flush(end).expect("flush exact replay evidence");
+    drop(store);
+
+    let mut scope = HistoryReplayController::default();
+    let request = scope.open().expect("query the one-hour window");
+    let rows = query_rows(&HistoryQuery::new(&root), request, end).expect("read isolated history");
+    std::fs::remove_dir_all(&root).expect("remove exact replay fixture");
+    assert_eq!(rows.len(), 1);
+    rows[0].clone()
+}
+
+#[test]
+fn bounded_replay_keeps_a_recording_outage_hidden_by_sparse_peak_spacing() {
+    const RAW_COUNT: u64 = 1_200;
+    const BREAK_AT: u64 = 600;
+    const START: u64 = 1_000_000;
+    let time = |index| START + index * 1_000 + if index >= BREAK_AT { 3_000 } else { 0 };
+    let row = bounded_replay_fixture("hidden-gap", RAW_COUNT, |index| {
+        let value = match index {
+            BREAK_AT => 97.0,
+            i if i < BREAK_AT => 12.0,
+            _ => 41.0,
+        };
+        (time(index), value)
+    });
+    assert_eq!(row.observed, RAW_COUNT as usize);
+    assert_eq!(row.gaps, 0, "the outage was not a recorded gap");
+    assert_eq!(row.clock_jumps, 0);
+    assert_eq!(row.peak_value, Some(97.0));
+    assert_eq!(row.peak_measured_at_ms, Some(time(BREAK_AT) - 125));
+    let painted = row.gap_aware_samples();
+    let gap = painted
+        .iter()
+        .position(|point| point.is_nan())
+        .expect("the four-second pause must not become a line");
+    assert!(painted[..gap].contains(&12.0));
+    assert!(painted[gap + 1..].contains(&41.0));
+    assert_eq!(row.samples.len(), row.sample_times_ms.len());
+    assert_eq!(row.sample_times_ms[gap], time(BREAK_AT - 1));
+    assert!(painted.len() <= MAX_HISTORY_REPLAY_POINTS);
+}
+
+#[test]
+fn bounded_replay_does_not_create_outages_from_alternating_peak_positions() {
+    // Three records per plotted cell, with its maximum always alternating
+    // between the last and first raw position. The graph's completion
+    // spacing changes even though collection never paused.
+    const BUCKET_SIZE: u64 = 3;
+    let raw_len = BUCKET_SIZE * MAX_HISTORY_REPLAY_POINTS as u64;
+    let row = bounded_replay_fixture("continuous-sparse-maxima", raw_len, |index| {
+        let bucket = index / BUCKET_SIZE;
+        let chosen = if bucket.is_multiple_of(2) {
+            BUCKET_SIZE - 1
+        } else {
+            0
+        };
+        let peak = if index % BUCKET_SIZE == chosen {
+            64.0
+        } else {
+            6.0
+        };
+        (1_000_000 + index * 1_000, peak)
+    });
+    let mut published_ends = row.sample_times_ms.windows(2);
+    assert!(
+        published_ends
+            .clone()
+            .any(|pair| pair[1] - pair[0] == 1_000)
+    );
+    assert!(published_ends.any(|pair| pair[1] - pair[0] == 5_000));
+    assert_eq!(row.observed, raw_len as usize);
+    assert_eq!(row.gaps, 0);
+    assert_eq!(row.peak_value, Some(64.0));
+    assert_eq!(row.samples.len(), MAX_HISTORY_REPLAY_POINTS);
+    assert!(row.gap_aware_samples().iter().all(|sample| *sample == 64.0));
+}
+
+#[test]
+fn bounded_replay_preserves_a_recorded_clock_reversal_without_counting_a_measurement() {
+    const COUNT: u64 = 1_200;
+    let row = bounded_replay_fixture("clock-reversal", COUNT, |index| {
+        let time = 1_000_000 + index * 1_000 - if index >= COUNT / 2 { 2_000 } else { 0 };
+        (time, 7.0)
+    });
+    assert_eq!(row.clock_jumps, 1);
+    assert_eq!(row.observed, COUNT as usize);
+    assert_eq!(row.gaps, 0);
+    assert_eq!(row.peak_value, Some(7.0));
+    let curve = row.gap_aware_samples();
+    assert!(curve.len() <= MAX_HISTORY_REPLAY_POINTS);
+    assert!(curve.iter().any(|point| point.is_nan()));
+    assert_eq!(row.samples.len(), row.sample_times_ms.len());
+}
+
+#[test]
+fn short_replay_leaves_real_zero_and_regular_records_unbroken() {
+    let row = bounded_replay_fixture("short-continuous", 3, |index| {
+        (1_000 + 60_000 * index, index as f64)
+    });
+    assert_eq!(row.sample_times_ms.as_ref(), &[1_000, 61_000, 121_000]);
+    assert_eq!(row.gap_aware_samples().as_ref(), &[0.0, 1.0, 2.0]);
 }

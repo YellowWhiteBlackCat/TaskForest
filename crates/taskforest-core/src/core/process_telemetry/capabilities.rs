@@ -283,3 +283,56 @@ impl ProcessCapabilities {
             | (1_u64 << LinuxCapability::Perfmon as u8)
     }
 }
+
+/// Why a capability triggered the privilege-anomaly rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrivilegeAnomalyKind {
+    /// The critical capability is currently in the effective set.
+    CriticalEffective,
+    /// The critical capability is permitted but not effective, so the
+    /// process can re-enable it itself.
+    CriticalPermitted,
+}
+
+/// One dangerous privilege condition derived from a process's capability
+/// masks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrivilegeAnomaly {
+    /// The capability that triggered the condition.
+    pub capability: LinuxCapability,
+    /// Why the capability is dangerous in its current set.
+    pub kind: PrivilegeAnomalyKind,
+}
+
+/// Flag dangerous capability escalations from a process's effective and
+/// permitted masks: every effective critical capability, plus every critical
+/// permitted capability that is not currently effective. An unreadable
+/// effective mask yields no anomalies rather than a fabricated clean verdict;
+/// non-critical capabilities never trigger the rule. Results are ordered by
+/// capability number.
+#[must_use]
+pub fn privilege_anomalies(capabilities: &ProcessCapabilities) -> Vec<PrivilegeAnomaly> {
+    let Some(effective) = capabilities.effective else {
+        return Vec::new();
+    };
+    let permitted = capabilities.permitted.unwrap_or(0);
+    let critical = ProcessCapabilities::critical_mask();
+    let mut anomalies: Vec<PrivilegeAnomaly> = LinuxCapability::decode_mask(effective & critical)
+        .into_iter()
+        .map(|capability| PrivilegeAnomaly {
+            capability,
+            kind: PrivilegeAnomalyKind::CriticalEffective,
+        })
+        .collect();
+    anomalies.extend(
+        LinuxCapability::decode_mask(permitted & critical & !effective)
+            .into_iter()
+            .map(|capability| PrivilegeAnomaly {
+                capability,
+                kind: PrivilegeAnomalyKind::CriticalPermitted,
+            }),
+    );
+    anomalies.sort_by_key(|anomaly| anomaly.capability as u8);
+    anomalies
+}

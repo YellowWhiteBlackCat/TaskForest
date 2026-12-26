@@ -1,15 +1,16 @@
 # Asset rules
 
-Every asset is compiled into the consuming binary; frontends decide how to
-register or render those bytes. The GPUI `AssetSource` adapter is owned by
-`taskmanager-gpui`, while Iced consumes the font bytes directly.
+Every asset is compiled into the consuming binary; product surfaces decide how
+to register or render those bytes. The GPUI `AssetSource` adapter is owned by
+the NSH host, while TUI consumes only the semantic icon vocabulary.
 
 ## Glass grain transaction
 
-`assets/glass/noise-64.rgba` is the seamless neutral grain used by Bevy's
-glass bridge. `packaging/regenerate-glass-noise.sh` deterministically rebuilds
-it; the tile stays near-white and opaque so the theme tier supplies the only
-ink and opacity. Bevy repeats it through `NodeImageMode::Tiled`. The file is
+`assets/glass/noise-64.rgba` is the seamless neutral grain owned by the
+toolkit-neutral optical-glass contract. `packaging/regenerate-glass-noise.sh`
+deterministically rebuilds it; the tile stays near-white and opaque so the
+theme tier supplies the only ink and opacity. NSH may tile it only when its
+host proves the optical tier; TUI never samples it. The file is
 not part of the SVG icon registry and must not be hand-edited.
 
 ## Tray bitmap transaction

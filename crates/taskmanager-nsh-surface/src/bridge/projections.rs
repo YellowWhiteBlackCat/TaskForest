@@ -1,0 +1,404 @@
+//! Pure projection builders for the NSH bridge view model.
+//!
+//! Each builder folds one owner projection (history replay, active
+//! alerts, disk inventory) into root-bound rows; no shell state writes.
+
+use std::sync::Arc;
+
+use crate::theme_binding::AppearanceBinding;
+
+use taskforest_core::core::alerts::Alert;
+use taskforest_core::core::appearance::DesktopAppearance;
+use taskforest_core::core::config::DeviceVisibilityPreferences;
+use taskforest_core::core::metrics::{DiskMetrics, SystemSnapshot};
+use taskforest_core::core::smart::SmartSelfTestKind;
+use taskforest_core::core::units::UnitPreferences;
+use taskmanager_app_host::HistoryFrontendRuntime;
+use taskmanager_application::diagnostics::DiagnosticBundleUiState;
+use taskmanager_application::first_run::{FirstRunPhase, FirstRunUiState};
+use taskmanager_application::i18n::t;
+
+use taskmanager_shell::presentation::diagnostics::{
+    diagnostic_failure_message, diagnostic_redaction_summary,
+};
+use taskmanager_shell::presentation::first_run::first_run_failure_key;
+use taskmanager_shell::presentation::observed_precise_percentage;
+use taskmanager_shell::presentation::smart::self_test_supported;
+use zhuge_ui_core::value::interval_fraction;
+
+use super::app_history::HistoryView;
+use super::columns::{table_width, visible_columns};
+pub(super) use super::service_details::service_rows;
+use super::{ListRow, MAX_ROWS};
+
+mod theme;
+
+pub(super) use theme::{density_line_height, ui_font_size};
+
+/// Unicode block sparkline of the last samples, scaled to their own max.
+/// Empty history yields an empty string; all-zero yields a flat line.
+#[must_use]
+pub fn sparkline(samples: &[f32]) -> String {
+    const RAMP: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let window = if samples.len() > 12 {
+        &samples[samples.len() - 12..]
+    } else {
+        samples
+    };
+    if !window.iter().any(|sample| sample.is_finite()) {
+        return String::new();
+    }
+    let mut peak = 0.0_f32;
+    for &sample in window {
+        if sample.is_finite() {
+            peak = peak.max(sample);
+        }
+    }
+    window
+        .iter()
+        .map(|sample| {
+            if !sample.is_finite() {
+                return ' ';
+            }
+            if peak <= 0.0 {
+                return RAMP[0];
+            }
+            let scaled = sample * 7.0 / peak;
+            let level = interval_fraction(scaled, 0.0, 7.0, 0.0);
+            RAMP[(level * 7.0).round() as usize]
+        })
+        .collect()
+}
+
+pub(super) fn trunc(text: &str, limit: usize) -> String {
+    text.chars().take(limit).collect()
+}
+
+/// Bound one active-alert row per alert-center entry.
+pub(super) fn alerts_data(alerts: &[Alert]) -> Vec<ListRow> {
+    alerts
+        .iter()
+        .take(MAX_ROWS)
+        .map(|alert| ListRow {
+            inventory_facts: None,
+            service_status: None,
+            anchor: None,
+            key: format!("{}-{}", alert.target, alert.active_since_ms),
+            title: alert.target.clone(),
+            detail: format!(
+                "{:?} · {:?} · {} / {}",
+                alert.metric,
+                alert.severity,
+                observed_precise_percentage(Some(alert.value)),
+                observed_precise_percentage(Some(alert.threshold)),
+            ),
+            enabled: false,
+        })
+        .collect()
+}
+
+/// Bound disk inventory rows with SMART short-test support evidence.
+pub(super) fn disk_rows_data(disks: &[DiskMetrics]) -> Vec<ListRow> {
+    disks
+        .iter()
+        .take(MAX_ROWS)
+        .map(|disk| ListRow {
+            inventory_facts: None,
+            service_status: None,
+            anchor: None,
+            key: disk.name.clone(),
+            title: if disk.model.is_empty() {
+                disk.name.clone()
+            } else {
+                disk.model.clone()
+            },
+            detail: format!(
+                "{} · {}",
+                disk.name,
+                if self_test_supported(disk, SmartSelfTestKind::Short) {
+                    t("health.kind_short")
+                } else {
+                    "—"
+                },
+            ),
+            enabled: false,
+        })
+        .collect()
+}
+
+/// Fold the diagnostic-bundle UI state into root bar text.
+pub(super) fn diagnostic_text(state: Option<&DiagnosticBundleUiState>) -> String {
+    match state {
+        Some(DiagnosticBundleUiState::Preview(plan)) => {
+            let preview = plan.preview();
+            let mut out = format!(
+                "{}\n{}",
+                t("diagnostics.title"),
+                diagnostic_redaction_summary(preview)
+            );
+            for file in &preview.files {
+                out.push_str(&format!("\n{} · {} B", file.name, file.bytes));
+            }
+            out
+        }
+        Some(DiagnosticBundleUiState::Writing(preview)) => format!(
+            "{}\n{}",
+            t("diagnostics.writing"),
+            diagnostic_redaction_summary(preview)
+        ),
+        Some(DiagnosticBundleUiState::Complete(path)) => {
+            t("diagnostics.complete").replace("{path}", &path.display().to_string())
+        }
+        Some(DiagnosticBundleUiState::Failed(error)) => diagnostic_failure_message(error),
+        None => t("diagnostics.failed").to_owned(),
+    }
+}
+
+/// Fold the first-run controller state into bar text.
+pub(super) fn first_run_text(state: &FirstRunUiState) -> String {
+    let mut out = format!("{}\n{}", t("first_run.title"), t("first_run.description"));
+    match state.phase {
+        FirstRunPhase::Hidden | FirstRunPhase::Discovering => {
+            out.push_str(&format!("\n{}", t("first_run.discovering")));
+        }
+        FirstRunPhase::Available => {
+            if let Some(info) = &state.info {
+                out.push_str(&format!(
+                    "\n{}: {}\n{}: {}\n{}: {}",
+                    t("first_run.location"),
+                    info.path.display(),
+                    t("first_run.run_command"),
+                    info.run_command,
+                    t("first_run.revert_command"),
+                    info.revert_command,
+                ));
+            }
+        }
+        FirstRunPhase::Running => out.push_str(&format!("\n{}", t("first_run.running"))),
+        FirstRunPhase::Reverting => out.push_str(&format!("\n{}", t("first_run.reverting"))),
+        FirstRunPhase::Restarting => out.push_str(&format!("\n{}", t("first_run.restarting"))),
+        FirstRunPhase::RestartRequired => {
+            out.push_str(&format!("\n{}", t("first_run.restart_required")));
+        }
+        FirstRunPhase::Failed(kind) => {
+            out.push_str(&format!("\n{}", t(first_run_failure_key(kind))))
+        }
+    }
+    out
+}
+
+/// Bound GPU and network device rows for the Performance page.
+pub(super) fn device_rows(snapshot: &SystemSnapshot) -> Vec<ListRow> {
+    let mut rows: Vec<ListRow> = snapshot
+        .gpu
+        .iter()
+        .take(MAX_ROWS)
+        .map(|gpu| ListRow {
+            inventory_facts: None,
+            service_status: None,
+            anchor: None,
+            key: gpu.device_id.clone(),
+            title: gpu
+                .marketing_name
+                .clone()
+                .unwrap_or_else(|| gpu.brand.clone()),
+            detail: format!(
+                "{} {} · {}",
+                t("common.gpu"),
+                observed_precise_percentage(gpu.current_utilization_pct()),
+                gpu.current_memory_used_bytes()
+                    .map_or_else(|| "—".to_owned(), |used| format!("{} MB", used / 1_000_000)),
+            ),
+            enabled: false,
+        })
+        .collect();
+    rows.extend(snapshot.networks.iter().take(MAX_ROWS).map(|net| ListRow {
+        inventory_facts: None,
+        service_status: None,
+        anchor: None,
+        key: net.device_id.to_string(),
+        title: net.interface_name.to_string(),
+        detail: format!(
+            "{} {} · {} {}",
+            t("common.network"),
+            observed_precise_percentage(net.current_utilization_pct()),
+            net.current_rx_bytes_per_sec().map_or_else(
+                || "—".to_owned(),
+                |rate| format!("{rate} B/s")
+            ),
+            net.current_tx_bytes_per_sec().map_or_else(
+                || "—".to_owned(),
+                |rate| format!("{rate} B/s")
+            ),
+        ),
+        enabled: false,
+    }));
+    rows
+}
+
+/// The failed-session view model (typed absence everywhere).
+pub(super) fn failed_view_model(error: String) -> super::ViewModel {
+    let defaults = taskforest_core::config::Config::default();
+    let visibility = DeviceVisibilityPreferences::from_config(&defaults);
+    let columns = visible_columns(&defaults, None, None, None);
+    let table_width = table_width(&columns);
+    super::ViewModel {
+        local_bar: super::LocalBar::None,
+        status: super::SessionStatus::Failed,
+        warmup: None,
+        error: Some(error),
+        feedback_line: String::new(),
+        page: super::PageKind::Applications,
+        rows: Vec::new(),
+        process_page: Default::default(),
+        process_view: Default::default(),
+        services: Vec::new(),
+        service_filter: "all".to_owned(),
+        services_source: None,
+        services_empty: None,
+        service_sort: None,
+        service_controls: Default::default(),
+        snapshot_export_notice: None,
+        startup: Vec::new(),
+        inventory_controls: Default::default(),
+        inventory_sort: None,
+        startup_status_line: String::new(),
+        inventory_empty: None,
+        startup_filter: "all".to_owned(),
+        startup_source_notice: None,
+        startup_source_retryable: false,
+        startup_evidence: None,
+        startup_boot_lines: Vec::new(),
+        startup_boot_total_ms: None,
+        startup_boot_segments: Vec::new(),
+        sessions: Vec::new(),
+        sessions_source_notice: None,
+        sessions_source_retryable: false,
+        session_status_line: String::new(),
+        system_section: "dashboard".to_owned(),
+        system_body: String::new(),
+        dashboard: None,
+        system_health: Vec::new(),
+        hardware_view: None,
+        dashboard_window: "history-15m".to_owned(),
+        dashboard_coverage: String::new(),
+        dashboard_visible_metrics: Vec::new(),
+        dashboard_can_page_previous: false,
+        dashboard_can_page_next: false,
+        dashboard_selection_metric: "cpu".to_owned(),
+        dashboard_selection_latest: true,
+        overlay: None,
+        list_page: Default::default(),
+        list_cursor: 0,
+        about: None,
+        history: HistoryView::project(
+            HistoryFrontendRuntime::default().application_history_projection(),
+            UnitPreferences::default(),
+            false,
+            0,
+        ),
+        snapshot_diff: Arc::new(super::SnapshotDiffView {
+            empty: true,
+            ..super::SnapshotDiffView::default()
+        }),
+        leaderboard_evolution: Arc::new(super::LeaderboardEvolutionView {
+            empty: true,
+            ..super::LeaderboardEvolutionView::default()
+        }),
+        performance_replay: Default::default(),
+        settings: None,
+        appearance: AppearanceBinding::from_config(&defaults, DesktopAppearance::default()),
+        ui_font_size: 16.0,
+        density_line_height: 1.4,
+        motion_token: String::new(),
+        text_rendering: String::new(),
+        columns,
+        column_toggles: None,
+        table_width,
+        gray_zero_values: defaults.gray_zero_values,
+        show_cpu: visibility.cpu,
+        show_memory: visibility.memory,
+        show_disks: visibility.disks,
+        show_network: visibility.network,
+        show_gpus: visibility.gpus,
+        sidebar_devices: Vec::new(),
+        sidebar_width: defaults.sidebar_width,
+        selected_device: None,
+        sidebar_edit: false,
+        chart_capacity: defaults.graph_data_points as usize,
+        chart_units: (&defaults).into(),
+        headline_clock: Default::default(),
+        disk_peak100: false,
+        feedback_toast: None,
+        containers: None,
+        container_surface: None,
+        health: None,
+        properties: None,
+        process_menu: None,
+        alerts: None,
+        alert_rules: None,
+        alert_transfer_feedback: None,
+        event_center: None,
+        alert_events_unread: 0,
+        saved_views: None,
+        disk_rows: Vec::new(),
+        device_rows: Vec::new(),
+        sort_text: String::new(),
+        diagnostic: None,
+        first_run: None,
+        run_task_availability: Default::default(),
+        repository_available: false,
+        service_details: None,
+        run_task_active: false,
+        run_draft: String::new(),
+        run_error: None,
+        affinity: None,
+        resource_limits: None,
+        chart_dialog: None,
+        gpu_metric: None,
+        gpu_series: Vec::new(),
+        gpu_memory_series: Vec::new(),
+        net_series: Vec::new(),
+        disk_series: Vec::new(),
+        disk_read_series: Vec::new(),
+        disk_write_series: Vec::new(),
+        net_rx_series: Vec::new(),
+        net_tx_series: Vec::new(),
+        disk_lane_peak: 0.0,
+        net_lane_peak: 0.0,
+        swap_series: Vec::new(),
+        has_swap: false,
+        per_core_series: Vec::new(),
+        battery_series: Vec::new(),
+        battery_power_series: Vec::new(),
+        fan_series: Vec::new(),
+        fan_temperature_series: Vec::new(),
+        fan_peak: 1000.0,
+        gpu_engine_series: Vec::new(),
+        disk_aggregate_series: Vec::new(),
+        disk_partition_lines: Vec::new(),
+        disk_usage_lines: Vec::new(),
+        disk_usage_mounts: Vec::new(),
+        disk_usage_scanning: false,
+        disk_usage_entries: Vec::new(),
+        smart_entry: None,
+        smart_details: None,
+        perf_detail: None,
+        cpu_spark: String::new(),
+        mem_spark: String::new(),
+        cpu_series: Vec::new(),
+        mem_series: Vec::new(),
+        total_processes: None,
+        uninterruptible_summary: None,
+        cpu_percent: None,
+        mem_used_percent: None,
+        uptime_secs: None,
+        selected_pid: None,
+        selected_summary: None,
+        selected_detail: None,
+        search_query: String::new(),
+        search_active: false,
+        proc_status_filter: "all".to_owned(),
+        proc_action_feedback: None,
+    }
+}

@@ -6,7 +6,6 @@ mod accessibility;
 mod capabilities;
 pub mod columns;
 mod command;
-mod conformance;
 mod feature_coverage;
 mod focus;
 mod functional;
@@ -36,10 +35,10 @@ pub use capabilities::{
 };
 pub use columns::{
     COLUMN_WIDTH_KEYBOARD_STEP, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, ColumnResizePolicy,
-    PROCESS_COLUMNS, ProcessColumnSpec, find,
+    PROCESS_COLUMN_GAP, PROCESS_COLUMNS, PROCESS_CPU_TOKEN, PROCESS_NAME_TOKEN,
+    PROCESS_SELECTION_WIDTH, PROCESS_TREND_WIDTH, ProcessColumnSpec, ProcessTableLayout, find,
 };
 pub use command::{CommandDescriptor, descriptor};
-pub use conformance::ContractTag;
 pub use feature_coverage::{
     BLUEPRINT_ITEM_COUNT, BlueprintDisposition, BlueprintDispositionFinding,
     BlueprintDispositionRow, BlueprintDispositionTable, FEATURE_INDEPENDENT_CAPABILITIES,
@@ -61,14 +60,16 @@ pub use functional::{
     ProductIntentSpec, SurfaceDecision, TargetContract, functional_drift, functional_findings,
     functional_report,
 };
-pub use icon::IconId;
+pub use icon::{FactTone, IconId};
 pub use keybindings::{
     Binding, BindingCoverageStatus, BindingEntry, FrontendBindingDeclaration, FrontendShape,
     coverage_report, drift_findings, empty_binding_tokens,
 };
 pub use message::MessageKey;
 pub use navigation::{
-    PageDescriptor, page_descriptor, page_descriptors, page_key_chord, page_shortcut,
+    PageDescriptor, SurfaceEntry, SurfaceEntryDescriptor, command_key_chord, command_shortcut,
+    page_descriptor, page_descriptors, page_key_chord, page_shortcut, surface_entry_descriptor,
+    surface_entry_descriptors, surface_entry_key_chord, surface_entry_shortcut,
 };
 pub use overlay::{
     OverlayDismissCause, OverlayDismissContext, OverlayDismissOutcome, OverlayEvent, OverlayKind,

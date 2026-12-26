@@ -475,6 +475,14 @@ impl TryFrom<&str> for RequestScope {
     }
 }
 
+impl core::str::FromStr for RequestScope {
+    type Err = RequestTrackingError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from_str(value)
+    }
+}
+
 /// Runtime lifecycle ownership requested by one typed payload.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestTracking {

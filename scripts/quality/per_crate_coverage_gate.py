@@ -33,12 +33,21 @@ REPO = Path(__file__).resolve().parent.parent.parent
 
 SF_RE = re.compile(r"^SF:(.+)$")
 DA_RE = re.compile(r"^DA:(\d+),(\d+)$")
+FN_RE = re.compile(r"^FN:(\d+),(.+)$")
 
 
 def crate_of_path(path: Path) -> str | None:
-    relative = path.resolve()
+    """Map one absolute source path to its owning crate.
+
+    The lcov `SF:` header already carries an absolute path, so no filesystem
+    resolution is needed: `Path.resolve()` would stat every path component
+    (millions of `lstat` calls over a workspace report), which turns this
+    gate into the slowest step of the coverage stage. The repository prefix
+    is compared textually; `REPO` is already resolved, and llvm-cov writes
+    the same absolute prefix it was invoked with.
+    """
     try:
-        relative = relative.relative_to(REPO.resolve())
+        relative = path.relative_to(REPO)
     except ValueError:
         return None
     parts = relative.parts
@@ -58,19 +67,18 @@ def parse_lcov(text: str) -> dict[str, tuple[int, int]]:
     # newline, so concatenated reports glue `end_of_record` to the next `SF:`
     # header. Record-scoped parsing attributes every DA line to the right file.
     for record in text.split("end_of_record"):
-        current_file: str | None = None
+        current_crate: str | None = None
         for line in record.splitlines():
             match = SF_RE.match(line)
             if match:
-                current_file = match.group(1)
+                # The crate is a property of the FILE, not of the line: resolve
+                # it once per record instead of once per DA line.
+                current_crate = crate_of_path(Path(match.group(1)))
                 continue
             match = DA_RE.match(line)
-            if match and current_file is not None:
-                crate = crate_of_path(Path(current_file))
-                if crate is None:
-                    continue
-                covered.setdefault(crate, []).append(int(match.group(2)) > 0)
-                total.setdefault(crate, []).append(True)
+            if match and current_crate is not None:
+                covered.setdefault(current_crate, []).append(int(match.group(2)) > 0)
+                total.setdefault(current_crate, []).append(True)
     result: dict[str, tuple[int, int]] = {}
     for crate in set(covered) | set(total):
         hits = sum(1 for hit in covered.get(crate, []) if hit)
@@ -128,6 +136,100 @@ def check(measured: dict[str, tuple[int, int]], floors: dict[str, float]) -> int
     return 0
 
 
+# A Rust v0-mangled crate-root token: `C<disambiguator>_<len><crate-name>`.
+# The optional `s` prefix on a stable crate id is folded into the disambiguator
+# group; only its decoded crate name is used to tell the owning crate apart
+# from the dependency crates its symbols also mention.
+CRATE_ROOT_RE = re.compile(r"C([0-9A-Za-z]+)_(\d+)")
+
+
+def _own_crate_symbol(mangled: str, crate_ident: str) -> tuple[str, str] | None:
+    """Return `(disambiguator, normalized)` for a symbol owned by `crate_ident`.
+
+    The normalized form replaces the `C<disambiguator>_<len>` crate-root token
+    with a constant so two compilations of the SAME crate at the SAME revision
+    produce the same normalized symbol. Non-owning crate tokens (dependencies
+    in generic arguments, inlined paths) are left as-is: they are identical
+    across a legitimate rebuild of the same revision, and differing dependency
+    hashes likewise indicate two different builds.
+    """
+    for match in CRATE_ROOT_RE.finditer(mangled):
+        length = int(match.group(2))
+        name = mangled[match.end() : match.end() + length]
+        if name == crate_ident:
+            normalized = mangled[: match.start()] + "C" + mangled[match.end() :]
+            return match.group(1), normalized
+    return None
+
+
+def detect_stale_merge(text: str) -> list[str]:
+    """Report files whose coverage data was merged across DIFFERENT revisions.
+
+    cargo-llvm-cov merges every profraw it finds into one report. A fresh
+    ``--all-targets`` build legitimately compiles the same source file more
+    than once: once as the library and once as the ``--test`` unit-test
+    harness (``cfg(test)``). Those two crate hashes carry IDENTICAL line maps,
+    and merging them is normal — a file is expected to show two crate hashes.
+
+    The harmful case is a leftover instrumented object from an EARLIER source
+    revision. Its line map is shifted relative to the current source, so the
+    same function (`norm`) appears at a DIFFERENT line under two crate hashes
+    of the owning crate, and llvm-cov then blends two line maps: documentation
+    lines surface as uncovered ``DA`` entries, covered code can show as
+    uncovered, and the percentage is wrong in whichever direction is unlucky.
+
+    So a stale merge is detected precisely by a function of the owning crate
+    appearing at two different line numbers across disambiguators. A report
+    with such a conflict must never judge a floor. The fix is
+    ``cargo llvm-cov clean --workspace``, not a different floor.
+    """
+    findings: list[str] = []
+    for record in text.split("end_of_record"):
+        source: str | None = None
+        crate_ident: str | None = None
+        per_dis: dict[str, dict[str, int]] = {}
+        for line in record.splitlines():
+            match = SF_RE.match(line)
+            if match:
+                source = match.group(1)
+                crate = crate_of_path(Path(source))
+                crate_ident = crate.replace("-", "_") if crate is not None else None
+                continue
+            if crate_ident is None:
+                continue
+            match = FN_RE.match(line)
+            if not match:
+                continue
+            line_number = int(match.group(1))
+            owned = _own_crate_symbol(match.group(2), crate_ident)
+            if owned is None:
+                continue
+            disambiguator, normalized = owned
+            per_dis.setdefault(disambiguator, {})[normalized] = line_number
+        if len(per_dis) < 2:
+            continue
+        disambiguators = sorted(per_dis)
+        conflicts: list[str] = []
+        for index, first in enumerate(disambiguators):
+            for second in disambiguators[index + 1 :]:
+                first_map = per_dis[first]
+                second_map = per_dis[second]
+                for normalized in set(first_map) & set(second_map):
+                    if first_map[normalized] != second_map[normalized]:
+                        conflicts.append(
+                            f"line {first_map[normalized]} vs {second_map[normalized]} "
+                            f"({normalized})"
+                        )
+                        break
+        if conflicts:
+            findings.append(
+                f"{source}: the same function appears at conflicting lines across "
+                f"{len(disambiguators)} crate hashes ({', '.join(disambiguators)}): "
+                f"{'; '.join(conflicts[:3])} — a stale build was merged into this report"
+            )
+    return findings
+
+
 def self_test() -> int:
     failures: list[str] = []
     sample = """\
@@ -159,6 +261,43 @@ end_of_record
         floors_path.write_text("[floors]\nmissing-crate = 80.0\n", encoding="utf-8")
         if check(measured, read_floors(floors_path)) != 1:
             failures.append("check must flag a crate absent from the lcov")
+    # A fresh workspace `--all-targets` build compiles the same file twice: the
+    # library and the `--test` unit harness. Same functions at the same lines
+    # under two crate hashes are NORMAL and must not be flagged.
+    dual_compile = f"""\
+SF:{REPO}/crates/taskforest-core/src/lib.rs
+FN:10,_RNvCsaaaaaaaaaaaaaaa_15taskforest_core5fn_a
+FN:10,_RNvCsbbbbbbbbbbbbbbb_15taskforest_core5fn_a
+FN:30,_RNvCsbbbbbbbbbbbbbbb_15taskforest_core13fn_test_only
+DA:10,1
+end_of_record
+"""
+    if detect_stale_merge(dual_compile) != []:
+        failures.append("detect_stale_merge must accept a legit dual-target compile")
+    # A stale build from an earlier revision shifts a function's line; the
+    # merged report then carries the same function at two different lines.
+    stale_merge = f"""\
+SF:{REPO}/crates/taskforest-core/src/lib.rs
+FN:10,_RNvCsaaaaaaaaaaaaaaa_15taskforest_core5fn_a
+FN:14,_RNvCsbbbbbbbbbbbbbbb_15taskforest_core5fn_a
+DA:10,1
+DA:14,0
+end_of_record
+"""
+    if detect_stale_merge(stale_merge) == []:
+        failures.append("detect_stale_merge must flag a function at conflicting lines")
+    single = f"""\
+SF:{REPO}/crates/taskforest-core/src/lib.rs
+FN:1,_RNvCsaaaaaaaaaaaaaaa_15taskforest_core5fn_a
+DA:1,1
+end_of_record
+"""
+    if detect_stale_merge(single) != []:
+        failures.append("detect_stale_merge must leave a single build alone")
+    # Two different files under different hashes is a normal report: each file
+    # is judged on its own hashes.
+    if detect_stale_merge(sample) != []:
+        failures.append("detect_stale_merge must leave a clean sample alone")
     if failures:
         for failure in failures:
             print(f"self-test FAIL: {failure}")
@@ -185,7 +324,16 @@ def main() -> int:
         print(f"coverage-gate: SKIP (no lcov report at {lcov_path}; run the extended coverage stage first)")
         return 0
 
-    measured = parse_lcov(lcov_path.read_text(encoding="utf-8"))
+    text = lcov_path.read_text(encoding="utf-8")
+    stale = detect_stale_merge(text)
+    if stale:
+        print("coverage-gate: refusing to judge a report that merged several builds")
+        for finding in stale:
+            print(f"coverage-gate: stale-build finding: {finding}")
+        print("coverage-gate: fix: cargo llvm-cov clean --workspace, then re-measure")
+        return 1
+
+    measured = parse_lcov(text)
     if not measured:
         print("coverage-gate: no measurable lines found in lcov report")
         return 0

@@ -20,8 +20,23 @@ fn legacy_snapshot_without_provider_target_is_read_only_compatible() {
     .expect("legacy service snapshot remains readable");
 
     assert_eq!(item.name, "demo");
+    assert_eq!(item.scope, None);
     assert!(item.id.as_str().is_empty());
     assert!(item.relations().is_empty());
+}
+
+#[test]
+fn service_scope_round_trips_without_changing_the_control_id() {
+    for scope in [ServiceScope::User, ServiceScope::System] {
+        let item = ServiceItem {
+            id: ServiceId::new("opaque".to_owned()),
+            scope: Some(scope),
+            ..Default::default()
+        };
+        let wire = serde_json::to_value(&item).expect("encode service");
+        let decoded: ServiceItem = serde_json::from_value(wire).expect("decode service");
+        assert_eq!(decoded, item);
+    }
 }
 
 #[test]

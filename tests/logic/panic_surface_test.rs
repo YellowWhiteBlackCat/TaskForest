@@ -32,26 +32,26 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SCAN_ROOTS: [&str; 46] = [
+const SCAN_ROOTS: [&str; 44] = [
     "src",
     "crates/taskmanager-accessibility-linux/src",
     "crates/taskmanager-afpacket/src",
     "crates/taskmanager-app-host/src",
     "crates/taskmanager-application/src",
     "crates/taskmanager-assets/src",
-    "crates/taskmanager-bevy-ui/src",
     "crates/taskmanager-cli/src",
     "crates/taskforest-core/src",
     "crates/taskforest-daemon/src",
     "crates/taskmanager-escalation/src",
     "crates/taskmanager-fd-bridge/src",
-    "crates/taskmanager-gpui/src",
     "crates/taskmanager-history-store/src",
-    "crates/taskmanager-iced/src",
     "crates/taskmanager-icons/src",
     "crates/taskforest-ipc/src",
     "crates/taskmanager-msr-helper/src",
     "crates/taskmanager-net-launcher/src",
+    "crates/taskmanager-nsh/src",
+    "crates/taskmanager-nsh-surface/src",
+    "crates/taskmanager-nsh-tui/src",
     "crates/taskmanager-perf-ioctl/src",
     "crates/taskmanager-platform-android/src",
     "crates/taskmanager-platform-conformance/src",
@@ -75,8 +75,6 @@ const SCAN_ROOTS: [&str; 46] = [
     "crates/taskmanager-test-support/src",
     "crates/taskmanager-theme/src",
     "crates/taskmanager-tray-muda/src",
-    "crates/taskmanager-tui/src",
-    "crates/taskmanager-ui/src",
     "crates/taskmanager-ui-contract/src",
     "crates/taskmanager-windows-api/src",
 ];
@@ -101,59 +99,6 @@ const ALLOWED_PANIC_SITES: &[(&str, &str, &str)] = &[
          a build-tree error and fail-fast is the correct startup behavior",
     ),
     (
-        "crates/taskmanager-gpui/src/gpui_app/users_view.rs",
-        "col_ix < columns.len()",
-        "TableDelegate contract: col_ix is bounded by columns_count, which reads the same \
-         immutable `columns` vec this indexes",
-    ),
-    (
-        "crates/taskmanager-gpui/src/gpui_app/startup_view.rs",
-        "col_ix < columns.len()",
-        "TableDelegate contract (same invariant as users_view)",
-    ),
-    (
-        "crates/taskmanager-gpui/src/gpui_app/services_view.rs",
-        "col_ix < columns.len()",
-        "TableDelegate contract (same invariant as users_view)",
-    ),
-    (
-        "crates/taskmanager-ui/src/data/virtual_list.rs",
-        "global_id.unwrap()",
-        "gpui request_layout contract: the closure runs inside `with_global_id` with the id set",
-    ),
-    (
-        "crates/taskmanager-ui/src/overlays/context_menu.rs",
-        "element must be set",
-        "gpui Element lifecycle: paint/prepaint consume the element exactly once",
-    ),
-    (
-        "crates/taskmanager-ui/src/overlays/dropdown_menu.rs",
-        "trigger must be set",
-        "gpui Element lifecycle: the trigger is configured before painting",
-    ),
-    (
-        "crates/taskmanager-ui/src/primitives/tooltip.rs",
-        "trigger must be set",
-        "gpui Element lifecycle: the trigger is configured before painting",
-    ),
-    (
-        "crates/taskmanager-iced/src/ui/components/popover.rs",
-        "anchor tree",
-        "iced Widget contract: `children()` declares exactly the anchor and panel trees, so \
-         `overlay`'s child iterator always yields two",
-    ),
-    (
-        "crates/taskmanager-iced/src/ui/components/popover.rs",
-        "panel tree",
-        "iced Widget contract (same invariant as `anchor tree`)",
-    ),
-    (
-        "crates/taskmanager-iced/src/app/service_details.rs",
-        "demo entries are non-empty",
-        "the demo seed passes a literal three-entry vector to ServiceLogEntries::new, which \
-         returns None only for an empty vector — authoring-time data, fail-fast is correct",
-    ),
-    (
         "crates/taskforest-core/src/core/export/format.rs",
         "snapshot serialization is infallible",
         "serde_json maps non-finite floats to `null` (empirically verified) and the payload has \
@@ -165,6 +110,11 @@ const ALLOWED_PANIC_SITES: &[(&str, &str, &str)] = &[
         "serde_json Value::Object with plain-string keys and finite/null values (the alert engine \
          clamps thresholds to a finite sane range and from_samples drops non-finite input); \
          to_string_pretty cannot fail — same infallible-export category as format.rs",
+    ),
+    (
+        "crates/taskmanager-shell/src/fixture/dynamic.rs",
+        "deterministic demo sensor observation",
+        "synthetic fixture constants are validated during construction; this is a build-time fixture failure",
     ),
 ];
 

@@ -14,7 +14,7 @@ use taskmanager_telemetry_store::CorrelatedSystemTelemetryIngestor;
 use taskmanager_telemetry_store::live_graph::LiveGraphHistory;
 
 impl ShellApp {
-    /// Publish one control outcome through the single typed feedback slot.
+    /// Publish a transient global notice alongside the scoped control receipt.
     /// The owner in `taskmanager-application::i18n` composes the sentence, so
     /// every control family (session/startup/service) and every frontend reads
     /// the same copy for the same typed result.
@@ -164,6 +164,14 @@ impl ShellApp {
         self.data.take_process_refresh_request()
     }
 
+    /// At most one targeted refresh for accepted successful service controls
+    /// since the last drain. Submissions, failures and stale outcomes never
+    /// set this latch. Frontends decide whether to consume it.
+    #[must_use]
+    pub fn take_service_refresh_request(&mut self) -> Option<PlatformEffect> {
+        self.data.take_service_refresh_request()
+    }
+
     #[must_use]
     pub fn take_startup_refresh_request(&mut self) -> Option<PlatformEffect> {
         self.data.take_startup_refresh_request()
@@ -189,17 +197,7 @@ impl ShellApp {
         if let Some(feedback) = output.process_feedback.as_ref() {
             let (text, succeeded) =
                 process_control_notice_text(&feedback.kind, feedback.target.pid, feedback.result);
-            let severity = if succeeded {
-                FeedbackSeverity::Success
-            } else {
-                FeedbackSeverity::Error
-            };
-            let lifecycle = if succeeded {
-                FeedbackLifecycle::SHORT
-            } else {
-                FeedbackLifecycle::UntilReplaced
-            };
-            self.report_notice(FeedbackSource::Control, severity, lifecycle, text);
+            self.report_process_control_feedback(text, succeeded);
         }
         for (_, result) in &output.batch_results {
             let (text, complete) = process_batch_notice_text(result);
@@ -229,7 +227,7 @@ impl ShellApp {
                 outcome.result,
             );
         }
-        for outcome in &output.startup_control_outcomes {
+        for outcome in output.startup_control_outcomes {
             if outcome.result.is_ok() {
                 self.data.startup_refresh_request = Some(RefreshRequest::Startup);
             }
@@ -239,14 +237,19 @@ impl ShellApp {
                 false,
                 outcome.result,
             );
+            self.set_startup_control_feedback(Some(outcome));
         }
-        for outcome in &output.service_control_outcomes {
+        for outcome in output.service_control_outcomes {
+            if outcome.result.is_ok() {
+                self.data.service_refresh_request = Some(RefreshRequest::Services);
+            }
             self.report_control_outcome(
                 i18n::service_action_label(outcome.action),
                 outcome.service_id.as_str(),
                 false,
                 outcome.result,
             );
+            self.set_service_control_feedback(Some(outcome));
         }
         if output.changes.snapshot_recorded
             && let Some(snapshot) = self.data.snapshot.as_ref()

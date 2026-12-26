@@ -123,6 +123,11 @@ fn thread_rows_with_rates(
             wait_kind: None,
             voluntary_context_switches: None,
             involuntary_context_switches: None,
+            // Windows exposes no procfs nice/affinity facts in this collector;
+            // the fields stay absent rather than fabricated.
+            nice: None,
+            cpu_affinity: None,
+            futex_wait: None,
         });
     }
     // Dead tids leave with the old map; live ones carried their baselines over.
@@ -152,6 +157,9 @@ impl ProcessThreadsProvider for WinProcessThreadsProvider {
         let value = ProcessThreads {
             state: DeviceState::healthy(observed_at_ms),
             threads,
+            tls: None,
+            churn: None,
+            wakeup_frequency: None,
         };
 
         Ok(ProcessInsightSnapshot {
@@ -241,6 +249,18 @@ pub(crate) fn open_files_value_from_boundary(
         state: DeviceState::healthy(observed_at_ms),
         entries,
         unreadable_count,
+        // Windows exposes no Linux eventfd/signalfd/timerfd notification
+        // primitives, so the typed notifier inventory stays empty rather
+        // than fabricated. The same holds for the epoll(7) subscription
+        // inventory Linux exposes through `fdinfo`.
+        notifiers: Vec::new(),
+        epoll_subscriptions: Vec::new(),
+        // Windows named pipes are not Linux anonymous pipe inodes; no
+        // cross-process pipe-inode peer links are fabricated here.
+        pipe_peer_links: Vec::new(),
+        // Unix-domain socket peer diagnostics are Linux-only; Windows leaves
+        // the association list empty rather than guessing a peer endpoint.
+        uds_peer_links: Vec::new(),
     }
 }
 

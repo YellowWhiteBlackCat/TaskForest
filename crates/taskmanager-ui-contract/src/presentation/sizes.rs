@@ -169,12 +169,8 @@ impl ControlState {
 /// its own toolkit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResolutionUnit {
-    /// GPUI's window-relative rem, driven by `UiSize`.
+    /// NSH's window-relative rem, driven by `UiSize` through the GPUI host.
     WindowRem,
-    /// Iced's scaled logical pixels, driven by `UiSize::renderer_scale`.
-    ScaledPixels,
-    /// Bevy's rem axis, driven by the root font size.
-    SceneRem,
     /// Terminal cells: one cell wide, one row tall, with no sub-cell geometry.
     TerminalCells,
 }
@@ -185,11 +181,7 @@ impl ResolutionUnit {
     #[must_use]
     pub const fn for_frontend(frontend: FrontendShape) -> Self {
         match frontend {
-            FrontendShape::Gpui => Self::WindowRem,
-            FrontendShape::Iced => Self::ScaledPixels,
-            FrontendShape::Bevy => Self::SceneRem,
             FrontendShape::Tui => Self::TerminalCells,
-            // NSH sizes are window points resolved by the GPUI host.
             FrontendShape::Nsh => Self::WindowRem,
         }
     }
@@ -199,8 +191,6 @@ impl ResolutionUnit {
     pub const fn label(self) -> &'static str {
         match self {
             Self::WindowRem => "window-rem",
-            Self::ScaledPixels => "scaled-pixels",
-            Self::SceneRem => "scene-rem",
             Self::TerminalCells => "terminal-cells",
         }
     }

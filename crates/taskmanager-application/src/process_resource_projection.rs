@@ -11,6 +11,7 @@ use taskforest_core::{LimitValue, ProcessResourceSnapshot, ResourceLimitKind};
 pub struct ProjectedProcessResources<'a> {
     pub memory_usage_bytes: Option<u64>,
     pub memory_limit: Option<LimitValue>,
+    pub memory_high_limit: Option<LimitValue>,
     pub cpu_time_quota_micros: Option<LimitValue>,
     pub cpu_time_period_micros: Option<u64>,
     pub process_count: Option<u64>,
@@ -76,6 +77,7 @@ pub fn project_process_resources(
     ProjectedProcessResources {
         memory_usage_bytes: resources.current_memory_usage_bytes(),
         memory_limit: resources.current_memory_limit(),
+        memory_high_limit: resources.current_memory_high_limit(),
         cpu_time_quota_micros: resources.current_cpu_time_quota_micros(),
         cpu_time_period_micros: resources.current_cpu_time_period_micros(),
         process_count: resources.current_process_count(),

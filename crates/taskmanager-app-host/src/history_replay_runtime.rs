@@ -11,12 +11,11 @@ use taskforest_core::core::time::unix_millis;
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, select_biased};
 use taskmanager_application::{
     HistoryReplayCompletion, HistoryReplayCompletionOutcome, HistoryReplayError,
-    HistoryReplayErrorKind, HistoryReplayRequest, HistoryReplayRow, MAX_HISTORY_REPLAY_POINTS,
+    HistoryReplayErrorKind, HistoryReplayRequest, HistoryReplayRow,
 };
 use taskmanager_history_store::{HistoryQuery, HistoryStoreError, HistoryStoreErrorKind};
 
 use crate::worker_fault::catch_worker_panic;
-use taskmanager_application::history_decimation::gap_preserving_envelope_positions;
 
 pub const HISTORY_REPLAY_COMMAND_CAPACITY: usize = 4;
 const HISTORY_REPLAY_COMPLETION_CAPACITY: usize = 4;
@@ -288,42 +287,7 @@ fn query_rows(
         else {
             continue;
         };
-        let peak = read.series.peak();
-        let raw: Vec<f32> = read
-            .series
-            .samples
-            .iter()
-            .map(|sample| sample.value.map_or(f32::NAN, |value| value as f32))
-            .collect();
-        let positions = gap_preserving_envelope_positions(&raw, MAX_HISTORY_REPLAY_POINTS);
-        let samples = positions
-            .iter()
-            .filter_map(|position| raw.get(*position).copied())
-            .collect::<Vec<_>>();
-        let sample_times_ms = positions
-            .iter()
-            .filter_map(|position| {
-                read.series
-                    .samples
-                    .get(*position)
-                    .map(|sample| sample.completed_at_ms)
-            })
-            .collect::<Vec<_>>();
-        rows.push(HistoryReplayRow {
-            key,
-            samples: Arc::from(samples),
-            sample_times_ms: Arc::from(sample_times_ms),
-            peak_value: peak.and_then(|peak| peak.value),
-            peak_measured_at_ms: peak.and_then(|peak| peak.measured_at_ms),
-            observed: read
-                .series
-                .samples
-                .iter()
-                .filter(|sample| !sample.is_gap())
-                .count(),
-            gaps: read.series.gap_count(),
-            clock_jumps: read.series.clock_jumps,
-        });
+        rows.push(HistoryReplayRow::from_persisted_series(read.series));
     }
     Ok(Arc::from(rows))
 }

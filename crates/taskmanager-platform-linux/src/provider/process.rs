@@ -479,6 +479,7 @@ impl ProcessResourceControlProvider for NativeProcessCgroupControlProvider {
     ) -> Result<(), ProviderFailure> {
         let request = CgroupLimitRequest {
             memory_max: limits.memory,
+            memory_high: limits.memory_high,
             cpu_max: limits.cpu.map(|cpu| CgroupCpuLimit {
                 quota_us: cpu.quota,
                 period_us: cpu.period_micros,

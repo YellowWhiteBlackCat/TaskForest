@@ -1,4 +1,4 @@
-//! Shared CLI harness for the four frontend products (ADR-051).
+//! Shared CLI harness for the unified NSH product surfaces (ADR-051, ADR-066).
 //!
 //! This is surviving innovation #6 — a scripting/piping surface that reuses the
 //! toolkit-neutral app-host composition edge (the same provider registry the
@@ -47,11 +47,8 @@ const DEFAULT_COLLECTION_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CliCapabilities {
     /// The product renders headless terminal text-frame evidence
-    /// (`--snapshot [W H]`); only the TUI product provides it today.
+    /// (`--snapshot [W H]`) using its own demo projection.
     pub snapshot_text: bool,
-    /// The product captures its own composited window (`--capture-window`);
-    /// only the Windows GPUI product provides it today.
-    pub capture_window: bool,
 }
 
 /// CLI dispatch result produced by [`parse_args`].
@@ -60,10 +57,9 @@ pub enum CliMode {
     /// Launch the product's UI frontend (ADR-051). `demo` runs the fixture
     /// data with no host I/O; every graphical product provides this mode.
     Gui { app_id: Option<String>, demo: bool },
-    /// Headless terminal text-frame evidence (TUI product only): render a
-    /// fixed-size frame of the demo app to stdout and exit. Width/height
-    /// default to 120×36; products without the capability report that the
-    /// mode is not supported.
+    /// Headless text-frame evidence: render a bounded frame of the demo app
+    /// to stdout and exit. Width/height default to 120×36; products without
+    /// the capability report that the mode is not supported.
     Snapshot { width: u16, height: u16 },
     /// Dump a one-shot JSON snapshot to stdout and exit 0.
     JsonSnapshot,
@@ -88,16 +84,9 @@ pub enum CliMode {
     /// watt readings (or a typed honest denial) as JSON. Same discipline as
     /// [`CliMode::GpuEngines`] — the main app stays unprivileged.
     PackagePower,
-    /// Drive the per-feature MSR readout escalation (ADR-048): invoke the
-    /// polkit/pkexec MSR helper ON DEMAND and print the typed per-node MSR
-    /// readouts (or a typed honest denial) as JSON. Same discipline as
+    /// Read Intel MSR readouts (temperature, multipliers, core voltage) via
     /// [`CliMode::GpuEngines`] — the main app stays unprivileged.
     Msr,
-    /// Windows+GPUI evidence mode: open the real app window, capture its own
-    /// composited frames once (Windows.Graphics.Capture through zed-scap), and
-    /// write `capture.png` + metadata + a manifest line into `out`, then exit.
-    /// Other platforms/products report that the mode is not supported.
-    CaptureWindow { out: std::path::PathBuf },
     /// Export a complete privacy-safe diagnostic bundle as JSON to `path`.
     ExportDiagnosticBundle { path: std::path::PathBuf },
     /// Print the help text and exit 0.
@@ -111,8 +100,6 @@ pub enum CliArgError {
     UnknownArgument,
     /// `--app-id`/`-a` was supplied without a value.
     MissingApplicationId,
-    /// `--capture-window` was supplied without an output directory.
-    MissingCaptureOutput,
     /// `--export-diagnostic-bundle` was supplied without an output path.
     MissingDiagnosticBundleOutput,
     /// The requested application ID cannot be used as a desktop application ID.
@@ -127,7 +114,6 @@ impl CliArgError {
         match self {
             Self::UnknownArgument => "unknown_argument",
             Self::MissingApplicationId => "missing_application_id",
-            Self::MissingCaptureOutput => "missing_capture_output",
             Self::MissingDiagnosticBundleOutput => "missing_diagnostic_bundle_output",
             Self::InvalidApplicationId => "invalid_application_id",
             Self::InvalidDimension(_) => "invalid_snapshot_dimension",
@@ -139,13 +125,10 @@ impl fmt::Display for CliArgError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownArgument => formatter.write_str(
-                "unknown argument; use --app-id/-a, --demo, --json, --suggest-thresholds, --gpu-engines, --memory-smbios, --package-power, --msr, --snapshot, --capture-window, --export-diagnostic-bundle, --help (or no flag to launch the GUI)",
+                "unknown argument; use --app-id/-a, --demo, --json, --suggest-thresholds, --gpu-engines, --memory-smbios, --package-power, --msr, --snapshot, --export-diagnostic-bundle, --help (or no flag to launch the GUI)",
             ),
             Self::MissingApplicationId => {
                 formatter.write_str("--app-id/-a requires an application ID")
-            }
-            Self::MissingCaptureOutput => {
-                formatter.write_str("--capture-window requires an output directory")
             }
             Self::MissingDiagnosticBundleOutput => {
                 formatter.write_str("--export-diagnostic-bundle requires an output path")
@@ -167,14 +150,13 @@ impl Error for CliArgError {}
 ///
 /// A single leading flag selects the mode (the unified CLI, ADR-051):
 /// `--app-id`/`-a` configures the GUI's desktop identity; `--demo` runs the
-/// product UI on fixture data; `--snapshot [W H]` renders headless TUI
-/// text-frame evidence; `--json`/`-j` request a JSON snapshot;
+/// product UI on fixture data; `--snapshot [W H]` renders a headless
+/// demo text frame; `--json`/`-j` request a JSON snapshot;
 /// `--suggest-thresholds` requests per-metric threshold suggestions as JSON;
 /// `--gpu-engines` drives the on-demand per-feature PMU escalation;
 /// `--memory-smbios`, `--package-power` and `--msr` drive the SMBIOS memory,
 /// RAPL package-power and MSR readout escalations the same way;
-/// `--capture-window DIR` captures the app window once (Windows+GPUI evidence
-/// mode); `--help`/`-h` requests help; no flag launches the product UI.
+/// `--help`/`-h` requests help; no flag launches the product UI.
 /// Any other token, or a trailing argument after a mode flag, is rejected so a
 /// scripting typo cannot silently produce output the caller did not ask for.
 pub fn parse_args<I>(args: I) -> Result<CliMode, CliArgError>
@@ -240,18 +222,6 @@ where
             None => Ok(CliMode::Msr),
             Some(_) => Err(CliArgError::UnknownArgument),
         },
-        Some("--capture-window") => {
-            let value = args.next().ok_or(CliArgError::MissingCaptureOutput)?;
-            if value.is_empty() {
-                return Err(CliArgError::MissingCaptureOutput);
-            }
-            if args.next().is_some() {
-                return Err(CliArgError::UnknownArgument);
-            }
-            Ok(CliMode::CaptureWindow {
-                out: std::path::PathBuf::from(value),
-            })
-        }
         Some("--export-diagnostic-bundle") => {
             let value = args
                 .next()
@@ -673,9 +643,9 @@ pub fn run_export_diagnostic_bundle_with(
 }
 
 /// Write the help text to `writer`. Used for both `--help` (stdout) and the
-/// usage-on-error path (stderr). The shape-owned modes (`--snapshot`,
-/// `--capture-window`) are listed only for the products that carry them; the
-/// capability values come from the product binary, never from `cfg`.
+/// usage-on-error path (stderr). Shape-owned modes (`--snapshot`) are
+/// listed only for the products that carry them; the capability values come
+/// from the product binary, never from `cfg`.
 pub fn print_help_to(
     writer: &mut impl Write,
     binary_name: &str,
@@ -748,18 +718,7 @@ pub fn print_help_to(
     if capabilities.snapshot_text {
         writeln!(
             writer,
-            "  {binary} --snapshot [W H]  headless text-frame evidence (TUI product; default 120x36)"
-        )?;
-    }
-    if capabilities.capture_window {
-        writeln!(writer, "  {binary} --capture-window DIR")?;
-        writeln!(
-            writer,
-            "                             capture this app window once to DIR (Windows GPUI"
-        )?;
-        writeln!(
-            writer,
-            "                             evidence mode: writes capture.png + metadata, then exits)"
+            "  {binary} --snapshot [W H]  render a headless demo text frame (default 120x36)"
         )?;
     }
     writeln!(writer, "  {binary} --export-diagnostic-bundle PATH")?;

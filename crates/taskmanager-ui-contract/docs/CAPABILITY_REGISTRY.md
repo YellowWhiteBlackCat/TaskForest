@@ -5,12 +5,12 @@
 Component capability registration is exhaustive: every capability defines an
 explicit, toolkit-neutral semantic specification (`CapabilitySemanticSpec`)
 covering user-facing behavior, keyboard/pointer semantics, and invariant
-expectations. `taskmanager-ui` is the reference shape (GPUI-05); every
-deliberate frontend difference is a reasoned, gate-checked registry entry,
+expectations. `taskmanager-nsh` is the reference shape (ADR-066); every
+deliberate surface difference is a reasoned, gate-checked registry entry,
 never a prose parity claim.
 
-`ColumnDragResize` is a component-level contract whose GPUI reference is
-`taskmanager-ui/src/data/table/resize.rs`; page identity and persistence stay
+`ColumnDragResize` is a component-level contract whose NSH reference is
+`taskmanager-nsh/src/root/sort_header.rs`; page identity and persistence stay
 outside this crate.
 
 ## Feature coverage

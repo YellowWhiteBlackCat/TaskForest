@@ -302,3 +302,44 @@ fn schema_v2_payload_round_trips_exact_token() {
         serde_json::from_str(&json).expect("deserialize frozen identity");
     assert_eq!(decoded, frozen);
 }
+
+/// The packed I/O priority is the kernel's `ioprio` wire value: the class in
+/// the high three bits and the level in the low thirteen. Each class must
+/// land on its own bit pattern — a class that collapsed onto another would
+/// silently change a process's scheduling class.
+#[test]
+fn io_priority_packs_each_class_into_its_own_kernel_class_bits() {
+    assert_eq!(
+        ProcessIoPriority {
+            class: ProcessIoPriorityClass::None,
+            level: 0,
+        }
+        .packed(),
+        0
+    );
+    assert_eq!(ProcessIoPriority::REALTIME.packed(), 1 << 13);
+    assert_eq!(ProcessIoPriority::BEST_EFFORT.packed(), (2 << 13) | 4);
+    assert_eq!(ProcessIoPriority::IDLE.packed(), 3 << 13);
+
+    // The level rides in the low thirteen bits and never bleeds into the
+    // class bits: every level of one class keeps that class.
+    for level in 0..=7u8 {
+        let packed = ProcessIoPriority {
+            class: ProcessIoPriorityClass::BestEffort,
+            level,
+        }
+        .packed();
+        assert_eq!(packed >> 13, 2, "level {level} must not change the class");
+        assert_eq!(packed & 0x1fff, u16::from(level));
+    }
+
+    // The widest `u8` level still leaves the class in its own high bits:
+    // the packed value keeps the class readable.
+    let wide = ProcessIoPriority {
+        class: ProcessIoPriorityClass::Idle,
+        level: u8::MAX,
+    }
+    .packed();
+    assert_eq!(wide >> 13, 3, "the class bits must stay the class");
+    assert_eq!(wide & 0x1fff, 255, "the full level survives");
+}

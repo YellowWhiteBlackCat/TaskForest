@@ -125,3 +125,44 @@ fn btrfs_sysfs_error_stats_are_aggregated_without_a_privileged_command() {
     );
     std::fs::remove_dir_all(root).ok();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "host-dependent: reads the live mountinfo and statvfs table"]
+fn live_filesystem_health_feeds_inode_depletion_observations() {
+    use taskforest_core::core::storage_depletion::{
+        StorageDepletionTracker, storage_depletion_observations,
+    };
+
+    let now = 1_700_000_000_000;
+    let snapshot = collect_filesystem_health(now);
+    let observations = storage_depletion_observations(&snapshot, &[]);
+    assert!(
+        !observations.is_empty(),
+        "live mountinfo yields at least one filesystem observation"
+    );
+    let inode_observations: Vec<_> = observations
+        .iter()
+        .filter(|observation| observation.inodes.is_some())
+        .collect();
+    assert!(
+        !inode_observations.is_empty(),
+        "at least one live filesystem exposes inode counts: {observations:?}"
+    );
+    let mut tracker = StorageDepletionTracker::default();
+    tracker.replace_observations(&observations);
+    for observation in inode_observations {
+        let projection = tracker
+            .projection_for(Path::new(&observation.mount_point))
+            .expect("live axis projects");
+        let inodes = projection.inodes.expect("observed inode axis");
+        assert!(inodes.capacity > 0);
+        assert!(inodes.used <= inodes.capacity);
+        assert_eq!(inodes.observed_at_ms, now);
+        assert_eq!(
+            inodes.rate_per_hour, None,
+            "a single live sample remains typed as collecting history"
+        );
+        assert_eq!(inodes.hours_remaining, None);
+    }
+}

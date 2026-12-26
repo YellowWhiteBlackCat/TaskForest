@@ -7,7 +7,14 @@
 use super::*;
 use std::marker::PhantomData;
 use taskforest_contract::OperationFailure;
+use taskforest_core::core::process_telemetry::{
+    MutexContentionProjection, SocketConnectionAuditHistory, VmaSnapshotState,
+};
 use taskforest_core::core::storage::StorageDeviceTarget;
+use taskforest_core::core::storage_depletion::{
+    StorageDepletionObservation, StorageDepletionProjection, StorageDepletionTracker,
+    storage_depletion_observations,
+};
 use taskforest_core::core::storage_health::FilesystemHealthSnapshot;
 
 mod frontend_facts;
@@ -335,6 +342,65 @@ impl SystemProjectionStore {
         ))
     }
 
+    /// Return the current space/inode depletion projection for one mount.
+    #[must_use]
+    pub fn storage_depletion_projection(
+        &self,
+        mount_point: &std::path::Path,
+    ) -> Option<StorageDepletionProjection> {
+        self.storage_depletion.projection_for(mount_point)
+    }
+
+    pub(crate) fn refresh_storage_depletion(&mut self) {
+        let observations = match self.storage_health.as_ref() {
+            Some(filesystems) => {
+                let disks = self
+                    .snapshot
+                    .as_ref()
+                    .map_or(&[][..], |snapshot| snapshot.disks.as_slice());
+                storage_depletion_observations(filesystems, disks)
+            }
+            None => {
+                self.storage_depletion = StorageDepletionTracker::default();
+                return;
+            }
+        };
+        self.storage_depletion.replace_observations(&observations);
+    }
+
+    pub(crate) fn seed_storage_depletion_observation(
+        &mut self,
+        observation: &StorageDepletionObservation,
+    ) {
+        self.storage_depletion.observe(observation);
+    }
+
+    /// Latest VMA snapshot comparison for the current process insights target.
+    #[must_use]
+    pub const fn vma_snapshot_state(&self) -> Option<&VmaSnapshotState> {
+        self.process_insight_tracking.vma_state()
+    }
+
+    /// Latest mutex-contention projection for the current process insights target.
+    #[must_use]
+    pub const fn mutex_contention_projection(&self) -> Option<&MutexContentionProjection> {
+        self.process_insight_tracking.mutex_projection()
+    }
+
+    /// Latest socket connection audit history for the current process insights target.
+    #[must_use]
+    pub const fn connection_audit_history(&self) -> Option<&SocketConnectionAuditHistory> {
+        self.process_insight_tracking.connection_audit_history()
+    }
+
+    pub(crate) fn observe_projection_insights(&mut self, projection: &ProjectedProcessInsights) {
+        self.process_insight_tracking.observe_projection(projection);
+    }
+
+    pub(crate) fn reset_process_insight_tracking(&mut self) {
+        self.process_insight_tracking.reset();
+    }
+
     #[must_use]
     pub const fn smart_projection(
         &self,
@@ -413,6 +479,13 @@ impl SystemProjectionStore {
     #[must_use]
     pub fn take_process_refresh_request(&mut self) -> Option<PlatformEffect> {
         self.process_refresh_request
+            .take()
+            .map(PlatformEffect::Refresh)
+    }
+
+    #[must_use]
+    pub fn take_service_refresh_request(&mut self) -> Option<PlatformEffect> {
+        self.service_refresh_request
             .take()
             .map(PlatformEffect::Refresh)
     }

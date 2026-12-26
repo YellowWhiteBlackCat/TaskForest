@@ -43,11 +43,8 @@ OWNER_SYMBOLS = (
 )
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
-    "taskmanager-tui",
-    "taskmanager-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 LOCAL_VERDICT = re.compile(
@@ -67,33 +64,6 @@ LOCAL_WIDTH_CAP = re.compile(
     r"|\bfn\s+(?:card_row_width|content_width_cap|card_max_width)\w*\s*\("
 )
 DISCARDED_OVERFLOW = re.compile(r"\blet\s+_\s*=\s*has_overflow\s*;")
-
-BINDINGS = (
-    (
-        CRATES / "taskmanager-bevy-ui/src/pages/processes/card_lane.rs",
-        (
-            "CardRowWidthSpec",
-            "CardRowWidthBudget",
-            "from_measured_card_cap",
-            "admit_card_row_width_budget",
-            "card_row_columns",
-            "has_overflow",
-            "card_max_width_px",
-            "content_width_cap",
-        ),
-    ),
-    # A PLAIN grid (the dashboard metric row and the GPU-insight row) binds
-    # the shared grid shape. A page that re-derived its own share formula
-    # would own a second address for the same width arithmetic.
-    (
-        CRATES / "taskmanager-gpui/src/gpui_app/root/responsive/dashboard.rs",
-        ("CardGridWidthSpec", "admit_card_grid_width"),
-    ),
-    (
-        CRATES / "taskmanager-gpui/src/gpui_app/process_insights/view/facets.rs",
-        ("CardGridWidthSpec", "admit_card_grid_width"),
-    ),
-)
 
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 LINE_COMMENT = re.compile(r"//[^\n]*")
@@ -182,13 +152,6 @@ class CardWidthOwnerTests(unittest.TestCase):
             + "\n".join(offenders),
         )
 
-    def test_the_card_lane_binds_the_owner(self):
-        for path, symbols in BINDINGS:
-            source = path.read_text(encoding="utf-8")
-            for symbol in symbols:
-                with self.subTest(path=path.name, symbol=symbol):
-                    self.assertIn(symbol, source)
-
     def test_the_detector_bites_a_fork_and_spares_a_binding(self):
         self.assertTrue(
             LOCAL_VERDICT.search("enum GroupWidthAdmission { SingleColumn }")
@@ -215,44 +178,6 @@ class CardWidthOwnerTests(unittest.TestCase):
             "measured card/content caps live in the shared width fold:\n"
             + "\n".join(offenders),
         )
-
-    def test_the_bevy_scene_spends_the_shared_row_width(self):
-        source = (
-            CRATES / "taskmanager-bevy-ui/src/pages/processes/card_lane/scenes.rs"
-        ).read_text(encoding="utf-8")
-        for symbol in (
-            "CardRowWidthMeasurements",
-            "row_width.content_width_rem",
-            "row_width.card_width_rem",
-            "max_width: percent(100)",
-        ):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, source)
-        atomic = code_only(source.split("pub(crate) fn atomic_card_scene", 1)[1])
-        for symbol in (
-            "flex_grow: 0.0",
-            "flex_shrink: 0.0",
-            "flex_basis: card_basis",
-            "max_width: rem(row_width.card_width_rem)",
-            "let card_basis = if compact_focus",
-            "px(card_height_px)",
-            "rem(row_width.card_width_rem)",
-        ):
-            with self.subTest(symbol=symbol):
-                self.assertIn(
-                    symbol,
-                    atomic,
-                    "an atomic card must not grow past the shared bounded card width",
-                )
-
-    def test_bevy_declares_only_the_measured_constants_the_owner_requires(self):
-        source = (
-            CRATES / "taskmanager-bevy-ui/src/pages/processes/card_lane.rs"
-        ).read_text(encoding="utf-8")
-        self.assertIn("let card_max_width_px = control_height_px * 12.0;", source)
-        self.assertIn("max_columns: 4", source)
-        self.assertNotIn("content_width_cap:", source)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

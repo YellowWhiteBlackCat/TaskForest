@@ -48,6 +48,47 @@ impl PriorityTier {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessIoPriorityClass {
+    None,
+    RealTime,
+    BestEffort,
+    Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ProcessIoPriority {
+    pub class: ProcessIoPriorityClass,
+    pub level: u8,
+}
+
+impl ProcessIoPriority {
+    pub const REALTIME: Self = Self {
+        class: ProcessIoPriorityClass::RealTime,
+        level: 0,
+    };
+    pub const BEST_EFFORT: Self = Self {
+        class: ProcessIoPriorityClass::BestEffort,
+        level: 4,
+    };
+    pub const IDLE: Self = Self {
+        class: ProcessIoPriorityClass::Idle,
+        level: 0,
+    };
+
+    #[must_use]
+    pub const fn packed(self) -> u16 {
+        let class = match self.class {
+            ProcessIoPriorityClass::None => 0,
+            ProcessIoPriorityClass::RealTime => 1,
+            ProcessIoPriorityClass::BestEffort => 2,
+            ProcessIoPriorityClass::Idle => 3,
+        };
+        (class << 13) | self.level as u16
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProcessBatchAction {
     /// End each explicitly selected process target.
@@ -63,6 +104,8 @@ pub enum ProcessBatchAction {
     Resume,
     /// Apply one neutral scheduling-priority tier to each target.
     SetPriority(PriorityTier),
+    /// Apply one Linux I/O scheduling class and level.
+    SetIoPriority(ProcessIoPriority),
     /// Apply or lift modern efficiency mode (EcoQoS / SCHED_IDLE / App Nap).
     SetEfficiencyMode(bool),
 }

@@ -112,7 +112,7 @@
 - **范围与实现**：定义 `TypeScale::{Caption, BodySmall, Body, Subheading, Heading, Display}` 与 `Spacing::{Xxs..Xxl}`。
 - **验收依据**：四端消费同一阶梯，禁止任何裸像素字号或边距字面量。
 
-### UIKIT-020 `OPEN` [line: zhuge-ui-kit] [version: 0.7.0] [kind: infra] [target: zhuge-ui-kit]：`zhuge-ui-kit` 核心 crate 零依赖安全与 MSRV 1.100.0 机械约束门禁
+### UIKIT-020 `OPEN` [line: zhuge-ui-kit] [version: 0.7.0] [kind: infra] [target: zhuge-ui-kit]：`zhuge-ui-kit` 核心 crate 零依赖安全与 MSRV 1.101.0 机械约束门禁
 - **核心定位**：保障核心算法库绝对纯净，杜绝任何 GUI 宿主或复杂外部依赖渗入。
 - **范围与实现**：在 `zhuge-ui-kit` CI 中加入 `cargo tree` 依赖审计脚本，强制 `zhuge-ui-core` 与 `zhuge-ui-tokens` 零外部复杂依赖。
 - **验收依据**：`cargo tree -p zhuge-ui-core` 仅允许包含 `serde` 与 `unicode-segmentation`。

@@ -221,11 +221,8 @@ pub use findings::{
 /// `LayoutAxis::ALL` and `FrontendShape::ALL` order is the code order.
 const fn shape_code(frontend: FrontendShape) -> u8 {
     match frontend {
-        FrontendShape::Gpui => 0,
-        FrontendShape::Iced => 1,
-        FrontendShape::Tui => 2,
-        FrontendShape::Bevy => 3,
-        FrontendShape::Nsh => 4,
+        FrontendShape::Nsh => 0,
+        FrontendShape::Tui => 1,
     }
 }
 

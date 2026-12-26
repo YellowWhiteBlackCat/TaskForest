@@ -11,10 +11,9 @@
 //!
 //! Since 2026-08-20 the gate covers the product frontends, each with
 //! its own scan root and paint signature:
-//!   * GPUI — `crates/taskmanager-gpui/src/gpui_app`;
-//!   * Iced — `crates/taskmanager-iced/src`;
-//!   * TUI  — `crates/taskmanager-tui/src`;
-//!   * Bevy — `crates/taskmanager-bevy-ui/src`.
+//!   * NSH desktop — `crates/taskmanager-nsh/src`;
+//!   * NSH shared surface — `crates/taskmanager-nsh-surface/src/ui`;
+//!   * NSH terminal — `crates/taskmanager-nsh-tui/src`.
 //!
 //! Detection is deliberately fail-closed and syntax-aware — it flags the
 //! observable signature of an inline fold in the exact function or trait
@@ -48,17 +47,15 @@ use quote::quote;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, ExprCall, ExprMethodCall, ImplItem, Item, ItemImpl, Macro, Signature};
 
-const GPUI_SCAN_ROOT: &str = "crates/taskmanager-gpui/src/gpui_app";
-const ICED_SCAN_ROOT: &str = "crates/taskmanager-iced/src";
-const TUI_SCAN_ROOT: &str = "crates/taskmanager-tui/src";
-const BEVY_SCAN_ROOT: &str = "crates/taskmanager-bevy-ui/src";
+const NSH_DESKTOP_SCAN_ROOT: &str = "crates/taskmanager-nsh/src";
+const NSH_SURFACE_UI_SCAN_ROOT: &str = "crates/taskmanager-nsh-surface/src/ui";
+const NSH_TUI_SCAN_ROOT: &str = "crates/taskmanager-nsh-tui/src";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Frontend {
-    Gpui,
-    Iced,
+    Desktop,
+    SurfaceUi,
     Tui,
-    Bevy,
 }
 
 fn repository() -> PathBuf {
@@ -135,19 +132,11 @@ fn has_observation_read(block: &Block) -> bool {
 
 #[derive(Default)]
 struct CallFinder<'a> {
-    method: Option<&'a str>,
     free_function: Option<&'a str>,
     found: bool,
 }
 
 impl<'ast> Visit<'ast> for CallFinder<'_> {
-    fn visit_expr_method_call(&mut self, node: &'ast ExprMethodCall) {
-        if self.method.is_some_and(|expected| node.method == expected) {
-            self.found = true;
-        }
-        visit::visit_expr_method_call(self, node);
-    }
-
     fn visit_expr_call(&mut self, node: &'ast ExprCall) {
         if let Some(expected) = self.free_function
             && let Expr::Path(path) = node.func.as_ref()
@@ -161,15 +150,6 @@ impl<'ast> Visit<'ast> for CallFinder<'_> {
         }
         visit::visit_expr_call(self, node);
     }
-}
-
-fn has_method_call(block: &Block, method: &str) -> bool {
-    let mut finder = CallFinder {
-        method: Some(method),
-        ..CallFinder::default()
-    };
-    finder.visit_block(block);
-    finder.found
 }
 
 fn has_free_function_call(block: &Block, function: &str) -> bool {
@@ -189,23 +169,20 @@ fn signature_contains(signature: &Signature, needle: &str) -> bool {
 fn paints_function(frontend: Frontend, signature: &Signature, body: &Block) -> bool {
     let name = signature.ident.to_string();
     match frontend {
-        Frontend::Gpui => {
+        Frontend::Desktop => {
             name.starts_with("render")
                 || signature_contains(signature, "Div")
                 || has_free_function_call(body, "div")
         }
-        Frontend::Iced => {
-            name == "view" || name.starts_with("render") || signature_contains(signature, "Element")
+        Frontend::SurfaceUi => {
+            name == "view"
+                || name == "content"
+                || name.starts_with("render")
+                || name.starts_with("paint")
+                || signature_contains(signature, "Node")
         }
         Frontend::Tui => {
             name.starts_with("render") || name == "draw" || signature_contains(signature, "Frame")
-        }
-        Frontend::Bevy => {
-            name == "content"
-                || name.starts_with("render")
-                || name.starts_with("paint")
-                || signature_contains(signature, "Scene")
-                || has_method_call(body, "spawn_scene")
         }
     }
 }
@@ -222,9 +199,11 @@ fn paints_impl(frontend: Frontend, item: &ItemImpl) -> bool {
         return false;
     };
     match frontend {
-        Frontend::Gpui => matches!(name.as_str(), "TableDelegate" | "Widget"),
-        Frontend::Iced | Frontend::Tui => name == "Widget",
-        Frontend::Bevy => name == "Scene",
+        Frontend::Desktop => matches!(
+            name.as_str(),
+            "TableDelegate" | "Widget" | "Render" | "RenderOnce"
+        ),
+        Frontend::SurfaceUi | Frontend::Tui => name == "Widget" || name == "Render",
     }
 }
 
@@ -287,11 +266,10 @@ fn collect_rs_files(root: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> 
 #[test]
 fn render_modules_gain_no_new_inline_observation_folds() {
     let repo = repository();
-    let frontends: [(&str, Frontend); 4] = [
-        (GPUI_SCAN_ROOT, Frontend::Gpui),
-        (ICED_SCAN_ROOT, Frontend::Iced),
-        (TUI_SCAN_ROOT, Frontend::Tui),
-        (BEVY_SCAN_ROOT, Frontend::Bevy),
+    let frontends: [(&str, Frontend); 3] = [
+        (NSH_DESKTOP_SCAN_ROOT, Frontend::Desktop),
+        (NSH_SURFACE_UI_SCAN_ROOT, Frontend::SurfaceUi),
+        (NSH_TUI_SCAN_ROOT, Frontend::Tui),
     ];
 
     let mut offenders = Vec::new();
@@ -354,33 +332,33 @@ fn render_modules_gain_no_new_inline_observation_folds() {
 #[test]
 fn observation_detection_is_per_call_not_file_wide() {
     let source = r#"
-        fn content() -> impl Scene {
+        fn content() -> Node {
             let _ = sensor.current_value();
             let _ = process.current_cpu_percentage();
-            bsn! { Node {} }
+            node()
         }
     "#;
-    assert!(source_has_inline_observation_fold(source, Frontend::Bevy).unwrap());
+    assert!(source_has_inline_observation_fold(source, Frontend::SurfaceUi).unwrap());
 }
 
 #[test]
 fn non_observation_calls_do_not_hide_or_create_a_finding() {
     let source = r#"
-        fn content() -> impl Scene {
+        fn content() -> Node {
             let _ = sensor.current_value();
             let _ = "alerts.current_value";
-            bsn! { Node {} }
+            node()
         }
     "#;
-    assert!(!source_has_inline_observation_fold(source, Frontend::Bevy).unwrap());
+    assert!(!source_has_inline_observation_fold(source, Frontend::SurfaceUi).unwrap());
 }
 
 #[test]
 fn observation_detection_enters_scene_macro_tokens() {
     let source = r#"
-        fn content() -> impl Scene {
-            bsn! { Text({ process.current_cpu_percentage() }) }
+        fn content() -> Node {
+            ui! { Text({ process.current_cpu_percentage() }) }
         }
     "#;
-    assert!(source_has_inline_observation_fold(source, Frontend::Bevy).unwrap());
+    assert!(source_has_inline_observation_fold(source, Frontend::SurfaceUi).unwrap());
 }

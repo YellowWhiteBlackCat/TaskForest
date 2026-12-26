@@ -1,59 +1,19 @@
 //! Startup-page conditional bars: the status-filter pill row, the
-//! degraded-source explanation, and the boot critical-chain timeline
-//! (graphical duration bars plus untimed/collapsed lines, mirroring
-//! GPUI's waterfall block).
+//! degraded source notice, and the shared boot critical-chain waterfall.
 
 use nsh_base::theme;
-use nsh_core::SvgPaint;
-use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskmanager_application::RefreshRequest;
 use taskmanager_application::i18n::t;
 use taskmanager_shell::StartupStatusFilter;
 
 use super::publish;
-use crate::bridge::{BootSegmentView, PageKind, ProcRow, SharedSession, ViewModel, borrow_session};
-
-/// All Startup-page conditional controls in one column: the
-/// status-filter pills, the degraded-source notice, and the boot
-/// timeline text block.
-pub(crate) fn startup_page_controls(
-    bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    bar_rows: Signal<Vec<ProcRow>>,
-    bar_search: Signal<String>,
-) -> impl IntoElement {
-    let page_model = bar_model;
-    when(move || page_model.get().page == PageKind::Startup, {
-        let controls_session = bar_session.clone();
-        let controls_model = bar_model;
-        let controls_rows = bar_rows;
-        let controls_search = bar_search;
-        move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(startup_filter_rows(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-                .child(startup_source_notice_bar(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-                .child(startup_boot_timeline_bar(
-                    controls_session.clone(),
-                    controls_model,
-                    controls_rows,
-                    controls_search,
-                ))
-        }
-    })
-}
+use taskmanager_nsh_surface::bridge::{
+    PageKind, ProcRow, SharedSession, ViewModel, borrow_session,
+};
+use taskmanager_nsh_surface::ui::primitives::{font_weight, style_pill_button};
+use taskmanager_nsh_surface::ui::startup_boot::desktop_boot_rows;
+use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
 
 /// Status-filter pills over the Startup list (shell-owned filter
 /// vocabulary; labels are the owner's localized strings).
@@ -69,37 +29,68 @@ pub(crate) fn startup_filter_rows(
         let press_session_outer = bar_session.clone();
         move || {
             let press_session = press_session_outer.clone();
-            view().flex_row().gap_2().child(each(
-                move || StartupStatusFilter::ALL.to_vec(),
-                |filter| filter.key().to_owned(),
-                move |item: ReadSignal<StartupStatusFilter>, _index: ReadSignal<usize>| {
-                    let press_session = press_session.clone();
-                    nsh_base::button()
-                        .on_press({
-                            let press_session = press_session.clone();
-                            move || {
-                                let filter = item.get();
-                                {
-                                    let mut guard = borrow_session(&press_session);
-                                    guard.set_startup_filter(filter);
-                                }
-                                publish(&press_session, bar_model, bar_rows, bar_search);
-                            }
-                        })
-                        .child(
-                            text(move || {
-                                let filter = item.get();
-                                let marker = if list_model.get().startup_filter == filter.key() {
-                                    "▸ "
-                                } else {
-                                    ""
-                                };
-                                format!("{marker}{}", filter.label())
-                            })
-                            .text_color(move || theme().foreground),
+            let boot_session = press_session.clone();
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(each(
+                    move || StartupStatusFilter::ALL.to_vec(),
+                    |filter| filter.key().to_owned(),
+                    move |item: ReadSignal<StartupStatusFilter>, _index: ReadSignal<usize>| {
+                        let press_session = press_session.clone();
+                        let active = move || {
+                            list_model.with(|model| model.startup_filter == item.get().key())
+                        };
+                        style_pill_button(
+                            nsh_base::button()
+                                .test_id(&format!(
+                                    "nsh-startup-filter-{}",
+                                    item.get_untracked().key()
+                                ))
+                                .selected(active)
+                                .on_press({
+                                    let press_session = press_session.clone();
+                                    move || {
+                                        let filter = item.get();
+                                        {
+                                            let mut guard = borrow_session(&press_session);
+                                            guard.set_startup_filter(filter);
+                                        }
+                                        publish(&press_session, bar_model, bar_rows, bar_search);
+                                    }
+                                }),
+                            active,
                         )
-                },
-            ))
+                        .child(
+                            text(move || item.get().label().to_owned())
+                                .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                                .text_color(move || {
+                                    if active() {
+                                        theme().primary_foreground
+                                    } else {
+                                        theme().foreground
+                                    }
+                                }),
+                        )
+                    },
+                ))
+                .child(when(
+                    move || list_model.with(|model| model.startup_evidence.is_some()),
+                    move || {
+                        let session = boot_session.clone();
+                        crate::root::action_button()
+                            .test_id("nsh-startup-boot-open")
+                            .on_press(move || {
+                                borrow_session(&session).open_startup_boot();
+                                publish(&session, bar_model, bar_rows, bar_search);
+                            })
+                            .child(
+                                text(t("startup.boot_details"))
+                                    .text_color(move || theme().foreground),
+                            )
+                    },
+                ))
         }
     })
 }
@@ -141,7 +132,7 @@ pub(crate) fn startup_source_notice_bar(
                     .child(when(move || retry_model.get().startup_source_retryable, {
                         let press_session = retry_session.clone();
                         move || {
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = press_session.clone();
                                     move || {
@@ -168,94 +159,29 @@ pub(crate) fn startup_source_notice_bar(
     )
 }
 
-/// GPUI waterfall bar viewport width/height (points) and minimum bar.
-const WATERFALL_BAR_W: f32 = 360.0;
-const WATERFALL_BAR_H: f32 = 8.0;
-const WATERFALL_MIN_BAR_PX: f32 = 2.0;
-
-/// Boot critical-chain timeline: GPUI's waterfall header (title + total
-/// span), one duration-bar row per measured segment, then the
-/// untimed/collapsed text lines.
+/// Inline evidence scrolls with the live table; the toolbar exposes the
+/// same waterfall directly without making the user scroll past inventory.
 pub(crate) fn startup_boot_timeline_bar(
-    _bar_session: SharedSession,
-    bar_model: Signal<ViewModel>,
-    _bar_rows: Signal<Vec<ProcRow>>,
-    _bar_search: Signal<String>,
+    _session: SharedSession,
+    model: Signal<ViewModel>,
+    _rows: Signal<Vec<ProcRow>>,
+    _search: Signal<String>,
 ) -> impl IntoElement {
-    let boot_model = bar_model;
     when(
-        move || {
-            let bound = boot_model.get();
-            bound.page == PageKind::Startup && bound.startup_boot_total_ms.is_some()
-        },
-        {
-            let text_model = bar_model;
-            let segment_model = bar_model;
-            let line_model = bar_model;
-            move || {
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        text(move || {
-                            text_model
-                                .get()
-                                .startup_boot_total_ms
-                                .map_or_else(String::new, |total| {
-                                    format!("{} · {total} ms", t("startup.timeline"))
-                                })
-                        })
-                        .text_color(move || theme().foreground),
-                    )
-                    .child(each(
-                        move || segment_model.get().startup_boot_segments.clone(),
-                        |segment: &BootSegmentView| segment.unit.clone(),
-                        move |item: ReadSignal<BootSegmentView>, _index: ReadSignal<usize>| {
-                            view()
-                                .flex_row()
-                                .gap_2()
-                                .child(
-                                    text(move || item.get().unit.clone())
-                                        .text_color(move || theme().foreground),
-                                )
-                                .child(
-                                    canvas(move || {
-                                        let segment = item.get();
-                                        Painter::new()
-                                            .fill_style_from_view(SvgPaint::CurrentColor)
-                                            .fill_rect(
-                                                0.0,
-                                                0.0,
-                                                (segment.fraction * WATERFALL_BAR_W)
-                                                    .max(WATERFALL_MIN_BAR_PX),
-                                                WATERFALL_BAR_H,
-                                            )
-                                    })
-                                    .w(px(WATERFALL_BAR_W))
-                                    .h(px(WATERFALL_BAR_H))
-                                    .bg(move || theme().card),
-                                )
-                                .child(
-                                    text(move || {
-                                        let segment = item.get();
-                                        let delta =
-                                            segment.delta_ms.map_or_else(String::new, |delta| {
-                                                format!(" ({delta:+} ms)")
-                                            });
-                                        format!("{} ms{delta}", segment.duration_ms)
-                                    })
-                                    .text_color(move || theme().foreground),
-                                )
-                        },
-                    ))
-                    .child(each(
-                        move || line_model.get().startup_boot_lines.clone(),
-                        |line: &String| line.clone(),
-                        move |item: ReadSignal<String>, _index: ReadSignal<usize>| {
-                            text(move || item.get()).text_color(move || theme().foreground)
-                        },
-                    ))
-            }
-        },
+        move || model.with(|vm| vm.page == PageKind::Startup && vm.startup_evidence.is_some()),
+        move || desktop_boot_rows(model),
+    )
+}
+
+/// The same report in the bounded inspection slot, not another source.
+pub(in crate::root) fn startup_boot_report(
+    _session: SharedSession,
+    model: Signal<ViewModel>,
+    _rows: Signal<Vec<ProcRow>>,
+    _search: Signal<String>,
+) -> impl IntoElement {
+    when(
+        move || model.with(|vm| vm.startup_boot_open()),
+        move || desktop_boot_rows(model),
     )
 }

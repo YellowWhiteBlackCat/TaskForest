@@ -3,11 +3,10 @@
 //! Everything the eight skin variants (4 skins × light/dark), the
 //! high-contrast axis, fonts, corner radii, and window-chrome decisions need —
 //! **toolkit-neutral** (ADR-026, ADR-051): every module compiles zero toolkit
-//! code and the dependency table names no toolkit on any target. Each
-//! frontend owns its token→toolkit binding inside its own dependency closure
-//! (the GPUI binding in `taskmanager-ui::theme_binding`, the iced binding in
-//! `taskmanager-iced::theme_binding`); the TUI keeps its lossy terminal color
-//! quantization locally (ADR-026). Modules:
+//! code and the dependency table names no toolkit on any target. The shared NSH
+//! surface owns the token→NSH binding (`taskmanager-nsh-surface::theme_binding`)
+//! consumed by both desktop (`taskforest-n`) and terminal (`taskforest-nt`)
+//! hosts (ADR-026, ADR-066). Modules:
 //!
 //! - [`color`] — the neutral color/length/ratio/weight types.
 //! - [`theme`] — the resolved runtime token snapshot ([`Theme`]) plus the
@@ -22,7 +21,7 @@
 //! - [`surface`] — shared semantic glass roles and tier/elevation mapping.
 //! - [`tokens`] — semantic radius/spacing/type tokens.
 //! - [`platform`] — platform rendering compensation policy, projected by
-//!   BOTH toolkit bindings so it can never drift to one frontend (CORE-07).
+//!   both product bindings so it can never drift to one surface (CORE-07).
 //! - [`fonts`] — font roles, preferences, host availability, resolution.
 //! - [`settings`] — the public theme-settings contract: the color-scheme
 //!   preference axis, the shared appearance override, and the one token

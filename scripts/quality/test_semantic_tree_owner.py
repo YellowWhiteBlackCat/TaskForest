@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The shell owns projection -> semantic component-tree facts.
 
-Frontends may keep their own root name, modal surfaces and structural group
-rows. They may not re-spell the common semantic status, bounded row count,
-CPU graph summary, memory percentage or process-row conversion. A mutation
-that reintroduces one of those local implementations must fail this check.
+The TUI may keep its own root name, modal surfaces and structural group rows.
+It may not re-spell the common semantic status, bounded row count, CPU graph
+summary, memory percentage or process-row conversion. NSH's semantic tree is
+owned by its NSH host components; the shared shell owner still governs the
+projection facts it consumes. A mutation that reintroduces one of those local
+implementations must fail this check.
 """
 
 from __future__ import annotations
@@ -16,12 +18,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OWNER = ROOT / "crates/taskmanager-shell/src/accessibility_projection.rs"
-FRONTENDS = (
-    ROOT / "crates/taskmanager-gpui/src/gpui_app/root/a11y.rs",
-    ROOT / "crates/taskmanager-iced/src/a11y.rs",
-    ROOT / "crates/taskmanager-tui/src/runtime/semantic.rs",
-    ROOT / "crates/taskmanager-bevy-ui/src/semantic.rs",
+FRONTEND_ROOTS = (
+    ROOT / "crates/taskmanager-nsh/src",
+    ROOT / "crates/taskmanager-nsh-tui/src",
+    ROOT / "crates/taskmanager-nsh-surface/src",
 )
+
+
+def frontend_sources():
+    for root in FRONTEND_ROOTS:
+        for path in sorted(root.rglob("*.rs")):
+            yield path
 FORBIDDEN = (
     re.compile(r"processes visible"),
     re.compile(r"MAX_(?:PUBLISHED|SNAPSHOT)_ROWS\s*:\s*usize\s*=\s*64"),
@@ -46,21 +53,17 @@ class SemanticTreeOwnerTests(unittest.TestCase):
             self.assertIn(line, source)
 
     def test_no_frontend_reimplements_the_common_facts(self):
-        for path in FRONTENDS:
+        for path in frontend_sources():
             source = path.read_text(encoding="utf-8")
             for pattern in FORBIDDEN:
-                with self.subTest(frontend=path.parents[2].name, rule=pattern.pattern):
+                with self.subTest(frontend=path.name, rule=pattern.pattern):
                     self.assertIsNone(pattern.search(source))
 
-    def test_every_frontend_binds_the_owner_helpers(self):
-        for path in FRONTENDS:
+    def test_owner_is_the_only_semantic_header_builder(self):
+        for path in frontend_sources():
             source = path.read_text(encoding="utf-8")
-            with self.subTest(frontend=path.parents[2].name):
-                self.assertTrue(
-                    "semantic_snapshot_header" in source
-                    or "base_semantic_snapshot_builder" in source
-                    or "semantic_process_row" in source
-                )
+            for pattern in (re.compile(r"GraphSummary\s*\{"), re.compile(r"processes visible")):
+                self.assertIsNone(pattern.search(source))
 
     def test_a_fork_mutation_fails(self):
         source = OWNER.read_text(encoding="utf-8").replace(

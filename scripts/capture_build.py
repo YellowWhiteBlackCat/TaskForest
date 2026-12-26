@@ -108,18 +108,18 @@ def main(argv: list[str]) -> int:
         with tempfile.TemporaryDirectory(prefix="taskforest-build-test-") as temporary:
             root = Path(temporary)
             source = root / "target" / "debug" / "taskmanager"
-            destination = root / "target" / "capture-runs" / "gpui" / "run" / "bin" / "taskforest-g"
+            destination = root / "target" / "capture-runs" / "nsh" / "run" / "bin" / "taskforest-n"
             source.parent.mkdir(parents=True)
             source.write_bytes(b"capture-build-self-test")
             digest = build(root, source, destination, ["true"])
             if destination.read_bytes() != source.read_bytes() or digest != sha256(destination):
                 raise BuildError("self-test immutable copy mismatch")
-            second = destination.parent.parent.parent / "second" / "bin" / "taskforest-g"
+            second = destination.parent.parent.parent / "second" / "bin" / "taskforest-n"
             build(root, source, second, ["true"])
             if not os.path.samefile(destination, second) or os.path.samefile(source, second):
                 raise BuildError("self-test did not share a separate immutable snapshot")
             source.write_bytes(b"new-cargo-build")
-            third = destination.parent.parent.parent / "third" / "bin" / "taskforest-g"
+            third = destination.parent.parent.parent / "third" / "bin" / "taskforest-n"
             newer_digest = build(root, source, third, ["true"])
             if sha256(destination) != digest or newer_digest == digest:
                 raise BuildError("self-test rebuild changed a previous run")

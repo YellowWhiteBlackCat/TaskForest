@@ -34,6 +34,7 @@ from typing import Iterable, Sequence
 
 CAPTURE_CGROUP_PREFIX = "taskforest-capture-"
 RUNTIME_PREFIXES = {
+    "nsh": "tf-nsh-",
     "gpui": "taskforest-capture-gpui-",
     "iced": "taskforest-capture-iced-",
     "tui": "taskforest-capture-tui-",
@@ -42,6 +43,7 @@ RUNTIME_PREFIXES = {
     "isolation": "taskforest-capture-isolation-",
 }
 EVIDENCE_ROOTS = {
+    "nsh": "nsh-evidence",
     "gpui": "screenshot-evidence",
     "iced": "iced-evidence",
     "tui": "tui-evidence",

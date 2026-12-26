@@ -66,6 +66,7 @@ pub(super) fn terminal_resources(
                         resource_groups: unavailable_resource(failure),
                         memory_usage_bytes: unavailable_resource(failure),
                         memory_limit: unavailable_resource(failure),
+                        memory_high_limit: unavailable_resource(failure),
                         cpu_time_quota_micros: unavailable_resource(failure),
                         cpu_time_period_micros: unavailable_resource(failure),
                         process_count: unavailable_resource(failure),

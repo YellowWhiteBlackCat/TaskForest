@@ -220,6 +220,7 @@ impl ProcessListProvider for MacProcessListProvider {
                     |count| ScalarObservation::available(count as u32, observed_at_ms),
                 ),
                 nice: nice_obs,
+                io_priority: ScalarObservation::unavailable(FailureKind::Unsupported),
             };
             // Typed owner + executable-path truth. sysinfo resolves the real
             // POSIX uid (proc_pidinfo) and the username label via the users

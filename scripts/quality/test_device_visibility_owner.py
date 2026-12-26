@@ -49,11 +49,8 @@ OWNER_SYMBOLS = (
 )
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
-    "taskmanager-tui",
-    "taskmanager-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # A second category vocabulary.

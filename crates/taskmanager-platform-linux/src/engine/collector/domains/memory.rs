@@ -4,11 +4,12 @@
 //! and used-memory rate baseline separate from other domains.
 
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sysinfo::System;
 use taskforest_core::core::metrics::{
-    FdPoolReadout, FileLockReadout, MessageQueueInventory, SemaphoreInventory, SysvMessageQueue,
+    FdPoolReadout, FileLockReadout, MessageQueueInventory, PosixSemaphoreConsumers,
+    PosixShmSegment, SemaphoreInventory, SharedMemoryCrossAudit, SysvMessageQueue,
     SysvSemaphoreSet, SysvShmSegment,
 };
 use taskforest_core::{
@@ -20,6 +21,13 @@ use crate::engine::collector::compute::{MemoryCollectionState, collect_memory, m
 
 /// Upper bound on SysV segments carried by one observation.
 const MAX_SYSV_SHM_SEGMENTS: usize = 256;
+
+/// Cross-process shared-memory scan cadence shared with the process map
+/// freshness window.
+const SHARED_MEMORY_AUDIT_REFRESH: Duration = Duration::from_secs(5);
+
+mod shared_memory;
+use shared_memory::collect_shared_memory_scan;
 
 /// Memory-only Linux collector with a private sysinfo refresh and rate state.
 pub(crate) struct LinuxMemoryTelemetryCollector {
@@ -33,10 +41,14 @@ pub(crate) struct LinuxMemoryTelemetryCollector {
     previous_thp_fault_alloc: Option<super::super::compute::VmstatCounterSample>,
     last_value: Option<(MemoryMetrics, u64)>,
     last_sysv_shm: Vec<SysvShmSegment>,
+    last_posix_shm: Vec<PosixShmSegment>,
     last_fd_pool: Option<FdPoolReadout>,
     last_msg_queues: MessageQueueInventory,
     last_semaphores: SemaphoreInventory,
     last_file_locks: Vec<FileLockReadout>,
+    last_shared_memory_audit: SharedMemoryCrossAudit,
+    last_posix_semaphore_consumers: Option<Vec<PosixSemaphoreConsumers>>,
+    last_shared_memory_scan: Option<Instant>,
 }
 
 impl LinuxMemoryTelemetryCollector {
@@ -56,10 +68,14 @@ impl LinuxMemoryTelemetryCollector {
             previous_thp_fault_alloc: None,
             last_value: None,
             last_sysv_shm: Vec::new(),
+            last_posix_shm: Vec::new(),
             last_fd_pool: None,
             last_msg_queues: MessageQueueInventory::default(),
             last_semaphores: SemaphoreInventory::default(),
             last_file_locks: Vec::new(),
+            last_shared_memory_audit: SharedMemoryCrossAudit::default(),
+            last_posix_semaphore_consumers: None,
+            last_shared_memory_scan: None,
         }
     }
 
@@ -91,10 +107,24 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                 }],
             )
             .with_sysv_shm_segments(self.last_sysv_shm.clone())
+            .with_posix_shm_segments(self.last_posix_shm.clone())
             .with_fd_pool(self.last_fd_pool)
             .with_msg_queues(self.last_msg_queues.clone())
             .with_semaphores(self.last_semaphores.clone())
-            .with_file_locks(self.last_file_locks.clone());
+            .with_file_locks(self.last_file_locks.clone())
+            .with_shared_memory_cross_audit(self.last_shared_memory_audit.clone());
+        };
+        let shared_memory_audit = if self
+            .last_shared_memory_scan
+            .is_none_or(|last| now.saturating_duration_since(last) >= SHARED_MEMORY_AUDIT_REFRESH)
+        {
+            let scan = collect_shared_memory_scan(Path::new("/proc"));
+            self.last_shared_memory_audit = scan.cross_audit.clone();
+            self.last_posix_semaphore_consumers = scan.posix_semaphore_consumers;
+            self.last_shared_memory_scan = Some(now);
+            scan.cross_audit
+        } else {
+            self.last_shared_memory_audit.clone()
         };
         system.refresh_memory();
         let mut snapshot = collect_memory(
@@ -110,9 +140,11 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             },
         );
         let segments = collect_sysv_shm_segments(Path::new("/proc"));
+        let posix_shm = collect_posix_shm_segments(Path::new("/dev/shm"));
         let fd_pool = collect_fd_pool(Path::new("/proc"));
         let msg_queues = collect_msg_queues(Path::new("/proc"), Path::new("/dev/mqueue"));
-        let semaphores = collect_semaphores(Path::new("/proc"), Path::new("/dev/shm"));
+        let mut semaphores = collect_semaphores(Path::new("/proc"), Path::new("/dev/shm"));
+        semaphores.posix_consumers = self.last_posix_semaphore_consumers.clone();
         let file_locks = collect_file_locks(Path::new("/proc"));
         if let Some((previous, _)) = &self.last_value {
             snapshot.value.retain_previous_observations(previous);
@@ -122,20 +154,24 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
             SourceQuality::Current => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
+                self.last_posix_shm.clone_from(&posix_shm);
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
                 self.last_semaphores.clone_from(&semaphores);
                 self.last_file_locks.clone_from(&file_locks);
                 MemoryTelemetryObservation::current(snapshot.value, now_ms, snapshot.sources)
                     .with_sysv_shm_segments(segments)
+                    .with_posix_shm_segments(posix_shm)
                     .with_fd_pool(fd_pool)
                     .with_msg_queues(msg_queues)
                     .with_semaphores(semaphores)
                     .with_file_locks(file_locks)
+                    .with_shared_memory_cross_audit(shared_memory_audit.clone())
             }
             SourceQuality::Partial(failure) => {
                 self.last_value = Some((snapshot.value.clone(), now_ms));
                 self.last_sysv_shm.clone_from(&segments);
+                self.last_posix_shm.clone_from(&posix_shm);
                 self.last_fd_pool = fd_pool;
                 self.last_msg_queues.clone_from(&msg_queues);
                 self.last_semaphores.clone_from(&semaphores);
@@ -147,19 +183,23 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                     snapshot.sources,
                 )
                 .with_sysv_shm_segments(segments)
+                .with_posix_shm_segments(posix_shm)
                 .with_fd_pool(fd_pool)
                 .with_msg_queues(msg_queues)
                 .with_semaphores(semaphores)
                 .with_file_locks(file_locks)
+                .with_shared_memory_cross_audit(shared_memory_audit)
             }
             SourceQuality::Unavailable(failure) => self.last_value.as_ref().map_or_else(
                 || {
                     MemoryTelemetryObservation::unavailable(failure, snapshot.sources.clone())
                         .with_sysv_shm_segments(self.last_sysv_shm.clone())
+                        .with_posix_shm_segments(self.last_posix_shm.clone())
                         .with_fd_pool(self.last_fd_pool)
                         .with_msg_queues(self.last_msg_queues.clone())
                         .with_semaphores(self.last_semaphores.clone())
                         .with_file_locks(self.last_file_locks.clone())
+                        .with_shared_memory_cross_audit(self.last_shared_memory_audit.clone())
                 },
                 |(last_value, last_success_ms)| {
                     MemoryTelemetryObservation::stale(
@@ -169,10 +209,12 @@ impl LinuxSystemDomainCollector for LinuxMemoryTelemetryCollector {
                         snapshot.sources.clone(),
                     )
                     .with_sysv_shm_segments(self.last_sysv_shm.clone())
+                    .with_posix_shm_segments(self.last_posix_shm.clone())
                     .with_fd_pool(self.last_fd_pool)
                     .with_msg_queues(self.last_msg_queues.clone())
                     .with_semaphores(self.last_semaphores.clone())
                     .with_file_locks(self.last_file_locks.clone())
+                    .with_shared_memory_cross_audit(self.last_shared_memory_audit.clone())
                 },
             ),
         }
@@ -252,6 +294,7 @@ fn collect_semaphores(proc_root: &Path, shm_root: &Path) -> SemaphoreInventory {
     SemaphoreInventory {
         sysv,
         posix_names: collect_posix_sem_names(shm_root),
+        posix_consumers: None,
     }
 }
 
@@ -416,7 +459,10 @@ fn parse_sysv_shm_table(text: &str) -> Vec<SysvShmSegment> {
             let mut fields = line.split_whitespace();
             let key = fields.next()?.parse::<i64>().ok()?;
             let id = fields.next()?.parse::<i64>().ok()?;
-            let perms = fields.next()?.parse::<u32>().ok()?;
+            // `/proc/sysvipc/shm` prints the mode field in octal (`600`).
+            let perms = fields
+                .next()
+                .and_then(|value| u32::from_str_radix(value, 8).ok())?;
             let size_bytes = fields.next()?.parse::<u64>().ok()?;
             let creator_pid = fields.next()?.parse::<u32>().ok()?;
             let last_pid = fields.next()?.parse::<u32>().ok()?;
@@ -434,6 +480,47 @@ fn parse_sysv_shm_table(text: &str) -> Vec<SysvShmSegment> {
         .collect();
     segments.sort_by_key(|segment| segment.id);
     segments.truncate(MAX_SYSV_SHM_SEGMENTS);
+    segments
+}
+
+/// Upper bound on POSIX shared-memory objects carried by one observation.
+const MAX_POSIX_SHM_SEGMENTS: usize = 256;
+
+fn posix_shm_perms(mode: u32) -> u32 {
+    mode & 0o777
+}
+
+/// Read POSIX shared-memory objects under `<shm_root>` (`/dev/shm`): regular
+/// files with the low nine permission bits and byte size, excluding glibc
+/// named semaphores (`sem.*`) that share the directory. Absent or unreadable
+/// directories yield an empty inventory, never a fabricated zero.
+fn collect_posix_shm_segments(shm_root: &Path) -> Vec<PosixShmSegment> {
+    let Ok(entries) = std::fs::read_dir(shm_root) else {
+        return Vec::new();
+    };
+    let mut segments: Vec<PosixShmSegment> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if name.starts_with("sem.") {
+                return None;
+            }
+            let metadata = entry.metadata().ok()?;
+            if !metadata.is_file() {
+                return None;
+            }
+            let mode = posix_shm_perms(std::os::unix::fs::PermissionsExt::mode(
+                &metadata.permissions(),
+            ));
+            Some(PosixShmSegment {
+                name,
+                perms: mode,
+                size_bytes: metadata.len(),
+            })
+        })
+        .collect();
+    segments.sort_by(|left, right| left.name.cmp(&right.name));
+    segments.truncate(MAX_POSIX_SHM_SEGMENTS);
     segments
 }
 

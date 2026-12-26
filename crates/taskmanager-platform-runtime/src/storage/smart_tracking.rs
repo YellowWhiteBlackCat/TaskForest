@@ -215,8 +215,8 @@ fn batch_health(batch: &SmartObservationBatch, has_usable_observation: bool) -> 
 }
 
 fn report_failure(report: &SmartSelfTestReport) -> Option<FailureKind> {
-    report.failure.map_or_else(
-        || match report.state.status {
+    report.failure.map_or(
+        match report.state.status {
             DeviceStatus::Healthy => None,
             DeviceStatus::Stale => Some(FailureKind::TemporarilyUnavailable),
             DeviceStatus::PermissionDenied => Some(FailureKind::PermissionDenied),

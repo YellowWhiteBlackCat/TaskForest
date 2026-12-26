@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 use taskmanager_application::i18n::t;
 
 use super::publish;
-use crate::bridge::{
+use taskmanager_nsh_surface::bridge::{
     AlertRuleRowView, ProcRow, RuleAdjustment, SharedSession, ViewModel, borrow_session,
 };
 
@@ -26,7 +26,7 @@ fn rule_button(
     adjustment: Option<RuleAdjustment>,
     signals: RuleSignals,
 ) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = signals.session.clone();
             move || {
@@ -44,7 +44,7 @@ fn rule_button(
 }
 
 fn remove_button(rule_id: String, signals: RuleSignals) -> impl IntoElement {
-    nsh_base::button()
+    crate::root::action_button()
         .on_press({
             let press_session = signals.session.clone();
             move || {
@@ -66,8 +66,13 @@ fn stepper_row(
     rule_id: String,
     signals: RuleSignals,
 ) -> impl IntoElement {
+    // A stepper is a label, a value and two controls: ONE line, not three.
+    // The rule card is a scan target, and a rule that claims four rows
+    // pushes the next rule out of the panel.
     view()
         .flex_row()
+        .flex_wrap()
+        .items_center()
         .gap_2()
         .child(text(format!("{}: {value}", t(label_key))).text_color(move || theme().foreground))
         .child(rule_button(
@@ -93,6 +98,7 @@ fn rule_row(row: AlertRuleRowView, signals: RuleSignals) -> impl IntoElement {
     .to_owned();
     let mut controls = view()
         .flex_row()
+        .flex_wrap()
         .gap_2()
         .child(
             text(format!("{} · {}", row.metric_label, row.severity_label))
@@ -119,34 +125,39 @@ fn rule_row(row: AlertRuleRowView, signals: RuleSignals) -> impl IntoElement {
             signals.clone(),
         ));
     }
-    view()
-        .flex_col()
-        .gap_2()
-        .child(controls)
-        .child(stepper_row(
-            "alerts.threshold",
-            row.threshold_text.clone(),
-            RuleAdjustment::Threshold(-5.0),
-            RuleAdjustment::Threshold(5.0),
-            row.id.clone(),
-            signals.clone(),
-        ))
-        .child(stepper_row(
-            "alerts.duration",
-            row.duration_text.clone(),
-            RuleAdjustment::Duration(-5),
-            RuleAdjustment::Duration(5),
-            row.id.clone(),
-            signals.clone(),
-        ))
-        .child(stepper_row(
-            "alerts.hysteresis",
-            row.hysteresis_text.clone(),
-            RuleAdjustment::Hysteresis(-1.0),
-            RuleAdjustment::Hysteresis(1.0),
-            row.id.clone(),
-            signals.clone(),
-        ))
+    // The three steppers share ONE wrapping row, so a rule block costs
+    // two rows instead of four.
+    view().flex_col().gap_2().child(controls).child(
+        view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(stepper_row(
+                "alerts.threshold",
+                row.threshold_text.clone(),
+                RuleAdjustment::Threshold(-5.0),
+                RuleAdjustment::Threshold(5.0),
+                row.id.clone(),
+                signals.clone(),
+            ))
+            .child(stepper_row(
+                "alerts.duration",
+                row.duration_text.clone(),
+                RuleAdjustment::Duration(-5),
+                RuleAdjustment::Duration(5),
+                row.id.clone(),
+                signals.clone(),
+            ))
+            .child(stepper_row(
+                "alerts.hysteresis",
+                row.hysteresis_text.clone(),
+                RuleAdjustment::Hysteresis(-1.0),
+                RuleAdjustment::Hysteresis(1.0),
+                row.id.clone(),
+                signals.clone(),
+            )),
+    )
 }
 
 /// Alert-rules manager bar: help line, one control block per rule,
@@ -175,9 +186,10 @@ pub(crate) fn alert_rules_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -229,7 +241,7 @@ pub(crate) fn alert_rules_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -283,9 +295,10 @@ pub(crate) fn alert_rules_bar(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = add_signals.session.clone();
                                     move || {
@@ -307,7 +320,7 @@ pub(crate) fn alert_rules_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_signals.session.clone();
                                     move || {

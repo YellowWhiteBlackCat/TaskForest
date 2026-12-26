@@ -39,27 +39,16 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) EXE_SUFFIX=".exe" ;;
 esac
 
-# ADR-051: each product is its own crate + bin; no feature switching and no
-# artifact collisions in target/<profile>/.
-cargo build --locked -p taskmanager-gpui "${PROFILE_ARGS[@]}"
-install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-g$EXE_SUFFIX" \
-  "$OUTPUT_DIR/taskforest-g$EXE_SUFFIX"
+# ADR-051/066: each NSH product is its own crate + bin; no feature switching and
+# no artifact collisions in target/<profile>/.
+cargo build --locked -p taskmanager-nsh "${PROFILE_ARGS[@]}"
+install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-n$EXE_SUFFIX" \
+  "$OUTPUT_DIR/taskforest-n$EXE_SUFFIX"
 
-cargo build --locked -p taskmanager-iced "${PROFILE_ARGS[@]}"
-install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-i$EXE_SUFFIX" \
-  "$OUTPUT_DIR/taskforest-i$EXE_SUFFIX"
+# NSH TUI frontend: its own product crate, own bin name (taskforest-nt).
+cargo build --locked -p taskmanager-nsh-tui "${PROFILE_ARGS[@]}"
+install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-nt$EXE_SUFFIX" \
+  "$OUTPUT_DIR/taskforest-nt$EXE_SUFFIX"
 
-# Bevy frontend (docs/BEVY_UI_FRONTEND.md): its own product crate, own bin
-# name, Wayland-only bevy closure on Linux.
-cargo build --locked -p taskmanager-bevy-ui "${PROFILE_ARGS[@]}"
-install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-b$EXE_SUFFIX" \
-  "$OUTPUT_DIR/taskforest-b$EXE_SUFFIX"
-
-# TUI frontend: its own product crate, own bin name (taskforest-t).
-cargo build --locked -p taskmanager-tui "${PROFILE_ARGS[@]}"
-install -Dm755 "target/$CARGO_PROFILE_DIR/taskforest-t$EXE_SUFFIX" \
-  "$OUTPUT_DIR/taskforest-t$EXE_SUFFIX"
-
-printf 'product binaries ready:\n  %s\n  %s\n  %s\n  %s\n' \
-  "$OUTPUT_DIR/taskforest-g$EXE_SUFFIX" "$OUTPUT_DIR/taskforest-i$EXE_SUFFIX" \
-  "$OUTPUT_DIR/taskforest-b$EXE_SUFFIX" "$OUTPUT_DIR/taskforest-t$EXE_SUFFIX"
+printf 'product binaries ready:\n  %s\n  %s\n' \
+  "$OUTPUT_DIR/taskforest-n$EXE_SUFFIX" "$OUTPUT_DIR/taskforest-nt$EXE_SUFFIX"

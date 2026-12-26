@@ -55,6 +55,7 @@ fn custom_config_round_trips_through_json() {
         process_sort_asc: true,
         process_hidden_columns: vec!["PID".into(), "User".into()],
         process_hidden_columns_configured: true,
+        process_column_order: vec!["Memory".into(), "StartTime".into(), "User".into()],
         process_col_widths: vec![
             ColumnWidthConfig {
                 column: "Memory".into(),
@@ -72,6 +73,17 @@ fn custom_config_round_trips_through_json() {
             false,
             vec!["User".into(), "FDs".into()],
         )],
+        process_custom_labels: vec![crate::core::process::ProcessCustomLabelConfig {
+            pid: 42,
+            start_token: 100,
+            alias: "Editor".into(),
+            category: "work".into(),
+            highlight: true,
+        }],
+        history_timeline_bookmarks: vec![crate::core::history::HistoryBookmarkConfig {
+            timestamp_ms: 1_700_000_600_000,
+            label: "Incident start".into(),
+        }],
         sidebar_width: default_sidebar_width(),
         language: Some("zh".to_string()),
         history_persistence: true,
@@ -117,6 +129,7 @@ fn old_config_missing_new_fields_uses_the_default_matrix() {
     assert_eq!(c.mode, "Dark");
     assert_eq!(c.refresh_ms, 2500);
     assert_eq!(c.last_page, "apps");
+    assert!(c.process_column_order.is_empty());
     // Network-category fields added after the original master toggle use
     // true serde defaults, preserving the old all-network-visible view.
     assert!(c.show_network_wired);
@@ -164,6 +177,8 @@ fn old_config_missing_new_fields_uses_the_default_matrix() {
     assert!(c.process_col_widths.is_empty());
     assert_eq!(c.sidebar_width, 260.0);
     assert!(c.saved_process_views.is_empty());
+    assert!(c.process_custom_labels.is_empty());
+    assert!(c.history_timeline_bookmarks.is_empty());
     assert!(c.sidebar_order.is_empty());
     assert!(c.sidebar_device_overrides.is_empty());
     // The language preference added later (G-22) defaults to None — no

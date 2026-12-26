@@ -28,6 +28,23 @@
 
 ### NSH-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: nsh]：NSH 逐页对齐 GPUI 发布面（自底向上分阶段落实）
 - 波次：0.7.0 NSH 落实（ADR-065 Tier-1 后继面）
+- **双宿主统一基准**：以 `42e72a7` 中 `0.6.2` 的 GPUI／TUI 实际页面为基准。
+  两端实际挂载 `taskmanager-nsh-surface::ui` 的导航、搜索、状态、确认、进程动作、
+  性能图卡、系统页、设置、应用历史、可展开进程树和亲和性编辑。启动项／用户按同一列
+  和动作目录绑定，服务的相关成功回执只触发一次刷新。进程组不借子行身份下发操作，
+  缺 CPU 拓扑不补猜测的编号。两个宿主都挂载共用的 Help/About、属性的八个洞察页签
+  和有界数据分页、性能持久历史回看、启动链瀑布及列表动作。回看保留请求范围、上次
+  成功范围和断样；启动链只用实测时长作差，没有可信历史就不显示比较。首次进入
+  Applications 恢复 0.6.2 两端的默认分类树，仍可主动平铺；结构行没有进程控制目标。
+  C 调用共用列选择器；焦点左右移动可重排列，固定列不动，隐藏列保留顺序，重启恢复。
+  双端用同一个已保存视图面板查看、恢复、保存、删除及交换旧 V1 文档；终端在 Apps 或
+  Settings 按 F4 进入，F6 后才接收一次用户主动粘贴。预设保留原始排序/列偏好，实际
+  渲染沿旧 GPUI 的可见列策略；重新显示其排序列后恢复首选，应用预设不替换搜索词。
+  磁盘详情保留全部分区，System Health 按同一实际挂载及使用量显示；权限不足、未挂载
+  与测得零值分别显示。双端也共用服务日志、事件及只读 SMART 控件。后端只适配点／字符
+  度量、绘制、输入和获准的宿主能力；这些工作流不等于原生逐像素一致或全页签收。
+  原生窗口／终端回执统一进 [RECV-0703](manual.md)，不阻塞
+  代码迭代和快进提交，也不由无头截图或文字帧冒充。覆盖声明只因真实能力证据升级。
 - **背景**：Stage 0 已完成 GPUI 发布面迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
   三处 `open_window` 改为 spawn 任务）并落地第五前端 `crates/taskmanager-nsh`
   （`nsh-platform-gpui` 宿主、纯 Rust 根、共享 shell/application 投影）；
@@ -42,7 +59,12 @@
   SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与 GPUI 一致）。
   Stage 2e 已补 CPU 详情的包功率与 MSR 子区投影（只读，Ready 才有行）
   及 MSR 热状态 spec 行。
-  尚未完成：GPU 内存构成条（图形条，数字已有投影）、目录扫描触发与钻取交互，
+  Stage 2f 已完成 GPU 内存构成条：共享 `GpuVramComposition`/`GpuVramRow`
+  保留专用、共享、Other 的实测 used/free 分段；桌面绘制按实测比例分配条带，
+  终端与 snapshot 使用同一行投影的比例 cell bar，缺少任一内存 pair 时继续诚实
+  隐藏卡片；离线回归覆盖完整 pair、零值、缺失 pair、Other 残差与 bar 宽度。
+  实机视觉验收仍归 `RECV-0703`，不阻塞本条。目录扫描触发与钻取交互后来由
+  Stage 7a 独立完成；
   Stage 3a 已完成 Services 页第一遍对齐（类型化状态行/周期成员标记、
   状态过滤器、详情行序与诊断行/依赖截断）。
   Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
@@ -81,7 +103,9 @@
   Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
   偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
   Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
-  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页/事件面板未接）。
+  覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页当时未接；
+  事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard 头部直达 action
+  由 `b1b429f` 补齐）。
   Stage 12 已完成告警规则管理器（Alerts 面 Manage 入口、规则行：启停/
   严重度循环/删除、阈值±5、持续±5s、迟滞±1 步进、磁盘目标循环、
   默认规则新增，全部经 shell 托管规则编辑缝；规则导入/导出未接）。
@@ -91,7 +115,8 @@
   CPU 频率/缓存拓扑/异构核、换页吞吐速率——均有专用行/通道/面板面渲染）。
   Stage 14 已完成 Dashboard 指标窗口与统计选择（每页 2 指标的 owner
   分页规则、上一页/下一页 pill、每图 Latest/Peak 选择 pill；读数行
-  随窗口收敛；事件面板/已保存视图未接）。
+  随窗口收敛；事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard
+  头部直达 action 由 `b1b429f` 补齐）。
   Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
   经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
   Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
@@ -101,7 +126,11 @@
   VM 暴露 key token；为已保存视图提供状态维度）。
   Stage 18 已完成已保存视图面板（内置三预设 + 自定义保存/应用/删除、
   状态过滤/排序/隐藏列恢复、剪贴板 JSON 导入导出、配置快照恢复
-  与回写，Alerts 面入口）。
+  与回写，Alerts 面入口）。Dashboard header follow-up（`b1b429f`）已将旧 GPUI
+  `render_system_header` 的 Alert Rules / Event Center / Saved Views 三个直达入口
+  接入共享 `DashboardDestination` / `SystemIntent`；GPUI/TUI 共用 action row 与
+  owner panel route，并以 headless typed-route 回归锁定。Cargo/runtime/native
+  仍待复验.
   Stage 19 已完成 Hardware 分区事实行（owner 分组之后追加 GPUI
   Device 额外事实/CPU 身份与时钟缓存/Memory 模块事实/Storage/
   Graphics 清单，GPUI 行序与拼写；图形 hero/tiles、SMBIOS 内存
@@ -506,6 +535,71 @@
 
 ### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
 - 波次：0.7.0 GPUI 0.3 迁移收口
+- **当前 0.7.0 非图形验收**：统一使用 `cargo nextest run --locked -j 4`，对三包
+  `taskmanager-nsh-surface`、`taskmanager-nsh`、`taskmanager-nsh-tui` 合跑全部用例；
+  不要求桌面会话或硬件通道。已提交的 `37ff7eb` 为 295/295，`4cf069d` 为 319/319。
+  `547c5637` 的默认分类树、服务日志、Events、只读 SMART 和列选择的合跑为 339/339；
+  原 GPUI/UI 参考包 1205/1205，共享 shell/application 751/751，依赖边界
+  专项 20/20，NSH/CLI/共享 owner 严格 Clippy 无警告。两个实际二进制在无图形环境
+  对默认，以及 0×0、1×1、40×12、80×24、100×30、175×48 的同一演示快照逐字节一致。
+- **可单独复验的行为**：服务／流定向 31/31（共享 owner 定向另 4/4），
+  `service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings` 用实际
+  fake app-host 请求链区分加载、空结果、失败、上次保留和旧开窗；事件中心定向 8/8，
+  `event_center_clear_rechecks_the_rendered_batch_and_the_specific_review` 锁定批次与确认；
+  SMART 定向 10/10，`generation_replacement_invalidates_the_panel_and_old_choices`
+  防止设备代际误指；列选择定向 3/3。仅演示数据 PTY 验证分类行无 PID 操作、窄屏
+  拒绝不完整的清除确认，以及 `q` / Ctrl+C 恢复终端。没有据此宣称外发信号恢复、
+  原生桌面、真实 SMART、系统剪贴板或真实服务日志已验证。
+- **共享数据与命令的非图形复验**：`9c627897` 的三包 NSH 347/347，原 GPUI/UI 参考包
+  1205/1205，架构 20/20，数据/配置/CLI 等 owner（剔除只因本地环境无法执行的四项）1537/1537，严格 Clippy 通过。实际命令协议可以重跑：
+  `cargo build --locked -j 4 -p taskmanager-nsh -p taskmanager-nsh-tui`，
+  `python3 scripts/quality/verify_nsh_cli_protocol.py`；默认不启动窗口、不给系统执行
+  动作，在隔离配置目录对齐两程序字节快照、帮助、尺寸及不可解参数失败（退出 2）。
+  该提交的 POSIX `--pty` 只验证演示的键盘退出，不代表原生桌面恢复。
+- **共享事实边界**：一次性日志快照与增量流各自保留有界窗（修前两条回归证实同
+  位置新快照被吞及合成游标误传；修后 12/12）；在完整历史上先判真实断点再限点
+  （修前分别漏断和伪断，owner 定向 19/19），成功但为空的旧范围仍保有读取时间
+  来源。待确认背后的命令和不匹配确认不再进入（修前 5 条复现，修后 9/9）；真
+  异步状态更新和明确取消保留。排序/预设通过同一持久化发布，隔离目录冷启与旧 token
+  定向 29/29；配置/bak 的 Unix 原子替换用私密权限，定向 ConfigStore/Runtime 23/23。
+- **非图形行为闭环**：
+  - 配置以每次编辑前后值形成字段补丁；同一客户端还没看到发布时，A→B→A 仍逐次保存，
+    不覆盖其他客户端的不同字段。文件缺失时以最后一份已接受的配置为起点，不拿未被接受的草稿补全。
+    定向 38/38，覆盖隔离配置重启、不变更、队列拒绝与写入失败。
+  - 服务日志一次性文本与结构化增量各自记住最后成功和失败；未供当前画面的成功不能
+    擦除陈旧数据的告警。两个相反方向的假请求先失败，修后 owner 与共享画面定向 24/24。
+    应用历史同范围失败、跨范围失败、上次成功为空三个用例修前均可复现，修后定向 15/15；
+    失败原因与实际保留范围同时可见，成功重试清掉失败。
+  - 检查器占用时拒绝旧页面的导航、搜索、选中、手动刷新和系统卡片请求；保留筛选词、
+    后端完成及明确的面板换页。补了假服务端口的刷新计数、Settings 后的进程命令，以及
+    SMART 命令只在当前 Performance 页面能开启确认的测试；两项确认缺口修前 0/2，修后 2/2。
+    测试不派发真实进程控制、日志请求或磁盘自检。
+  - 终端可选的 POSIX `--pty` 用私有演示子进程分别验证 `q` / Ctrl+C（退出 0）
+    和 SIGTERM（退出 143）。确认备用屏幕、鼠标、焦点、粘贴模式都关闭，且 termios 完全恢复。
+    不保证 SIGKILL、进程崩溃、事件循环长期阻塞，或未实测宿主的恢复。
+- **`2cdad7ee` 离线合跑**：NSH 363/363（终端包 32/32），原 GPUI/UI 参考包 1205/1205，
+  架构 20/20；共享 owner 1542/1542（四个宿主用例未纳入）。NSH/CLI/共享 owner 严格
+  Clippy 通过。`bash scripts/quality/production-config-check.sh nsh nsh-tui` 编译两
+  个生产配置；无显示会话运行 `python3 scripts/quality/verify_nsh_cli_protocol.py`
+  及 `--pty` 均通过。生产编译不是实机画面签收。
+- **0.6.2 工作流续补**：已保存视图 22/22（含桌面 Core 与终端实际入口），列选择/顺序
+  32/32（含两宿主控件、配置 owner、冷启）；分区 10/10，终端共用正文可滚至第七个挂载，
+  Health 不再把父盘合计当子卷空间。旧 JSON 往返仍保存首选排序，即使当前画面临时按可见列排序。
+  私有演示 PTY 验证了 Settings→F4、保存、F6 取消和多行粘贴导入、导出不可用时的真实回执及退出恢复；
+  它不读写系统剪贴板。
+  服务/启动项/用户和进程动作的 owner/NSH 定向 56/56：相关成功刷新一次，
+  应用页显示相关进程回执；成功或拒绝不被排队提示覆盖，刷新成空表也保留相关回执。
+  旧目标、错误动作或失败不触发该自动刷新。
+  见 `bridge_saved_views_tests.rs`、`columns_picker_tests.rs`、
+  `bridge_partition_projection_tests.rs`、`bridge_inventory_receipts_tests.rs`，
+  以及桌面 Core/终端 TestBackend 的对应入口回归。
+- **宿主条件单列**：此前 owner 范围（只预先排除两条实时采集测试）实际为 1537 通过、2 失败；
+  未改动的 `probe_endpoint_with_mock_daemon` 与 `daemon_subscription_worker_streaming_test`
+  均在调用应用逻辑前被本环境 `UnixListener::bind` 拒绝（EPERM）。两项仍保留，
+  不是此处可执行范围通过的含义。原 `ea0ed7a` 在同类受限环境已复现 L1 不可见和
+  `live_export_diagnostic_bundle_writes_valid_json`、`live_json_snapshot_collects_valid_typed_json`
+  两个真实采集失败，不删改门禁；需实机的情况使用同一 [RECV-0703](manual.md)，
+  不能用演示或无头帧签收。
 - **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
   窗口打开站点已改为 spawned async task；后续 NSH 各阶段都会触碰共享投影与
   图表面，需要一条在 0.3 线上可重复的全页回归证据链，防止迁移回退或共享面漂移。
@@ -918,7 +1012,7 @@
 ### DEP-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：0.7 依赖锁步升级与最新稳定版基线
 - 波次：0.7.0 依赖治理
 - **背景**：0.6.0 已把 `gpui-kit` 升到 0.12.0（`gpui-pre`/`gpui-pre-platform` 0.3.15），但四端工具链、共享 UI 包与平台依赖仍需在 0.7 开工前做一次锁步审计，避免平台事实工作被旧依赖卡住。
-- **范围**：逐项核对 `gpui-kit 0.12.0`、`iced 0.14.0`、`bevy 0.20.1`、`ratatui 0.30.2`、`winit 0.30.13`、`wgpu` 27/30 双链、`zhuge-ui-core 0.1.19`、`zhuge-ui-tokens 0.1.2`、`zhuge-ui-kit-iced 0.3.0`、`zhuge-ui-kit-bevy 0.4.2` 的 crates.io 最新稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。
+- **范围**：逐项核对 `gpui-kit 0.12.0`、`iced 0.14.0`、`bevy 0.20.1`、`ratatui 0.30.2`、`winit 0.30.13`、`wgpu` 27/30/31 三条外部链、`zhuge-ui-core 0.1.19`、`zhuge-ui-tokens 0.1.2`、`zhuge-ui-kit-iced 0.3.0`、`zhuge-ui-kit-bevy 0.4.2` 的 crates.io 最新稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。
 - **验收依据**：`cargo metadata --locked` 干净；`cargo tree -d` 的重复项逐条有理由；`cargo deny`/advisories、semver、四端 nextest、quick gate 全绿；`Cargo.lock` diff 可复核；不引入 vendor/fork/patch 作为升级捷径。
 - **明确不做**：不为“最新”盲目跨 major；不把上游未发布 master 当稳定版；不保留无理由的旧 pin。
 

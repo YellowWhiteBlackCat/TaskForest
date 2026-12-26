@@ -45,11 +45,12 @@ OWNER_SYMBOLS = (
     "pub fn index_at(",
 )
 
-# The frontends that render charts. Each of them must bind the owner.
+# The frontends that map a pointer onto pixel chart slots. TUI charts are
+# character-cell sparklines navigated by a keyboard cursor, so they have no
+# pixel slot grid to bind.
 SURFACES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-bevy-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-surface",
 )
 
 # A surface-local copy of the grid type, or of its denominator helper.
@@ -64,7 +65,10 @@ DENOMINATOR_LAW = re.compile(
     r"\s*\.max\(\s*1\s*\)"
 )
 
-OWNER_IMPORT = re.compile(r"taskmanager_shell::presentation::(?:ChartSlots|chart_slots)")
+OWNER_IMPORT = re.compile(
+    r"taskmanager_shell::presentation::(?:ChartSlots|chart_slots|\{[^}]*ChartSlots)",
+    re.S,
+)
 
 
 def surface_sources() -> list[Path]:

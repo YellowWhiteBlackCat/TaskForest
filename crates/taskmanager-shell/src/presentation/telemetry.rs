@@ -1,17 +1,20 @@
 //! Shared presentation folds for pressure, load, kernel/service diagnostics,
 //! network counters, process isolation, and system health.
 
+use taskforest_core::SystemHealthScore;
 use taskforest_core::core::hardware::HardwareInfo;
 use taskforest_core::core::metrics::{
-    PressureWindow, ResourcePressure, SystemLoadAverage, SystemPressureSnapshot, SystemSnapshot,
+    ListeningSocket, PressureWindow, ResourcePressure, SystemLoadAverage, SystemPressureSnapshot,
+    SystemSnapshot,
 };
 use taskforest_core::core::process::detect_process_anomalies;
 use taskforest_core::core::process_telemetry::NetworkConnectionCounters;
 use taskforest_core::core::process_telemetry::{
-    LinuxNamespaceAudit, NamespaceAuditStatus, ProcessCapabilities, ProcessIsolation,
+    CompilerHardeningAudit, LinuxNamespaceAudit, MountNamespaceRoot, MountRootEntry,
+    NamespaceAuditStatus, PrivilegeAnomalyKind, ProcessCapabilities, ProcessConnection,
+    ProcessIsolation, RelroProtection,
 };
 use taskforest_core::core::services::{ServiceDiagnostics, ServiceFailureCause};
-use taskforest_core::{HealthScoreInput, SystemHealthScore};
 use taskmanager_application::i18n;
 
 use super::{MISSING_VALUE, service_exit};
@@ -67,6 +70,71 @@ pub fn network_connection_counters_summary(counters: &NetworkConnectionCounters)
         parts.push(format!("{} {value}", i18n::t("net.retransmits")));
     }
     (!parts.is_empty()).then(|| format!("{}: {}", i18n::t("net.host_tcp"), parts.join(" · ")))
+}
+
+/// Render the inferred application-layer protocols across a process's
+/// connections, using only unambiguous destination-port mappings. Returns
+/// `None` when no connection matched a known protocol.
+#[must_use]
+pub fn application_protocol_summary(connections: &[ProcessConnection]) -> Option<String> {
+    let counts = taskforest_core::application_protocol_census(connections);
+    if counts.is_empty() {
+        return None;
+    }
+    let parts = counts
+        .iter()
+        .map(|item| format!("{} {}", item.protocol.label(), item.connections))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(format!(
+        "{}: {parts}",
+        i18n::t("proc_insights.protocol_inference")
+    ))
+}
+
+/// Summarize half-closed (`CLOSE_WAIT`) connection leaks and listening
+/// sockets with no attributed owner process. Returns `None` when the audit
+/// finds neither, so a clean snapshot raises no warning line.
+#[must_use]
+pub fn orphan_socket_leak_summary(
+    connections: &[ProcessConnection],
+    listening: &[ListeningSocket],
+) -> Option<String> {
+    let audit = taskforest_core::core::metrics::orphan_socket_leak_audit(connections, listening);
+    if audit.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if audit.half_closed_connections > 0 {
+        parts.push(format!(
+            "{} {}",
+            audit.half_closed_connections,
+            i18n::t("proc_insights.half_closed")
+        ));
+    }
+    if !audit.orphan_listeners.is_empty() {
+        let label = if audit.orphan_listeners.len() == 1 {
+            i18n::t("proc_insights.orphan_listener")
+        } else {
+            i18n::t("proc_insights.orphan_listeners")
+        };
+        let endpoints = audit
+            .orphan_listeners
+            .iter()
+            .map(|socket| format!("{} {}", socket.transport, socket.local))
+            .collect::<Vec<_>>()
+            .join(", ");
+        parts.push(format!(
+            "{} {} ({endpoints})",
+            audit.orphan_listeners.len(),
+            label
+        ));
+    }
+    Some(format!(
+        "{}: {}",
+        i18n::t("proc_insights.socket_leak_audit"),
+        parts.join(" · ")
+    ))
 }
 
 /// Summarize the bounded native kernel-error capture. `None` remains an
@@ -219,6 +287,12 @@ pub fn service_diagnostics_rows(diagnostics: &ServiceDiagnostics) -> Vec<(String
     if let Some(state) = diagnostics.unit_file_state.as_deref() {
         rows.push((i18n::t("svc.unit_file_state").to_owned(), state.to_owned()));
     }
+    if !diagnostics.drop_in_paths.is_empty() {
+        rows.push((
+            i18n::t("svc.drop_in_paths").to_owned(),
+            diagnostics.drop_in_paths.join(" "),
+        ));
+    }
     if let Some(result) = diagnostics.result.as_deref() {
         rows.push((i18n::t("svc.result").to_owned(), result.to_owned()));
     }
@@ -363,6 +437,93 @@ pub fn namespaces_summary(audit: &LinuxNamespaceAudit) -> String {
     )
 }
 
+/// Render the process's mount-namespace root boundary from typed procfs facts:
+/// the `/proc/<pid>/root` target, the process root mount entry, the host PID 1
+/// root mount entry, and the typed divergence verdict. Absent observations
+/// render the shared missing-value marker; they never default to the host root.
+#[must_use]
+pub fn mount_root_summary(root: &MountNamespaceRoot) -> String {
+    let entry = |mount: Option<&MountRootEntry>| match mount {
+        Some(mount) => format!("{} {} ({})", mount.fs_type, mount.fs_root, mount.source),
+        None => MISSING_VALUE.to_owned(),
+    };
+    let verdict = match root.diverges_from_host() {
+        Some(true) => i18n::t("proc_insights.mount_diverges").to_owned(),
+        Some(false) => i18n::t("proc_insights.mount_shared").to_owned(),
+        None => format!(
+            "{} {}",
+            i18n::t("proc_insights.mount_shared"),
+            MISSING_VALUE
+        ),
+    };
+    format!(
+        "{} {} · {} {} · {} {} · {verdict}",
+        i18n::t("proc_insights.mount_root_path"),
+        root.root_path.as_deref().unwrap_or(MISSING_VALUE),
+        i18n::t("proc_insights.root_mount"),
+        entry(root.root_mount.as_ref()),
+        i18n::t("proc_insights.host_root_mount"),
+        entry(root.host_root_mount.as_ref()),
+    )
+}
+
+/// Render dangerous-capability privilege anomalies derived from the
+/// effective and permitted masks: critical effective capabilities, plus
+/// critical permitted capabilities the process can re-enable itself. Returns
+/// `None` when no anomaly applies, so a clean process raises no line.
+#[must_use]
+pub fn privilege_anomaly_summary(capabilities: &ProcessCapabilities) -> Option<String> {
+    let anomalies = taskforest_core::privilege_anomalies(capabilities);
+    if anomalies.is_empty() {
+        return None;
+    }
+    let parts = anomalies
+        .iter()
+        .map(|anomaly| {
+            let kind = i18n::t(match anomaly.kind {
+                PrivilegeAnomalyKind::CriticalEffective => "proc_insights.anomaly_effective",
+                PrivilegeAnomalyKind::CriticalPermitted => "proc_insights.anomaly_permitted",
+            });
+            format!("{} ({kind})", anomaly.capability.as_str())
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(parts)
+}
+
+/// Render the decoded ELF compiler hardening mitigations: position
+/// independence, non-executable stack, RELRO coverage, and the stack canary.
+/// Unproven facts render the shared unknown label rather than an assumed
+/// absence.
+#[must_use]
+pub fn compiler_hardening_summary(hardening: &CompilerHardeningAudit) -> String {
+    let unknown = i18n::t("proc_insights.unknown");
+    let yes = i18n::t("common.yes");
+    let no = i18n::t("common.no");
+    let flag = |value: Option<bool>| match value {
+        Some(true) => yes.to_owned(),
+        Some(false) => no.to_owned(),
+        None => unknown.to_owned(),
+    };
+    let relro = match hardening.relro {
+        Some(RelroProtection::Full) => i18n::t("proc_insights.relro_full").to_owned(),
+        Some(RelroProtection::Partial) => i18n::t("proc_insights.relro_partial").to_owned(),
+        Some(RelroProtection::Absent) => i18n::t("proc_insights.relro_absent").to_owned(),
+        None => unknown.to_owned(),
+    };
+    format!(
+        "{} {} · {} {} · {} {} · {} {}",
+        i18n::t("proc_insights.pie"),
+        flag(hardening.pie),
+        i18n::t("proc_insights.nx_stack"),
+        flag(hardening.nx_stack),
+        i18n::t("proc_insights.relro"),
+        relro,
+        i18n::t("proc_insights.stack_canary"),
+        flag(hardening.stack_canary),
+    )
+}
+
 /// Render the additional container hardening facts that do not belong to the
 /// namespace inode table: UID-0 mapping, rootfs mode, Snap confinement and
 /// declared sandbox permissions. Empty facts are omitted; an observed false or
@@ -419,41 +580,7 @@ pub fn sandbox_details_summary(isolation: &ProcessIsolation) -> Option<String> {
 /// pure and owned by core.
 #[must_use]
 pub fn health_score_for_snapshot(snapshot: &SystemSnapshot) -> Option<SystemHealthScore> {
-    let pressure = snapshot.pressure.as_ref();
-    let swap_used_pct = snapshot
-        .memory
-        .current_swap_used_bytes()
-        .zip(snapshot.memory.current_swap_total_bytes())
-        .filter(|(_, total)| *total > 0)
-        .map(|(used, total)| used as f32 / total as f32 * 100.0);
-    let thermal_throttled = if snapshot.cpu.packages.is_empty() {
-        None
-    } else {
-        Some(
-            snapshot
-                .cpu
-                .packages
-                .iter()
-                .any(|package| package.is_currently_throttled()),
-        )
-    };
-    SystemHealthScore::calculate(HealthScoreInput {
-        cpu_some_avg10: pressure
-            .and_then(|value| value.cpu.current_value())
-            .map(|value| value.some.avg10),
-        memory_some_avg10: pressure
-            .and_then(|value| value.memory.current_value())
-            .map(|value| value.some.avg10),
-        memory_full_avg10: pressure
-            .and_then(|value| value.memory.current_value())
-            .and_then(|value| value.full)
-            .map(|value| value.avg10),
-        io_some_avg10: pressure
-            .and_then(|value| value.io.current_value())
-            .map(|value| value.some.avg10),
-        swap_used_pct,
-        thermal_throttled,
-    })
+    snapshot.health_score()
 }
 
 /// Render the score and a bounded deduction bill for dense status surfaces.

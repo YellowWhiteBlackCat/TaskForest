@@ -175,11 +175,18 @@ impl ConfigRuntimeMonitor {
 }
 
 #[derive(Debug)]
+enum ConfigPatchOrigin {
+    ObservedSnapshot,
+    LocalTransition,
+}
+
+#[derive(Debug)]
 enum ConfigCommand {
     Submit {
         accepted_base: ConfigRevision,
         base: Arc<Config>,
         local: Box<Config>,
+        origin: ConfigPatchOrigin,
     },
     Refresh,
     Barrier(Sender<()>),
@@ -327,6 +334,45 @@ impl ConfigClient {
         let Some((accepted_base, base)) = &self.observed else {
             return Err(ConfigSubmitError::NotReady);
         };
+        self.submit_patch(
+            *accepted_base,
+            base.clone(),
+            local,
+            ConfigPatchOrigin::ObservedSnapshot,
+        )
+    }
+
+    /// Queue exactly the changed fields from one client-local edit.
+    ///
+    /// `before` is the caller's value before this edit, which may already
+    /// include an earlier accepted edit the worker has not published to
+    /// this client. An A→B→A sequence therefore queues both transitions
+    /// even when the last observed publication is still A. Observing an
+    /// owner revision remains necessary, and no local edit becomes the
+    /// merge fallback if the file is absent.
+    pub fn try_submit_transition(
+        &self,
+        before: Arc<Config>,
+        after: Config,
+    ) -> Result<ConfigSubmissionStatus, ConfigSubmitError> {
+        let Some(accepted_base) = self.revision() else {
+            return Err(ConfigSubmitError::NotReady);
+        };
+        self.submit_patch(
+            accepted_base,
+            before,
+            after,
+            ConfigPatchOrigin::LocalTransition,
+        )
+    }
+
+    fn submit_patch(
+        &self,
+        accepted_base: ConfigRevision,
+        base: Arc<Config>,
+        local: Config,
+        origin: ConfigPatchOrigin,
+    ) -> Result<ConfigSubmissionStatus, ConfigSubmitError> {
         if base.as_ref() == &local {
             return Ok(ConfigSubmissionStatus::NoChange);
         }
@@ -334,9 +380,10 @@ impl ConfigClient {
             .inner
             .commands
             .try_send(ConfigCommand::Submit {
-                accepted_base: *accepted_base,
-                base: base.clone(),
+                accepted_base,
+                base,
                 local: Box::new(local),
+                origin,
             })
             .map(|()| ConfigSubmissionStatus::Queued)
             .map_err(map_try_send_error)
@@ -454,8 +501,14 @@ fn config_worker(
             recv(commands) -> command => {
                 let Ok(command) = command else { break; };
                 match command {
-                    ConfigCommand::Submit { accepted_base, base, local } => {
-                        match store.commit_patch(&base, &local) {
+                    ConfigCommand::Submit { accepted_base, base, local, origin } => {
+                        let result = match origin {
+                            ConfigPatchOrigin::ObservedSnapshot => store.commit_patch(&base, &local),
+                            ConfigPatchOrigin::LocalTransition => {
+                                store.commit_transition(&base, &local, &current)
+                            }
+                        };
+                        match result {
                             Ok(merged) => {
                                 let changed = current.as_ref() != &merged;
                                 if !changed {

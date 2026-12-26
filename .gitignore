@@ -61,6 +61,10 @@ docs/screenshots/*
 # Host-specific installation observations are local receipts.
 docs/system-install-host-receipt.tsv
 
+# Local bench/bloat baseline receipts (host-specific measurements).
+docs/quality/bench-trend.tsv
+docs/quality/bloat-trend.tsv
+
 # makepkg working state under packaging/arch (never publish build artifacts)
 packaging/arch/src/
 packaging/arch/pkg/

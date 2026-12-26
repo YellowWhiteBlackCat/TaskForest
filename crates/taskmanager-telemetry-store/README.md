@@ -4,7 +4,7 @@
 
 Platform-neutral bounded in-memory telemetry history and correlated read model.
 `LiveGraphHistory` is the single renderer-neutral live-chart authority consumed
-by Shell, Iced and TUI; GPUI's direct track reads the same store semantics.
+by Shell, NSH (GPUI host) and TUI.
 
 ## Boundary
 

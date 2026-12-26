@@ -188,6 +188,8 @@ fn observe_v2(
         observe_u64(dir.join("memory.current"), directory_failure, now_ms);
     observations.memory_limit =
         observe_limit(dir.join("memory.max"), directory_failure, false, now_ms);
+    observations.memory_high_limit =
+        observe_limit(dir.join("memory.high"), directory_failure, false, now_ms);
     let (quota, period) = observe_v2_cpu(dir.join("cpu.max"), directory_failure, now_ms);
     observations.cpu_time_quota_micros = quota;
     observations.cpu_time_period_micros = period;
@@ -213,15 +215,19 @@ fn observe_v1(
                 false,
                 now_ms,
             );
+            observations.memory_high_limit = ResourceObservation::absent(now_ms);
         }
         Ok(None) => {
             observations.memory_usage_bytes =
                 ResourceObservation::unavailable(FailureKind::Unsupported);
             observations.memory_limit = ResourceObservation::unavailable(FailureKind::Unsupported);
+            observations.memory_high_limit =
+                ResourceObservation::unavailable(FailureKind::Unsupported);
         }
         Err(failure) => {
             observations.memory_usage_bytes = ResourceObservation::unavailable(failure);
             observations.memory_limit = ResourceObservation::unavailable(failure);
+            observations.memory_high_limit = ResourceObservation::unavailable(failure);
         }
     }
 
@@ -409,6 +415,7 @@ fn proc_io_failure(kind: ErrorKind) -> FailureKind {
 fn set_all_cgroup_absent(observations: &mut ProcessResourceObservations, now_ms: u64) {
     observations.memory_usage_bytes = ResourceObservation::absent(now_ms);
     observations.memory_limit = ResourceObservation::absent(now_ms);
+    observations.memory_high_limit = ResourceObservation::absent(now_ms);
     observations.cpu_time_quota_micros = ResourceObservation::absent(now_ms);
     observations.cpu_time_period_micros = ResourceObservation::absent(now_ms);
     observations.process_count = ResourceObservation::absent(now_ms);
@@ -421,6 +428,7 @@ fn set_all_cgroup_unavailable(
 ) {
     observations.memory_usage_bytes = ResourceObservation::unavailable(failure);
     observations.memory_limit = ResourceObservation::unavailable(failure);
+    observations.memory_high_limit = ResourceObservation::unavailable(failure);
     observations.cpu_time_quota_micros = ResourceObservation::unavailable(failure);
     observations.cpu_time_period_micros = ResourceObservation::unavailable(failure);
     observations.process_count = ResourceObservation::unavailable(failure);
@@ -433,6 +441,7 @@ fn unavailable_observations(failure: FailureKind) -> ProcessResourceObservations
         resource_groups: ResourceObservation::unavailable(failure),
         memory_usage_bytes: ResourceObservation::unavailable(failure),
         memory_limit: ResourceObservation::unavailable(failure),
+        memory_high_limit: ResourceObservation::unavailable(failure),
         cpu_time_quota_micros: ResourceObservation::unavailable(failure),
         cpu_time_period_micros: ResourceObservation::unavailable(failure),
         process_count: ResourceObservation::unavailable(failure),
@@ -471,10 +480,11 @@ fn publish_source_truth(snapshot: &mut ProcessResourceSnapshot, now_ms: u64) {
     let mut sources = vec![
         list_source_status(LIMITS_PROVIDER, &observations.limits),
         list_source_status(MEMBERSHIP_PROVIDER, &observations.resource_groups),
-        source_status_pair(
+        source_status_triple(
             MEMORY_PROVIDER,
             &observations.memory_usage_bytes,
             &observations.memory_limit,
+            &observations.memory_high_limit,
         ),
         source_status_pair(
             CPU_PROVIDER,
@@ -519,35 +529,52 @@ fn source_status_pair<A, B>(
     left: &ResourceObservation<A>,
     right: &ResourceObservation<B>,
 ) -> SourceStatus {
+    source_status_group(
+        provider,
+        &[observation_truth(left), observation_truth(right)],
+    )
+}
+
+fn source_status_triple<A, B, C>(
+    provider: ProviderId,
+    first: &ResourceObservation<A>,
+    second: &ResourceObservation<B>,
+    third: &ResourceObservation<C>,
+) -> SourceStatus {
+    source_status_group(
+        provider,
+        &[
+            observation_truth(first),
+            observation_truth(second),
+            observation_truth(third),
+        ],
+    )
+}
+
+fn source_status_group(
+    provider: ProviderId,
+    observations: &[(bool, bool, Option<FailureKind>)],
+) -> SourceStatus {
+    let expected = observations.len();
     let mut successful = 0usize;
     let mut item_count = 0usize;
     let mut failure = None;
-    for observation in [observation_truth(left), observation_truth(right)] {
-        match observation {
-            (true, true, candidate) => {
-                successful = successful.saturating_add(1);
+    for &(current, has_value, candidate) in observations {
+        if current {
+            successful = successful.saturating_add(1);
+            if has_value {
                 item_count = item_count.saturating_add(1);
-                if let Some(candidate) = candidate {
-                    failure = Some(FailureKind::strongest(failure, candidate));
-                }
             }
-            (true, false, candidate) => {
-                successful = successful.saturating_add(1);
-                if let Some(candidate) = candidate {
-                    failure = Some(FailureKind::strongest(failure, candidate));
-                }
-            }
-            (false, _, Some(candidate)) => {
-                failure = Some(FailureKind::strongest(failure, candidate));
-            }
-            (false, _, None) => {
-                failure = Some(FailureKind::strongest(failure, FailureKind::ProviderFault));
-            }
+        }
+        if let Some(candidate) = candidate {
+            failure = Some(FailureKind::strongest(failure, candidate));
+        } else if !current {
+            failure = Some(FailureKind::strongest(failure, FailureKind::ProviderFault));
         }
     }
     let outcome = match (successful, item_count, failure) {
-        (2, 0, None) => SourceOutcome::Empty,
-        (2, _, None) => SourceOutcome::Available,
+        (count, 0, None) if count == expected => SourceOutcome::Empty,
+        (count, _, None) if count == expected => SourceOutcome::Available,
         (count, _, Some(failure)) if count > 0 => SourceOutcome::Partial(failure),
         (_, _, Some(failure)) => SourceOutcome::Unavailable(failure),
         _ => SourceOutcome::Unavailable(FailureKind::ProviderFault),

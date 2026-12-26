@@ -17,8 +17,10 @@ use std::sync::Arc;
 use taskforest_core::core::history::{HistoryRecordSink, HistoryWindow};
 use taskmanager_application::{
     ApplicationHistoryCapability, ApplicationHistoryProjection,
-    ApplicationHistoryUnavailableReason, HistoryReplayCompletionDisposition,
-    HistoryReplayController, HistoryReplayRequest, PerformanceHistoryProjection,
+    ApplicationHistoryUnavailableReason, HistoryReplayCompletion,
+    HistoryReplayCompletionDisposition, HistoryReplayCompletionOutcome, HistoryReplayController,
+    HistoryReplayError, HistoryReplayErrorKind, HistoryReplayRequest, HistoryReplayRow,
+    PerformanceHistoryProjection,
 };
 
 use crate::history_frontend::{
@@ -30,9 +32,10 @@ use crate::history_replay_runtime::HistoryReplayClient;
 
 /// The live session a frontend holds while history persistence is enabled.
 struct HistoryFrontendActive {
-    replay: HistoryReplayClient,
-    /// `None` only when the frontend was handed a replay client directly and
-    /// no native writer stands behind it.
+    /// `None` only for an explicit fixture session that has no replay worker.
+    replay: Option<HistoryReplayClient>,
+    /// `None` only when the frontend was handed a replay client directly, or
+    /// a fixture session, and no native writer stands behind it.
     persistence: Option<HistoryPersistenceWriter>,
 }
 
@@ -132,10 +135,34 @@ impl HistoryFrontendRuntime {
     /// behind it, so the record sink stays absent.
     pub fn adopt_replay_client(&mut self, replay: HistoryReplayClient) {
         self.resources = HistoryFrontendResources::Active(HistoryFrontendActive {
-            replay,
+            replay: Some(replay),
             persistence: None,
         });
         self.open_replay();
+    }
+
+    /// Install explicit demo rows as an active replay-only session.
+    ///
+    /// `--demo` capture fixtures call this so the App History table renders
+    /// through the same replay controller and status fold as a live session.
+    /// No native writer or replay worker backs the rows: the record sink
+    /// stays absent and later replay requests fail with `WorkerStopped`
+    /// before reaching any I/O.
+    pub fn adopt_fixture_rows(&mut self, rows: Arc<[HistoryReplayRow]>) {
+        self.resources = HistoryFrontendResources::Active(HistoryFrontendActive {
+            replay: None,
+            persistence: None,
+        });
+        self.requested = true;
+        self.controller.close();
+        if let Ok(request) = self.controller.open() {
+            let loaded_at_ms = request.id().get().saturating_mul(1_000);
+            let _ = self.controller.complete(HistoryReplayCompletion {
+                request,
+                loaded_at_ms,
+                outcome: HistoryReplayCompletionOutcome::Loaded(rows),
+            });
+        }
     }
 
     /// Drain the connector's connect completions.
@@ -178,7 +205,10 @@ impl HistoryFrontendRuntime {
     pub fn drain_replay(&mut self) -> bool {
         let mut applied = false;
         if let HistoryFrontendResources::Active(active) = &mut self.resources {
-            for completion in active.replay.drain() {
+            let Some(replay) = active.replay.as_mut() else {
+                return applied;
+            };
+            for completion in replay.drain() {
                 applied |= self.controller.complete(completion)
                     == HistoryReplayCompletionDisposition::Applied;
             }
@@ -266,7 +296,7 @@ impl HistoryFrontendRuntime {
     /// The live session's replay client, when the session is active.
     pub fn replay_client_mut(&mut self) -> Option<&mut HistoryReplayClient> {
         match &mut self.resources {
-            HistoryFrontendResources::Active(active) => Some(&mut active.replay),
+            HistoryFrontendResources::Active(active) => active.replay.as_mut(),
             HistoryFrontendResources::Disabled
             | HistoryFrontendResources::Connecting(_)
             | HistoryFrontendResources::Unavailable(_) => None,
@@ -335,9 +365,13 @@ impl HistoryFrontendRuntime {
         let Some(request) = request else {
             return;
         };
-        let error = self
-            .replay_client_mut()
-            .and_then(|client| client.try_request(request).err());
+        let error = match self.replay_client_mut() {
+            Some(client) => client.try_request(request).err(),
+            None => Some(HistoryReplayError::new(
+                HistoryReplayErrorKind::WorkerStopped,
+                "no replay worker backs this session",
+            )),
+        };
         if let Some(error) = error {
             self.controller.reject_submission(request, error);
         }
@@ -359,7 +393,7 @@ impl HistoryFrontendRuntime {
 
     fn activate(&mut self, session: HistoryFrontendSession) {
         self.resources = HistoryFrontendResources::Active(HistoryFrontendActive {
-            replay: session.replay,
+            replay: Some(session.replay),
             persistence: Some(session.persistence),
         });
         self.open_replay();

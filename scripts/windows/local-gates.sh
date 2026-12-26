@@ -58,16 +58,19 @@ MINGW* | MSYS* | CYGWIN*) ;;
 esac
 
 export CARGO_BUILD_JOBS="${JOBS:-4}"
+# Nextest parallelism defaults to the four-job policy; budget-capped
+# machines override with TM_NEXTTEST_JOBS (see the Linux gate script).
+export TM_NEXTTEST_JOBS="${TM_NEXTTEST_JOBS:-4}"
 export TMPDIR="$repo/.tmp/local-gates-win-$$-$(date +%s)/tmp"
 export TMP="$TMPDIR"
 export TEMP="$TMPDIR"
 scratch="${TMPDIR%/tmp}"
 mkdir -p "$TMPDIR"
 
-# Keep Windows local Cargo invocations on the same pinned 1.100.0 toolchain and
+# Keep Windows local Cargo invocations on the same pinned 1.101.0 toolchain and
 # warning/profile policy as portability.yml. The Linux-only mold linker is
 # intentionally not added on this platform.
-export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.100.0}"
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.101.0}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
 rustflags="${RUSTFLAGS:-}"
@@ -290,7 +293,7 @@ fi
 # ---- standard --------------------------------------------------------
 if maybe deny; then
     if cargo deny --version >/dev/null 2>&1; then
-        run_stage deny standard timeout --kill-after=30s 600 cargo deny check
+        run_stage deny standard timeout --kill-after=30s 600 cargo deny --locked check
     else
         skip_stage deny standard "cargo-deny not installed"
     fi
@@ -304,21 +307,18 @@ if maybe nextest-core; then
     # root integration binaries are partitioned into their own layers below.
     # nextest 0.9 exposes `-j` and `--test-threads` as aliases of the same
     # option; pass it once (repo contract, .config/nextest.toml).
-    run_stage nextest-core standard cargo nextest run --locked --workspace --all-targets --features test-support -j 4 --profile ci $exclude_platform_adapters -E 'not (binary(throughput) or binary(logic) or binary(gui) or binary(performance))'
+    run_stage nextest-core standard cargo nextest run --locked --workspace --all-targets --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci $exclude_platform_adapters -E 'not (binary(throughput) or binary(logic) or binary(performance))'
 fi
 if maybe nextest-logic; then
-    run_stage nextest-logic standard cargo nextest run --locked -p taskmanager-gates --test logic --features test-support -j 4 --profile ci
-fi
-if maybe nextest-gui; then
-    run_stage nextest-gui standard cargo nextest run --locked -p taskmanager-gpui --test gui --features test-support -j 4 --profile ci
+    run_stage nextest-logic standard cargo nextest run --locked -p taskmanager-gates --test logic --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci
 fi
 if maybe nextest-perf; then
-    run_stage nextest-perf standard cargo nextest run --locked -p taskmanager-gates --test performance --features test-support -j 4 --profile ci
+    run_stage nextest-perf standard cargo nextest run --locked -p taskmanager-gates --test performance --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci
 fi
 if maybe live-smoke; then
     # One real-collector tick on the Windows host (host-neutral invariants
     # only). Fixtures prove parsers; this stage proves the composition edge.
-    run_stage live-smoke standard cargo nextest run --locked -p taskmanager-gates --test logic --features test-support -j 4 --profile ci -E 'test(live_smoke_)'
+    run_stage live-smoke standard cargo nextest run --locked -p taskmanager-gates --test logic --features test-support -j "${TM_NEXTTEST_JOBS:-4}" --profile ci -E 'test(live_smoke_)'
 fi
 if maybe ui-route; then
     # UI diffs must carry the headless GUI matrix: pure core changes skip it.
@@ -335,14 +335,14 @@ if maybe rustdoc; then
     run_stage rustdoc standard env RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps -j 4 $exclude_platform_adapters
 fi
 if maybe shape-tui; then
-    # ADR-051: per-product compile checks, mirroring the portability job.
-    run_stage shape-tui standard cargo check --locked -p taskmanager-tui --all-targets -j 4 $exclude_platform_adapters
+    # ADR-066: per-product compile checks, mirroring the portability job.
+    run_stage shape-tui standard cargo check --locked -p taskmanager-nsh-tui --all-targets -j 4 $exclude_platform_adapters
 fi
-if maybe shape-iced; then
-    run_stage shape-iced standard cargo check --locked -p taskmanager-iced --all-targets -j 4 $exclude_platform_adapters
+if maybe shape-nsh; then
+    run_stage shape-nsh standard cargo check --locked -p taskmanager-nsh --all-targets -j 4 $exclude_platform_adapters
 fi
-if maybe gpui-reduced; then
-    run_stage gpui-reduced standard cargo check --locked -p taskmanager-gpui --lib --no-default-features -j 4
+if maybe nsh-reduced; then
+    run_stage nsh-reduced standard cargo check --locked -p taskmanager-nsh --lib --no-default-features -j 4
 fi
 if [[ "$skip_release" == "1" ]]; then
     skip_stage release standard "--skip-release"
@@ -356,19 +356,6 @@ if [[ "$with_gui" == "1" ]]; then
         # Capture acceptance additionally requires fresh pixel receipts for
         # every touched frontend shape (run the selected capture workflow).
         run_stage ui-capture-route standard bash scripts/quality/ui-evidence-route.sh --with-gui --require-capture
-    fi
-    if maybe gpui-interactions; then
-        # S5/D6 phase 5: the Windows mirror runs the same unified driver as
-        # scripts/quality/local-gates.sh, with the Windows scope. The driver
-        # copies the environment and overrides only the scope and the evidence
-        # root, so the Windows-only workdir lease is exported first and this
-        # run never shares the Linux interaction lease. GPUI_INTERACTION_COMMAND
-        # keeps the base gate's receipt provenance line honest about the entry.
-        run_stage gpui-interactions standard \
-            env GPUI_INTERACTION_WORKDIR_TASK=windows-gpui-interactions \
-            GPUI_INTERACTION_COMMAND='bash scripts/parity/accept-frontend-interactions.sh gpui --scope windows' \
-            timeout --kill-after=10s 2400 \
-            bash scripts/parity/accept-frontend-interactions.sh gpui --scope windows
     fi
 fi
 

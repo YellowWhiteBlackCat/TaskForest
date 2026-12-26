@@ -30,10 +30,13 @@ pub mod services;
 pub mod session;
 pub mod setup;
 pub mod smart;
+pub mod snapshot_diff;
 pub mod source;
 pub mod startup;
 pub mod storage;
+pub mod storage_depletion;
 pub mod storage_health;
+pub mod storage_pool;
 pub mod system_health;
 pub mod target;
 pub mod text;
@@ -73,42 +76,58 @@ pub use hardware::{
     FirmwareInfo, HardwareInfo, HostIdentity, KernelInfo, classify_hypervisor_vendor,
 };
 pub use history::{
-    ApplicationHistoryIdentity, HistoricalSample, HistoricalSeries, HistoryMetric,
-    HistoryRecordSink, HistorySeriesKey, HistoryWindow, PeakSummary, count_clock_jumps,
+    ApplicationHistoryIdentity, HistoricalSample, HistoricalSeries, HistoryBookmark,
+    HistoryBookmarkConfig, HistoryBookmarkError, HistoryMetric, HistoryRecordSink,
+    HistorySeriesKey, HistoryWindow, MAX_HISTORY_BOOKMARK_LABEL_CHARS, MAX_HISTORY_BOOKMARKS,
+    PeakSummary, count_clock_jumps, history_bookmark_in_span, history_bookmark_offset_ms,
+    normalize_history_bookmarks, remove_history_bookmark, sanitize_history_bookmark,
+    set_history_bookmark, sorted_history_bookmarks,
 };
 pub use identity::{DeviceGeneration, DeviceId, ProviderId};
 pub use kernel_log::{KernelLogEntry, KernelLogPriority};
 pub use metrics::{
     CounterDelta, CpuFrequencySource, CpuIdleState, CpuInterruptSnapshot, CpuMetrics,
-    CpuPackageMetrics, CpuPerformancePolicy, CpuScalarObservations, CpuTelemetryObservation,
-    CpuTemperatureSource, CpuThrottleCounterSample, CpuThrottleFailure, CpuThrottlePackageCounters,
-    CpuThrottleSnapshot, CumulativeCounter, DiskDiscardReadout, DiskMetrics, DiskPartition,
-    DiskPartitionScalarObservations, DiskScalarObservations, DmiIdentityFacts, FileLockReadout,
-    GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint, GpuEngineRowsFailure,
-    GpuEngineRowsSnapshot, GpuGraphicsApi, GpuMetricField, GpuMetricProvenance, GpuMetrics,
-    GpuScalarObservations, GpuTelemetryObservation, GpuThrottleReason, HostRuntimeFacts,
-    HostRuntimeObservation, MAX_TRACKED_LOGICAL_CPUS, MemoryCompositionObservations,
-    MemoryCompressionObservations, MemoryMetrics, MemoryModuleObservations,
-    MemoryOptionalObservations, MemoryScalarObservations, MemoryTelemetryObservation,
-    MessageQueueInventory, MetricSample, MsrPackageReadout, MsrReadoutFailure, MsrReadoutSnapshot,
-    MsrThermalStatusReadout, NetworkAdapterType, NetworkMetrics, NetworkScalarObservations,
-    NetworkTelemetryObservation, NetworkWirelessObservations, ObservationWireError,
-    OptionalObservation, OptionalObservationState, PressureWindow, ProviderRuntimeState,
-    RaplPackageRow, RaplPowerFailure, RaplPowerSnapshot, ResourcePressure,
-    SMART_TOOL_PROBE_COMMAND, ScalarAvailability, ScalarObservation, ScalarObservationGroup,
-    ScalarObservationSlot, SemaphoreInventory, SmartAvailability, SmartToolGuidance,
-    SmartToolRemediation, SmbiosMemoryFailure, SmbiosMemorySnapshot, SmbiosModuleRow,
+    CpuPackageMetrics, CpuPerformancePolicy, CpuScalarObservations, CpuSoftirqSnapshot,
+    CpuTelemetryObservation, CpuTemperatureSource, CpuThrottleCounterSample, CpuThrottleFailure,
+    CpuThrottlePackageCounters, CpuThrottleSnapshot, CumulativeCounter, DiskDiscardReadout,
+    DiskMetrics, DiskPartition, DiskPartitionScalarObservations, DiskScalarObservations,
+    DmiIdentityFacts, FILESYSTEM_LOCK_WAIT_WARNING_MS, FileLockReadout,
+    FilesystemLockLatencyFinding, GpuEngine, GpuEngineKind, GpuEngineMetric, GpuEngineMetricPoint,
+    GpuEngineRowsFailure, GpuEngineRowsSnapshot, GpuGraphicsApi, GpuMetricField,
+    GpuMetricProvenance, GpuMetrics, GpuScalarObservations, GpuTelemetryObservation,
+    GpuThrottleReason, HostRuntimeFacts, HostRuntimeObservation, IpcOrphanReason, IpcReclaimAction,
+    IpcReclaimCandidate, IpcReclaimResource, MAX_FILESYSTEM_LOCK_FINDINGS,
+    MAX_NUMA_THRASHING_FINDINGS, MAX_ORPHAN_IPC_CANDIDATES, MAX_TRACKED_LOGICAL_CPUS,
+    MemoryCompositionObservations, MemoryCompressionObservations, MemoryMetrics,
+    MemoryModuleObservations, MemoryOptionalObservations, MemoryScalarObservations,
+    MemoryTelemetryObservation, MessageQueueInventory, MetricSample, MsrPackageReadout,
+    MsrReadoutFailure, MsrReadoutSnapshot, MsrThermalStatusReadout, NUMA_REMOTE_ACCESS_WARNING_PCT,
+    NetworkAdapterType, NetworkMetrics, NetworkScalarObservations, NetworkTelemetryObservation,
+    NetworkWirelessObservations, NumaThrashingFinding, ObservationWireError, OptionalObservation,
+    OptionalObservationState, OrphanIpcReclamation, PosixSemaphoreConsumers, PressureWindow,
+    ProviderRuntimeState, RaplPackageRow, RaplPowerFailure, RaplPowerSnapshot, ResourcePressure,
+    SMART_TOOL_PROBE_COMMAND, SOFTIRQ_CONCENTRATION_THRESHOLD_PCT, ScalarAvailability,
+    ScalarObservation, ScalarObservationGroup, ScalarObservationSlot, SemaphoreInventory,
+    SmartAvailability, SmartToolGuidance, SmartToolRemediation, SmbiosMemoryFailure,
+    SmbiosMemorySnapshot, SmbiosModuleRow, SoftirqSaturation, SoftirqVector,
     StorageTelemetryObservation, SystemLoadAverage, SystemObservationState, SystemPressureSnapshot,
     SystemSnapshot, SystemTelemetryDomains, SysvSemaphoreSet, VirtualMemoryCommitObservations,
     aggregate_package_throttle_counters, cpu_usage_pct_observation,
+    diagnose_filesystem_lock_latency, diagnose_numa_thrashing, diagnose_softirq_saturation,
+    orphan_ipc_reclamation,
 };
 pub use npu::{
     NpuDevice, NpuEngineKind, NpuEngineUsage, NpuInventoryFailure, NpuInventorySnapshot,
     NpuMemoryReport, NpuPowerObservation, NpuPowerReport,
 };
 pub use power::{
-    BatteryInfo, BatteryScalarObservations, PowerSupplyKind, PowerSupplyLifecycleTracker,
-    PowerSupplySnapshot,
+    BatteryInfo, BatteryScalarObservations, CorrelatedDisplayBacklight,
+    DISPLAY_BACKLIGHT_ESTIMATE_FULL_POWER_W, DisplayBacklightAudit, DisplayBacklightReading,
+    MAX_DISPLAY_BACKLIGHTS, MAX_SLEEP_INHIBITORS, MAX_USB_RUNTIME_PM_DEVICES, PowerSupplyKind,
+    PowerSupplyLifecycleTracker, PowerSupplySnapshot, SleepInhibitAudit, SleepInhibitor,
+    SleepInhibitorMode, UsbRuntimePmAudit, UsbRuntimePmControl, UsbRuntimePmDevice,
+    UsbRuntimePmStatus, correlate_display_backlights, display_backlight_audit, sleep_inhibit_audit,
+    usb_runtime_pm_audit,
 };
 pub use process::{
     ApplicationIconAsset, ApplicationIconFormat, FD_PRESSURE_THRESHOLD, FlatTreeNode,
@@ -127,20 +146,50 @@ pub use process::{
     process_category, sort_nodes, sort_processes,
 };
 pub use process_telemetry::{
-    CapabilityRiskLevel, ConnectionAddressFamily, ConnectionEndpoint, ConnectionProviderKey,
-    ConnectionState, ConnectionTransport, ContainerCpuQuota, ContainerQuota, ContainerRollup,
-    ContainerSummary, GpuEngineClass, IsolationKind, LimitValue, LinuxCapability,
-    LinuxNamespaceAudit, LinuxNamespaceKind, MAX_ENVIRONMENT_BYTES, MAX_ENVIRONMENT_ENTRIES,
-    MemoryRegion, NamespaceAuditEntry, NamespaceAuditStatus, NetworkConnectionCounters,
-    OpenFileEntry, OpenFileItem, OpenFileKind, ProcessCapabilities, ProcessConnection,
+    AllocatorInference, AllocatorRuntime, ApplicationProtocol, ApplicationProtocolCount,
+    CapabilityRiskLevel, CodeInjectionIndicator, CodeInjectionIndicatorKind,
+    CompilerHardeningAudit, ConnectionAddressFamily, ConnectionAuditEvent,
+    ConnectionAuditEventKind, ConnectionEndpoint, ConnectionProviderKey, ConnectionState,
+    ConnectionTransport, ContainerCpuQuota, ContainerQuota, ContainerRollup, ContainerSummary,
+    ContextSwitchTriggerCensus, CpuAffinityList, DeviceNodeClass, ENERGY_IMPACT_CPU_WEIGHT,
+    ENERGY_IMPACT_FULL_SCALE_WAKEUPS_PER_SECOND, ENERGY_IMPACT_GPU_WEIGHT,
+    ENERGY_IMPACT_WAKEUP_WEIGHT, ElfDynamicSection, ElfFileRange, ElfHardeningLayout, ElfLoadRange,
+    EpollSubscription, FutexContentionGroup, FutexWaitParameters, GpuEngineClass, IsolationKind,
+    KernelEventNotifier, KernelNotifierKind, LimitValue, LinuxCapability, LinuxNamespaceAudit,
+    LinuxNamespaceKind, MAX_CONNECTION_AUDIT_EVENTS, MAX_ENVIRONMENT_BYTES,
+    MAX_ENVIRONMENT_ENTRIES, MAX_MALICIOUS_CONNECTION_FINDINGS, MAX_MEMORY_PROBE_BYTES_PER_REGION,
+    MAX_MEMORY_PROBE_REGIONS, MAX_MEMORY_PROBE_SIGNATURES, MAX_MEMORY_PROBE_STRINGS,
+    MAX_PIPE_GRAPH_EDGES, MAX_PIPE_PEER_LINKS, MAX_TRACKED_MUTEX_WORDS, MAX_UDS_PEER_LINKS,
+    MIN_MEMORY_PROBE_STRING_LEN, MaliciousConnectionFinding, MaliciousConnectionKind, MemoryRegion,
+    MemoryRollup, MemorySignatureKind, MemorySignatureMatch, MemoryStringMatch, MemoryStringProbe,
+    MountNamespaceRoot, MountRootEntry, MutexContentionEntry, MutexContentionProjection,
+    MutexContentionTracker, NamespaceAuditEntry, NamespaceAuditStatus, NetworkConnectionCounters,
+    OpenFileEntry, OpenFileItem, OpenFileKind, PipeCommunicationGraph, PipeDescriptor,
+    PipeEndpointRole, PipeGraphEdge, PipeGraphEndpoint, PipePeerLink, PrivilegeAnomaly,
+    PrivilegeAnomalyKind, ProcessCapabilities, ProcessConnection, ProcessEnergyImpact,
     ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice, ProcessGpuEngineClass,
     ProcessGpuEngineKind, ProcessGpuEngineType, ProcessGpuEngineUsage, ProcessGpuEngines,
     ProcessGpuSnapshot, ProcessIdentity, ProcessInsightSnapshot, ProcessIsolation,
     ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceObservations,
     ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads,
-    ResourceGroupCpuLimit, ResourceGroupLimitRequest, ResourceGroupMembership,
-    ResourceLastObservation, ResourceLimit, ResourceLimitKind, ResourceObservation, ThreadState,
-    ThreadWaitKind, parse_namespace_inode,
+    ProcessWakeupFrequency, RelroProtection, ResourceGroupCpuLimit, ResourceGroupLimitRequest,
+    ResourceGroupMembership, ResourceLastObservation, ResourceLimit, ResourceLimitKind,
+    ResourceObservation, SocketConnectionAuditHistory, SocketConnectionAuditTracker, ThreadChurn,
+    ThreadCpuSlice, ThreadLocalStorageSizing, ThreadPoolRole, ThreadPoolSummary, ThreadState,
+    ThreadWaitKind, TracingCapabilityGate, TracingCapabilityProbe, TracingLane, UdsPeerLink,
+    UdsSocketDescriptor, UdsSocketObservation, VmaPermissionMutation, VmaPermissions,
+    VmaSnapshotDiff, VmaSnapshotState, VmaSnapshotTracker, WritebackPressure,
+    application_protocol_census, classify_device_node_target, classify_thread_pool_role,
+    code_injection_indicators, context_switch_trigger_census, detect_memory_signatures,
+    diff_vma_snapshots, energy_impact_score, evaluate_tracing_capability_gate,
+    extract_printable_strings, futex_contention_groups, infer_application_protocol,
+    infer_userspace_allocator, is_device_node_target, malicious_connection_audit,
+    parse_elf_dynamic_section, parse_elf_hardening_layout, parse_elf_has_stack_canary,
+    parse_elf_pt_tls, parse_futex_syscall, parse_mountinfo_root, parse_namespace_inode,
+    pipe_communication_graph, pipe_descriptor_inode, pipe_endpoint_role_from_flags,
+    privilege_anomalies, process_energy_impact, process_wakeup_frequency,
+    resolve_compiler_hardening, resolve_pipe_peer_links, resolve_uds_peer_links,
+    socket_descriptor_inode, thread_cpu_slices, writeback_pressure,
 };
 pub use sensors::{
     SensorCenterSnapshot, SensorDescriptor, SensorLifecycleTracker, SensorMagnitude,
@@ -167,6 +216,10 @@ pub use smart::self_test::{
     SmartSelfTestReport, SmartSelfTestSupport,
 };
 pub use smart::{AtaSmartAttribute, DiskSmart, SmartProviderFailureKind};
+pub use snapshot_diff::{
+    MAX_SNAPSHOT_DIFF_PROCESS_ROWS, SnapshotProcessDelta, SnapshotProcessDeltaKind,
+    SnapshotResourceDelta, SnapshotResourceMetric, SystemSnapshotDiff, diff_system_snapshots,
+};
 pub use source::{SourceOutcome, SourceStatus};
 pub use startup::{
     BootSegmentDelta, BootTimeline, BootTimelineSegment, StartupBootEvidenceSnapshot,
@@ -179,6 +232,11 @@ pub use storage::{
     StorageConnection, StorageDeviceKind, StorageDeviceTarget, StorageIdentityStability,
     StorageInterconnect, StorageProtocol,
 };
+pub use storage_depletion::{
+    MAX_TRACKED_DEPLETION_MOUNTS, StorageAxisDepletion, StorageConsumptionSample,
+    StorageDepletionObservation, StorageDepletionProjection, StorageDepletionTracker,
+    project_storage_axis, storage_depletion_observations,
+};
 pub use storage_health::{
     DEFAULT_INODE_USAGE_CRITICAL_PERCENT, DEFAULT_INODE_USAGE_WARNING_PERCENT,
     DEFAULT_NVME_SPARE_CRITICAL_PERCENT, DEFAULT_NVME_SPARE_WARNING_PERCENT,
@@ -186,6 +244,10 @@ pub use storage_health::{
     DEFAULT_STORAGE_ALERT_HYSTERESIS_PERCENT, FilesystemBackingKind, FilesystemHealth,
     FilesystemHealthSnapshot, FilesystemHealthStatus, inode_usage_percent, is_nvme_spare_critical,
     is_nvme_spare_warning, is_nvme_wear_critical, is_nvme_wear_warning,
+};
+pub use storage_pool::{
+    MAX_STORAGE_POOL_MEMBERS, StoragePoolKind, StoragePoolMember, StoragePoolMemberStatus,
+    StoragePoolTopology,
 };
 pub use system_health::{
     HealthDeduction, HealthDeductionKind, HealthScoreInput, SmartSelfTestIntent,

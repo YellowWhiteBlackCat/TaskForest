@@ -1,15 +1,52 @@
 use std::time::Duration;
 
 use super::{
-    CHART_AREA_TOP_ALPHA, DURATION_FAST, DURATION_HOVER, DURATION_MEDIUM, LINE_HEIGHT_NORMAL,
-    Length, MotionPolicy, RowDensity, UiSize, rounded_content_inset,
+    CHART_AREA_TOP_ALPHA, CHART_GRID_ALPHA, CHART_GRID_ROW_SPACING, CHART_GRID_SPACING,
+    DURATION_FAST, DURATION_HOVER, DURATION_MEDIUM, FONT_TABLE_BODY, FONT_TABLE_HEADER,
+    LINE_HEIGHT_NORMAL, Length, MotionPolicy, RowDensity, UiSize, rounded_content_inset,
 };
+
+#[test]
+fn dense_table_rung_matches_the_release_baseline() {
+    assert_eq!(FONT_TABLE_BODY, super::FontSize(13.0));
+    assert_eq!(FONT_TABLE_HEADER, super::FontSize(11.0));
+    const { assert!(FONT_TABLE_HEADER.0 < FONT_TABLE_BODY.0) }
+    assert_eq!(UiSize::Standard.table_font_size(), Length(13.0));
+    assert_eq!(UiSize::Standard.table_header_font_size(), Length(11.0));
+    // The Standard dense row pitch (13*1.4 + 2*6 = 30.2 px) is no taller
+    // than the release baseline at the same density, so equal-height
+    // viewports show at least as many rows.
+    let pitch = UiSize::Standard.table_row_height(RowDensity::Comfortable).0;
+    assert!((pitch - 30.2).abs() < 0.01);
+    assert!(pitch <= FONT_TABLE_BODY.0 * LINE_HEIGHT_NORMAL.0 + 12.0);
+}
 
 /// The chart area wash starts at one toolkit-neutral weight, then fades to
 /// transparent. Frontends bind this token instead of restating a literal.
 #[test]
 fn chart_area_top_alpha_is_one_shared_weight() {
     assert_eq!(CHART_AREA_TOP_ALPHA, 0.35);
+}
+
+/// The chart grid is one shared weight and one shared spacing: a surface
+/// cannot restate them as literals.
+#[test]
+fn chart_grid_weight_and_spacing_are_one_shared_fact() {
+    assert_eq!(CHART_GRID_ALPHA, 0.16);
+    assert_eq!(CHART_GRID_SPACING, 96.0);
+    assert_eq!(CHART_GRID_ROW_SPACING, 32.0);
+    const {
+        assert!(
+            CHART_GRID_ROW_SPACING < CHART_GRID_SPACING,
+            "a wide plot needs fewer columns than rows per point"
+        )
+    }
+    const {
+        assert!(
+            CHART_GRID_ALPHA < CHART_AREA_TOP_ALPHA,
+            "the grid must stay behind the wash it supports"
+        )
+    }
 }
 
 #[test]

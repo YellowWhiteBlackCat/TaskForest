@@ -5,6 +5,15 @@ use super::*;
 use taskmanager_application::PlatformClient;
 use taskmanager_platform_native::NativePlatformRuntime;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_live_desktop_launch_needs_wayland() {
+    assert!(FrontendHost::Desktop.requires_wayland(false, false));
+    assert!(!FrontendHost::Desktop.requires_wayland(true, false));
+    assert!(!FrontendHost::Desktop.requires_wayland(false, true));
+    assert!(!FrontendHost::Terminal.requires_wayland(false, false));
+}
+
 #[test]
 fn no_args_launches_the_gui() {
     assert_eq!(
@@ -17,6 +26,47 @@ fn no_args_launches_the_gui() {
     assert_eq!(
         cli::parse_args(["--json".to_string()]),
         Ok(CliMode::JsonSnapshot)
+    );
+}
+
+#[test]
+fn process_arguments_keep_the_shared_demo_and_snapshot_modes() {
+    assert_eq!(
+        parse_process_args([OsString::from("--demo")]),
+        Ok(CliMode::Gui {
+            app_id: None,
+            demo: true,
+        })
+    );
+    assert_eq!(
+        parse_process_args(["--snapshot", "65535", "0"].map(OsString::from)),
+        Ok(CliMode::Snapshot {
+            width: u16::MAX,
+            height: 0,
+        })
+    );
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn process_arguments_reject_non_unicode_before_dispatch() {
+    #[cfg(unix)]
+    let invalid = {
+        use std::os::unix::ffi::OsStringExt;
+        OsString::from_vec(vec![0xff])
+    };
+    #[cfg(windows)]
+    let invalid = {
+        use std::os::windows::ffi::OsStringExt;
+        OsString::from_wide(&[0xd800])
+    };
+    assert_eq!(
+        parse_process_args([invalid.clone()]),
+        Err(CliArgError::UnknownArgument)
+    );
+    assert_eq!(
+        parse_process_args([OsString::from("--help"), invalid]),
+        Err(CliArgError::UnknownArgument)
     );
 }
 

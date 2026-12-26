@@ -20,13 +20,7 @@ use taskmanager_ui_contract::presentation::resolution::{
 use taskmanager_ui_contract::presentation::thresholds::bands;
 
 /// The published evidence roots that carry capture markers.
-const EVIDENCE_ROOTS: &[&str] = &[
-    "target/screenshot-evidence",
-    "target/screenshot-evidence-demo",
-    "target/iced-evidence",
-    "target/bevy-evidence",
-    "target/tui-evidence",
-];
+const EVIDENCE_ROOTS: &[&str] = &["target/nsh-evidence", "target/tui-evidence"];
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -82,12 +76,10 @@ fn captured_resolutions() -> Vec<(FrontendShape, String)> {
                 if !frontend.contains("control_extent=") || !frontend.contains("profile=") {
                     continue;
                 }
-                let shape = if text.contains("ICED_CAPTURE_MARKER")
-                    || path.to_string_lossy().contains("iced-evidence")
-                {
-                    FrontendShape::Iced
+                let shape = if path.to_string_lossy().contains("tui-evidence") {
+                    FrontendShape::Tui
                 } else {
-                    FrontendShape::Gpui
+                    FrontendShape::Nsh
                 };
                 records.push((shape, resolution_record(frontend).to_owned()));
             }
@@ -146,7 +138,7 @@ fn every_published_capture_resolution_matches_the_shared_contract() {
 fn a_tampered_resolution_record_is_rejected() {
     // The gate must be able to see a disagreement: a record that claims a
     // different runway than the shared ladder produces for its own height.
-    let shape = FrontendShape::Gpui;
+    let shape = FrontendShape::Nsh;
     let shape_bands = bands(shape);
     let record = "profile=standard vertical=standard padding=16.00 width_input=1164.00 \
                   page_content_height=748.00 control_extent=38.00 hit_target=50.29 \

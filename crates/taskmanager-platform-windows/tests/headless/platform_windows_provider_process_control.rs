@@ -21,6 +21,7 @@ fn job_limit_translation_maps_values_and_selects_the_clear_path() {
     // Exact dimensions map through unchanged.
     let mixed = ResourceGroupLimitRequest {
         memory: Some(LimitValue::Value(2 * 1024 * 1024 * 1024)),
+        memory_high: None,
         cpu: Some(ResourceGroupCpuLimit {
             quota: LimitValue::Value(50_000),
             period_micros: 100_000,
@@ -43,6 +44,7 @@ fn job_limit_translation_maps_values_and_selects_the_clear_path() {
     );
     let relaxed = ResourceGroupLimitRequest {
         memory: Some(LimitValue::Unlimited),
+        memory_high: None,
         processes: Some(LimitValue::Unlimited),
         cpu: Some(ResourceGroupCpuLimit {
             quota: LimitValue::Unlimited,
@@ -57,6 +59,17 @@ fn job_limit_translation_maps_values_and_selects_the_clear_path() {
 
 #[test]
 fn job_limit_translation_refuses_what_a_job_cannot_represent() {
+    // Job objects have no soft memory ceiling; an explicit memory.high must
+    // be refused rather than dropped from the request.
+    let soft = ResourceGroupLimitRequest {
+        memory_high: Some(LimitValue::Value(1024)),
+        ..ResourceGroupLimitRequest::default()
+    };
+    assert_eq!(
+        WinProcessResourceControlProvider::job_limit_request(&soft),
+        Err(ProviderFailure::Unsupported)
+    );
+
     // A 2.5-core quota is not a whole percent and must not be rounded.
     let fractional = cpu_limit(LimitValue::Value(250_000), 100_000);
     assert_eq!(

@@ -39,6 +39,12 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
+/// Linux `ioprio_get(2)` selector for one process.
+const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+/// Linux syscall number, resolved through libc for architecture portability.
+const SYS_IOPRIO_GET: libc::c_long = libc::SYS_ioprio_get as libc::c_long;
+const SYS_IOPRIO_SET: libc::c_long = libc::SYS_ioprio_set as libc::c_long;
+
 /// `perf_event_attr` leading fields through `PERF_ATTR_SIZE_VER0` (64 bytes) —
 /// the ONLY kernel ABI surface this crate touches. `#[repr(C)]` pins it to the
 /// kernel's leading layout; `size` is set to `size_of::<Self>()` (64) so the
@@ -88,6 +94,23 @@ const READ_FORMAT: u64 = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME
 /// `SYS_perf_event_open` — resolved through `libc` so the crate stays
 /// architecture-portable rather than hard-coding the syscall number.
 const SYS_PERF_EVENT_OPEN: libc::c_long = libc::SYS_perf_event_open as libc::c_long;
+
+/// `PERF_TYPE_SOFTWARE` — the kernel's software PMU. Its events
+/// (`PERF_COUNT_SW_CPU_CLOCK`) are per-process and need no special privilege
+/// on a host with `perf_event_paranoid >= 2`.
+///
+/// Only the `test-support` seam opens a software-PMU counter, so these
+/// constants are part of that feature's surface.
+#[cfg(feature = "test-support")]
+const PERF_TYPE_SOFTWARE: u32 = 1;
+/// `PERF_COUNT_SW_CPU_CLOCK` — the software event counting CPU time.
+#[cfg(feature = "test-support")]
+const PERF_COUNT_SW_CPU_CLOCK: u64 = 0;
+/// `exclude_kernel` bit in `perf_event_attr`'s first bitfield word. It keeps
+/// the counter out of kernel-mode sampling, which is the only mode an
+/// unprivileged host may open.
+#[cfg(feature = "test-support")]
+const PERF_ATTR_EXCLUDE_KERNEL: u64 = 1 << 5;
 
 /// `PERF_EVENT_IOC_ENABLE` ioctl request (`_IO('$', 0)`).
 const PERF_EVENT_IOC_ENABLE: u32 = 0x2400;
@@ -150,6 +173,58 @@ fn ioctl(file: &File, request: u32) -> io::Result<()> {
     }
 }
 
+/// Read the Linux I/O scheduling priority for one process.
+///
+/// The returned value is the kernel's packed `ioprio` value. Its class is in
+/// bits 13..15 and its data value is in bits 0..12. The syscall returns `-1`
+/// with errno when the process is gone or the caller lacks permission.
+pub fn process_io_priority(pid: u32) -> io::Result<u16> {
+    let pid = libc::c_int::try_from(pid)
+        .ok()
+        .filter(|pid| *pid > 0)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    // SAFETY: `ioprio_get(2)` receives only the fixed process selector and a
+    // validated pid converted to the kernel's signed integer ABI. No pointer
+    // or owned kernel resource crosses this boundary. A negative return is an
+    // errno result and is never converted to the packed priority value.
+    let result = unsafe { libc::syscall(SYS_IOPRIO_GET, IOPRIO_WHO_PROCESS, pid) };
+    if result < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        u16::try_from(result).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+    }
+}
+
+/// Set the Linux I/O scheduling priority for one process.
+///
+/// `priority` is the packed kernel value returned by [`process_io_priority`].
+/// Only the documented class and data bit ranges are accepted.
+pub fn set_process_io_priority(pid: u32, priority: u16) -> io::Result<()> {
+    let pid = libc::c_int::try_from(pid)
+        .ok()
+        .filter(|pid| *pid > 0)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    if priority & 0x1fff > 7 || priority >> 13 > 3 {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    // SAFETY: `ioprio_set(2)` receives fixed integer ABI values only. The pid
+    // and packed priority were validated above. No pointer or resource crosses
+    // this audited boundary. A negative return is converted through errno.
+    let result = unsafe {
+        libc::syscall(
+            SYS_IOPRIO_SET,
+            IOPRIO_WHO_PROCESS,
+            pid,
+            libc::c_int::from(priority),
+        )
+    };
+    if result < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
 /// A safe handle to one Intel i915 PMU per-engine busy counter.
 ///
 /// Owns the kernel file descriptor via `std::fs::File` (closes on drop, gives
@@ -162,6 +237,103 @@ pub struct GpuEngineCounter {
 }
 
 impl GpuEngineCounter {
+    /// Open one counter from a prepared attribute, optionally armed.
+    ///
+    /// The ONE audited open path: the GPU PMU counter, the armed variant and
+    /// the test seam all go through it, so the success path (the `OwnedFd`
+    /// ownership transfer, the `File` it becomes, and the reset+enable
+    /// ioctls) is exercised by the seam even on a host whose GPU PMU needs
+    /// privilege.
+    ///
+    /// `armed` selects the arming step inside the SAME call, so the armed
+    /// entry point is one statement and the arming ioctls are proven by
+    /// whichever caller reaches them first.
+    fn open_scoped(attr: &PerfEventAttr, pid: i32, cpu: i32, armed: bool) -> io::Result<Self> {
+        let owned = perf_event_open(attr, pid, cpu, -1, 0)?;
+        let file = File::from(owned);
+        if armed {
+            ioctl(&file, PERF_EVENT_IOC_RESET)?;
+            ioctl(&file, PERF_EVENT_IOC_ENABLE)?;
+        }
+        Ok(Self { file })
+    }
+
+    /// Open the software PMU's CPU-clock counter for THIS thread.
+    ///
+    /// This is the seam the boundary's own success-path tests drive: it runs
+    /// the SAME audited `perf_event_open` → `ioctl` → read chain a GPU PMU
+    /// counter runs, but against the software PMU, which an unprivileged host
+    /// may open for itself (`exclude_kernel` keeps it out of kernel-mode
+    /// sampling). The GPU PMU success path itself still needs the privileged
+    /// target-machine receipt — this seam proves the boundary mechanics,
+    /// never the uncore-PMU access.
+    ///
+    /// The counter is scoped to the CALLING THREAD (`pid == 0` in
+    /// `perf_event_open(2)`): a per-thread software counter follows the
+    /// thread that created it, so the accumulated CPU time is the thread's
+    /// own. A thread-group-scoped counter (`pid == gettid()`) would instead
+    /// follow the group leader, which in a test harness is a different
+    /// thread and stays idle.
+    ///
+    /// Behind the crate's `test-support` feature, mirroring
+    /// `taskmanager-fd-bridge`'s fuzz seam: product consumers never enable it.
+    #[cfg(feature = "test-support")]
+    pub fn open_software_cpu_clock_for_current_thread() -> io::Result<Self> {
+        let attr = PerfEventAttr {
+            type_: PERF_TYPE_SOFTWARE,
+            size: size_of::<PerfEventAttr>() as u32,
+            config: PERF_COUNT_SW_CPU_CLOCK,
+            sample_period_or_freq: 0,
+            sample_type: 0,
+            read_format: READ_FORMAT,
+            bitfield_flags: PERF_ATTR_DISABLED | PERF_ATTR_EXCLUDE_KERNEL,
+            wakeup_events_or_watermark: 0,
+            bp_type: 0,
+            bp_addr_or_config1: 0,
+        };
+        // `pid == 0` scopes the counter to the calling thread.
+        Self::open_scoped(&attr, 0, -1, false)
+    }
+
+    /// Open AND arm the software PMU's CPU-clock counter for THIS thread.
+    ///
+    /// The armed variant of [`Self::open_software_cpu_clock_for_current_thread`]:
+    /// it drives the audited reset+enable ioctls through the same shared
+    /// open path a GPU counter's `open_enabled` takes.
+    #[cfg(feature = "test-support")]
+    pub fn open_software_cpu_clock_for_current_thread_enabled() -> io::Result<Self> {
+        let attr = PerfEventAttr {
+            type_: PERF_TYPE_SOFTWARE,
+            size: size_of::<PerfEventAttr>() as u32,
+            config: PERF_COUNT_SW_CPU_CLOCK,
+            sample_period_or_freq: 0,
+            sample_type: 0,
+            read_format: READ_FORMAT,
+            bitfield_flags: PERF_ATTR_DISABLED | PERF_ATTR_EXCLUDE_KERNEL,
+            wakeup_events_or_watermark: 0,
+            bp_type: 0,
+            bp_addr_or_config1: 0,
+        };
+        Self::open_scoped(&attr, 0, -1, true)
+    }
+
+    /// Issue a raw `PERF_EVENT_IOC_*` request on this counter.
+    ///
+    /// The seam the boundary's own tests use to prove the audited ioctl
+    /// site's ERROR branch: a request the kernel does not accept for this
+    /// descriptor must surface the kernel's own errno, never a fabricated
+    /// success. Behind the crate's `test-support` feature.
+    #[cfg(feature = "test-support")]
+    pub fn ioctl_request_for_test(&self, request: u32) -> io::Result<()> {
+        ioctl(&self.file, request)
+    }
+
+    /// `PERF_EVENT_IOC_REFRESH` (`_IO('$', 5)`). The kernel does not implement
+    /// it for a software event, so it exercises the audited ioctl site's error
+    /// branch on an unprivileged host.
+    #[cfg(feature = "test-support")]
+    pub const PERF_EVENT_IOC_REFRESH: u32 = 0x2405;
+
     /// Open a perf counter for `(pmu_type, config)` on `cpu` in the disabled state.
     ///
     /// `pmu_type` is the value read from
@@ -188,19 +360,25 @@ impl GpuEngineCounter {
             bp_type: 0,
             bp_addr_or_config1: 0,
         };
-        let owned = perf_event_open(&attr, -1, cpu, -1, 0)?;
-        Ok(Self {
-            file: File::from(owned),
-        })
+        Self::open_scoped(&attr, -1, cpu, false)
     }
 
     /// Open, reset and enable in one call — the typical "ready to read" path.
     /// `cpu` is a CPU from the PMU's `cpumask` (see [`GpuEngineCounter::open`]).
     pub fn open_enabled(pmu_type: u32, config: u64, cpu: i32) -> io::Result<Self> {
-        let counter = Self::open(pmu_type, config, cpu)?;
-        ioctl(&counter.file, PERF_EVENT_IOC_RESET)?;
-        ioctl(&counter.file, PERF_EVENT_IOC_ENABLE)?;
-        Ok(counter)
+        let attr = PerfEventAttr {
+            type_: pmu_type,
+            size: size_of::<PerfEventAttr>() as u32,
+            config,
+            sample_period_or_freq: 0,
+            sample_type: 0,
+            read_format: READ_FORMAT,
+            bitfield_flags: PERF_ATTR_DISABLED,
+            wakeup_events_or_watermark: 0,
+            bp_type: 0,
+            bp_addr_or_config1: 0,
+        };
+        Self::open_scoped(&attr, -1, cpu, true)
     }
 
     /// Read the counter's cumulative `value` (i915 busy = nanoseconds busy).

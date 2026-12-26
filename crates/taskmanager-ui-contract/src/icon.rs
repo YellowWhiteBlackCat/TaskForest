@@ -1,5 +1,37 @@
 //! Semantic icons. Frontends decide which glyph or asset represents each value.
 
+/// The visual tone a fact's scan anchor wears.
+///
+/// A device page mixes facts from several families: the processor's own,
+/// memory's, storage's, the network's. The tone is a scan aid that lets a
+/// reader find one family by color inside a dense reading list. It is
+/// deliberately NOT a carrier of meaning on its own — the label beside the
+/// anchor still names the fact, and the value still carries the number.
+///
+/// A frontend maps the tone onto its own palette; the tone itself never
+/// names a color, so two frontends stay free to render it their way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FactTone {
+    /// The processor's own facts.
+    Cpu,
+    /// Memory facts.
+    Memory,
+    /// Storage facts.
+    Disk,
+    /// Network facts.
+    Network,
+    /// Graphics facts.
+    Gpu,
+    /// Process and thread facts.
+    Process,
+    /// Health, status and battery facts.
+    Health,
+    /// Driver, governor and other settings facts.
+    Settings,
+    /// Load, rate and other generic readings.
+    Load,
+}
+
 /// Stable semantic icon identity, independent of a particular UI toolkit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IconId {

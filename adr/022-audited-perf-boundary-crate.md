@@ -31,24 +31,30 @@ one trust root, and it stayed removed.
 Introduce `crates/taskmanager-perf-ioctl` — one of the workspace's four audited
 `unsafe` trust roots — as the boundary for the Linux `perf_event_open(2)`
 syscall and its `PERF_EVENT_IOC_*` ioctl controls, used to read Intel i915 PMU
-per-engine busy counters. The refined principle is encoded as a layered gate:
+per-engine busy counters, plus the `ioprio_get(2)`/`ioprio_set(2)` syscalls
+behind the safe process I/O-priority API. The refined principle is encoded as a
+layered gate:
 
 - **Boundary crate** (`crates/taskmanager-perf-ioctl`): this crate is one of
   the four permitted production `unsafe` roots. Its crate root carries
   `#![deny(unsafe_op_in_unsafe_fn)]` (NOT `forbid` — forbid would disallow the
-  audited opt-out). It has exactly two `unsafe` sites:
+  audited opt-out). It has exactly four `unsafe` sites:
   1. `perf_event_open` — the `libc::syscall(SYS_perf_event_open, …)` call and
-     the `OwnedFd::from_raw_fd` ownership transfer in one audited block; and
-  2. `ioctl` — `libc::ioctl(file.as_raw_fd(), …)` on a `File` the crate owns.
+     the `OwnedFd::from_raw_fd` ownership transfer in one audited block;
+  2. `ioctl` — `libc::ioctl(file.as_raw_fd(), …)` on a `File` the crate owns;
+  3. `process_io_priority` — the validated integer-only `ioprio_get(2)` call;
+     and
+  4. `set_process_io_priority` — the validated integer-only `ioprio_set(2)`
+     call.
 - **Every business crate** remains `#![forbid(unsafe_code)]`. The i915 PMU
   DISCOVERY (`crates/taskmanager-platform-linux/.../gpu/intel/pmu.rs`) is pure
   safe Rust — it only builds the config values; the boundary crate does the
-  open/read.
-- **Safe seam:** the public API (`GpuEngineCounter`) exposes only
-  `open`/`open_enabled`/`read_counter`/`enable`/`disable`/`reset`. No raw
-  pointer, `RawFd`, or `AsRawFd` crosses the public API; the only `unsafe` is
-  forming the kernel fd into an `OwnedFd`/`File` the crate owns, and the
-  audited `ioctl` on that owned `File`.
+  open/read. I/O priority reads and writes go through the same safe wrappers.
+- **Safe seam:** the public API (`GpuEngineCounter`, `process_io_priority`,
+  `set_process_io_priority`) exposes only typed values/errors. No raw pointer,
+  `RawFd`, or `AsRawFd` crosses the public API; the only `unsafe` is forming
+  the kernel fd into an `OwnedFd`/`File` the crate owns, the audited `ioctl` on
+  that owned `File`, and the integer-only ioprio syscalls.
 
 ### Trust-root invariants (CI-enforced)
 
@@ -66,10 +72,10 @@ per-engine busy counters. The refined principle is encoded as a layered gate:
    `as RawFd`), `impl AsRawFd`, or raw handle/pointer in a `pub` item crosses
    the seam.
 3. `audited_perf_boundary_crate_is_depended_on_only_by_the_linux_adapter_and_helper`
-   enforces the reverse firewall: only the Linux adapter and the
-   feature-specific privilege helper may depend on this boundary crate, and the
-   boundary crate has zero workspace deps.
-4. The dependency DAG test lists `taskmanager-perf-ioctl` only at those two
+   enforces the reverse firewall: only the Linux adapter, the feature-specific
+   privilege helper, and the process-control helper may depend on this boundary
+   crate, and the boundary crate has zero workspace deps.
+4. The dependency DAG test lists `taskmanager-perf-ioctl` only at those three
    sanctioned composition edges.
 
 ### cargo-geiger

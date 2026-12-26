@@ -26,3 +26,24 @@ pub fn format_peak(peak: f64) -> String {
         format!("{peak:.3}")
     }
 }
+
+/// Format an elapsed recorded duration as a compact `MM:SS` or `H:MM:SS`
+/// clock for replay playback readouts. Sub-second precision is deliberately
+/// omitted: recorded samples are observed at whole milliseconds and the
+/// cursor's position is displayed, not rounded into a measurement claim.
+#[must_use]
+pub fn replay_clock_text(elapsed_ms: u64) -> String {
+    let total_seconds = elapsed_ms / 1_000;
+    let hours = total_seconds / 3_600;
+    let minutes = (total_seconds % 3_600) / 60;
+    let seconds = total_seconds % 60;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/headless/presentation/history_replay_tests.rs"]
+mod tests;

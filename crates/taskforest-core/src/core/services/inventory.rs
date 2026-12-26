@@ -50,6 +50,9 @@ impl From<&str> for ServiceStatus {
 #[serde(default)]
 pub struct ServiceDiagnostics {
     pub unit_file_state: Option<String>,
+    /// Systemd unit drop-in configuration paths, when the supervisor exposes them.
+    #[serde(default)]
+    pub drop_in_paths: Vec<String>,
     pub result: Option<String>,
     pub exec_main_code: Option<String>,
     pub exec_main_status: Option<i32>,
@@ -201,8 +204,17 @@ pub const fn service_exit_status_label(status: i32) -> Option<&'static str> {
     }
 }
 
+/// Supervisor that supplied the row. The opaque service ID remains the sole control target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ServiceScope {
+    System,
+    User,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ServiceItem {
+    /// Absent for legacy snapshots and providers without a known scope.
+    pub scope: Option<ServiceScope>,
     /// Provider-issued opaque authority target. Old serialized snapshots may
     /// default this field to empty for read-only display, but an empty target
     /// must never authorize a native operation.
@@ -234,6 +246,7 @@ impl ServiceItem {
         sub_state: impl Into<String>,
     ) -> Self {
         Self {
+            scope: None,
             id: id.into(),
             name: name.into(),
             status,
@@ -296,6 +309,8 @@ impl ServiceItem {
 
 #[derive(Serialize, Deserialize)]
 struct ServiceItemWire {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<ServiceScope>,
     #[serde(default)]
     id: ServiceId,
     name: String,
@@ -318,6 +333,7 @@ impl Serialize for ServiceItem {
         S: Serializer,
     {
         ServiceItemWire {
+            scope: self.scope,
             id: self.id.clone(),
             name: self.name.clone(),
             status: self.status,
@@ -342,6 +358,7 @@ impl<'de> Deserialize<'de> for ServiceItem {
         let mut relations = wire.relations;
         wire.legacy.hydrate_missing_kinds(&mut relations);
         Ok(Self {
+            scope: wire.scope,
             id: wire.id,
             name: wire.name,
             status: wire.status,

@@ -14,7 +14,7 @@ use crate::core::storage_health::{
 };
 use crate::core::{DeviceGeneration, FailureKind, ProviderId};
 
-use super::ScalarObservation;
+use super::{ScalarObservation, SystemPressureSnapshot};
 
 mod wire;
 
@@ -617,6 +617,118 @@ impl DiskMetrics {
         self.media_removable = media_removable;
         self.hotplug_capable = hotplug_capable;
     }
+}
+
+/// Threshold above which full-host I/O pressure (`io.full.avg10`) diagnoses a
+/// storage stall.
+pub const STORAGE_IO_FULL_PRESSURE_PCT: f32 = 10.0;
+/// Average queue depth at or above which in-flight I/O backlog diagnoses a
+/// device stall.
+pub const STORAGE_IO_QUEUE_BACKLOG_DEPTH: f32 = 2.0;
+/// Queue-inclusive response latency at or above which a device diagnoses a
+/// latency spike.
+pub const STORAGE_IO_RESPONSE_LATENCY_MS: f32 = 100.0;
+/// Device service time at or above which a device diagnoses a latency spike.
+pub const STORAGE_IO_SERVICE_LATENCY_MS: f32 = 50.0;
+/// Active-time percentage at or above which a device diagnoses saturation.
+pub const STORAGE_IO_SATURATION_PCT: f32 = 95.0;
+
+/// Kind of storage I/O stall signal diagnosed from shared storage metrics and
+/// PSI pressure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageIoStallKind {
+    /// All non-idle tasks were stalled on I/O (`io.full` 10-second average).
+    FullIoPressure,
+    /// Mean in-flight I/O depth crossed the backlog threshold.
+    QueueBacklog,
+    /// Queue-inclusive response latency crossed the stall threshold.
+    ResponseLatencySpike,
+    /// Device service time crossed the latency threshold.
+    ServiceLatencySpike,
+    /// Device active time crossed the saturation threshold.
+    DeviceSaturation,
+}
+
+impl StorageIoStallKind {
+    /// Stable machine name for the diagnosed stall kind.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FullIoPressure => "full_io_pressure",
+            Self::QueueBacklog => "queue_backlog",
+            Self::ResponseLatencySpike => "response_latency_spike",
+            Self::ServiceLatencySpike => "service_latency_spike",
+            Self::DeviceSaturation => "device_saturation",
+        }
+    }
+}
+
+/// One diagnosed storage I/O stall signal and the observed value that crossed
+/// its threshold. `device` is `None` for host-wide pressure.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StorageIoStallFinding {
+    pub device: Option<String>,
+    pub kind: StorageIoStallKind,
+    pub observed: f32,
+}
+
+/// Diagnose storage I/O stalls from the shared storage projection and PSI
+/// pressure. Only observed finite values at or above their typed threshold are
+/// reported; an unavailable counter never fabricates a signal. Findings are
+/// ordered host pressure first, then disks in provider order and kind order.
+#[must_use]
+pub fn diagnose_storage_io_stalls(
+    disks: &[DiskMetrics],
+    pressure: &SystemPressureSnapshot,
+) -> Vec<StorageIoStallFinding> {
+    let mut findings = Vec::new();
+    if let Some(full) = pressure.io.current_value().and_then(|io| io.full)
+        && full.avg10.is_finite()
+        && full.avg10 >= STORAGE_IO_FULL_PRESSURE_PCT
+    {
+        findings.push(StorageIoStallFinding {
+            device: None,
+            kind: StorageIoStallKind::FullIoPressure,
+            observed: full.avg10,
+        });
+    }
+    for disk in disks {
+        for (kind, observed, threshold) in [
+            (
+                StorageIoStallKind::QueueBacklog,
+                disk.current_average_queue_depth(),
+                STORAGE_IO_QUEUE_BACKLOG_DEPTH,
+            ),
+            (
+                StorageIoStallKind::ResponseLatencySpike,
+                disk.current_response_time_ms(),
+                STORAGE_IO_RESPONSE_LATENCY_MS,
+            ),
+            (
+                StorageIoStallKind::ServiceLatencySpike,
+                disk.current_service_time_ms(),
+                STORAGE_IO_SERVICE_LATENCY_MS,
+            ),
+            (
+                StorageIoStallKind::DeviceSaturation,
+                disk.current_active_time_pct(),
+                STORAGE_IO_SATURATION_PCT,
+            ),
+        ] {
+            if let Some(observed) = observed
+                && observed.is_finite()
+                && observed >= threshold
+            {
+                findings.push(StorageIoStallFinding {
+                    device: Some(disk.name.clone()),
+                    kind,
+                    observed,
+                });
+            }
+        }
+    }
+    findings
 }
 
 #[cfg(test)]

@@ -91,6 +91,10 @@ semver_help_has_flag() {
 
 if [[ "${1:-}" == "--self-test" ]]; then
     eval "$(sed -n '/^semver_failure_levels()/,/^}/p' "${BASH_SOURCE[0]}")"
+    eval "$(sed -n '/^manifest_version()/,/^}/p' "${BASH_SOURCE[0]}")"
+    eval "$(sed -n '/^major_of()/,/^}/p' "${BASH_SOURCE[0]}")"
+    eval "$(sed -n '/^workspace_major_bump()/,/^}/p' "${BASH_SOURCE[0]}")"
+    eval "$(sed -n '/^major_bump_crate()/,/^}/p' "${BASH_SOURCE[0]}")"
     scratch="$(mktemp -d)"
     trap 'rm -rf "$scratch"' EXIT
     pass=0
@@ -113,8 +117,49 @@ if [[ "${1:-}" == "--self-test" ]]; then
         echo "FAIL plain --current-rustdoc was not detected"
     semver_help_has_flag "$plain" --baseline-rustdoc && pass=$((pass + 1)) ||
         echo "FAIL plain --baseline-rustdoc was not detected"
+    # Planned-major detection on a scratch git fixture: the baseline root is
+    # 0.6.2 and the demo crate already carries 0.7.0 (the drift shape on
+    # origin/main). A root-only bump must register as planned, a crate-only
+    # bump must keep registering, and no bump / patch-only must not.
+    fixture="$scratch/fixture"
+    mkdir -p "$fixture/crates/demo"
+    git -C "$fixture" init -q
+    printf '[package]\nname = "fixture"\nversion = "0.6.2"\n' >"$fixture/Cargo.toml"
+    printf '[package]\nname = "demo"\nversion = "0.7.0"\n' >"$fixture/crates/demo/Cargo.toml"
+    git -C "$fixture" add -A >/dev/null 2>&1
+    git -C "$fixture" -c user.name=semver-self-test -c user.email=semver-self-test@localhost \
+        commit -qm baseline >/dev/null 2>&1
+    repo="$fixture"
+    baseline_sha="$(git -C "$fixture" rev-parse HEAD)"
+    set_demo_version() {
+        printf '[package]\nname = "demo"\nversion = "%s"\n' "$1" >"$fixture/crates/demo/Cargo.toml"
+    }
+    set_root_version() {
+        printf '[package]\nname = "fixture"\nversion = "%s"\n' "$1" >"$fixture/Cargo.toml"
+    }
+    set_root_version "0.7.0"
+    set_demo_version "0.7.0"
+    if major_bump_crate demo; then pass=$((pass + 1)); else
+        echo "FAIL a root-only workspace bump was not a planned major"
+    fi
+    set_root_version "0.6.2"
+    if major_bump_crate demo; then
+        echo "FAIL no bump anywhere was treated as a planned major"
+    else
+        pass=$((pass + 1))
+    fi
+    set_demo_version "0.8.0"
+    if major_bump_crate demo; then pass=$((pass + 1)); else
+        echo "FAIL a crate-only major bump was not a planned major"
+    fi
+    set_demo_version "0.7.1"
+    if major_bump_crate demo; then
+        echo "FAIL a patch-only change was treated as a planned major"
+    else
+        pass=$((pass + 1))
+    fi
     echo "semver classifier + plain/colored help probe self-test: PASS ($pass cases)"
-    [[ "$pass" -eq 7 ]]
+    [[ "$pass" -eq 11 ]]
     exit $?
 fi
 
@@ -325,6 +370,25 @@ major_of() {
     printf '%s' "0.${rest%%.*}"
 }
 
+# The workspace releases under one uniform version: release_version_guard.py
+# pins every package (the root included) to the same EXPECTED version and
+# the release tag is the root version. A crate that already carried the
+# release version at the baseline shows no per-crate bump even though its
+# breaking changes land in that uniform release -- on origin/main the
+# 0.6.2 cycle pre-bumped taskforest-core, taskmanager-application,
+# taskmanager-platform-linux, taskmanager-platform-runtime and
+# taskmanager-ui-contract to 0.7.0 while the root stayed 0.6.2, so the
+# 0.7.0 release bump is visible only at the root for those five crates.
+# The root version step is therefore also a planned-major signal. With no
+# bump anywhere (crate or root) a crate still fails this check.
+workspace_major_bump() {
+    local current baseline
+    current="$(manifest_version "$repo" "Cargo.toml")"
+    baseline="$(git -C "$repo" show "${baseline_sha}:Cargo.toml" 2>/dev/null | sed -nE 's/^version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
+    [[ -n "$current" && -n "$baseline" ]] || return 1
+    [[ "$(major_of "$current")" != "$(major_of "$baseline")" ]]
+}
+
 major_bump_crate() {
     local crate_name="$1" manifest
     manifest="crates/$crate_name/Cargo.toml"
@@ -336,7 +400,10 @@ major_bump_crate() {
     local current_major baseline_major
     current_major="$(major_of "$current")"
     baseline_major="$(major_of "$baseline")"
-    [[ "$current_major" != "$baseline_major" ]]
+    if [[ "$current_major" != "$baseline_major" ]]; then
+        return 0
+    fi
+    workspace_major_bump
 }
 
 force_baseline_version() {
@@ -616,12 +683,13 @@ rustdoc_json_for() {
     local lib_name
     lib_name="$(cargo_lib_target_name "$root" "$package")" || return 1
     [[ -n "$lib_name" ]] || return 1
+    local rustdoc_log="${output%.json}.rustdoc.log"
     if ! (cd "$root" && timeout --kill-after=30s "$crate_timeout" \
         env RUSTUP_TOOLCHAIN="$rustdoc_toolchain" \
         cargo rustdoc -p "$package" --lib --locked \
         --config 'build.warnings="warn"' \
         -Z unstable-options --output-format json \
-        --target-dir "$target" >/dev/null 2>&1); then
+        --target-dir "$target" >"$rustdoc_log" 2>&1); then
         return 1
     fi
     local produced="$target/doc/$lib_name.json"
@@ -637,7 +705,15 @@ planned_breaks=0
 # Baseline side of the lockfile-pinned flow: the exact baseline tree, checked
 # out beside the current one, so its own Cargo.lock pins its own build.
 baseline_tree=""
-rustdoc_target="${CARGO_TARGET_DIR:-$repo/target}"
+# Two different trees cannot share one rustdoc target directory: cargo builds
+# proc-macros and build scripts under $target/debug/build, so alternately
+# documenting the baseline and current tree with a shared target leaves one
+# side's generated sources stale and the next rustdoc of the other side fails
+# with unresolved imports that are not API breaks at all. Dedicated lanes for
+# the two sides also stay out of the main build cache and are reused across
+# gate runs instead of duplicating gigabytes in scratch each time.
+rustdoc_target="${CARGO_TARGET_DIR:-$repo/target}/semver-doc-current"
+baseline_target="${CARGO_TARGET_DIR:-$repo/target}/semver-doc-baseline"
 if [[ "$rustdoc_json" -eq 1 ]]; then
     baseline_tree="$log_dir/baseline-tree"
     mkdir -p "$baseline_tree"
@@ -671,8 +747,13 @@ for crate_name in "${publishable_crates[@]}"; do
     if [[ "$rustdoc_json" -eq 1 ]]; then
         cur_json="$log_dir/$crate_name.current-rustdoc.json"
         base_json="$log_dir/$crate_name.baseline-rustdoc.json"
-        if rustdoc_json_for "$repo" "$crate_name" "$cur_json" "$rustdoc_target" &&
-            rustdoc_json_for "$baseline_tree" "$crate_name" "$base_json" "$rustdoc_target"; then
+        if ! rustdoc_json_for "$repo" "$crate_name" "$cur_json" "$rustdoc_target"; then
+            log "  $crate_name: current rustdoc JSON failed: $(tail -n 3 "${cur_json%.json}.rustdoc.log" 2>/dev/null | tr '\n' ' ')"
+            used_rustdoc=0
+        elif ! rustdoc_json_for "$baseline_tree" "$crate_name" "$base_json" "$baseline_target"; then
+            log "  $crate_name: baseline rustdoc JSON failed: $(tail -n 3 "${base_json%.json}.rustdoc.log" 2>/dev/null | tr '\n' ' ')"
+            used_rustdoc=0
+        else
             used_rustdoc=1
             if [[ "$planned_major" -eq 1 ]] && ! force_baseline_version "$cur_json" "$base_json"; then
                 log "  $crate_name: FAIL — cannot force the baseline version into current rustdoc JSON"
@@ -681,8 +762,6 @@ for crate_name in "${publishable_crates[@]}"; do
                 compared=$((compared + 1))
                 continue
             fi
-        else
-            log "  $crate_name: rustdoc JSON could not be produced; using the tool-driven baseline"
         fi
     fi
 

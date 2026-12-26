@@ -48,10 +48,8 @@ PRESENTATION = CRATES / "taskmanager-shell/src/presentation.rs"
 HELP = CRATES / "taskmanager-shell/src/presentation/help.rs"
 
 FRONTEND_CRATES = (
-    "taskmanager-gpui",
-    "taskmanager-iced",
-    "taskmanager-tui",
-    "taskmanager-bevy-ui",
+    "taskmanager-nsh",
+    "taskmanager-nsh-tui",
 )
 
 # The codepoint in every spelling a Rust source file can carry it in, plus the

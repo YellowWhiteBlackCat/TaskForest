@@ -25,7 +25,9 @@
 //! conditions. The accepted-debt list for unbound expected capabilities is a
 //! live census: binding one of them, or explicitly declaring it
 //! feature-independent, makes the baseline entry stale and fails G5 until the
-//! baseline shrinks in the same change - the ceiling only moves down.
+//! baseline shrinks in the same change. Missing ceilings are directional
+//! delivery debt; they may only rise in a role-reclassification change that
+//! replaces an invalid support decision with an honest `Unsupported` gap.
 //!
 //! ## Evidence closure (G2)
 //!
@@ -786,15 +788,152 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   to 39; the NSH Stage 68 GPU link readouts lowered it by
 ///   three more to 36, which is the live value.
 ///
-///   Stages 69-79 recorded further lowerings (33 down to 0) that
-///   were bookkeeping errors, not deliveries: each of those stages
-///   moved a `Divergent` declaration to `Ported`, and a `Divergent`
-///   narrowing surfaces as `Partial`, never as a `Missing` cell, so
-///   it cannot move this ceiling. The NSH `Unsupported` set stayed
-///   at twelve features across those stages; twelve features times
-///   the three platform axes are the 36 cells below. The ceiling
-///   drops again only when an `Unsupported` declaration is really
-///   delivered.
+///   ADR-066 made NSH the reference shape. A reference shape cannot
+///   declare `Ported` or `Divergent`; features that previously
+///   reached NSH only through summary text are now honest
+///   `Unsupported` gaps. Each gap counts on three platform axes. This is a
+///   one-time reclassification to the truthful gap set after the
+///   role change, not a delivery regression. The ceiling drops again
+///   only when an `Unsupported` declaration is really delivered. The
+///   NSH `ProcessIoPriority` delivery (observed I/O scheduling class in
+///   properties plus typed adjustment actions) lowered it by three to
+///   294; the NSH `WindowsCommitKernelPools` delivery (distinct typed
+///   paged-pool and non-paged-pool memory rows) lowered it by three
+///   more to 291; the NSH `DeviceNodeHandleInspection` delivery (the
+///   open-files facet rendering the typed GPU / acceleration /
+///   virtualization device-node classes) lowered it by three more to
+///   288; the NSH `ThreadPoolWorkerHeuristics` delivery (the threads
+///   facet classifying active, standby, and unsampled-unknown pool
+///   roles) lowered it by three more to 285; the NSH
+///   `MemorySmapsRollupTiering` delivery (the memory-map facet folding
+///   the on-drilldown smaps-rollup summary tier) lowered it by three
+///   more to 282; the NSH `KernelEventNotifiers` delivery (the
+///   open-files facet rendering eventfd/signalfd/timerfd fdinfo
+///   bindings) lowered it by three more to 279; the NSH
+///   `EpollSubscriptionHotspots` delivery (the open-files facet
+///   rendering epoll(7) watch subscriptions from `fdinfo`) lowered it
+///   by three more to 276; and the NSH `MountNamespaceRootLookup`
+///   delivery (the isolation facet resolving the mount-namespace root
+///   boundary and contrasting it with host PID 1) lowered it by three
+///   more to 273; the NSH `ThreadSchedulingNiceAffinity` delivery
+///   (the threads facet rendering each thread's nice priority and CPU
+///   affinity list) lowered it by three more to 270; and the NSH
+///   `MemoryDirtyPagePressure` delivery (the memory-map facet rendering
+///   the accumulated dirty bytes and the typed writeback-pressure
+///   verdict) lowered it by three more to 267; and the NSH
+///   `ContextSwitchTriggerAnalysis` delivery (the threads facet
+///   rendering the voluntary/involuntary switch totals with lock-wait,
+///   I/O-sleep, and preempted-thread classes) lowered it by three more
+///   to 264; and the NSH `ThreadFutexContention` delivery (the threads
+///   facet rendering futex wait parameters grouped by shared futex word
+///   address) lowered it by three more to 261; and the NSH
+///   `ThreadCpuSliceHeatmap` delivery (the threads facet rendering the
+///   normalized per-thread CPU contribution slices from the sampled
+///   rates) lowered it by three more to 258; and the NSH
+///   `ThreadLocalStorageAudit` delivery (the threads facet rendering
+///   the executable's ELF `PT_TLS` static block sizing) lowered it by
+///   three more to 255; and the NSH `ThreadChurnWarning` delivery (the
+///   threads facet rendering the frame-to-frame spawned/exited thread
+///   diffs) lowered it by three more to 252; and the NSH
+///   `CompilerHardeningAudit` delivery (the isolation facet rendering the
+///   executable's PIE, NX stack, RELRO, and stack-canary deductions)
+///   lowered it by three more to 249; and the NSH
+///   `CodeInjectionDetection` delivery (the memory-map facet flagging
+///   writable+executable and anonymous executable regions) lowered it by
+///   three more to 246; the NSH `ApplicationProtocolInference` delivery
+///   (the network facet inferring application protocols from unambiguous
+///   destination ports) lowered it by three more to 243; and the NSH
+///   `PrivilegeAnomalyDetection` delivery (the isolation facet flagging
+///   critical effective and permitted capability escalations) lowered it
+///   by three more to 240; and the NSH `SharedMemorySecurityAudit` delivery
+///   (the memory detail rendering POSIX and System V shared-memory
+///   permission exposures) lowered it by three more to 237; and the NSH
+///   `UserspaceAllocatorInference` delivery (the memory-map facet inferring
+///   heap topology, arena regions, and size dispersion from VMA layout
+///   signatures) lowered it by three more to 234; and the NSH
+///   `OrphanSocketLeakDetection` delivery (the network facet flagging
+///   half-closed CLOSE_WAIT connections and ownerless listening sockets)
+///   lowered it by three more to 231; and the NSH `StorageIoStallDiagnosis`
+///   delivery (the disk detail diagnosing queue backlog, response/service
+///   latency spikes, device saturation, and full-host I/O pressure) lowered
+///   it by three more to 228; and the NSH `SoftirqSaturationAnalysis`
+///   delivery (the CPU detail diagnosing softirq concentration, the busiest
+///   logical CPU, and the dominant vector from `/proc/softirqs` counters)
+///   lowered it by three more to 225; and the NSH
+///   `ProcessCgroupResourceLimiting` delivery (the resource-limits editor
+///   rendering observed cgroup-v2 ceilings and submitting signed limit
+///   changes for the frozen process) lowered it by three more to 222; and
+///   the NSH `SharedMemorySegmentCrossAudit` delivery (the memory detail
+///   correlating POSIX, System V, and memfd mapping references with their
+///   observed PID lists) lowered it by three more to 219; and the NSH
+///   `SleepInhibitLocks` delivery (the CPU detail rendering typed logind
+///   block/delay inhibitor rows with owning PID/UID and reasons) lowered it
+///   by three more to 216; the NSH `UsbDeviceRuntimePm` delivery (the CPU
+///   detail auditing USB sysfs runtime-PM control, status, identity, and
+///   autosuspend delay) lowered it by three more to 213; and the NSH
+///   `DisplayBacklightPower` delivery (the CPU detail correlating sysfs
+///   brightness levels with the panel refresh rate and a labelled linear
+///   power estimate) lowered it by three more to 210; and the NSH
+///   `ProcessWakeupFrequency` delivery (the threads facet rendering the
+///   observed voluntary-switch wakeup rate and active POSIX-timer count)
+///   lowered it by three more to 207; and the NSH `EnergyImpactScore`
+///   delivery (the threads facet folding observed CPU, GPU, and wakeup
+///   activity into one relative energy-impact line) lowered it by three
+///   more to 204; and the NSH `StorageSpaceDepletionCountdown` delivery
+///   (the health surface rendering two-sample space and inode depletion
+///   projections with explicit collecting and stable states) lowered it
+///   by three more to 201; and the NSH `VmaSnapshotDiff` delivery (the
+///   memory-maps facet comparing consecutive snapshots with added,
+///   permission-mutation, and released rows) lowered it by three more
+///   to 198; and the NSH `MutexContentionProfiler` delivery (the threads
+///   facet ranking sampled futex wait durations by address) lowered it
+///   by three more to 195; and the NSH `SocketConnectionAuditFeed` delivery
+///   (the network facet streaming bounded open, state-change, and close
+///   events from consecutive socket snapshots) lowered it by three more
+///   to 192; and the NSH `PipePeerPidLookup` delivery (the open-files facet
+///   resolving cross-process anonymous pipe peer pids, fds, and read/write
+///   roles from shared inodes) lowered it by three more to 189; and the NSH
+///   `MaliciousConnectionDetection` delivery (the network facet rendering the
+///   bounded suspicious-port and endpoint heuristic over observed
+///   connections) lowered it by three more to 186; and the NSH
+///   `DynamicTracingCapabilityGate` delivery (the isolation facet rendering
+///   per-lane BPF, perf-event, and ptrace verdicts from observed kernel
+///   restrictions and effective capabilities) lowered it by three more to 183;
+///   and the NSH `OrphanIpcReclamation` delivery (the memory page surfacing
+///   unattached System V shared-memory segments and zero-consumer POSIX
+///   semaphores with typed reclaim actions) lowered it by three more to 180;
+///   and the NSH `NumaThrashingAlert` delivery (the CPU detail page warning on
+///   packages whose observed remote-memory access crosses the threshold)
+///   lowered it by three more to 177; and the NSH `PipeGraphVisualization`
+///   delivery (the open-files facet mapping observed pipe writers directly to
+///   their reader peers) lowered it by three more to 174; and the NSH
+///   `FilesystemLockLatency` delivery (the disk detail page deriving metadata
+///   and inode lock waits from observed storage-pressure counters) lowered it
+///   by three more to 171; and the NSH `UdsPeerAssociation` delivery (the
+///   open-files facet associating Unix-domain socket descriptors with observed
+///   peer endpoints and partner processes) lowered it by three more to 168;
+///   and the NSH `RaidPoolTopology` delivery (the system health surface
+///   rendering observed RAID/LVM/Btrfs pool members, rebuild status, and
+///   degraded flags) lowered it by three more to 165; and the NSH
+///   `MemoryReadOnlyStringProbing` delivery (the memory-map facet rendering
+///   bounded read-only process memory string/signature probe receipts from
+///   `/proc/<pid>/mem`) lowered it by three more to 162; and the NSH
+///   `VariableSpeedReplayEngine` delivery (the Performance replay panel
+///   driving play/pause and 0.5x/1x/2x/5x playback over recorded samples with
+///   a bounded cursor and current readout) lowered it by three more to 159;
+///   and the NSH `ProcessCustomLabel` delivery (exact live-identity alias and
+///   category labels rendered on process rows with a persisted properties
+///   editor) lowered it by three more to 156; and the NSH
+///   `EventTimelineBookmarks` delivery (the replay panel persisting labeled
+///   timeline markers and jumping the playback cursor between them) lowered
+///   it by three more to 153; and the NSH `SystemSnapshotDiff` delivery (the
+///   History page comparing recorded snapshots by arbitrary timestamps across
+///   process sets, resources, and health) lowered it by three more to 150;
+///   and the NSH `LeaderboardRankEvolution` delivery (the History page
+///   replaying bounded process rank movements with metric toggles and
+///   playback controls) lowered it by three more to 147, which is the live
+///   value.
+///
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
 ///   feature whose capability identity already existed
@@ -806,14 +945,10 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   identity; registering one drives the ceiling to zero.
 /// - `unbound_expected_capabilities` is the feature-axis vocabulary gap
 ///   census; it only shrinks.
+///   ADR-066 unified NSH + NSH-TUI over `taskmanager-nsh-surface`:
+///   The ceilings below count missing platform cells, including all three platforms.
 pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateBaseline {
-    missing_by_frontend: &[
-        (FrontendShape::Gpui, 69),
-        (FrontendShape::Iced, 69),
-        (FrontendShape::Tui, 69),
-        (FrontendShape::Bevy, 69),
-        (FrontendShape::Nsh, 36),
-    ],
+    missing_by_frontend: &[(FrontendShape::Nsh, 147), (FrontendShape::Tui, 315)],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,
 };

@@ -352,6 +352,7 @@ fn parse_systemctl_diagnostics_preserves_failure_and_activation_evidence() {
     let output = [
         "Id=demo.service",
         "UnitFileState=enabled",
+        "DropInPaths=/etc/systemd/system/demo.service.d/10-limits.conf /run/systemd/generator.late/demo.service.d/20-runtime.conf",
         "Result=oom-kill",
         "ExecMainCode=exited",
         "ExecMainStatus=78",
@@ -379,6 +380,13 @@ fn parse_systemctl_diagnostics_preserves_failure_and_activation_evidence() {
     let (unit, diagnostics) = &rows[0];
     assert_eq!(unit, "demo.service");
     assert_eq!(diagnostics.unit_file_state.as_deref(), Some("enabled"));
+    assert_eq!(
+        diagnostics.drop_in_paths,
+        [
+            "/etc/systemd/system/demo.service.d/10-limits.conf",
+            "/run/systemd/generator.late/demo.service.d/20-runtime.conf",
+        ]
+    );
     assert_eq!(diagnostics.exec_main_status, Some(78));
     assert_eq!(diagnostics.oom_killed, Some(true));
     assert_eq!(diagnostics.memory_max_bytes, Some(1_048_576));

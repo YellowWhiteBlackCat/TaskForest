@@ -4,9 +4,9 @@
 
 This crate is the toolkit-neutral source of the TaskForest product identity,
 embedded SVG, font bytes, and the shared glass-grain plate.
-Every asset is compiled into the consuming binary; frontends decide how to
-register or render those bytes. The GPUI `AssetSource` adapter is owned by
-`taskmanager-gpui`, while Iced consumes the font bytes directly. The
+Every asset is compiled into the consuming binary; product surfaces decide how
+to register or render those bytes. The GPUI `AssetSource` adapter is owned by
+the NSH host, while TUI consumes only the semantic icon vocabulary. The
 tray-bitmap and glass-grain regeneration transactions, the `icon_path` bridge
 and the `currentColor` rules are specified in
 [`docs/ASSET_RULES.md`](docs/ASSET_RULES.md).

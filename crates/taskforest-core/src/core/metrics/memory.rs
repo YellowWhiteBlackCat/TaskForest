@@ -12,6 +12,12 @@ pub use optional::{
     MemoryCompositionObservations, MemoryCompressionObservations, MemoryModuleObservations,
     MemoryOptionalObservations, VirtualMemoryCommitObservations,
 };
+mod cross_audit;
+pub use cross_audit::{
+    MAX_SHARED_MEMORY_CROSS_AUDIT_SEGMENTS, SharedMemoryCrossAudit, SharedMemoryCrossReference,
+    SharedMemoryMappingKind, SharedMemoryMappingReference, classify_shared_memory_mapping,
+    shared_memory_cross_audit,
+};
 
 /// One System V shared-memory segment from the provider's IPC
 /// inventory: kernel identity, permission mode, size, attachment
@@ -26,6 +32,82 @@ pub struct SysvShmSegment {
     pub creator_pid: Option<u32>,
     pub last_pid: Option<u32>,
     pub attached_count: u64,
+}
+
+/// One POSIX shared-memory object from the provider's `/dev/shm` inventory:
+/// the directory entry name, the low nine permission bits, and its size.
+/// Named semaphores (`sem.*`) share the directory and are excluded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PosixShmSegment {
+    pub name: String,
+    pub perms: u32,
+    pub size_bytes: u64,
+}
+
+/// Identity of one shared-memory segment flagged by the security audit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "class", content = "id", rename_all = "snake_case")]
+pub enum SharedMemorySegmentId {
+    Sysv(i64),
+    Posix(String),
+}
+
+/// One shared-memory segment whose mode grants access beyond its owner:
+/// world-readable (`0o004`) or world-writable (`0o002`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedMemoryExposure {
+    pub segment: SharedMemorySegmentId,
+    /// Low nine permission bits observed for the segment.
+    pub perms: u32,
+    pub world_readable: bool,
+    pub world_writable: bool,
+}
+
+fn shared_memory_exposure(
+    segment: SharedMemorySegmentId,
+    perms: u32,
+) -> Option<SharedMemoryExposure> {
+    let perms = perms & 0o777;
+    let world_readable = perms & 0o004 != 0;
+    let world_writable = perms & 0o002 != 0;
+    (world_readable || world_writable).then_some(SharedMemoryExposure {
+        segment,
+        perms,
+        world_readable,
+        world_writable,
+    })
+}
+
+/// Audit POSIX and System V shared-memory segments for permissions exposed
+/// beyond the owning user: world read (`0o004`) or world write (`0o002`).
+/// The flags are independent, System V segments are ordered by id, and POSIX
+/// objects by name. Uncollected inventories yield no exposures.
+#[must_use]
+pub fn shared_memory_security_audit(
+    sysv: &[SysvShmSegment],
+    posix: &[PosixShmSegment],
+) -> Vec<SharedMemoryExposure> {
+    let mut exposures = Vec::new();
+    let mut sysv_ordered: Vec<&SysvShmSegment> = sysv.iter().collect();
+    sysv_ordered.sort_by_key(|segment| segment.id);
+    for segment in sysv_ordered {
+        if let Some(exposure) =
+            shared_memory_exposure(SharedMemorySegmentId::Sysv(segment.id), segment.perms)
+        {
+            exposures.push(exposure);
+        }
+    }
+    let mut posix_ordered: Vec<&PosixShmSegment> = posix.iter().collect();
+    posix_ordered.sort_by(|left, right| left.name.cmp(&right.name));
+    for object in posix_ordered {
+        if let Some(exposure) = shared_memory_exposure(
+            SharedMemorySegmentId::Posix(object.name.clone()),
+            object.perms,
+        ) {
+            exposures.push(exposure);
+        }
+    }
+    exposures
 }
 
 /// System-wide file-descriptor pool occupancy as the kernel reports
@@ -91,6 +173,17 @@ pub struct SysvSemaphoreSet {
     pub creator_uid: u32,
 }
 
+/// Observed consumer process mappings for one POSIX named semaphore.
+/// Carried only when the provider's process-map scan completed within its
+/// bounds; the presence of a name with no PIDs is a real zero-consumer
+/// observation, while an absent consumer list means the scan did not run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PosixSemaphoreConsumers {
+    pub name: String,
+    #[serde(default)]
+    pub pids: Vec<u32>,
+}
+
 /// Named-semaphore inventory collected alongside the memory
 /// values: System V sets with counts plus POSIX semaphore names.
 /// Per-semaphore values and holding processes have no file-based
@@ -101,6 +194,11 @@ pub struct SemaphoreInventory {
     pub sysv: Vec<SysvSemaphoreSet>,
     #[serde(default)]
     pub posix_names: Vec<String>,
+    /// Observed POSIX named-semaphore consumer mappings, or `None` when the
+    /// provider did not complete a bounded process-map scan. A zero-consumer
+    /// verdict requires `Some`; an unreadable or truncated scan stays absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posix_consumers: Option<Vec<PosixSemaphoreConsumers>>,
 }
 
 /// One active kernel file lock from `/proc/locks`: lock type and
@@ -635,7 +733,7 @@ impl MemoryMetrics {
     pub fn used_percentage_observed(&self) -> Option<f32> {
         let total = self.current_total_bytes()?;
         let used = self.current_used_bytes()?;
-        (total > 0).then(|| (used as f64 / total as f64 * 100.0) as f32)
+        (total > 0).then_some((used as f64 / total as f64 * 100.0) as f32)
     }
 
     /// Percentage of swap in use when swap capacity is present.
@@ -643,7 +741,7 @@ impl MemoryMetrics {
     pub fn swap_percentage_observed(&self) -> Option<f32> {
         let total = self.current_swap_total_bytes()?;
         let used = self.current_swap_used_bytes()?;
-        (total > 0).then(|| (used as f64 / total as f64 * 100.0) as f32)
+        (total > 0).then_some((used as f64 / total as f64 * 100.0) as f32)
     }
 }
 

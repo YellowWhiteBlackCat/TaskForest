@@ -199,11 +199,11 @@ def self_test() -> None:
         raise AssertionError("an unrecognized capture profile was accepted")
     with tempfile.TemporaryDirectory() as temporary:
         repo = Path(temporary)
-        binary = repo / "target" / "debug" / "taskforest-t"
+        binary = repo / "target" / "debug" / "taskforest-nt"
         binary.parent.mkdir(parents=True)
         binary.write_bytes(b"prebuilt TUI self-test")
         binary.chmod(0o755)
-        if validate_prebuilt_binary(repo, Path("target/debug/taskforest-t")) != binary:
+        if validate_prebuilt_binary(repo, Path("target/debug/taskforest-nt")) != binary:
             raise AssertionError("the canonical prebuilt TUI binary was not resolved")
         marker_path = repo / "markers.txt"
         marker_path.write_text(
@@ -261,10 +261,10 @@ def read_terminal_profile(markers_path: Path) -> tuple[str, str, str]:
 def validate_prebuilt_binary(repo: Path, binary: Path) -> Path:
     resolved = binary if binary.is_absolute() else repo / binary
     resolved = resolved.resolve()
-    expected = (repo / "target" / "debug" / "taskforest-t").resolve()
+    expected = (repo / "target" / "debug" / "taskforest-nt").resolve()
     if resolved != expected or not resolved.is_file() or not os.access(resolved, os.X_OK):
         raise MatrixError(
-            "matrix requires an executable prebuilt target/debug/taskforest-t binary"
+            "matrix requires an executable prebuilt target/debug/taskforest-nt binary"
         )
     return resolved
 
@@ -357,7 +357,7 @@ def main() -> int:
             return 0
         if args.prebuilt_binary is None:
             raise MatrixError(
-                "matrix capture requires --prebuilt-binary target/debug/taskforest-t; "
+                "matrix capture requires --prebuilt-binary target/debug/taskforest-nt; "
                 "build it once before running the sequential captures"
             )
         return run_profiles(args.repo_root.resolve(), args.scenarios, args.prebuilt_binary)

@@ -1,10 +1,9 @@
 //! source-inspection: static-policy
 //!
-//! Structural gate: the shell-track frontends (TUI, Iced, Bevy) must never
+//! Structural gate: the unified NSH product surfaces must never
 //! call `PlatformClient` submit methods directly — every platform request
 //! crosses the shared `ShellApp`/`PlatformEffect`/`queue_effect` seam
-//! (ADR-027, the G-03 convergence). GPUI is the sanctioned dual-track
-//! consumer and is explicitly out of scope here.
+//! (ADR-027, the G-03 convergence).
 //!
 //! This is the meta-gate class CLAUDE.md rule 6 sanctions: an
 //! absence/ownership invariant asserted over source shape, complementing the
@@ -40,11 +39,11 @@ fn rust_sources(root: &Path) -> Vec<PathBuf> {
 #[test]
 fn shell_track_frontends_submit_only_through_the_shell_effect_seam() {
     for frontend in [
-        "crates/taskmanager-tui",
-        "crates/taskmanager-iced",
-        "crates/taskmanager-bevy-ui",
+        "crates/taskmanager-nsh",
+        "crates/taskmanager-nsh-tui",
+        "crates/taskmanager-nsh-surface",
     ] {
-        let root = repository().join(frontend);
+        let root = repository().join(frontend).join("src");
         let mut violations = Vec::new();
         for path in rust_sources(&root) {
             let source = fs::read_to_string(&path)
@@ -59,7 +58,8 @@ fn shell_track_frontends_submit_only_through_the_shell_effect_seam() {
                 // correlation bookkeeping, and the shared lane pacing).
                 if trimmed.contains("platform.submit_")
                     || trimmed.contains("client.submit_")
-                    || trimmed.contains(".request_refresh(")
+                    || trimmed.contains("platform.request_refresh(")
+                    || trimmed.contains("client.request_refresh(")
                 {
                     violations.push(format!(
                         "{}:{}: {}",

@@ -8,8 +8,29 @@ use nsh_core::prelude::*;
 use taskforest_core::core::setup::SetupScriptAction;
 use taskmanager_application::i18n::t;
 
-use super::publish;
-use crate::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
+use super::{CompositionState, publish};
+
+use taskmanager_nsh_surface::bridge::{ProcRow, SharedSession, ViewModel, borrow_session};
+
+use taskmanager_nsh_surface::ui::affinity::editor;
+use taskmanager_nsh_surface::ui::resource_limits;
+
+fn draft_input() -> Input {
+    let ime = use_context::<CompositionState>();
+    let reset = move || {
+        if let Some(state) = ime {
+            state.0.set(false);
+        }
+    };
+    cleanup(reset);
+    nsh_base::input()
+        .on_composition_change(move |event: &Composition| {
+            if let Some(state) = ime {
+                state.0.set(event.composing);
+            }
+        })
+        .on_blur(reset)
+}
 
 pub(super) fn run_task_bar(
     bar_session: SharedSession,
@@ -34,8 +55,14 @@ pub(super) fn run_task_bar(
                 .flex_col()
                 .gap_2()
                 .child(
-                    nsh_base::input()
+                    text(t("help.run_task"))
+                        .test_id("nsh-run-title")
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    draft_input()
                         .value(draft)
+                        .test_id("nsh-run-draft")
                         .placeholder(t("search.run_command"))
                         .on_change({
                             let input_session = input_session.clone();
@@ -45,15 +72,29 @@ pub(super) fn run_task_bar(
                         }),
                 )
                 .child(
-                    text(move || shown_model.get().run_error.unwrap_or_default())
-                        .text_color(move || theme().destructive),
+                    text(move || {
+                        shown_model.with(|vm| {
+                            vm.run_task_availability
+                                .reason_key()
+                                .map(|key| t(key).to_owned())
+                                .or_else(|| vm.run_error.clone())
+                                .unwrap_or_default()
+                        })
+                    })
+                    .test_id("nsh-run-notice")
+                    .text_color(move || theme().destructive),
                 )
                 .child(
                     view()
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
+                                .test_id("nsh-run-submit")
+                                .disabled(move || {
+                                    shown_model
+                                        .with(|vm| vm.run_task_availability.reason_key().is_some())
+                                })
                                 .on_press({
                                     let press_session = run_session.clone();
                                     move || {
@@ -69,7 +110,7 @@ pub(super) fn run_task_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = cancel_session.clone();
                                     move || {
@@ -100,171 +141,55 @@ pub(super) fn affinity_bar(
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    when(move || bar_model.get().affinity.is_some(), {
-        let shown_model = bar_model;
-        let draft = signal(shown_model.get().affinity_draft.clone());
-        let input_session = bar_session.clone();
-        let apply_session = bar_session.clone();
-        let apply_model = bar_model;
-        let apply_rows = bar_rows;
-        let apply_search = bar_search;
-        let close_session = bar_session.clone();
-        let close_model = bar_model;
-        let close_rows = bar_rows;
-        let close_search = bar_search;
+    let composition = use_context::<CompositionState>();
+    let model = computed(move || bar_model.with(|vm| vm.affinity.clone()));
+    when(
+        move || model.with(Option::is_some),
         move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(
-                    text(move || shown_model.get().affinity.clone().unwrap_or_default())
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    nsh_base::input()
-                        .value(draft)
-                        .placeholder(t("proc.affinity_mask"))
-                        .on_change({
-                            let input_session = input_session.clone();
-                            move |text: &str| {
-                                borrow_session(&input_session).set_affinity_draft(text);
-                            }
-                        }),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_2()
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = apply_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.apply_affinity();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            apply_model,
-                                            apply_rows,
-                                            apply_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("proc.affinity")).text_color(move || theme().foreground),
-                                ),
-                        )
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = close_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.close_affinity();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            close_model,
-                                            close_rows,
-                                            close_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("common.close")).text_color(move || theme().foreground),
-                                ),
-                        ),
-                )
-        }
-    })
+            let session = bar_session.clone();
+            editor(
+                model,
+                None,
+                move |action| {
+                    borrow_session(&session).affinity_action(action);
+                    publish(&session, bar_model, bar_rows, bar_search);
+                },
+                move |editing| {
+                    if let Some(state) = composition {
+                        state.0.set(editing);
+                    }
+                },
+            )
+        },
+    )
 }
 
-pub(super) fn dialog_bar(
+pub(super) fn resource_limits_bar(
     bar_session: SharedSession,
     bar_model: Signal<ViewModel>,
     bar_rows: Signal<Vec<ProcRow>>,
     bar_search: Signal<String>,
 ) -> impl IntoElement {
-    when(move || bar_model.get().overlay.is_some(), {
-        let shown_model = bar_model;
-        let confirm_session = bar_session.clone();
-        let confirm_model = bar_model;
-        let confirm_rows = bar_rows;
-        let confirm_search = bar_search;
-        let cancel_session = bar_session.clone();
-        let cancel_model = bar_model;
-        let cancel_rows = bar_rows;
-        let cancel_search = bar_search;
+    let composition = use_context::<CompositionState>();
+    let model = computed(move || bar_model.with(|vm| vm.resource_limits.clone()));
+    when(
+        move || model.with(Option::is_some),
         move || {
-            view()
-                .flex_col()
-                .gap_2()
-                .child(
-                    text(move || {
-                        shown_model.get().overlay.map_or_else(String::new, |info| {
-                            format!("{}\n{}", info.title, info.body)
-                        })
-                    })
-                    .text_color(move || theme().foreground),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_2()
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = confirm_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.confirm_overlay();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            confirm_model,
-                                            confirm_rows,
-                                            confirm_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(move || {
-                                        confirm_model
-                                            .get()
-                                            .overlay
-                                            .map_or_else(String::new, |info| info.confirm_label)
-                                    })
-                                    .text_color(move || theme().foreground),
-                                ),
-                        )
-                        .child(
-                            nsh_base::button()
-                                .on_press({
-                                    let press_session = cancel_session.clone();
-                                    move || {
-                                        {
-                                            let mut guard = borrow_session(&press_session);
-                                            guard.dismiss_overlay();
-                                        }
-                                        publish(
-                                            &press_session,
-                                            cancel_model,
-                                            cancel_rows,
-                                            cancel_search,
-                                        );
-                                    }
-                                })
-                                .child(
-                                    text(t("common.cancel")).text_color(move || theme().foreground),
-                                ),
-                        ),
-                )
-        }
-    })
+            let session = bar_session.clone();
+            resource_limits::editor(
+                model,
+                move |action| {
+                    borrow_session(&session).resource_limits_action(action);
+                    publish(&session, bar_model, bar_rows, bar_search);
+                },
+                move |editing| {
+                    if let Some(state) = composition {
+                        state.0.set(editing);
+                    }
+                },
+            )
+        },
+    )
 }
 
 pub(super) fn diagnostic_bar(
@@ -296,7 +221,7 @@ pub(super) fn diagnostic_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = export_session.clone();
                                     move || {
@@ -318,7 +243,7 @@ pub(super) fn diagnostic_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {
@@ -376,7 +301,7 @@ pub(super) fn first_run_bar(
                         .flex_row()
                         .gap_2()
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = run_session.clone();
                                     move || {
@@ -393,7 +318,7 @@ pub(super) fn first_run_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = revert_session.clone();
                                     move || {
@@ -415,7 +340,7 @@ pub(super) fn first_run_bar(
                                 ),
                         )
                         .child(
-                            nsh_base::button()
+                            crate::root::action_button()
                                 .on_press({
                                     let press_session = close_session.clone();
                                     move || {

@@ -30,6 +30,7 @@ pub(super) fn apply_storage_health(
         let StorageHealthEvent::Snapshot(snapshot) = correlated.event;
         store.storage_health = Some(snapshot.value);
         store.storage_health_source = Some(snapshot.sources);
+        store.refresh_storage_depletion();
         fold.output.changes.storage_health = true;
         fold.mark_updated();
     }

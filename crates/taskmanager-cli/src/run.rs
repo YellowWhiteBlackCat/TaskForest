@@ -9,34 +9,45 @@
 
 #![forbid(unsafe_code)]
 
+use std::ffi::OsString;
 use std::io::{self, IsTerminal};
-use std::path::Path;
 
 use taskmanager_app_host::NativeAppHost;
 
-use crate::cli::{self, CliCapabilities, CliMode};
+use crate::cli::{self, CliArgError, CliCapabilities, CliMode};
 use taskmanager_application::ConfigStore;
 
-/// Window-capture handler: write the product's own capture evidence into
-/// `out` (Windows GPUI product only).
-pub type CaptureHandler = fn(&Path) -> Result<(), String>;
+/// The interactive transport, independent of product name or headless modes.
+/// A desktop app can offer a text snapshot without becoming a terminal app.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrontendHost {
+    Desktop,
+    Terminal,
+}
+
+impl FrontendHost {
+    /// Live desktop sessions on Linux require a compositor. Demo and
+    /// explicit headless launches preserve their existing bypass.
+    #[cfg(target_os = "linux")]
+    const fn requires_wayland(self, demo: bool, headless: bool) -> bool {
+        matches!(self, Self::Desktop) && !demo && !headless
+    }
+}
 
 /// The shape-owned handlers a frontend product contributes to the shared CLI.
 ///
-/// `run_gui` is required (every product has a UI); the optional capabilities
-/// follow the products: `snapshot_text` is the TUI product's headless
-/// text-frame renderer, `capture_window` the Windows GPUI product's
-/// self-capture evidence mode. Absent capabilities print an honest
-/// unsupported message instead of silently doing nothing.
+/// `run_gui` is required (every product has a UI); the optional capability
+/// `snapshot_text` provides a headless demo text-frame renderer. Absent
+/// capabilities print an honest unsupported message instead of silently doing
+/// nothing.
 pub struct FrontendHandlers {
+    pub host: FrontendHost,
     /// Launch the product's UI. `app_id` is the already-validated desktop
     /// application ID (used by graphical products); `demo` requests fixture
     /// data with no host I/O.
     pub run_gui: fn(Option<String>, demo: bool),
-    /// Render one fixed-size headless text frame (TUI product only).
+    /// Render one headless demo text frame within the requested dimensions.
     pub snapshot_text: Option<fn(u16, u16) -> String>,
-    /// Capture the product's own window once into `out` (Windows GPUI only).
-    pub capture_window: Option<CaptureHandler>,
 }
 
 impl FrontendHandlers {
@@ -46,7 +57,6 @@ impl FrontendHandlers {
     pub const fn capabilities(&self) -> CliCapabilities {
         CliCapabilities {
             snapshot_text: self.snapshot_text.is_some(),
-            capture_window: self.capture_window.is_some(),
         }
     }
 }
@@ -59,7 +69,7 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
     // Parse argv before any tracing initialization: the JSON snapshot mode
     // owns stdout exclusively (a tracing subscriber defaulting to stdout would
     // corrupt the document), and help/errors are written directly.
-    let mode = match cli::parse_args(std::env::args().skip(1)) {
+    let mode = match parse_process_args(std::env::args_os().skip(1)) {
         Ok(mode) => mode,
         Err(error) => {
             let stderr = io::stderr();
@@ -150,27 +160,10 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
         CliMode::Snapshot { width, height } => match handlers.snapshot_text {
             Some(render) => print!("{}", render(width, height)),
             None => {
-                eprintln!(
-                    "{binary_name}: --snapshot is only supported by the TUI product \
-                     (taskmanager-tui)"
-                );
+                eprintln!("{binary_name}: this product does not support --snapshot");
                 std::process::exit(2);
             }
         },
-        CliMode::CaptureWindow { out } => {
-            // Windows+GPUI evidence mode: the frontend composition edge owns
-            // the real window, so only a product that carries the capability
-            // can run it.
-            let capture = handlers.capture_window.unwrap_or(|_| {
-                Err("--capture-window is a Windows GPUI evidence mode; run the \
-                     taskforest-g product on Windows"
-                    .to_owned())
-            });
-            if let Err(error) = capture(&out) {
-                eprintln!("{binary_name} --capture-window: {error}");
-                std::process::exit(1);
-            }
-        }
         CliMode::ExportDiagnosticBundle { path } => {
             let host = NativeAppHost::production();
             let mut client = match host.spawn_client() {
@@ -192,15 +185,14 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
         }
         CliMode::Gui { app_id, demo } => {
             #[cfg(target_os = "linux")]
-            if binary_name != "taskforest-t"
-                && binary_name != "taskmanager-tui"
+            if handlers
+                .host
+                .requires_wayland(demo, std::env::var_os("TASKFOREST_HEADLESS").is_some())
                 && std::env::var_os("WAYLAND_DISPLAY").is_none()
-                && std::env::var_os("TASKFOREST_HEADLESS").is_none()
-                && !demo
             {
                 eprintln!(
                     "error: {binary_name} requires a Wayland compositor session (WAYLAND_DISPLAY is not set).\n\
-                     hint: for non-Wayland or console environments, use the terminal product `taskforest-t`."
+                     hint: for non-Wayland or console environments, use the terminal product `taskforest-nt`."
                 );
                 std::process::exit(1);
             }
@@ -210,17 +202,33 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
             // and the writer's terminal-ness, so redirected capture logs are
             // plain text and receipt validators can grep field provenance
             // (e.g. backend="spectacle-active-window") verbatim.
-            let ansi = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
-                && std::io::stdout().is_terminal();
-            let _ = tracing::subscriber::set_global_default(
-                tracing_subscriber::FmtSubscriber::builder()
-                    .with_max_level(tracing::Level::INFO)
-                    .with_ansi(ansi)
-                    .finish(),
-            );
+            // A terminal host owns its entire screen. Neither stdout nor
+            // a console-attached stderr may draw over its interactive frame.
+            let builder =
+                tracing_subscriber::FmtSubscriber::builder().with_max_level(tracing::Level::INFO);
+            if handlers.host == FrontendHost::Desktop {
+                let ansi = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+                    && std::io::stdout().is_terminal();
+                let _ = tracing::subscriber::set_global_default(builder.with_ansi(ansi).finish());
+            } else if !io::stderr().is_terminal() {
+                let _ = tracing::subscriber::set_global_default(
+                    builder.with_writer(io::stderr).with_ansi(false).finish(),
+                );
+            }
             (handlers.run_gui)(app_id, demo);
         }
     }
+}
+
+// An OS can supply a byte string (Unix) or an unpaired UTF-16
+// surrogate (Windows) as argv. Reject it like any other invalid
+// argument without panicking, echoing it or replacing path bytes.
+fn parse_process_args(args: impl IntoIterator<Item = OsString>) -> Result<CliMode, CliArgError> {
+    let args = args
+        .into_iter()
+        .map(|arg| arg.into_string().map_err(|_| CliArgError::UnknownArgument))
+        .collect::<Result<Vec<_>, _>>()?;
+    cli::parse_args(args)
 }
 
 fn write_usage(

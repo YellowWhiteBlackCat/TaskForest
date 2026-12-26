@@ -589,6 +589,7 @@ fn control_surface_accepts_submissions_and_publishes_only_typed_outcomes() {
                 target: target.clone(),
                 limits: ResourceGroupLimitRequest {
                     memory: None,
+                    memory_high: None,
                     cpu: None,
                     processes: None,
                 },

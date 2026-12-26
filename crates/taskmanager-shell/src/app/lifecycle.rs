@@ -132,9 +132,16 @@ impl FeedbackLifecycle {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FeedbackScope {
+    General,
+    ProcessControl,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FeedbackNotice {
     source: FeedbackSource,
+    scope: FeedbackScope,
     severity: FeedbackSeverity,
     lifecycle: FeedbackLifecycle,
     text: String,
@@ -220,8 +227,8 @@ enum FeedbackEvent {
     ClearNotice,
     AdvancePlatformBatch,
     AdvanceTime(Duration),
-    RecordService(ServiceControlOutcome),
-    RecordStartup(StartupControlOutcome),
+    RecordService(Option<ServiceControlOutcome>),
+    RecordStartup(Option<StartupControlOutcome>),
     RecordSession(SessionControlOutcome),
 }
 
@@ -278,6 +285,7 @@ impl FeedbackState {
     ) {
         self.reduce(FeedbackEvent::Report(FeedbackNotice {
             source,
+            scope: FeedbackScope::General,
             severity,
             lifecycle,
             text: text.into(),
@@ -293,11 +301,11 @@ impl FeedbackState {
     }
 
     pub fn record_service(&mut self, outcome: ServiceControlOutcome) {
-        self.reduce(FeedbackEvent::RecordService(outcome));
+        self.reduce(FeedbackEvent::RecordService(Some(outcome)));
     }
 
     pub fn record_startup(&mut self, outcome: StartupControlOutcome) {
-        self.reduce(FeedbackEvent::RecordStartup(outcome));
+        self.reduce(FeedbackEvent::RecordStartup(Some(outcome)));
     }
 
     pub fn record_session(&mut self, outcome: SessionControlOutcome) {
@@ -338,8 +346,8 @@ impl FeedbackState {
                     }
                 }
             }
-            FeedbackEvent::RecordService(outcome) => self.service = Some(outcome),
-            FeedbackEvent::RecordStartup(outcome) => self.startup = Some(outcome),
+            FeedbackEvent::RecordService(outcome) => self.service = outcome,
+            FeedbackEvent::RecordStartup(outcome) => self.startup = outcome,
             FeedbackEvent::RecordSession(outcome) => self.session = Some(outcome),
         }
     }
@@ -432,6 +440,39 @@ impl ShellApp {
         self.lifecycle.feedback.notice()
     }
 
+    /// The active notice only when it came from a correlated single-process
+    /// result. A queued request or another control family is not a receipt.
+    #[must_use]
+    pub fn process_control_notice(&self) -> Option<&FeedbackNotice> {
+        self.feedback_notice()
+            .filter(|notice| notice.scope == FeedbackScope::ProcessControl)
+    }
+
+    /// The latest correlated Services completion or submission rejection.
+    /// Refresh/activity notices never replace this point-of-action receipt.
+    #[must_use]
+    pub const fn service_control_feedback(&self) -> Option<&ServiceControlOutcome> {
+        self.lifecycle.feedback.service()
+    }
+
+    /// The equivalent typed receipt for Startup; never a Services/Users notice.
+    #[must_use]
+    pub const fn startup_control_feedback(&self) -> Option<&StartupControlOutcome> {
+        self.lifecycle.feedback.startup()
+    }
+
+    pub(super) fn set_service_control_feedback(&mut self, outcome: Option<ServiceControlOutcome>) {
+        self.lifecycle
+            .feedback
+            .reduce(FeedbackEvent::RecordService(outcome));
+    }
+
+    pub(super) fn set_startup_control_feedback(&mut self, outcome: Option<StartupControlOutcome>) {
+        self.lifecycle
+            .feedback
+            .reduce(FeedbackEvent::RecordStartup(outcome));
+    }
+
     /// The shared presentation projection every frontend paints. `None` when
     /// no point-of-action notice is active (background activity is not a
     /// notice and has no tone).
@@ -490,16 +531,34 @@ impl ShellApp {
         lifecycle: FeedbackLifecycle,
         text: impl Into<String>,
     ) {
+        self.publish_notice(FeedbackNotice {
+            source,
+            scope: FeedbackScope::General,
+            severity,
+            lifecycle,
+            text: text.into(),
+        });
+    }
+
+    pub(super) fn report_process_control_feedback(&mut self, text: String, succeeded: bool) {
+        let (severity, lifecycle) = if succeeded {
+            (FeedbackSeverity::Success, FeedbackLifecycle::TIMED_SHORT)
+        } else {
+            (FeedbackSeverity::Error, FeedbackLifecycle::UntilReplaced)
+        };
+        self.publish_notice(FeedbackNotice {
+            source: FeedbackSource::Control,
+            scope: FeedbackScope::ProcessControl,
+            severity,
+            lifecycle,
+            text,
+        });
+    }
+
+    fn publish_notice(&mut self, notice: FeedbackNotice) {
         let _ = self
             .lifecycle
-            .reduce(ShellLifecycleEvent::Feedback(FeedbackEvent::Report(
-                FeedbackNotice {
-                    source,
-                    severity,
-                    lifecycle,
-                    text: text.into(),
-                },
-            )));
+            .reduce(ShellLifecycleEvent::Feedback(FeedbackEvent::Report(notice)));
     }
 
     pub fn clear_feedback_notice(&mut self) {

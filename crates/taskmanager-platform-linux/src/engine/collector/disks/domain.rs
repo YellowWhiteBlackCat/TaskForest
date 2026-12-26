@@ -240,7 +240,7 @@ impl DiskRateSample {
         let active_time_pct =
             ((io_time_ms as f64 / (elapsed_secs * 1_000.0)) * 100.0).clamped_percent() as f32;
         let average_queue_depth = (elapsed_secs > 0.0)
-            .then(|| (weighted_time_ms as f64 / (elapsed_secs * 1_000.0)) as f32)
+            .then_some((weighted_time_ms as f64 / (elapsed_secs * 1_000.0)) as f32)
             .filter(|value| value.is_finite() && *value >= 0.0);
         Ok(Self {
             read_bytes_per_sec: (read_bytes as f64 / elapsed_secs) as u64,
@@ -255,14 +255,14 @@ impl DiskRateSample {
             // 13, busy/wall time) which is bounded by the wall clock and
             // under-reported latency by roughly the queue depth.
             response_time_ms: (operations > 0)
-                .then(|| (weighted_time_ms as f64 / operations as f64) as f32),
+                .then_some((weighted_time_ms as f64 / operations as f64) as f32),
             average_queue_depth,
             // `/proc/diskstats` only publishes aggregate busy time, not
             // per-request service intervals. Keep this visibly distinct from
             // queue-inclusive response time and expose it as a lower-bound
             // service-time estimate rather than inventing a precise latency.
             service_time_ms: (operations > 0)
-                .then(|| (io_time_ms as f64 / operations as f64) as f32),
+                .then_some((io_time_ms as f64 / operations as f64) as f32),
         })
     }
 }

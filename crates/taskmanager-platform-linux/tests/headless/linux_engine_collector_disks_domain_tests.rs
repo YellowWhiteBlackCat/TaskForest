@@ -90,6 +90,98 @@ fn diskstats_rates_use_one_elapsed_interval_and_whole_device_counters() {
 }
 
 #[test]
+fn diskstats_queue_wait_feeds_filesystem_lock_latency_diagnosis() {
+    let start = Instant::now();
+    let mut previous = HashMap::from([(
+        "future1".to_string(),
+        DiskStatsState {
+            timestamp: Some(start),
+            ..Default::default()
+        },
+    )]);
+    let current = diskstats("future1", 10, 0, 0, 0, 10, 4_000);
+    let mut metrics = vec![
+        DiskMetricsFixtureBuilder::new()
+            .name("/dev/future1".into())
+            .build(),
+    ];
+
+    apply_diskstats_rates(
+        &mut metrics,
+        &current,
+        &mut previous,
+        start + Duration::from_secs(2),
+        20,
+    );
+
+    let findings = taskforest_core::diagnose_filesystem_lock_latency(&metrics);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].device, "/dev/future1");
+    let metadata_wait = findings[0].metadata_lock_wait_ms.expect("metadata wait");
+    let inode_wait = findings[0].inode_lock_wait_ms.expect("inode wait");
+    assert!(
+        (metadata_wait - 399.0).abs() < 0.01,
+        "metadata wait {metadata_wait}"
+    );
+    assert!((inode_wait - 2.0).abs() < 0.01, "inode wait {inode_wait}");
+    assert!(findings[0].is_contended());
+}
+
+#[test]
+#[ignore = "host-dependent: reads the live /proc/diskstats table"]
+fn live_diskstats_counters_feed_filesystem_lock_latency_diagnosis() {
+    let Ok(text) = std::fs::read_to_string("/proc/diskstats") else {
+        return;
+    };
+    let mut candidate = None;
+    for line in text.lines() {
+        let observation = parse_diskstats_observation(line);
+        if let Some((name, state)) = observation.iter().next()
+            && state.reads_completed.saturating_add(state.writes_completed) > 0
+            && state.weighted_time_ms > 0
+        {
+            candidate = Some((name.clone(), line.to_owned()));
+            break;
+        }
+    }
+    let Some((name, line)) = candidate else {
+        return;
+    };
+    let observation = parse_diskstats_observation(&line);
+    let start = Instant::now();
+    let mut previous = HashMap::from([(
+        name.clone(),
+        DiskStatsState {
+            timestamp: Some(start),
+            ..Default::default()
+        },
+    )]);
+    let mut metrics = vec![
+        DiskMetricsFixtureBuilder::new()
+            .name(format!("/dev/{name}"))
+            .build(),
+    ];
+    apply_diskstats_rates(
+        &mut metrics,
+        &observation,
+        &mut previous,
+        start + Duration::from_secs(1),
+        20,
+    );
+    let findings = taskforest_core::diagnose_filesystem_lock_latency(&metrics);
+    for finding in &findings {
+        assert_eq!(finding.device, format!("/dev/{name}"));
+        assert!(finding.is_contended());
+        if let Some(wait) = finding.metadata_lock_wait_ms {
+            assert!(wait.is_finite() && wait >= 0.0);
+        }
+        if let Some(wait) = finding.inode_lock_wait_ms {
+            assert!(wait.is_finite() && wait >= 0.0);
+        }
+    }
+}
+
+#[test]
 fn absent_diskstats_row_resets_baseline_and_is_typed_unavailable() {
     let start = Instant::now();
     let mut previous = HashMap::from([(

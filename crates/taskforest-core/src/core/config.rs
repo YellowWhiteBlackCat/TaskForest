@@ -15,6 +15,8 @@
 //! load path then keeps whatever native appearance mapping produced, so a first
 //! launch behaves identically to before this module existed.
 
+use crate::core::history::HistoryBookmarkConfig;
+use crate::core::process::custom_label::ProcessCustomLabelConfig;
 use serde::{Deserialize, Serialize};
 pub mod device_visibility;
 pub mod sidebar;
@@ -369,6 +371,11 @@ pub struct Config {
     /// conversion.
     #[serde(default)]
     pub process_col_widths: Vec<ColumnWidthConfig>,
+    /// NSH movable process-column tokens in display order. An absent
+    /// field leaves the contract's default band untouched. Writers which
+    /// do not own this axis and emit no value may not erase a stored order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub process_column_order: Vec<String>,
     /// User-resized devices-sidebar width in device pixels. The serde default
     /// is the pre-persistence 260px so a first launch and an old config file
     /// behave exactly as before; the GPUI load path clamps to `[200, 460]`.
@@ -378,6 +385,17 @@ pub struct Config {
     /// reconstructed by the UI and must never be duplicated in this list.
     #[serde(default, deserialize_with = "deserialize_process_view_presets")]
     pub saved_process_views: Vec<ProcessViewPresetConfig>,
+    /// Per-process custom alias tags, category labels, and highlight badges.
+    /// Keyed by the exact live identity (`pid` plus start token) so a recycled
+    /// PID never inherits another process's label. Missing/empty defaults to
+    /// no labels; malformed records are ignored on resolution.
+    #[serde(default)]
+    pub process_custom_labels: Vec<ProcessCustomLabelConfig>,
+    /// User-created timeline bookmarks over recorded history timestamps.
+    /// Missing/empty defaults to no markers; invalid records are rejected on
+    /// resolution and never fabricate a timeline point.
+    #[serde(default)]
+    pub history_timeline_bookmarks: Vec<HistoryBookmarkConfig>,
     /// Persisted UI-language token. Known values are `"en"` / `"zh"` (the
     /// `locales/` bundle stems); core stores an opaque validated token the
     /// same way as `skin`/`mode` — the token→i18n-bundle mapping and any
@@ -461,10 +479,13 @@ impl Default for Config {
             // Empty = no resized columns → every column at its built-in default
             // width (the pre-persistence layout).
             process_col_widths: Vec::new(),
+            process_column_order: Vec::new(),
             // Pre-persistence sidebar width (260px) — byte-identical layout
             // before the user drags the edge.
             sidebar_width: default_sidebar_width(),
             saved_process_views: Vec::new(),
+            process_custom_labels: Vec::new(),
+            history_timeline_bookmarks: Vec::new(),
             // No recorded language preference: frontends apply their own
             // fallback chain until the user picks one (G-22).
             language: None,

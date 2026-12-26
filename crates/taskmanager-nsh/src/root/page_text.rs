@@ -3,26 +3,47 @@
 //! for the non-table pages.
 
 use taskmanager_application::i18n::t;
-use taskmanager_shell::presentation::observed_precise_percentage;
+use taskmanager_shell::presentation::{
+    missing_value, observed_precise_percentage, optional_duration,
+};
 
-use crate::bridge::{ListRow, PageKind, SessionStatus, ViewModel};
+use taskmanager_nsh_surface::bridge::{ListRow, PageKind, SessionStatus, ViewModel};
 
 pub(super) fn pct(value: Option<f32>) -> String {
     observed_precise_percentage(value)
 }
 
+/// One page-summary fact: its label and its already-formatted value.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct SummaryFact {
+    pub label: String,
+    pub value: String,
+}
+
+/// The page summary's facts, in product order.
+///
+/// This is the single authority for what the summary says: the plain text line
+/// and the card row both render these facts, so the two can never diverge.
+pub(super) fn summary_facts(model: &ViewModel) -> Vec<SummaryFact> {
+    [
+        (t("common.cpu"), pct(model.cpu_percent)),
+        (t("common.memory"), pct(model.mem_used_percent)),
+        (t("common.up_time"), optional_duration(model.uptime_secs)),
+    ]
+    .into_iter()
+    .map(|(label, value)| SummaryFact {
+        label: label.to_owned(),
+        value,
+    })
+    .collect()
+}
+
 pub(super) fn stats_line(model: &ViewModel) -> String {
-    format!(
-        "{} {} · {} {} · {} {}",
-        t("common.cpu"),
-        pct(model.cpu_percent),
-        t("common.memory"),
-        pct(model.mem_used_percent),
-        t("common.up_time"),
-        model
-            .uptime_secs
-            .map_or_else(|| "—".to_owned(), |s| s.to_string()),
-    )
+    summary_facts(model)
+        .iter()
+        .map(|fact| format!("{} {}", fact.label, fact.value))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 pub(super) fn header_text(model: &ViewModel) -> String {
@@ -31,7 +52,7 @@ pub(super) fn header_text(model: &ViewModel) -> String {
         t("common.processes"),
         model
             .total_processes
-            .map_or_else(|| "—".to_owned(), |n| n.to_string())
+            .map_or_else(missing_value, |n| n.to_string())
     );
     if let Some(summary) = &model.uninterruptible_summary {
         out.push_str(&format!("\n{summary}"));
@@ -40,7 +61,9 @@ pub(super) fn header_text(model: &ViewModel) -> String {
         out.push_str(&format!(
             "\n{}",
             match model.status {
-                SessionStatus::Waiting => t("status.waiting_for_snapshot").to_owned(),
+                SessionStatus::Waiting => model.warmup_hint().to_owned(),
+                _ if !model.search_query.is_empty() || model.proc_status_filter != "all" =>
+                    t("empty.no_processes_match_query").to_owned(),
                 _ => t("empty.no_processes_reported").to_owned(),
             }
         ));
@@ -64,63 +87,64 @@ pub(super) fn page_body(model: &ViewModel) -> String {
             }
             out
         }
-        PageKind::System => {
-            if model.hardware_view.is_some() {
-                // Graphical Hardware cards render instead of the text body.
-                String::new()
-            } else if model.system_body.is_empty() {
-                stats_line(model)
+        PageKind::System => String::new(),
+        PageKind::Other => stats_line(model),
+        // Rows belong to the keyed, selectable viewport. Never prepend a
+        // second (unbounded, non-interactive) copy above the scroll owner.
+        PageKind::Services => {
+            if let Some(empty) = model.services_empty {
+                if model.services_source.is_some() {
+                    String::new()
+                } else {
+                    empty.to_owned()
+                }
             } else {
-                model.system_body.clone()
+                format!("{}: {}", t("svc.total"), model.list_page.total)
             }
         }
-        PageKind::Other => stats_line(model),
-        PageKind::Services => list_text(&model.services),
-        PageKind::Startup => list_text(&model.startup),
-        PageKind::Users => format!(
-            "{} {}\n{}",
-            model.sessions.len(),
-            t("users.sessions"),
-            list_text(&model.sessions)
-        ),
-        PageKind::AppHistory => model.history_status.clone().unwrap_or_default(),
-    }
-}
-
-fn list_text(rows: &[crate::bridge::ListRow]) -> String {
-    if rows.is_empty() {
-        return t("empty.unavailable_title").to_owned();
-    }
-    let mut out = String::new();
-    for row in rows {
-        if !out.is_empty() {
-            out.push('\n');
+        PageKind::Startup => {
+            if let Some(empty) = &model.inventory_empty {
+                if model.startup_source_notice.is_some() {
+                    String::new()
+                } else {
+                    empty.clone()
+                }
+            } else {
+                format!("{}: {}", t("tab.startup"), model.list_page.total)
+            }
         }
-        out.push_str(&format!("{}  {}", row.title, row.detail));
-    }
-    out
-}
-
-pub(super) fn note_text(model: &ViewModel) -> String {
-    match model.status {
-        SessionStatus::Demo => t("demo.no_host_actions").to_owned(),
-        SessionStatus::Waiting => t("status.waiting_for_snapshot").to_owned(),
-        SessionStatus::Failed => model.error.clone().unwrap_or_default(),
-        SessionStatus::Ready => String::new(),
-    }
-}
-
-pub(super) fn page_list(model: &ViewModel) -> Vec<ListRow> {
-    match model.page {
-        PageKind::Services => model.services.clone(),
-        PageKind::Startup => model.startup.clone(),
-        PageKind::Users => model.sessions.clone(),
-        PageKind::AppHistory => model.history_rows.clone(),
-        PageKind::Performance => {
-            let mut rows = model.disk_rows.clone();
-            rows.extend(model.device_rows.iter().cloned());
-            rows
+        PageKind::Users => {
+            // GPUI keeps the session count header mounted even when the
+            // provider reports no rows. Keep the same owner count and
+            // lower-case noun for the NSH empty/source-notice states.
+            let summary = format!("{} {}", model.list_page.total, t("users.sessions"));
+            match &model.inventory_empty {
+                Some(empty) if model.sessions_source_notice.is_none() => {
+                    format!("{summary}\n{empty}")
+                }
+                _ => summary,
+            }
         }
-        _ => Vec::new(),
+        PageKind::AppHistory => model.history.notice.clone().unwrap_or_default(),
     }
 }
+
+pub(super) fn page_list(model: &ViewModel) -> Vec<(usize, ListRow)> {
+    let rows: &[ListRow] = match model.page {
+        PageKind::Services => &model.services,
+        PageKind::Startup => &model.startup,
+        PageKind::Users => &model.sessions,
+        PageKind::Performance => &model.disk_rows,
+        _ => &[],
+    };
+    let devices: &[ListRow] = if model.page == PageKind::Performance {
+        &model.device_rows
+    } else {
+        &[]
+    };
+    rows.iter().chain(devices).cloned().enumerate().collect()
+}
+
+#[cfg(test)]
+#[path = "../../tests/headless/root_page_text_tests.rs"]
+mod tests;
