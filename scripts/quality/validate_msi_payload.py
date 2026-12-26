@@ -51,7 +51,10 @@ def validate(xml: Path, stage: Path, ui: str, arch: str, version: str, full: str
                for element in root.iter()):
         raise ValueError("installed full-version registry entry differs")
     expected = {
-        "TaskForestExe": f"taskforest-{ui.lower()}.exe",
+        "TaskForestExe": {
+            "N": "taskforest-n.exe",
+            "T": "taskforest-nt.exe",
+        }[ui],
         "TaskForestProcessControlHelperExe": "taskmanager-process-control-helper.exe",
         "LicenseFile": "LICENSE",
         "ThirdPartyNoticesFile": "THIRD-PARTY-NOTICES.txt",
@@ -116,6 +119,18 @@ def self_test() -> None:
             element.set("Source", "SourceDir\\File\\" + identity)
         ET.ElementTree(package).write(xml)
         validate(xml, stage, "N", "x64", "0.2.0", "0.2.0")
+        package.set("Name", "TaskForest-T")
+        package.find("Property[@Id='ARPCOMMENTS']").set("Value", "TaskForest-T 0.2.0")
+        package.find("File[@Id='TaskForestExe']").set("Name", "taskforest-nt.exe")
+        (stage / "taskforest-nt.exe").write_bytes(pe)
+        (extraction / "taskforest-nt.exe").write_bytes(pe)
+        (extraction / "File" / "TaskForestExe").write_bytes(pe)
+        ET.ElementTree(package).write(xml)
+        validate(xml, stage, "T", "x64", "0.2.0", "0.2.0")
+        package.set("Name", "TaskForest-N")
+        package.find("Property[@Id='ARPCOMMENTS']").set("Value", "TaskForest-N 0.2.0")
+        package.find("File[@Id='TaskForestExe']").set("Name", "taskforest-n.exe")
+        ET.ElementTree(package).write(xml)
         mutations = [lambda: package.set("Version", "0.1.0"),
                      lambda: package.find("File").set("Name", "wrong.exe"),
                      lambda: package.find("File").set("Source", "../stage/taskforest-n.exe"),

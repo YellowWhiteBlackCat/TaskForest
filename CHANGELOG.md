@@ -6,6 +6,18 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.7.1] — 2026-12-26
+
+0.7.1 是 0.7.0 的发布修订版：保留不可移动的 `v0.7.0` tag，并修正跨架构
+打包收口后重新发布。产品代码与 0.7.0 相同；本版修复发布工程缺陷。
+
+### 修复
+
+- 修正 Linux NSH DEB 构建脚本的 Git 可执行位，确保原生 runner 能执行所有
+  amd64/arm64 打包入口。
+- 修正 Windows T MSI 校验器，按实际产品二进制 `taskforest-nt.exe` 校验载荷，
+  并将 N/T 两端都纳入 validator self-test。
+
 ## [0.7.0] — 2026-12-26
 
 0.7.0 是当前正式发布版本线。工作区版本统一为 0.7.0，0.6.2 从未发布，其补丁
