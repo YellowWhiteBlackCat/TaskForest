@@ -130,7 +130,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev rpm file mold
+            libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev rpm file mold musl-tools
       - uses: dtolnay/rust-toolchain@1.101.0
         with:
           targets: ${{ matrix.musl_target }}
@@ -146,6 +146,8 @@ jobs:
           cache-workspace-crates: true
       # Native runner builds: the host target is the package target, so a
       # successful arm64 job cannot accidentally contain an x86_64 binary.
+      # musl-tools is installed above for the static TUI fallback used by the
+      # Debian and RPM builders.
       - name: Build release binaries
         run: |
           cargo build --locked --release -j 4 \

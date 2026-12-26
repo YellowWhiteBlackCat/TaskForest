@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Guard the workspace-wide 0.7.1 release boundary."""
+"""Guard the workspace-wide 0.7.2 release boundary."""
 from pathlib import Path
 import re
 import sys
 
 
-EXPECTED = "0.7.1"
+EXPECTED = "0.7.2"
 
 
 def main() -> int:
