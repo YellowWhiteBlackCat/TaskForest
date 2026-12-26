@@ -6,10 +6,23 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.7.2] — 2026-12-26
+
+0.7.2 修复 0.7.1 发布事务在 Linux arm64 原生 runner 上暴露的静态 TUI 打包缺陷。
+不可移动的 `v0.7.1` tag 保留在历史中；其发布打包在 arm64 musl C 编译器缺失处失败，
+没有伪造或附加不完整的发布物。
+
+### 修复
+
+- Linux 发布 runner 安装 `musl-tools`，并让 TUI DEB/RPM 构建器在原生 amd64/arm64
+  runner 上将 `musl-gcc` 同时接入 `cc-rs` 与 Rust 链接器，确保 `taskforest-nt` 是
+  目标架构的静态 musl 载荷。
+
 ## [0.7.1] — 2026-12-26
 
-0.7.1 是 0.7.0 的发布修订版：保留不可移动的 `v0.7.0` tag，并修正跨架构
-打包收口后重新发布。产品代码与 0.7.0 相同；本版修复发布工程缺陷。
+0.7.1 是 0.7.0 的发布修订 tag：保留不可移动的 `v0.7.0` tag，并修正跨架构打包
+收口问题。产品代码与 0.7.0 相同；本版修复发布工程缺陷。该 tag 的发布打包事务后来
+因 Linux arm64 runner 缺少 musl C 编译器而未完成，相关修复见 0.7.2。
 
 ### 修复
 

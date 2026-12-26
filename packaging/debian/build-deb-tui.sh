@@ -149,6 +149,31 @@ else
     if [[ -z "$bin" || ! -f "$bin" ]]; then
         echo "build-deb-tui: release binary not found; building taskforest-nt (musl static)..."
         rustup target add "$musl_target"
+
+        # The release matrix uses native amd64/arm64 runners. Debian's
+        # musl-tools package exposes the native wrapper as musl-gcc, while
+        # cc-rs and rustc otherwise look for a target-prefixed compiler such as
+        # aarch64-linux-musl-gcc. Wire both consumers to the native wrapper so
+        # the static TUI build is deterministic on either runner.
+        target_env="${musl_target//-/_}"
+        target_env_upper="${target_env^^}"
+        cc_var="CC_${target_env}"
+        linker_var="CARGO_TARGET_${target_env_upper}_LINKER"
+        native_musl_cc=""
+        musl_prefix="${musl_target%%-unknown-linux-musl}"
+        prefixed_musl_cc="${musl_prefix}-linux-musl-gcc"
+        if command -v "$prefixed_musl_cc" >/dev/null 2>&1; then
+            native_musl_cc=$(command -v "$prefixed_musl_cc")
+        elif command -v musl-gcc >/dev/null 2>&1; then
+            native_musl_cc=$(command -v musl-gcc)
+        fi
+        if [[ -n "$native_musl_cc" && -z "${!cc_var:-}" ]]; then
+            export "$cc_var=$native_musl_cc"
+            if [[ -z "${!linker_var:-}" ]]; then
+                export "$linker_var=$native_musl_cc"
+            fi
+        fi
+
         # mold's static-pie support is not a release gate; the musl link uses
         # the default linker instead of betting the artifact on it.
         RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS/-C link-arg=-fuse-ld=mold/}}" \

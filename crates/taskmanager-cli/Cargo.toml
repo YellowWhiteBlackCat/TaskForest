@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-cli"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 rust-version = "1.101.0"
 license = "Apache-2.0"
