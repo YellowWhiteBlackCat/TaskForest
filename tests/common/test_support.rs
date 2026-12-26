@@ -2,6 +2,7 @@
 //! `src/*.rs` `#[path]` modules: a unique per-process root under the
 //! repository `.tmp/` (never the system temp dir).
 
+#[cfg(target_os = "linux")]
 pub(crate) fn repo_temp_dir() -> std::path::PathBuf {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
