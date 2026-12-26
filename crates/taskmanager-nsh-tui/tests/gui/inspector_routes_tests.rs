@@ -107,7 +107,9 @@ fn process_insights_reaches_the_eighth_facet_and_pages_the_frozen_open_files() {
     });
     screen.key(KeyCode::Char(']'));
     let page = screen.until("second page and actual open file", |text, _| {
-        text.contains("201–205 / 205") && text.replace('\n', "").contains("file-0201.log")
+        text.contains("201–205 / 205")
+            && text.contains("fd 233 [file]")
+            && text.contains("file-0201")
     });
     assert!(page.contains("zed ·") && !page.contains("1–200 / 205"));
     screen.key(KeyCode::Char(']'));

@@ -409,41 +409,48 @@ fn confirmation_preserves_each_frozen_preview_line_and_charges_it_to_the_budget(
 
 #[test]
 fn resource_limits_panel_projects_into_the_cell_body_instead_of_the_page() {
-    let mut session = Session::demo();
-    session.focus_demo_leaf(4201);
-    session.open_resource_limits();
-    let model = session.view_model();
-    assert!(
-        model.resource_limits.is_some(),
-        "the process action opens the shared resource-limits editor"
-    );
-    let rows = frame_rows(&model, 80, 24);
-    assert_bounds(&rows, 80, 24);
-    let text = rows
-        .iter()
-        .map(|row| row.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(text.contains(t("proc.resource_limits")));
-    assert!(text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
-    assert!(text.contains(&format!("{}: ", t("proc.resource_cpu_max"))));
-    assert!(text.contains(t("common.close")));
-    assert!(
-        !text.contains(t("proc.pid")),
-        "the page body is not painted beneath the panel"
-    );
-    // The terminal body uses the same Content-mode projection, with no
-    // floating layer and no extra status band (ADR-066).
-    let (content, offset) = super::body_rows_at(&model, 80, 24, 0);
-    assert_eq!(offset, 0);
-    let content_text = content
-        .iter()
-        .map(|row| row.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(content_text.contains(t("proc.resource_limits")));
-    assert!(content_text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
-    assert!(!content_text.contains(t("proc.pid")));
-    session.dismiss_panel();
-    assert!(session.view_model().resource_limits.is_none());
+    for language in Language::ALL {
+        with_language(language, || {
+            let mut session = Session::demo();
+            session.focus_demo_leaf(4201);
+            session.open_resource_limits();
+            let model = session.view_model();
+            assert!(
+                model.resource_limits.is_some(),
+                "the process action opens the shared resource-limits editor"
+            );
+            let rows = frame_rows(&model, 80, 24);
+            assert_bounds(&rows, 80, 24);
+            let text = rows
+                .iter()
+                .map(|row| row.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains(t("proc.resource_limits")));
+            assert!(text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
+            assert!(text.contains(&format!("{}: ", t("proc.resource_cpu_max"))));
+            assert!(text.contains(t("common.close")));
+            assert!(
+                rows.iter().all(|row| row.document),
+                "the page body is not painted beneath the panel"
+            );
+            // The terminal body uses the same Content-mode projection, with no
+            // floating layer and no extra status band (ADR-066).
+            let (content, offset) = super::body_rows_at(&model, 80, 24, 0);
+            assert_eq!(offset, 0);
+            let content_text = content
+                .iter()
+                .map(|row| row.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(content_text.contains(t("proc.resource_limits")));
+            assert!(content_text.contains(&format!("{}: ", t("proc.resource_memory_max"))));
+            assert!(
+                content.iter().all(|row| row.document),
+                "the terminal body paints only the panel lines"
+            );
+            session.dismiss_panel();
+            assert!(session.view_model().resource_limits.is_none());
+        });
+    }
 }
