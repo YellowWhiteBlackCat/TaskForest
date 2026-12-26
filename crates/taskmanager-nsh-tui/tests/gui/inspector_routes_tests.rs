@@ -65,7 +65,7 @@ fn about_uses_the_shared_copy_and_system_information_controls() {
     click_caption(&mut screen, t("about.title"));
     let about = screen.showing(t("about.license"));
     assert!(about.starts_with(t("about.title")));
-    assert!(about.contains("Apache-2.0") && about.contains("0.7.0"));
+    assert!(about.contains("Apache-2.0") && about.contains(env!("CARGO_PKG_VERSION")));
     assert!(screen.osc52.is_empty());
     click_caption(&mut screen, t("about.copy_details"));
     let refused = screen.showing(t("about.copy_failed"));
