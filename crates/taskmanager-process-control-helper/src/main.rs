@@ -631,6 +631,9 @@ fn apply_operation(pid: u32, expected: u64, operation: &Operation) -> Result<(),
             let class = map_nice_to_win_priority(*nice);
             set_process_priority_exact(pid, expected, class).map_err(map_win_api_err)
         }
+        Operation::IoPriority(_) => Err(HelperError::Unsupported(
+            "I/O priority adjustment is unsupported on Windows".to_owned(),
+        )),
         Operation::Affinity(cpus) => {
             set_process_affinity_exact(pid, expected, cpus).map_err(map_win_api_err)
         }
