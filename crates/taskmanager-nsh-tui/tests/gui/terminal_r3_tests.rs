@@ -6,7 +6,10 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use taskforest_core::core::process::ProcessSignal;
 use taskmanager_application::i18n::t;
 use taskmanager_application::system_timeline::SystemPageSection;
-use taskmanager_nsh_surface::bridge::{ProcCopyField, ProcessAction, Session, section_label_key};
+use taskmanager_application::{AppAction, AppPage};
+use taskmanager_nsh_surface::bridge::{
+    ProcCopyField, ProcessAction, Session, SnapshotDiffAction, section_label_key,
+};
 
 use super::{Screen, inspector_routes::click_caption};
 
@@ -269,4 +272,21 @@ fn the_system_event_center_shares_filtering_and_fails_closed_at_unsafe_review_si
     assert!(screen.showing(t("events.empty")).starts_with(title));
     screen.key(KeyCode::Esc);
     assert!(screen.showing(summary).contains(&dashboard));
+}
+
+#[test]
+fn history_trace_export_action_surfaces_typed_unavailable_without_a_worker() {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::AppHistory));
+    session.seed_demo_snapshot_diff();
+    assert!(!session.snapshot_diff_action(SnapshotDiffAction::ExportTrace));
+    assert_eq!(
+        session
+            .view_model()
+            .snapshot_diff
+            .trace_export_notice
+            .as_deref(),
+        Some(t("snapshot_diff.trace_export_unavailable"))
+    );
+    assert!(!session.view_model().snapshot_diff.can_export_trace);
 }

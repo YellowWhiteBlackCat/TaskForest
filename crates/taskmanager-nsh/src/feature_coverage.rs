@@ -226,7 +226,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessCustomLabel
         | FeatureId::EventTimelineBookmarks
         | FeatureId::SystemSnapshotDiff
-        | FeatureId::LeaderboardRankEvolution => Reference,
+        | FeatureId::LeaderboardRankEvolution
+        | FeatureId::TraceDataStandardExport => Reference,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessTwoPhaseTermination
         | FeatureId::PowerProfilesDaemon
@@ -260,7 +261,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DynamicAllocationProfiling
         | FeatureId::PageFaultCallchainBacktrace
         | FeatureId::FlightRecordingModeHook
-        | FeatureId::TraceDataStandardExport
         | FeatureId::GhostProcessesCapture
         | FeatureId::BlackboxCrashPreservation
         | FeatureId::OfflineSessionRecording

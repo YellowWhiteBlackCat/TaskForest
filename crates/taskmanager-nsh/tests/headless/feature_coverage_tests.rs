@@ -93,7 +93,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "tracing.allocation-profiling",
             "tracing.page-fault-backtrace",
             "tracing.flight-recording-hook",
-            "tracing.standard-export",
             "history.time-travel-scrubber",
             "history.ghost-processes-capture",
             "history.blackbox-preservation",
@@ -827,7 +826,7 @@ fn the_committed_feature_anchors_produce_the_first_ready_batch_for_this_shape() 
             .rows_for(declaration.frontend)
             .filter(|row| row.is_anchored())
             .count(),
-        6,
+        7,
         "the committed anchored census for this shape moved"
     );
     let admitted = ledger
@@ -948,6 +947,17 @@ fn event_timeline_bookmarks_are_backed_by_the_replay_bookmark_editor() {
         .iter()
         .find(|entry| entry.feature == FeatureId::EventTimelineBookmarks)
         .expect("event timeline bookmarks are declared");
+    assert_eq!(entry.support, CapabilitySupport::Reference);
+}
+
+#[test]
+fn trace_data_standard_export_is_backed_by_the_history_trace_export_entry() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::TraceDataStandardExport)
+        .expect("trace export feature is declared");
     assert_eq!(entry.support, CapabilitySupport::Reference);
 }
 

@@ -163,7 +163,8 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::MemfdSealsAudit
-        | FeatureId::SandboxEnvironmentDetection => Ported,
+        | FeatureId::SandboxEnvironmentDetection
+        | FeatureId::TraceDataStandardExport => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessFreezeThawControl
@@ -245,7 +246,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PageFaultCallchainBacktrace
         | FeatureId::ContextSwitchTriggerAnalysis
         | FeatureId::FlightRecordingModeHook
-        | FeatureId::TraceDataStandardExport
         | FeatureId::DynamicTracingCapabilityGate
         | FeatureId::GhostProcessesCapture
         | FeatureId::SystemSnapshotDiff

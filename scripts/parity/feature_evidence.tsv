@@ -81,3 +81,5 @@ history.multi-resolution-ring	tui	runtime::tests::settings_export::normal_system
 pressure.memory-thrashing-health	tui	ui::tests::device_system::system_sections_render_the_memory_full_stall_deduction_bill	anchored	-	-
 startup.impact-assessment	tui	ui::tests::startup_render::startup_impact_and_source_columns_carry_evidence_and_scope	anchored	-	-
 startup.item-control	tui	runtime::tests::startup_control::startup_menu_select_gates_the_shell_pending_slot_and_y_confirms	anchored	-	-
+tracing.standard-export	nsh	bridge::snapshot_diff::tests::trace_export_runs_through_the_worker_and_folds_its_completion	anchored	-	-
+tracing.standard-export	tui	tests::shared_routes::history_trace_export_action_surfaces_typed_unavailable_without_a_worker	anchored	-	-

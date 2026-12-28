@@ -993,8 +993,10 @@
   `trace_export_runtime` 后台 worker（有界命令/完成队列、panic 隔离、单文件原子发布，
   4 个测试）已接线；共享 History 快照差异面板新增 Export trace 入口与通知行
   （NSH/TUI 共用，完成回执由 worker 折叠），快照差异定向 7/7。
-  剩余：feature coverage 声明复核、逐线程切片（当前快照数据只有线程计数）与真实
-  capture/外部工具打开回执。
+  `TraceDataStandardExport` 的 feature coverage 声明已升级为 NSH `Reference` /
+  TUI `Ported`，evidence anchors 已登记，NSH/TUI 上限分别收紧 147→144 与 315→312，
+  两端 feature coverage 与 platform-gate 测试全绿。
+  剩余：逐线程切片（当前快照数据只有线程计数）、真实 capture 与外部工具打开回执。
 
 ### DIAG-0803 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：进程祖先时间线
 - **波次**：0.8.0 诊断工作台
