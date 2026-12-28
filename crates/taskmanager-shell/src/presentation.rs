@@ -119,8 +119,10 @@ pub use process_lifecycle::{
     process_lifecycle_events,
 };
 pub use snapshot_diff::{
-    SnapshotDiffProcessRow, SnapshotDiffResourceRow, snapshot_diff_process_rows,
-    snapshot_diff_process_summary, snapshot_diff_resource_rows, snapshot_diff_timestamp_text,
+    SnapshotDiffProcessRow, SnapshotDiffResourceRow, SnapshotDiffServiceRow,
+    snapshot_diff_group_summary, snapshot_diff_process_rows, snapshot_diff_process_summary,
+    snapshot_diff_resource_rows, snapshot_diff_service_rows, snapshot_diff_service_summary,
+    snapshot_diff_timestamp_text,
 };
 pub use startup::{startup_impact_text, startup_source_text};
 pub use storage::*;

@@ -1,10 +1,8 @@
 //! Bounded background owner for Chrome Trace document encoding and publication.
 
 use std::fmt;
-use std::fs;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -16,6 +14,7 @@ use taskmanager_application::trace_export::{
     TraceExportPort, TraceExportRequest, TraceExportTarget,
 };
 
+use crate::document_publish::{PublishFailureKind, publish_text_file};
 use crate::worker_fault::catch_worker_panic;
 
 pub const TRACE_EXPORT_COMMAND_CAPACITY: usize = 4;
@@ -327,109 +326,19 @@ fn write_trace(request: &TraceExportRequest) -> Result<PathBuf, TraceExportError
     publish_trace(&destination, &encoded)
 }
 
-static NEXT_TRACE_TRANSACTION: AtomicU64 = AtomicU64::new(0);
-
-fn publish_trace(destination: &Path, contents: &str) -> Result<PathBuf, TraceExportError> {
-    match fs::symlink_metadata(destination) {
-        Ok(metadata) if metadata.file_type().is_file() => {}
-        Ok(_) => {
-            return Err(runtime_error(
-                TraceExportErrorKind::Inspect,
-                &format!(
-                    "refuse to replace non-regular trace path {}",
-                    destination.display()
-                ),
-            ));
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(runtime_error(
-                TraceExportErrorKind::Inspect,
-                &format!("inspect trace path {}: {error}", destination.display()),
-            ));
-        }
-    }
-    let parent = destination
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let file_name = destination
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "trace.json".to_owned());
-    let (staged, backup) = stage_trace(parent, &file_name, contents)?;
-    let mut backup_moved = false;
-    match fs::rename(destination, &backup) {
-        Ok(()) => backup_moved = true,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => {
-            let _ = fs::remove_file(&staged);
-            return Err(runtime_error(
-                TraceExportErrorKind::Commit,
-                &format!("back up {}: {error}", destination.display()),
-            ));
-        }
-    }
-    if let Err(error) = fs::rename(&staged, destination) {
-        let _ = fs::remove_file(&staged);
-        let mut detail = format!("commit {}: {error}", destination.display());
-        if backup_moved && fs::rename(&backup, destination).is_err() {
-            detail.push_str("; backup retained");
-        }
-        return Err(runtime_error(TraceExportErrorKind::Rollback, &detail));
-    }
-    if backup_moved
-        && let Err(error) = fs::remove_file(&backup)
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        return Err(runtime_error(
-            TraceExportErrorKind::Rollback,
-            &format!("remove backup {}: {error}", backup.display()),
-        ));
-    }
-    Ok(destination.to_path_buf())
-}
-
-fn stage_trace(
-    parent: &Path,
-    file_name: &str,
+fn publish_trace(
+    destination: &std::path::Path,
     contents: &str,
-) -> Result<(PathBuf, PathBuf), TraceExportError> {
-    loop {
-        let sequence = NEXT_TRACE_TRANSACTION.fetch_add(1, Ordering::Relaxed);
-        let staged = parent.join(format!(
-            ".{file_name}.trace-{}-{sequence}.tmp",
-            std::process::id()
-        ));
-        let backup = parent.join(format!(
-            ".{file_name}.trace-{}-{sequence}.bak",
-            std::process::id()
-        ));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&staged)
-        {
-            Ok(mut file) => {
-                if let Err(error) = file.write_all(contents.as_bytes()) {
-                    drop(file);
-                    let _ = fs::remove_file(&staged);
-                    return Err(runtime_error(
-                        TraceExportErrorKind::Stage,
-                        &format!("write {}: {error}", staged.display()),
-                    ));
-                }
-                return Ok((staged, backup));
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => {
-                return Err(runtime_error(
-                    TraceExportErrorKind::Stage,
-                    &format!("stage {}: {error}", staged.display()),
-                ));
-            }
-        }
-    }
+) -> Result<PathBuf, TraceExportError> {
+    publish_text_file(destination, contents, "trace").map_err(|failure| {
+        let kind = match failure.kind {
+            PublishFailureKind::Inspect => TraceExportErrorKind::Inspect,
+            PublishFailureKind::Stage => TraceExportErrorKind::Stage,
+            PublishFailureKind::Commit => TraceExportErrorKind::Commit,
+            PublishFailureKind::Rollback => TraceExportErrorKind::Rollback,
+        };
+        runtime_error(kind, &failure.detail)
+    })
 }
 
 fn runtime_error(kind: TraceExportErrorKind, detail: &str) -> TraceExportError {

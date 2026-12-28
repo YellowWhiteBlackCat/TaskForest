@@ -13,6 +13,17 @@
 
 ### 新增
 
+- **Typed 快照对比与导出（DIAG-0801）**：
+  - `taskforest-core::core::snapshot_diff` 覆盖 CPU、内存、磁盘、网络、GPU、进程、
+    服务与健康八组差异的真实事实：缺失端点保持 `None` 且不计算 delta，每个分组带
+    `Observed/Partial/Missing` 观测状态；跨主机对比保留 host 归属且不跨主机误配进程
+    身份；PID 复用在双方都有 live start token 时单独标记 `IdentityChanged`。
+  - 新增 `taskforest.snapshot-diff.v1` JSON 文档与确定性人类可读摘要；同主机两时间点、
+    跨主机同刻、缺观测与身份变化四类夹具及外部 JSON 解析测试覆盖。
+  - application 历史环记录来源身份、进程与服务集合并输出 diff 文档；shell 投影展示
+    设备指标、服务变化、身份变化与分组观测状态；app-host 新增
+    `snapshot_diff_export_runtime` 后台原子发布 worker；NSH/TUI 共享 History 面板新增
+    Export diff 入口与 typed 通知行；`history.snapshot-diff` evidence anchors 已登记。
 - **Chrome Trace / Perfetto 导出（DIAG-0802，进行中）**：
   - `taskforest-core::core::trace_export` 从采样快照构造有界 Chrome Trace Event JSON：
     CPU、内存、磁盘、网络、GPU 与进程 CPU/内存/线程计数 counter，缺失观测导出显式
@@ -24,7 +35,7 @@
     发布（有界队列、panic 隔离、可 join 的关闭）。
   - NSH/TUI 共享的 History 快照差异面板新增 Export trace 入口与 typed 通知行，点击后
     把已记录快照 ring 交给 worker，完成回执回到界面。
-  - 剩余：线程级事件、feature coverage 声明复核与真实 capture/外部工具打开回执。
+  - 剩余：线程级事件与真实 capture/外部工具打开回执。
 
 ### 修复（0.7.2 发布后收口）
 

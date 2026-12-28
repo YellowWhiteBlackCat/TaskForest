@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::bounded;
-use taskforest_core::core::trace_export::TraceSourceIdentity;
+use taskforest_core::core::DiagnosticSourceIdentity;
 use taskforest_core::{ProcessItem, SystemSnapshot};
 use taskmanager_application::trace_export::{
     TraceExportController, TraceExportDisposition, TraceExportErrorKind, TraceExportOutcome,
@@ -18,7 +18,7 @@ fn request(target: TraceExportTarget) -> TraceExportRequest {
         Arc::<[ProcessItem]>::from([ProcessItem::new(7, "worker")]),
     );
     let payload = TraceExportPayload::new(
-        TraceSourceIdentity::new("host-test", "trace-worker-test"),
+        DiagnosticSourceIdentity::new("host-test", "trace-worker-test"),
         vec![sample],
         target,
     );
@@ -46,7 +46,7 @@ fn app_host_worker_publishes_chrome_trace_off_the_caller_thread() {
     );
     let request = controller
         .begin(TraceExportPayload::new(
-            TraceSourceIdentity::new("host-test", "trace-worker-test"),
+            DiagnosticSourceIdentity::new("host-test", "trace-worker-test"),
             vec![sample],
             TraceExportTarget::file_path(&destination),
         ))

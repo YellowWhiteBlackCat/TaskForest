@@ -10,6 +10,7 @@ pub use config::Config;
 pub mod cpu_codename;
 pub mod cpu_features;
 pub mod device_state;
+pub mod diagnostic_source;
 pub mod diagnostics;
 pub mod directory_usage;
 pub mod export;
@@ -61,6 +62,7 @@ pub use device_state::{
     DeviceLifecycleRegistry, DevicePresence, DeviceRefreshOutcome, DeviceState, DeviceStatus,
     StableDeviceSelection,
 };
+pub use diagnostic_source::DiagnosticSourceIdentity;
 pub use diagnostics::{
     DiagnosticBundleError, DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticPreview,
     DiagnosticSource, RedactionSummary,
@@ -218,8 +220,12 @@ pub use smart::self_test::{
 };
 pub use smart::{AtaSmartAttribute, DiskSmart, SmartProviderFailureKind};
 pub use snapshot_diff::{
-    MAX_SNAPSHOT_DIFF_PROCESS_ROWS, SnapshotProcessDelta, SnapshotProcessDeltaKind,
-    SnapshotResourceDelta, SnapshotResourceMetric, SystemSnapshotDiff, diff_system_snapshots,
+    MAX_SNAPSHOT_DIFF_DEVICE_ROWS, MAX_SNAPSHOT_DIFF_PROCESS_ROWS, MAX_SNAPSHOT_DIFF_SERVICE_ROWS,
+    SNAPSHOT_DIFF_SCHEMA_ID, SNAPSHOT_DIFF_SCHEMA_VERSION, SnapshotDiffDocument, SnapshotEndpoint,
+    SnapshotGroupDelta, SnapshotMetricGroup, SnapshotObservationState, SnapshotProcessDelta,
+    SnapshotProcessDeltaKind, SnapshotResourceDelta, SnapshotResourceMetric, SnapshotServiceDelta,
+    SnapshotServiceDeltaKind, SystemSnapshotDiff, diff_system_snapshots,
+    snapshot_diff_summary_text,
 };
 pub use source::{SourceOutcome, SourceStatus};
 pub use startup::{
@@ -265,7 +271,7 @@ pub use trace_export::{
     MAX_TRACE_CORES, MAX_TRACE_DISKS, MAX_TRACE_EVENTS, MAX_TRACE_GPUS, MAX_TRACE_NETWORKS,
     MAX_TRACE_PROCESSES, MAX_TRACE_SAMPLES, MEMORY_TRACE_TID, NETWORK_TRACE_TID,
     PROCESS_TRACE_PID_OFFSET, SYSTEM_TRACE_PID, TRACE_EXPORT_SCHEMA_ID,
-    TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, TraceSourceIdentity, build_chrome_trace,
+    TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, build_chrome_trace,
 };
 pub use tray::{
     MAX_TRAY_ICON_DIMENSION, MAX_TRAY_LABEL_CHARS, MAX_TRAY_MENU_DEPTH, MAX_TRAY_MENU_NODES,

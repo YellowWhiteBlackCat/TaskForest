@@ -12,7 +12,9 @@ use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use taskforest_core::core::snapshot_diff::SnapshotProcessDeltaKind;
 use taskmanager_application::i18n::t;
-use taskmanager_shell::presentation::{SnapshotDiffProcessRow, SnapshotDiffResourceRow};
+use taskmanager_shell::presentation::{
+    SnapshotDiffProcessRow, SnapshotDiffResourceRow, SnapshotDiffServiceRow,
+};
 use taskmanager_theme::tokens::{FONT_WEIGHT_HEADER, FONT_WEIGHT_MEDIUM};
 
 use crate::bridge::{SnapshotDiffAction, SnapshotDiffView};
@@ -88,6 +90,13 @@ fn controls(model: Model, run: Dispatch) -> impl IntoElement {
         SnapshotDiffAction::ExportTrace,
     )
     .disabled(move || !model.with(|vm| vm.can_export_trace));
+    let export_diff = action_button(
+        "nsh-snapshot-diff-export-diff",
+        || t("snapshot_diff.export_diff"),
+        &run,
+        SnapshotDiffAction::ExportDiff,
+    )
+    .disabled(move || !model.with(|vm| vm.can_export_diff));
 
     view()
         .flex_row()
@@ -127,6 +136,7 @@ fn controls(model: Model, run: Dispatch) -> impl IntoElement {
         )
         .child(swap)
         .child(export_trace)
+        .child(export_diff)
 }
 
 fn resources(model: Model) -> impl IntoElement {
@@ -184,6 +194,7 @@ fn kind_background(kind: SnapshotProcessDeltaKind) -> AdaptiveColor {
         SnapshotProcessDeltaKind::Added => theme().chart_2.opacity(0.16),
         SnapshotProcessDeltaKind::Removed => theme().muted.opacity(0.45),
         SnapshotProcessDeltaKind::Changed => theme().primary.opacity(0.14),
+        SnapshotProcessDeltaKind::IdentityChanged => theme().chart_1.opacity(0.18),
     }
 }
 
@@ -192,6 +203,7 @@ fn kind_foreground(kind: SnapshotProcessDeltaKind) -> AdaptiveColor {
         SnapshotProcessDeltaKind::Added => theme().chart_2,
         SnapshotProcessDeltaKind::Removed => theme().foreground,
         SnapshotProcessDeltaKind::Changed => theme().primary,
+        SnapshotProcessDeltaKind::IdentityChanged => theme().chart_1,
     }
 }
 
@@ -248,6 +260,57 @@ fn processes(model: Model) -> impl IntoElement {
         ))
 }
 
+fn services(model: Model) -> impl IntoElement {
+    let metrics = chrome_metrics_context();
+    view()
+        .flex_col()
+        .gap_1()
+        .min_w_0()
+        .child(
+            text(move || model.with(|vm| vm.service_summary.clone()))
+                .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                .text_color(move || theme().foreground),
+        )
+        .child(each(
+            move || model.with(|vm| vm.services.clone()),
+            |row| format!("{}|{}", row.identity, row.movement),
+            move |row: ReadSignal<SnapshotDiffServiceRow>, _| {
+                view()
+                    .test_id(FACT_ROW_TEST_ID)
+                    .h(px(FACT_ROW_HEIGHT))
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(tone_chip(
+                        move || row.with(|item| item.movement.clone()),
+                        move || theme().primary.opacity(0.14),
+                        move || theme().primary,
+                    ))
+                    .child(
+                        text(move || row.with(|item| item.identity.clone()))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .number_of_lines(1)
+                            .text_size(move || read_metrics(metrics).caption_font)
+                            .font_weight(font_weight(FONT_WEIGHT_MEDIUM))
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(
+                        text(move || row.with(|item| item.detail.clone()))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_right()
+                            .selectable(true)
+                            .text_size(move || read_metrics(metrics).caption_font)
+                            .text_color(move || theme().muted_foreground),
+                    )
+            },
+        ))
+}
+
 pub fn snapshot_diff_panel(
     model: Model,
     apply: impl Fn(SnapshotDiffAction) + 'static,
@@ -269,8 +332,16 @@ pub fn snapshot_diff_panel(
             .gap_3()
             .min_w_0()
             .child(controls)
+            .child(
+                text(move || model.with(|vm| vm.group_summary.clone()))
+                    .test_id("nsh-snapshot-diff-group-summary")
+                    .min_w_0()
+                    .text_size(move || read_metrics(chrome_metrics_context()).caption_font)
+                    .text_color(move || theme().muted_foreground),
+            )
             .child(resources(model))
             .child(processes(model))
+            .child(services(model))
             .child(when(
                 move || model.with(|vm| vm.trace_export_notice.is_some()),
                 move || {
@@ -281,6 +352,16 @@ pub fn snapshot_diff_panel(
                     .min_w_0()
                     .selectable(true)
                     .text_color(move || theme().muted_foreground)
+                },
+            ))
+            .child(when(
+                move || model.with(|vm| vm.diff_export_notice.is_some()),
+                move || {
+                    text(move || model.with(|vm| vm.diff_export_notice.clone().unwrap_or_default()))
+                        .test_id("nsh-snapshot-diff-diff-notice")
+                        .min_w_0()
+                        .selectable(true)
+                        .text_color(move || theme().muted_foreground)
                 },
             ))
     });

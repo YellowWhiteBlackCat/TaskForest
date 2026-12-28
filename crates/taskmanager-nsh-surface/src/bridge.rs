@@ -155,19 +155,16 @@ impl ProcCopyField {
         }
     }
 }
+use snapshot_diff::{SnapshotDiffExportSlot, TraceExportSlot};
 use taskforest_core::core::smart::SmartSelfTestKind;
 use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
-use taskmanager_app_host::{
-    DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient, TraceExportClient,
-};
+use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::i18n::t;
 use taskmanager_application::snapshot_export::SnapshotExportSession;
-use taskmanager_application::system_timeline::SystemHistoryWindow;
-use taskmanager_application::system_timeline::SystemPageSection;
 use taskmanager_application::system_timeline::TimelineSelection;
-use taskmanager_application::trace_export::TraceExportSession;
+use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
 use taskmanager_application::{
     AppAction, AppPage, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
 };
@@ -562,8 +559,8 @@ pub struct Session {
     service_log_export_notice: Option<String>,
     snapshot_export: Option<SnapshotExportSession<SnapshotExportClient>>,
     snapshot_export_notice: Option<String>,
-    trace_export: Option<TraceExportSession<TraceExportClient>>,
-    trace_export_notice: Option<String>,
+    trace_export: TraceExportSlot,
+    snapshot_diff_export: SnapshotDiffExportSlot,
     proc_action_feedback: Option<String>,
     batch_history: ProcessBatchHistory,
     last_recorded_batch_request: Option<RequestId>,
@@ -637,8 +634,8 @@ impl Session {
             service_log_export_notice: None,
             snapshot_export: None,
             snapshot_export_notice: None,
-            trace_export: None,
-            trace_export_notice: None,
+            trace_export: TraceExportSlot::default(),
+            snapshot_diff_export: SnapshotDiffExportSlot::default(),
             proc_action_feedback: None,
             batch_history: ProcessBatchHistory::default(),
             last_recorded_batch_request: None,
@@ -722,6 +719,7 @@ impl Session {
         }
         self.drain_snapshot_export();
         self.drain_trace_export();
+        self.drain_snapshot_diff_export();
         self.drain_window_capture_completions();
         self.drain_history_io();
         self.drain_config();

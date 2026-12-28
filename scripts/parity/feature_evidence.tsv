@@ -83,3 +83,5 @@ startup.impact-assessment	tui	ui::tests::startup_render::startup_impact_and_sour
 startup.item-control	tui	runtime::tests::startup_control::startup_menu_select_gates_the_shell_pending_slot_and_y_confirms	anchored	-	-
 tracing.standard-export	nsh	bridge::snapshot_diff::tests::trace_export_runs_through_the_worker_and_folds_its_completion	anchored	-	-
 tracing.standard-export	tui	tests::shared_routes::history_trace_export_action_surfaces_typed_unavailable_without_a_worker	anchored	-	-
+history.snapshot-diff	nsh	bridge::snapshot_diff::tests::diff_export_uses_the_worker_and_folds_its_completion	anchored	-	-
+history.snapshot-diff	tui	tests::shared_routes::history_diff_export_action_surfaces_typed_unavailable_without_a_worker	anchored	-	-

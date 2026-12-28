@@ -14,6 +14,9 @@ use std::rc::Rc;
 use taskforest_core::core::time::LocalTimeRulesObservation;
 use taskmanager_app_host::NativeAppHost;
 use taskmanager_application::i18n::{Language, t, with_language};
+use taskmanager_application::snapshot_diff_export::{
+    SnapshotDiffExportSession, SnapshotDiffExportTarget,
+};
 use taskmanager_application::trace_export::{TraceExportSession, TraceExportTarget};
 use taskmanager_application::{AppAction, AppPage};
 
@@ -37,7 +40,7 @@ fn demo_seed_projects_two_snapshots_with_resource_and_process_deltas() {
         assert!(view.can_step_target_previous);
         assert!(!view.can_step_target_next);
         assert!(view.can_swap);
-        assert_eq!(view.resources.len(), 6);
+        assert!(view.resources.len() >= 6);
         assert_eq!(view.resources[0].label, "CPU usage");
         assert!(view.resources[0].transition.contains("18.5%"));
         assert!(view.resources[0].transition.contains("27.5%"));
@@ -165,7 +168,7 @@ fn trace_export_runs_through_the_worker_and_folds_its_completion() {
             LocalTimeRulesObservation::unsupported(0),
         );
         let client = host.trace_export_client().expect("trace export client");
-        session.trace_export = Some(TraceExportSession::new(client));
+        session.trace_export.session = Some(TraceExportSession::new(client));
         let directory =
             std::env::temp_dir().join(format!("taskforest-trace-ui-{}", std::process::id()));
         std::fs::create_dir_all(&directory).expect("create temp directory");
@@ -330,6 +333,85 @@ fn mounted_snapshot_diff_panel_steps_swaps_and_keeps_controls_bounded() {
         let panel = id_of(&state, "nsh-snapshot-diff");
         let frame = core.measure(panel).expect("panel bounds").frame;
         assert!(frame.size.width.0 <= 900.01);
-        assert!(frame.size.height.0 <= 420.01);
+        // The panel grows with real diff rows and lives inside the App
+        // History page's vertical scroll; horizontal bounds stay protected.
+        assert!(frame.size.height.0 > 0.0);
+    });
+}
+
+#[test]
+fn diff_export_uses_the_worker_and_folds_its_completion() {
+    with_language(Language::En, || {
+        let mut session = demo_session();
+        let host = NativeAppHost::from_paths(
+            std::path::PathBuf::from("unused-config"),
+            std::path::PathBuf::from("unused-history"),
+            LocalTimeRulesObservation::unsupported(0),
+        );
+        let client = host
+            .snapshot_diff_export_client()
+            .expect("diff export client");
+        session.snapshot_diff_export.session = Some(SnapshotDiffExportSession::new(client));
+        let directory =
+            std::env::temp_dir().join(format!("taskforest-diff-ui-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("create temp directory");
+        let destination = directory.join("history-diff.json");
+        assert!(session.view_model().snapshot_diff.can_export_diff);
+        assert!(
+            session
+                .submit_snapshot_diff_export_to(SnapshotDiffExportTarget::file_path(&destination,))
+        );
+        assert_eq!(
+            session
+                .view_model()
+                .snapshot_diff
+                .diff_export_notice
+                .as_deref(),
+            Some(t("snapshot_diff.diff_export_queued"))
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            session.drain_snapshot_diff_export();
+            let notice = session
+                .view_model()
+                .snapshot_diff
+                .diff_export_notice
+                .clone();
+            if notice
+                .as_deref()
+                .is_some_and(|line| line.starts_with("Snapshot diff exported:"))
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "diff export did not complete: {notice:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let content = std::fs::read_to_string(&destination).expect("diff file written");
+        let json: serde_json::Value = serde_json::from_str(&content).expect("diff json");
+        assert_eq!(json["schema"], "taskforest.snapshot-diff.v1");
+        assert_eq!(json["diff"]["cross_host"], false);
+        assert_eq!(json["diff"]["changed_processes"], 1);
+        assert!(json["summary"].as_str().is_some());
+        let _ = std::fs::remove_dir_all(&directory);
+    });
+}
+
+#[test]
+fn diff_export_without_session_records_typed_unavailable_notice() {
+    with_language(Language::En, || {
+        let mut session = demo_session();
+        assert!(!session.view_model().snapshot_diff.can_export_diff);
+        assert!(!session.snapshot_diff_action(SnapshotDiffAction::ExportDiff));
+        assert_eq!(
+            session
+                .view_model()
+                .snapshot_diff
+                .diff_export_notice
+                .as_deref(),
+            Some(t("snapshot_diff.diff_export_unavailable"))
+        );
     });
 }

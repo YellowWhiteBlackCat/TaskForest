@@ -39,7 +39,10 @@ use taskforest_core::core::process::custom_label::ProcessCustomLabelError;
 use taskforest_core::core::process::{LeaderboardMetric, LeaderboardMovement};
 use taskforest_core::core::services::{ServiceAction, ServiceScope};
 use taskforest_core::core::session::{SessionControlAction, SessionFamily, SessionFamilyFact};
-use taskforest_core::core::snapshot_diff::{SnapshotProcessDeltaKind, SnapshotResourceMetric};
+use taskforest_core::core::snapshot_diff::{
+    SnapshotMetricGroup, SnapshotObservationState, SnapshotProcessDeltaKind,
+    SnapshotResourceMetric, SnapshotServiceDeltaKind,
+};
 use taskforest_core::core::startup::{StartupControlPolicy, StartupImpact, StartupScope};
 
 /// The two locales this app ships. Add a variant + a matching `locales/<code>.json`
@@ -443,6 +446,32 @@ pub fn snapshot_resource_metric_label(metric: SnapshotResourceMetric) -> &'stati
 #[must_use]
 pub fn snapshot_process_delta_kind_label(kind: SnapshotProcessDeltaKind) -> &'static str {
     t(kind.i18n_key())
+}
+
+/// The one localized label for a diagnostic metric group.
+#[must_use]
+pub fn snapshot_metric_group_label(group: SnapshotMetricGroup) -> &'static str {
+    t(group.i18n_key())
+}
+
+/// The one localized label for an observation completeness state.
+#[must_use]
+pub fn snapshot_observation_state_label(state: SnapshotObservationState) -> &'static str {
+    t(match state {
+        SnapshotObservationState::Observed => "snapshot_diff.state.observed",
+        SnapshotObservationState::Partial => "snapshot_diff.state.partial",
+        SnapshotObservationState::Missing => "snapshot_diff.state.missing",
+    })
+}
+
+/// The one localized movement label for a service delta kind.
+#[must_use]
+pub fn snapshot_service_delta_kind_label(kind: SnapshotServiceDeltaKind) -> &'static str {
+    t(match kind {
+        SnapshotServiceDeltaKind::Added => "snapshot_diff.added",
+        SnapshotServiceDeltaKind::Removed => "snapshot_diff.removed",
+        SnapshotServiceDeltaKind::Changed => "snapshot_diff.changed",
+    })
 }
 
 /// The one localized reason one timeline bookmark write was rejected.

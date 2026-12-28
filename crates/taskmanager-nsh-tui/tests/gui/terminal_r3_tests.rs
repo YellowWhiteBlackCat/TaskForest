@@ -290,3 +290,20 @@ fn history_trace_export_action_surfaces_typed_unavailable_without_a_worker() {
     );
     assert!(!session.view_model().snapshot_diff.can_export_trace);
 }
+
+#[test]
+fn history_diff_export_action_surfaces_typed_unavailable_without_a_worker() {
+    let mut session = Session::demo();
+    session.act(AppAction::SelectPage(AppPage::AppHistory));
+    session.seed_demo_snapshot_diff();
+    assert!(!session.snapshot_diff_action(SnapshotDiffAction::ExportDiff));
+    assert_eq!(
+        session
+            .view_model()
+            .snapshot_diff
+            .diff_export_notice
+            .as_deref(),
+        Some(t("snapshot_diff.diff_export_unavailable"))
+    );
+    assert!(!session.view_model().snapshot_diff.can_export_diff);
+}

@@ -73,6 +73,7 @@ mod router;
 mod service_lifecycle;
 pub mod session_slot;
 pub mod snapshot_diff;
+pub mod snapshot_diff_export;
 pub mod snapshot_export;
 mod source_status;
 pub mod system_timeline;

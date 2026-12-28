@@ -7,9 +7,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use taskforest_core::core::trace_export::{
-    ChromeTraceDocument, TraceSourceIdentity, build_chrome_trace,
-};
+use taskforest_core::core::DiagnosticSourceIdentity;
+use taskforest_core::core::trace_export::{ChromeTraceDocument, build_chrome_trace};
 use taskforest_core::{ProcessItem, SystemSnapshot, TraceSampleRef};
 use taskmanager_application::PlatformClient;
 
@@ -47,7 +46,7 @@ pub fn run_export_trace_with(client: &mut PlatformClient, path: &Path) -> io::Re
         .iter()
         .map(|sample| TraceSampleRef::new(sample.timestamp_ms, &sample.snapshot, &sample.processes))
         .collect();
-    let source = TraceSourceIdentity::new(trace_host_label(), "taskforest-cli");
+    let source = DiagnosticSourceIdentity::new(trace_host_label(), "taskforest-cli");
     let document = build_chrome_trace(&source, &references);
     write_trace_document(&document, path)
 }

@@ -1,37 +1,78 @@
 //! Bounded recorded snapshot history and selection for full-system diffs.
 //!
 //! The frontend records each newly observed aggregate snapshot together with
-//! its process set; this controller owns the bounded ring and the selected
-//! base/target pair. The pure differential rules stay in `taskforest-core`.
+//! its process set, optional service set, and source identity; this controller
+//! owns the bounded ring and the selected base/target pair. The pure
+//! differential rules stay in `taskforest-core`.
 
 use std::sync::Arc;
 
+use taskforest_core::core::DiagnosticSourceIdentity;
 use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::process::ProcessItem;
-use taskforest_core::core::snapshot_diff::{SystemSnapshotDiff, diff_system_snapshots};
+use taskforest_core::core::services::ServiceItem;
+use taskforest_core::core::snapshot_diff::{
+    SnapshotDiffDocument, SnapshotEndpoint, SystemSnapshotDiff, diff_system_snapshots,
+};
 
 use crate::trace_export::TraceExportSample;
 
 /// Maximum recorded snapshots retained per session.
 pub const MAX_SNAPSHOT_DIFF_SAMPLES: usize = 24;
 
-/// One timestamped snapshot retained for differential inspection.
+/// One recorded observation retained for differential inspection.
 #[derive(Clone, Debug)]
-pub struct SnapshotDiffEntry {
-    timestamp_ms: u64,
-    snapshot: SystemSnapshot,
+pub struct SnapshotDiffObservation {
+    source: DiagnosticSourceIdentity,
+    snapshot: Arc<SystemSnapshot>,
     processes: Arc<[ProcessItem]>,
+    services: Option<Arc<[ServiceItem]>>,
 }
 
-impl SnapshotDiffEntry {
+impl SnapshotDiffObservation {
     #[must_use]
-    pub const fn timestamp_ms(&self) -> u64 {
-        self.timestamp_ms
+    pub fn new(
+        source: DiagnosticSourceIdentity,
+        snapshot: SystemSnapshot,
+        processes: impl Into<Arc<[ProcessItem]>>,
+        services: Option<Vec<ServiceItem>>,
+    ) -> Self {
+        Self {
+            source,
+            snapshot: Arc::new(snapshot),
+            processes: processes.into(),
+            services: services.map(Arc::from),
+        }
+    }
+
+    #[must_use]
+    pub fn timestamp_ms(&self) -> u64 {
+        self.snapshot.timestamp_ms
     }
 
     #[must_use]
     pub fn process_count(&self) -> usize {
         self.processes.len()
+    }
+
+    #[must_use]
+    pub const fn source(&self) -> &DiagnosticSourceIdentity {
+        &self.source
+    }
+
+    #[must_use]
+    pub fn snapshot(&self) -> &SystemSnapshot {
+        &self.snapshot
+    }
+
+    #[must_use]
+    pub fn processes(&self) -> &[ProcessItem] {
+        &self.processes
+    }
+
+    #[must_use]
+    pub fn services(&self) -> Option<&[ServiceItem]> {
+        self.services.as_deref()
     }
 }
 
@@ -45,7 +86,7 @@ pub struct SnapshotDiffPoint {
 /// Bounded comparison history plus the base/target selection.
 #[derive(Clone, Debug, Default)]
 pub struct SnapshotDiffController {
-    entries: Vec<SnapshotDiffEntry>,
+    entries: Vec<SnapshotDiffObservation>,
     base_index: usize,
     target_index: usize,
     manual_selection: bool,
@@ -67,7 +108,7 @@ impl SnapshotDiffController {
         self.entries
             .iter()
             .map(|entry| SnapshotDiffPoint {
-                timestamp_ms: entry.timestamp_ms,
+                timestamp_ms: entry.timestamp_ms(),
                 process_count: entry.process_count(),
             })
             .collect()
@@ -79,7 +120,7 @@ impl SnapshotDiffController {
     pub fn contains_timestamp(&self, timestamp_ms: u64) -> bool {
         self.entries
             .iter()
-            .any(|entry| entry.timestamp_ms == timestamp_ms)
+            .any(|entry| entry.timestamp_ms() == timestamp_ms)
     }
 
     #[must_use]
@@ -96,35 +137,32 @@ impl SnapshotDiffController {
     pub fn base_timestamp_ms(&self) -> Option<u64> {
         self.entries
             .get(self.base_index)
-            .map(|entry| entry.timestamp_ms)
+            .map(SnapshotDiffObservation::timestamp_ms)
     }
 
     #[must_use]
     pub fn target_timestamp_ms(&self) -> Option<u64> {
         self.entries
             .get(self.target_index)
-            .map(|entry| entry.timestamp_ms)
+            .map(SnapshotDiffObservation::timestamp_ms)
     }
 
     /// Record one newly observed aggregate snapshot. A missing timestamp or
     /// an already recorded timestamp is ignored; the ring keeps the newest
     /// bound while preserving chronological order.
-    pub fn record(&mut self, snapshot: &SystemSnapshot, processes: &[ProcessItem]) -> bool {
-        let timestamp_ms = snapshot.timestamp_ms;
+    pub fn record(&mut self, observation: SnapshotDiffObservation) -> bool {
+        let timestamp_ms = observation.timestamp_ms();
         if timestamp_ms == 0
             || self
                 .entries
                 .iter()
-                .any(|entry| entry.timestamp_ms == timestamp_ms)
+                .any(|entry| entry.timestamp_ms() == timestamp_ms)
         {
             return false;
         }
-        self.entries.push(SnapshotDiffEntry {
-            timestamp_ms,
-            snapshot: snapshot.clone(),
-            processes: Arc::from(processes),
-        });
-        self.entries.sort_by_key(|entry| entry.timestamp_ms);
+        self.entries.push(observation);
+        self.entries
+            .sort_by_key(SnapshotDiffObservation::timestamp_ms);
         if self.entries.len() > MAX_SNAPSHOT_DIFF_SAMPLES {
             let excess = self.entries.len() - MAX_SNAPSHOT_DIFF_SAMPLES;
             self.entries.drain(..excess);
@@ -156,8 +194,8 @@ impl SnapshotDiffController {
             .iter()
             .map(|entry| {
                 TraceExportSample::new(
-                    entry.timestamp_ms,
-                    entry.snapshot.clone(),
+                    entry.timestamp_ms(),
+                    (*entry.snapshot).clone(),
                     Arc::clone(&entry.processes),
                 )
             })
@@ -168,12 +206,15 @@ impl SnapshotDiffController {
     pub fn diff(&self) -> Option<SystemSnapshotDiff> {
         let base = self.entries.get(self.base_index)?;
         let target = self.entries.get(self.target_index)?;
-        Some(diff_system_snapshots(
-            &base.snapshot,
-            &base.processes,
-            &target.snapshot,
-            &target.processes,
-        ))
+        let base_endpoint = endpoint_for(base);
+        let target_endpoint = endpoint_for(target);
+        Some(diff_system_snapshots(&base_endpoint, &target_endpoint))
+    }
+
+    /// The selected pair wrapped into the exported document schema.
+    #[must_use]
+    pub fn diff_document(&self) -> Option<SnapshotDiffDocument> {
+        self.diff().map(SnapshotDiffDocument::from_diff)
     }
 
     /// Select one recorded base timestamp. Out-of-range and duplicate
@@ -182,7 +223,7 @@ impl SnapshotDiffController {
         let Some(index) = self
             .entries
             .iter()
-            .position(|entry| entry.timestamp_ms == timestamp_ms)
+            .position(|entry| entry.timestamp_ms() == timestamp_ms)
         else {
             return false;
         };
@@ -199,7 +240,7 @@ impl SnapshotDiffController {
         let Some(index) = self
             .entries
             .iter()
-            .position(|entry| entry.timestamp_ms == timestamp_ms)
+            .position(|entry| entry.timestamp_ms() == timestamp_ms)
         else {
             return false;
         };
@@ -241,6 +282,16 @@ impl SnapshotDiffController {
         std::mem::swap(&mut self.base_index, &mut self.target_index);
         self.manual_selection = true;
         true
+    }
+}
+
+fn endpoint_for(entry: &SnapshotDiffObservation) -> SnapshotEndpoint<'_> {
+    SnapshotEndpoint {
+        source: entry.source(),
+        timestamp_ms: entry.timestamp_ms(),
+        snapshot: entry.snapshot(),
+        processes: entry.processes(),
+        services: entry.services(),
     }
 }
 

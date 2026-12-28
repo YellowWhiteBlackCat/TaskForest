@@ -1,5 +1,6 @@
 //! Pure behavior for Chrome Trace / Perfetto export.
 
+use crate::core::DiagnosticSourceIdentity;
 use crate::core::ScalarObservation;
 use crate::core::metrics::{
     DiskMetrics, DiskScalarObservations, GpuMetrics, GpuScalarObservations,
@@ -10,8 +11,7 @@ use crate::core::process::{ProcessItem, ProcessScalarObservations};
 use crate::core::trace_export::{
     CPU_TRACE_TID, ChromeTraceDocument, DISK_TRACE_TID, GPU_TRACE_TID, MAX_TRACE_SAMPLES,
     MEMORY_TRACE_TID, NETWORK_TRACE_TID, PROCESS_TRACE_PID_OFFSET, SYSTEM_TRACE_PID,
-    TRACE_EXPORT_SCHEMA_ID, TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, TraceSourceIdentity,
-    build_chrome_trace,
+    TRACE_EXPORT_SCHEMA_ID, TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, build_chrome_trace,
 };
 use serde_json::Value;
 
@@ -88,8 +88,8 @@ fn rich_snapshot(timestamp_ms: u64, scale: f32) -> SystemSnapshot {
     snapshot
 }
 
-fn source() -> TraceSourceIdentity {
-    TraceSourceIdentity::new("host-a", "taskforest-cli")
+fn source() -> DiagnosticSourceIdentity {
+    DiagnosticSourceIdentity::new("host-a", "taskforest-cli")
 }
 
 fn event<'a>(

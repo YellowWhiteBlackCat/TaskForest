@@ -19,6 +19,7 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_app_host::{HistoryFrontendRuntime, NativeAppHost};
 use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::snapshot_diff_export::SnapshotDiffExportSession;
 use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::trace_export::TraceExportSession;
@@ -135,6 +136,10 @@ impl Session {
                     .ok()
                     .map(SnapshotExportSession::new);
                 let trace_export = host.trace_export_client().ok().map(TraceExportSession::new);
+                let snapshot_diff_export = host
+                    .snapshot_diff_export_client()
+                    .ok()
+                    .map(SnapshotDiffExportSession::new);
                 let mut window_capture = super::window_capture::NshWindowCaptureRuntime::default();
                 if let Ok(client) = host.window_capture_client() {
                     window_capture.install_with(|| WindowCaptureSession::new(client));
@@ -157,7 +162,8 @@ impl Session {
                 session.diag_session = diag_session;
                 session.service_log_export = service_log_export;
                 session.snapshot_export = snapshot_export;
-                session.trace_export = trace_export;
+                session.trace_export.session = trace_export;
+                session.snapshot_diff_export.session = snapshot_diff_export;
                 session.window_capture = window_capture;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();

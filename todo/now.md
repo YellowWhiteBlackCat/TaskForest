@@ -973,13 +973,6 @@
 > 路线图见 [2026-12-02-product-roadmap-0.7-1.0.md](../plans/2026-12-02-product-roadmap-0.7-1.0.md)。
 > 目标：从“看到数字”升级为“知道为什么、和谁有关、下一步查什么”。
 
-### DIAG-0801 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：typed 快照对比
-- 波次：0.8.0 诊断工作台
-- **背景**：`FeatureId::SystemSnapshotDiff` 已登记，但当前只有单点快照导出，没有两个时间点/两台主机的 typed diff。
-- **范围**：在 core/application 定义可比较的事实集合与缺失语义；按 CPU、内存、磁盘、网络、GPU、进程、服务分组；缺失不等于 0，身份变化单独标注；输出可导出为 JSON 与人类可读摘要。
-- **验收依据**：同一主机两个时间点、两台主机同一时刻、缺观测、身份变化四类夹具；NSH/TUI 均有可见入口；diff 文件可被外部工具解析。
-- **依赖**：`PLAT-0701`/`PLAT-0706`（硬件与显示事实）。
-
 ### DIAG-0802 `IN PROGRESS` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：Chrome Trace / Perfetto 导出
 - 波次：0.8.0 诊断工作台
 - **背景**：`FeatureId::TraceDataStandardExport` 已登记，但当前没有通用 trace 导出。

@@ -539,10 +539,10 @@ fn parse_args_handles_export_trace_modes() {
 
 #[test]
 fn write_trace_document_publishes_parseable_chrome_trace_json() {
-    use taskforest_core::TraceSourceIdentity;
+    use taskforest_core::DiagnosticSourceIdentity;
     use taskforest_core::core::trace_export::build_chrome_trace;
 
-    let source = TraceSourceIdentity::new("unit-host", "cli-test");
+    let source = DiagnosticSourceIdentity::new("unit-host", "cli-test");
     let document = build_chrome_trace(&source, &[]);
     let path = crate::test_support::repo_temp_dir().join("cli_trace_export_test.json");
     let written =

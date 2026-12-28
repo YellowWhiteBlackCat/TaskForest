@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::core::diagnostic_source::DiagnosticSourceIdentity;
 use crate::core::metrics::SystemSnapshot;
 use crate::core::process::ProcessItem;
 
@@ -49,23 +50,6 @@ pub const NETWORK_TRACE_TID: u32 = 4;
 pub const GPU_TRACE_TID: u32 = 5;
 /// Offset applied to an OS pid to form a process lane; avoids the system pid.
 pub const PROCESS_TRACE_PID_OFFSET: u32 = 2;
-
-/// Stable identity of the host and collector that produced a trace.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TraceSourceIdentity {
-    pub host: String,
-    pub collector: String,
-}
-
-impl TraceSourceIdentity {
-    #[must_use]
-    pub fn new(host: impl Into<String>, collector: impl Into<String>) -> Self {
-        Self {
-            host: host.into(),
-            collector: collector.into(),
-        }
-    }
-}
 
 /// One recorded observation fed into [`build_chrome_trace`].
 #[derive(Clone, Copy, Debug)]
@@ -478,7 +462,7 @@ fn emit_gap(
 /// Build a bounded Chrome Trace document from recorded samples.
 #[must_use]
 pub fn build_chrome_trace(
-    source: &TraceSourceIdentity,
+    source: &DiagnosticSourceIdentity,
     samples: &[TraceSampleRef<'_>],
 ) -> ChromeTraceDocument {
     let included = &samples[..samples.len().min(MAX_TRACE_SAMPLES)];

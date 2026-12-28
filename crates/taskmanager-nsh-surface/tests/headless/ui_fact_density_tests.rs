@@ -215,8 +215,13 @@ fn SnapshotDiffFixture() -> impl IntoElement {
         can_swap: true,
         can_export_trace: true,
         trace_export_notice: None,
+        can_export_diff: true,
+        diff_export_notice: None,
         process_summary: "1 added".into(),
+        service_summary: "Services".into(),
+        group_summary: "CPU Observed / Observed".into(),
         resources: Vec::new(),
+        services: Vec::new(),
         processes: vec![SnapshotDiffProcessRow {
             kind: SnapshotProcessDeltaKind::Added,
             movement: "+ Added".into(),

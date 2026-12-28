@@ -1,11 +1,11 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use taskforest_core::core::trace_export::TraceSourceIdentity;
+use taskforest_core::core::DiagnosticSourceIdentity;
 use taskforest_core::{ProcessItem, SystemSnapshot};
 
 use super::*;
-use crate::snapshot_diff::SnapshotDiffController;
+use crate::snapshot_diff::{SnapshotDiffController, SnapshotDiffObservation};
 
 #[derive(Debug, Default)]
 struct FakePort {
@@ -26,7 +26,7 @@ impl TraceExportPort for FakePort {
 
 fn payload(label: &str) -> TraceExportPayload {
     TraceExportPayload::new(
-        TraceSourceIdentity::new("host", "application-test"),
+        DiagnosticSourceIdentity::new("host", "application-test"),
         Arc::<[TraceExportSample]>::from([]),
         TraceExportTarget::current_directory(label),
     )
@@ -91,7 +91,7 @@ fn session_submission_rejection_and_drain_use_one_reducer() {
     let mut session = TraceExportSession::new(FakePort::default());
     let error = session
         .submit(TraceExportPayload::new(
-            TraceSourceIdentity::new("host", "test"),
+            DiagnosticSourceIdentity::new("host", "test"),
             Arc::<[TraceExportSample]>::from([]),
             TraceExportTarget::current_directory("../escape"),
         ))
@@ -192,8 +192,19 @@ fn snapshot_ring_exports_trace_samples_in_chronological_order() {
     };
     earlier.processes = 1;
     let processes = [ProcessItem::new(7, "worker")];
-    assert!(ring.record(&later, &processes));
-    assert!(ring.record(&earlier, &[]));
+    let source = || DiagnosticSourceIdentity::new("host", "application-test");
+    assert!(ring.record(SnapshotDiffObservation::new(
+        source(),
+        later,
+        processes,
+        None
+    )));
+    assert!(ring.record(SnapshotDiffObservation::new(
+        source(),
+        earlier,
+        Vec::new(),
+        None
+    )));
     let samples = ring.trace_samples();
     assert_eq!(samples.len(), 2);
     assert_eq!(samples[0].timestamp_ms(), 1_000);

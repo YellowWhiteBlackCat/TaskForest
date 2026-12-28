@@ -14,6 +14,24 @@
 
 ## mainline
 
+### DIAG-0801 `DONE` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：typed 快照对比
+- **办结（2026-12-28）**：core `taskforest-core::core::snapshot_diff` 扩展为覆盖 CPU、内存、
+  磁盘、网络、GPU、进程、服务、健康八组的 typed diff，观测完整性按端点标注
+  `Observed/Partial/Missing`；缺失端点保持 `None` 且 delta 缺失，跨主机对比保留 host
+  归属且不跨主机误配进程身份，PID 复用仅在双方均有 live start token 时单独标记
+  `IdentityChanged`。
+- **导出与证据**：新增 `taskforest.snapshot-diff.v1` JSON 文档与确定性人类可读摘要；
+  四类夹具（同主机两时间点、跨主机同刻、缺观测、身份变化）与外部 `serde_json` 解析
+  测试通过；application 历史环记录来源身份、进程与服务集合并暴露 `diff_document()`；
+  shell presentation 展示设备指标、服务变化、身份变化与分组观测状态；app-host
+  `snapshot_diff_export_runtime` 后台 worker 提供有界队列、panic 隔离与单文件原子发布；
+  NSH/TUI 共享 History 面板新增 Export diff 入口与 typed 通知行；`history.snapshot-diff`
+  的 NSH/TUI evidence anchors 已登记（platform-gate 121/121）。
+- **证据**：core `snapshot_diff` 7/7、application `snapshot_diff`/`diff_export` 10/10、
+  app-host `snapshot_diff_export_runtime` 4/4、shell `snapshot_diff` 6/6、
+  `taskmanager-nsh-surface` 定向 25/25 与全量受影响测试通过（宿主 FUSE 挂载忽略
+  `chmod 000` 的既有两个非本任务夹具失败已登记于 `INFRA-0703`，与本次无文件改动关联）。
+
 ### 0.6.2 关闭批次摘要（2026-12-12）
 
 > 以下十二项原在 `now.md` 作为 0.6.2 收口历史；随着 `v0.7.0`、`v0.7.1`、

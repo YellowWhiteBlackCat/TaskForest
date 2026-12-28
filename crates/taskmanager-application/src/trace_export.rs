@@ -9,7 +9,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use taskforest_core::core::trace_export::TraceSourceIdentity;
+use taskforest_core::core::DiagnosticSourceIdentity;
 use taskforest_core::{ProcessItem, SystemSnapshot};
 
 use crate::path_contract::is_single_filename;
@@ -107,7 +107,7 @@ impl TraceExportSample {
 /// Immutable bounded work envelope handed to the app-host worker.
 #[derive(Clone, Debug)]
 pub struct TraceExportPayload {
-    source: TraceSourceIdentity,
+    source: DiagnosticSourceIdentity,
     samples: Arc<[TraceExportSample]>,
     target: TraceExportTarget,
 }
@@ -115,7 +115,7 @@ pub struct TraceExportPayload {
 impl TraceExportPayload {
     #[must_use]
     pub fn new(
-        source: TraceSourceIdentity,
+        source: DiagnosticSourceIdentity,
         samples: impl Into<Arc<[TraceExportSample]>>,
         target: TraceExportTarget,
     ) -> Self {
@@ -127,7 +127,7 @@ impl TraceExportPayload {
     }
 
     #[must_use]
-    pub const fn source(&self) -> &TraceSourceIdentity {
+    pub const fn source(&self) -> &DiagnosticSourceIdentity {
         &self.source
     }
 
