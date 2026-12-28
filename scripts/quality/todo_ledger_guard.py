@@ -14,7 +14,7 @@ Rules enforced:
      in past, IN PROGRESS only in now, external only for BLOCKED;
   5. bug entries are due in the current release window; arch-risk entries are due
      within three versions;
-  6. `now.md` only holds the current release window (0.7.2); `future.md`
+  6. `now.md` only holds the current release window (0.8.0); `future.md`
      only holds windows after it.
 
 Closed work is history, not a schedule: entries already marked `DONE` in
@@ -86,8 +86,8 @@ TARGETS = {
     "zhuge-ui-kit-ratatui",
     "infra",
 }
-CURRENT = "0.7.2"
-NEXT = "0.8.0"
+CURRENT = "0.8.0"
+NEXT = "0.9.0"
 ARCH_DEADLINE = "0.9.0"
 ROADMAP = REPO / "plans" / "2026-12-02-product-roadmap-0.7-1.0.md"
 ROADMAP_ID = re.compile(r"`([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)`")
@@ -370,8 +370,8 @@ def self_test() -> int:
             print(f"  ok   {name}")
 
     sla = [
-        ("bug in current release window", "0.7.2", "bug", "OPEN", True),
-        ("bug late", "0.8.0", "bug", "OPEN", False),
+        ("bug in current release window", CURRENT, "bug", "OPEN", True),
+        ("bug late", NEXT, "bug", "OPEN", False),
         ("closed bug in a released version", "0.7.1", "bug", "DONE", True),
         ("arch-risk at deadline", "0.9.0", "arch-risk", "OPEN", True),
         ("arch-risk late", "1.0.0", "arch-risk", "OPEN", False),
