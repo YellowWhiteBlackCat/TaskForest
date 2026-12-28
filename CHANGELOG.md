@@ -6,6 +6,34 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.8.0] — 进行中
+
+0.8.0 是当前开发窗口：**看得懂（诊断工作台）**。工作区版本已切到 `0.8.0`；发布日期在
+窗口收口时补记。
+
+### 新增
+
+- **Chrome Trace / Perfetto 导出（DIAG-0802 首批，进行中）**：
+  `taskforest-core::core::trace_export` 从采样快照构造有界 Chrome Trace Event JSON：
+  CPU、内存、磁盘、网络、GPU 与进程 counter，缺失观测导出显式 `gap.*` 完成事件
+  （`ph: "X"`）而不补零，时间戳统一为相对首个样本的单调微秒时间轴，文档头带
+  `taskforest.trace.v1` schema 版本与来源身份元数据。共享 CLI 新增
+  `--export-trace PATH`（`-` 输出到 stdout），在短有界采样窗口内导出。
+  NSH/TUI 页面入口与 UI 线程异步 port 仍待接线。
+
+### 修复（0.7.2 发布后收口）
+
+- `taskmanager-app-host` 守护进程订阅 worker 增加有界读超时、可中断 shutdown、
+  bounded `try_send` 与可 join 的 stop/drop；daemon 不再虚报完整 facet 集，前端仅在
+  完整 facet 契约满足时进入 Daemon 模式，否则诚实保持 Standalone。
+- `taskforest-ipc` 订阅会话 ID 改为 hub 持有的单调分配器；outbound writer 强制 16 MiB
+  帧上限与 header/payload 一致性校验；timeout 判定归入 typed error。
+- coalesced progress 会续租 target lease。
+- TUI System Dashboard 的 `Tab`/`Shift+Tab`/`Enter` 改由共享 `SystemPlan` 驱动；
+  NSH Properties 修复窄屏正文与 label editor 可达性；长 label 按 core owner 上限验证。
+- 视觉证据脚本补齐来源校验与超时；`TM_REQUIRE_FRESH_CAPTURE_EVIDENCE` 保持 opt-in，
+  当前没有新的真实 TUI/NSH capture receipt。
+
 ## [0.7.2] — 2026-12-26
 
 0.7.2 修复 0.7.1 发布事务在 Linux arm64 原生 runner 上暴露的静态 TUI 打包缺陷。

@@ -183,6 +183,20 @@ pub fn run(binary_name: &'static str, handlers: FrontendHandlers) {
                 std::process::exit(1);
             }
         }
+        CliMode::ExportTrace { path } => {
+            let host = NativeAppHost::production();
+            let mut client = match host.spawn_client() {
+                Ok(client) => client,
+                Err(error) => {
+                    eprintln!("{binary_name} --export-trace: native composition failed: {error}");
+                    std::process::exit(1);
+                }
+            };
+            if let Err(error) = crate::cli_trace::run_export_trace_with(&mut client, &path) {
+                eprintln!("{binary_name} --export-trace: {error}");
+                std::process::exit(1);
+            }
+        }
         CliMode::Gui { app_id, demo } => {
             #[cfg(target_os = "linux")]
             if handlers

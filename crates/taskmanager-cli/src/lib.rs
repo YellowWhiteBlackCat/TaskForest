@@ -15,6 +15,7 @@ pub mod cli_memory_smbios;
 pub mod cli_msr;
 pub mod cli_package_power;
 pub mod cli_process_gpu;
+pub mod cli_trace;
 pub mod run;
 
 pub use run::{FrontendHandlers, FrontendHost, run};

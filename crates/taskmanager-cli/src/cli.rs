@@ -40,7 +40,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(20);
 /// Default wall-clock budget for one full six-domain collection cycle. On a
 /// normal Linux host every domain reports within milliseconds; the bound only
 /// guards a wedged provider.
-const DEFAULT_COLLECTION_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const DEFAULT_COLLECTION_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Product shape capabilities that vary the CLI surface, injected by each
 /// product binary as plain values (ADR-051) — never selected by `cfg`.
@@ -89,6 +89,9 @@ pub enum CliMode {
     Msr,
     /// Export a complete privacy-safe diagnostic bundle as JSON to `path`.
     ExportDiagnosticBundle { path: std::path::PathBuf },
+    /// Sample a short bounded window and export a Chrome Trace / Perfetto
+    /// JSON document to `path` (`-` writes to stdout).
+    ExportTrace { path: std::path::PathBuf },
     /// Print the help text and exit 0.
     Help,
 }
@@ -102,6 +105,8 @@ pub enum CliArgError {
     MissingApplicationId,
     /// `--export-diagnostic-bundle` was supplied without an output path.
     MissingDiagnosticBundleOutput,
+    /// `--export-trace` was supplied without an output path.
+    MissingTraceOutput,
     /// The requested application ID cannot be used as a desktop application ID.
     InvalidApplicationId,
     /// `--snapshot` received a non-numeric dimension.
@@ -115,6 +120,7 @@ impl CliArgError {
             Self::UnknownArgument => "unknown_argument",
             Self::MissingApplicationId => "missing_application_id",
             Self::MissingDiagnosticBundleOutput => "missing_diagnostic_bundle_output",
+            Self::MissingTraceOutput => "missing_trace_output",
             Self::InvalidApplicationId => "invalid_application_id",
             Self::InvalidDimension(_) => "invalid_snapshot_dimension",
         }
@@ -125,13 +131,16 @@ impl fmt::Display for CliArgError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownArgument => formatter.write_str(
-                "unknown argument; use --app-id/-a, --demo, --json, --suggest-thresholds, --gpu-engines, --memory-smbios, --package-power, --msr, --snapshot, --export-diagnostic-bundle, --help (or no flag to launch the GUI)",
+                "unknown argument; use --app-id/-a, --demo, --json, --suggest-thresholds, --gpu-engines, --memory-smbios, --package-power, --msr, --snapshot, --export-diagnostic-bundle, --export-trace, --help (or no flag to launch the GUI)",
             ),
             Self::MissingApplicationId => {
                 formatter.write_str("--app-id/-a requires an application ID")
             }
             Self::MissingDiagnosticBundleOutput => {
                 formatter.write_str("--export-diagnostic-bundle requires an output path")
+            }
+            Self::MissingTraceOutput => {
+                formatter.write_str("--export-trace requires an output path")
             }
             Self::InvalidDimension(dimension) => {
                 formatter.write_str("invalid snapshot dimension: ")?;
@@ -273,6 +282,30 @@ where
                 path: std::path::PathBuf::from(value),
             })
         }
+        Some("--export-trace") => {
+            let value = args.next().ok_or(CliArgError::MissingTraceOutput)?;
+            if value.is_empty() {
+                return Err(CliArgError::MissingTraceOutput);
+            }
+            if args.next().is_some() {
+                return Err(CliArgError::UnknownArgument);
+            }
+            Ok(CliMode::ExportTrace {
+                path: std::path::PathBuf::from(value),
+            })
+        }
+        Some(value) if value.starts_with("--export-trace=") => {
+            let value = value.trim_start_matches("--export-trace=").to_owned();
+            if value.is_empty() {
+                return Err(CliArgError::MissingTraceOutput);
+            }
+            if args.next().is_some() {
+                return Err(CliArgError::UnknownArgument);
+            }
+            Ok(CliMode::ExportTrace {
+                path: std::path::PathBuf::from(value),
+            })
+        }
         Some("--help") | Some("-h") => match args.next() {
             None => Ok(CliMode::Help),
             Some(_) => Err(CliArgError::UnknownArgument),
@@ -377,9 +410,9 @@ impl Error for SnapshotCliError {}
 /// and any container rollup that arrived in the same wave. Containers are
 /// optional (a cgroup-v1 host, or a host with no containers running, never
 /// produces a `ContainerRollupEvent`) and stay an honest empty when absent.
-struct Collected {
-    snapshot: SystemSnapshot,
-    processes: Vec<ProcessItem>,
+pub(crate) struct Collected {
+    pub(crate) snapshot: SystemSnapshot,
+    pub(crate) processes: Vec<ProcessItem>,
     containers: Vec<ContainerSummary>,
     /// Static hardware facts; `None` when no inventory snapshot arrived in
     /// the collection window (the envelope then omits the key — honest).
@@ -406,7 +439,7 @@ const RATE_SAMPLING_WARMUP: Duration = Duration::from_millis(250);
 /// opportunistically folded from any event that arrives in the same wave; they
 /// never gate readiness, so a host without cgroup-v2 (or with no containers)
 /// returns an honest empty list instead of blocking until the timeout.
-fn collect_one_snapshot(
+pub(crate) fn collect_one_snapshot(
     client: &mut PlatformClient,
     timeout: Duration,
 ) -> Result<Collected, SnapshotCliError> {
@@ -725,6 +758,11 @@ pub fn print_help_to(
     writeln!(
         writer,
         "                             export a sanitized system diagnostic bundle to PATH as JSON"
+    )?;
+    writeln!(writer, "  {binary} --export-trace PATH")?;
+    writeln!(
+        writer,
+        "                             sample a short bounded window and export Chrome Trace / Perfetto JSON"
     )?;
     writeln!(writer, "  {binary} --help, -h      show this help")?;
     writeln!(writer)?;

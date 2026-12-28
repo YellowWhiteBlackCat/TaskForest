@@ -41,6 +41,7 @@ pub mod system_health;
 pub mod target;
 pub mod text;
 pub mod time;
+pub mod trace_export;
 pub mod tray;
 pub mod units;
 
@@ -258,6 +259,13 @@ pub use time::{
     LocalDateTime, LocalTimeOffset, LocalTimeRules, LocalTimeRulesCacheKey, LocalTimeRulesChange,
     LocalTimeRulesError, LocalTimeRulesObservation, MAX_LOCAL_TIME_RULE_BYTES, unix_micros,
     unix_millis,
+};
+pub use trace_export::{
+    CPU_TRACE_TID, ChromeTraceDocument, ChromeTraceEvent, DISK_TRACE_TID, GPU_TRACE_TID,
+    MAX_TRACE_CORES, MAX_TRACE_DISKS, MAX_TRACE_EVENTS, MAX_TRACE_GPUS, MAX_TRACE_NETWORKS,
+    MAX_TRACE_PROCESSES, MAX_TRACE_SAMPLES, MEMORY_TRACE_TID, NETWORK_TRACE_TID,
+    PROCESS_TRACE_PID_OFFSET, SYSTEM_TRACE_PID, TRACE_EXPORT_SCHEMA_ID,
+    TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, TraceSourceIdentity, build_chrome_trace,
 };
 pub use tray::{
     MAX_TRAY_ICON_DIMENSION, MAX_TRAY_LABEL_CHARS, MAX_TRAY_MENU_DEPTH, MAX_TRAY_MENU_NODES,
