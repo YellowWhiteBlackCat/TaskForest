@@ -21,6 +21,7 @@ use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
 use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::trace_export::TraceExportSession;
 use taskmanager_application::window_capture::WindowCaptureSession;
 use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
@@ -133,6 +134,7 @@ impl Session {
                     .snapshot_export_client()
                     .ok()
                     .map(SnapshotExportSession::new);
+                let trace_export = host.trace_export_client().ok().map(TraceExportSession::new);
                 let mut window_capture = super::window_capture::NshWindowCaptureRuntime::default();
                 if let Ok(client) = host.window_capture_client() {
                     window_capture.install_with(|| WindowCaptureSession::new(client));
@@ -155,6 +157,7 @@ impl Session {
                 session.diag_session = diag_session;
                 session.service_log_export = service_log_export;
                 session.snapshot_export = snapshot_export;
+                session.trace_export = trace_export;
                 session.window_capture = window_capture;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();

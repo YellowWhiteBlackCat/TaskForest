@@ -77,6 +77,7 @@ pub mod snapshot_export;
 mod source_status;
 pub mod system_timeline;
 mod telemetry_refresh_policy;
+pub mod trace_export;
 pub mod window_capture;
 
 pub use action::{AppAction, AppPage, FocusDirection, SelectionDirection};

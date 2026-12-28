@@ -985,12 +985,15 @@
 - **背景**：`FeatureId::TraceDataStandardExport` 已登记，但当前没有通用 trace 导出。
 - **范围**：把进程/线程/CPU/GPU/磁盘/网络事件映射为 Chrome Trace Event JSON；时间戳统一为单调时钟；缺失区间显式 `M`/`X` 事件，不补零；导出文件带 schema 版本与来源身份。
 - **验收依据**：Trace 可被 Perfetto/chrome://tracing 打开；至少 5 类事件有 golden fixture；导出不阻塞 UI 线程。
-- **进展（2026-12-28）**：`taskforest-core::core::trace_export` 已交付纯函数 builder 与
-  schema/来源身份元数据（CPU、内存、磁盘、网络、GPU、进程 counter；缺失观测显式
-  `gap.*` X 事件；时钟回退钳制并计数；样本/事件有界截断标记），4 个核心测试覆盖
-  golden、缺测、时钟回退与截断。共享 CLI 已接入 `--export-trace PATH` / `-`（有界 5
-  样本采样窗口，taskmanager-cli 53/53 通过）。剩余：NSH/TUI 页面入口与 UI 线程异步
-  port/worker 接线，完成后才可关闭本条。
+- **进展（2026-12-28）**：core `taskforest-core::core::trace_export` 纯函数 builder 与
+  有界序列化（CPU、内存、磁盘、网络、GPU、进程 counter；缺失观测显式 `gap.*` X 事件；
+  时钟回退钳制并计数；schema/来源身份元数据与截断标记）及 4 个核心测试已完成；
+  共享 CLI `--export-trace PATH` 已接入（有界 5 样本窗口）。
+  application `trace_export` session/port/reducer（8 个行为测试）与 app-host
+  `trace_export_runtime` 后台 worker（有界命令/完成队列、panic 隔离、单文件原子发布，
+  4 个测试）已接线；共享 History 快照差异面板新增 Export trace 入口与通知行
+  （NSH/TUI 共用，完成回执由 worker 折叠），快照差异定向 7/7。
+  剩余：线程级事件、feature coverage 声明复核与真实 capture/外部工具打开回执。
 
 ### DIAG-0803 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：进程祖先时间线
 - **波次**：0.8.0 诊断工作台

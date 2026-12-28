@@ -10,6 +10,8 @@ use taskforest_core::core::metrics::SystemSnapshot;
 use taskforest_core::core::process::ProcessItem;
 use taskforest_core::core::snapshot_diff::{SystemSnapshotDiff, diff_system_snapshots};
 
+use crate::trace_export::TraceExportSample;
+
 /// Maximum recorded snapshots retained per session.
 pub const MAX_SNAPSHOT_DIFF_SAMPLES: usize = 24;
 
@@ -144,6 +146,22 @@ impl SnapshotDiffController {
         self.base_index = 0;
         self.target_index = 0;
         self.manual_selection = false;
+    }
+
+    /// Snapshot the retained ring as trace export samples in chronological
+    /// order. The caller attaches the source identity and export target.
+    #[must_use]
+    pub fn trace_samples(&self) -> Vec<TraceExportSample> {
+        self.entries
+            .iter()
+            .map(|entry| {
+                TraceExportSample::new(
+                    entry.timestamp_ms,
+                    entry.snapshot.clone(),
+                    Arc::clone(&entry.processes),
+                )
+            })
+            .collect()
     }
 
     #[must_use]

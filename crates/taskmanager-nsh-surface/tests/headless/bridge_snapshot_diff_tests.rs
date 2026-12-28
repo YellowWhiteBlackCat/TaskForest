@@ -11,7 +11,10 @@ use nsh_core::{ApproxTextEngine, Core, EventKind, EventPayload, MountItem, NodeI
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use taskmanager_application::i18n::{Language, with_language};
+use taskforest_core::core::time::LocalTimeRulesObservation;
+use taskmanager_app_host::NativeAppHost;
+use taskmanager_application::i18n::{Language, t, with_language};
+use taskmanager_application::trace_export::{TraceExportSession, TraceExportTarget};
 use taskmanager_application::{AppAction, AppPage};
 
 fn demo_session() -> Session {
@@ -126,6 +129,87 @@ fn snapshot_diff_actions_reject_other_pages_and_modal_state() {
     assert_eq!(session.view_model().snapshot_diff, before);
 }
 
+#[test]
+fn trace_export_without_session_records_typed_unavailable_notice() {
+    with_language(Language::En, || {
+        let mut session = demo_session();
+        assert!(!session.view_model().snapshot_diff.can_export_trace);
+        assert!(!session.snapshot_diff_action(SnapshotDiffAction::ExportTrace));
+        assert_eq!(
+            session
+                .view_model()
+                .snapshot_diff
+                .trace_export_notice
+                .as_deref(),
+            Some(t("snapshot_diff.trace_export_unavailable"))
+        );
+        session.drain_trace_export();
+        assert_eq!(
+            session
+                .view_model()
+                .snapshot_diff
+                .trace_export_notice
+                .as_deref(),
+            Some(t("snapshot_diff.trace_export_unavailable"))
+        );
+    });
+}
+
+#[test]
+fn trace_export_runs_through_the_worker_and_folds_its_completion() {
+    with_language(Language::En, || {
+        let mut session = demo_session();
+        let host = NativeAppHost::from_paths(
+            std::path::PathBuf::from("unused-config"),
+            std::path::PathBuf::from("unused-history"),
+            LocalTimeRulesObservation::unsupported(0),
+        );
+        let client = host.trace_export_client().expect("trace export client");
+        session.trace_export = Some(TraceExportSession::new(client));
+        let directory =
+            std::env::temp_dir().join(format!("taskforest-trace-ui-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("create temp directory");
+        let destination = directory.join("history-trace.json");
+        assert!(session.view_model().snapshot_diff.can_export_trace);
+        assert!(session.submit_trace_export_to(TraceExportTarget::file_path(&destination)));
+
+        let queued = session.view_model().snapshot_diff;
+        assert_eq!(
+            queued.trace_export_notice.as_deref(),
+            Some(t("snapshot_diff.trace_export_queued"))
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            session.drain_trace_export();
+            let notice = session
+                .view_model()
+                .snapshot_diff
+                .trace_export_notice
+                .clone();
+            if notice
+                .as_deref()
+                .is_some_and(|line| line.starts_with("Trace exported:"))
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "trace export did not complete: {notice:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let content = std::fs::read_to_string(&destination).expect("trace file written");
+        let json: serde_json::Value = serde_json::from_str(&content).expect("trace json");
+        assert_eq!(json["otherData"]["schema"], "taskforest.trace.v1");
+        assert_eq!(
+            session.view_model().snapshot_diff.trace_export_notice,
+            Some(format!("Trace exported: {}", destination.display()))
+        );
+        assert!(session.view_model().snapshot_diff.can_export_trace);
+        let _ = std::fs::remove_dir_all(&directory);
+    });
+}
+
 #[derive(Default)]
 struct MountState {
     ids: HashMap<NodeId, (String, bool)>,
@@ -227,6 +311,7 @@ fn mounted_snapshot_diff_panel_steps_swaps_and_keeps_controls_bounded() {
         assert!(!disabled(&state, "nsh-snapshot-diff-target-previous"));
         assert!(disabled(&state, "nsh-snapshot-diff-target-next"));
         assert!(!disabled(&state, "nsh-snapshot-diff-swap"));
+        assert!(disabled(&state, "nsh-snapshot-diff-export-trace"));
 
         press(&mut core, &mut state, "nsh-snapshot-diff-target-previous");
         assert!(has_text(&state, "Target: T+00:00"));

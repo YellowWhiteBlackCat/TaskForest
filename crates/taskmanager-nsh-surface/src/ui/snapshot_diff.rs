@@ -81,6 +81,13 @@ fn controls(model: Model, run: Dispatch) -> impl IntoElement {
         SnapshotDiffAction::Swap,
     )
     .disabled(move || !model.with(|vm| vm.can_swap));
+    let export_trace = action_button(
+        "nsh-snapshot-diff-export-trace",
+        || t("snapshot_diff.export_trace"),
+        &run,
+        SnapshotDiffAction::ExportTrace,
+    )
+    .disabled(move || !model.with(|vm| vm.can_export_trace));
 
     view()
         .flex_row()
@@ -119,6 +126,7 @@ fn controls(model: Model, run: Dispatch) -> impl IntoElement {
                 .child(target_next),
         )
         .child(swap)
+        .child(export_trace)
 }
 
 fn resources(model: Model) -> impl IntoElement {
@@ -263,6 +271,18 @@ pub fn snapshot_diff_panel(
             .child(controls)
             .child(resources(model))
             .child(processes(model))
+            .child(when(
+                move || model.with(|vm| vm.trace_export_notice.is_some()),
+                move || {
+                    text(move || {
+                        model.with(|vm| vm.trace_export_notice.clone().unwrap_or_default())
+                    })
+                    .test_id("nsh-snapshot-diff-trace-notice")
+                    .min_w_0()
+                    .selectable(true)
+                    .text_color(move || theme().muted_foreground)
+                },
+            ))
     });
 
     surface_card()

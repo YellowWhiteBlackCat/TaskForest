@@ -7,12 +7,16 @@
 use std::sync::Arc;
 
 use taskforest_core::core::process::ProcessItem;
+use taskforest_core::core::trace_export::TraceSourceIdentity;
 use taskforest_core::core::units::UnitPreferences;
 use taskforest_core::core::{
     PressureWindow, ProcessScalarObservations, ResourcePressure, ScalarObservation,
     SystemPressureSnapshot,
 };
 use taskmanager_application::i18n::t;
+use taskmanager_application::trace_export::{
+    TraceExportPayload, TraceExportState, TraceExportSubmitError, TraceExportTarget,
+};
 use taskmanager_shell::presentation::{
     SnapshotDiffProcessRow, SnapshotDiffResourceRow, missing_value, snapshot_diff_process_rows,
     snapshot_diff_process_summary, snapshot_diff_resource_rows, snapshot_diff_timestamp_text,
@@ -28,6 +32,7 @@ pub enum SnapshotDiffAction {
     StepTargetPrevious,
     StepTargetNext,
     Swap,
+    ExportTrace,
 }
 
 /// Renderable snapshot-differential state for the History page.
@@ -41,6 +46,8 @@ pub struct SnapshotDiffView {
     pub can_step_target_previous: bool,
     pub can_step_target_next: bool,
     pub can_swap: bool,
+    pub can_export_trace: bool,
+    pub trace_export_notice: Option<String>,
     pub process_summary: String,
     pub resources: Vec<SnapshotDiffResourceRow>,
     pub processes: Vec<SnapshotDiffProcessRow>,
@@ -75,6 +82,7 @@ impl Session {
         let Some(first) = points.first() else {
             return Arc::new(SnapshotDiffView {
                 empty: true,
+                trace_export_notice: self.trace_export_notice.clone(),
                 ..SnapshotDiffView::default()
             });
         };
@@ -111,6 +119,10 @@ impl Session {
             ),
             None => (String::new(), Vec::new(), Vec::new()),
         };
+        let trace_export_active = self
+            .trace_export
+            .as_ref()
+            .is_some_and(|session| session.state().is_active());
         Arc::new(SnapshotDiffView {
             empty: false,
             base_label,
@@ -120,6 +132,8 @@ impl Session {
             can_step_target_previous: target_index > 0,
             can_step_target_next: target_index < last_index,
             can_swap: base_index != target_index,
+            can_export_trace: self.trace_export.is_some() && !trace_export_active,
+            trace_export_notice: self.trace_export_notice.clone(),
             process_summary,
             resources,
             processes,
@@ -144,6 +158,76 @@ impl Session {
             SnapshotDiffAction::StepTargetPrevious => self.snapshot_diff.step_target(false),
             SnapshotDiffAction::StepTargetNext => self.snapshot_diff.step_target(true),
             SnapshotDiffAction::Swap => self.snapshot_diff.swap(),
+            SnapshotDiffAction::ExportTrace => self.submit_trace_export(),
+        }
+    }
+
+    fn submit_trace_export(&mut self) -> bool {
+        self.submit_trace_export_to(TraceExportTarget::current_directory("taskforest-trace"))
+    }
+
+    pub(crate) fn submit_trace_export_to(&mut self, target: TraceExportTarget) -> bool {
+        let samples = self.snapshot_diff.trace_samples();
+        let Some(session) = self.trace_export.as_mut() else {
+            self.trace_export_notice = Some(t("snapshot_diff.trace_export_unavailable").to_owned());
+            return false;
+        };
+        if samples.is_empty() {
+            self.trace_export_notice = Some(t("snapshot_diff.trace_export_no_data").to_owned());
+            return false;
+        }
+        let host = self
+            .shell
+            .projection()
+            .hardware
+            .as_ref()
+            .and_then(|hardware| hardware.hostname.clone())
+            .filter(|host| !host.trim().is_empty())
+            .unwrap_or_else(|| "unknown-host".to_owned());
+        let payload = TraceExportPayload::new(
+            TraceSourceIdentity::new(host, "taskforest"),
+            samples,
+            target,
+        );
+        match session.submit(payload) {
+            Ok(_) => {
+                self.trace_export_notice = Some(t("snapshot_diff.trace_export_queued").to_owned());
+                true
+            }
+            Err(TraceExportSubmitError::Busy(_)) => {
+                self.trace_export_notice = Some(t("snapshot_diff.trace_export_busy").to_owned());
+                false
+            }
+            Err(TraceExportSubmitError::RequestSpaceExhausted) => {
+                self.trace_export_notice =
+                    Some(t("snapshot_diff.trace_export_unavailable").to_owned());
+                false
+            }
+            Err(TraceExportSubmitError::Rejected(error)) => {
+                self.trace_export_notice =
+                    Some(t("snapshot_diff.trace_export_failed").replace("{}", error.detail()));
+                false
+            }
+        }
+    }
+
+    pub(super) fn drain_trace_export(&mut self) {
+        let Some(session) = self.trace_export.as_mut() else {
+            return;
+        };
+        if session.drain() == 0 {
+            return;
+        }
+        match session.state().clone() {
+            TraceExportState::Ready { path, .. } => {
+                self.trace_export_notice =
+                    Some(t("snapshot_diff.trace_export_success").replace("{path}", &path));
+            }
+            TraceExportState::Failed { error, .. } => {
+                self.trace_export_notice =
+                    Some(t("snapshot_diff.trace_export_failed").replace("{}", error.detail()));
+            }
+            _ => {}
         }
     }
 

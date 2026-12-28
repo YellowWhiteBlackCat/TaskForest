@@ -213,6 +213,8 @@ fn SnapshotDiffFixture() -> impl IntoElement {
         can_step_target_previous: true,
         can_step_target_next: true,
         can_swap: true,
+        can_export_trace: true,
+        trace_export_notice: None,
         process_summary: "1 added".into(),
         resources: Vec::new(),
         processes: vec![SnapshotDiffProcessRow {

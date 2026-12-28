@@ -40,6 +40,7 @@ mod snapshot_export_runtime;
 #[cfg(test)]
 #[path = "../tests/common/test_support.rs"]
 mod test_support;
+mod trace_export_runtime;
 mod window_capture_runtime;
 mod worker_fault;
 use diagnostic_bundle_runtime::DiagnosticBundleCoordinator;
@@ -81,6 +82,8 @@ pub use snapshot_export_runtime::{SnapshotExportClient, SnapshotExportRuntimeSta
 use taskforest_core::core::tray::TrayEvent;
 use taskforest_core::core::tray::TraySpec;
 use taskmanager_platform_native::capability_surface;
+use trace_export_runtime::TraceExportCoordinator;
+pub use trace_export_runtime::{TraceExportClient, TraceExportRuntimeStartError};
 use window_capture_runtime::WindowCaptureCoordinator;
 pub use window_capture_runtime::{WindowCaptureClient, WindowCaptureRuntimeStartError};
 
@@ -163,6 +166,8 @@ pub struct NativeAppHost {
         Arc<OnceLock<Result<HistoryPersistenceWriterGeneration, HistoryPersistenceStartError>>>,
     snapshot_export_runtime:
         Arc<OnceLock<Result<SnapshotExportCoordinator, SnapshotExportRuntimeStartError>>>,
+    trace_export_runtime:
+        Arc<OnceLock<Result<TraceExportCoordinator, TraceExportRuntimeStartError>>>,
     window_capture_runtime:
         Arc<OnceLock<Result<WindowCaptureCoordinator, WindowCaptureRuntimeStartError>>>,
     diagnostic_bundle_runtime:
@@ -227,6 +232,10 @@ impl fmt::Debug for NativeAppHost {
                 &self.snapshot_export_runtime.get().is_some(),
             )
             .field(
+                "trace_export_runtime_started",
+                &self.trace_export_runtime.get().is_some(),
+            )
+            .field(
                 "diagnostic_bundle_runtime_started",
                 &self.diagnostic_bundle_runtime.get().is_some(),
             )
@@ -271,6 +280,7 @@ impl NativeAppHost {
             history_replay_runtime: Arc::new(OnceLock::new()),
             history_persistence_runtime: Arc::new(OnceLock::new()),
             snapshot_export_runtime: Arc::new(OnceLock::new()),
+            trace_export_runtime: Arc::new(OnceLock::new()),
             window_capture_runtime: Arc::new(OnceLock::new()),
             diagnostic_bundle_runtime: Arc::new(OnceLock::new()),
             host_mode: Arc::new(OnceLock::new()),
@@ -380,6 +390,17 @@ impl NativeAppHost {
             .get_or_init(SnapshotExportCoordinator::start)
             .as_ref()
             .map(SnapshotExportCoordinator::client)
+            .map_err(Clone::clone)
+    }
+
+    /// Create one named non-blocking client backed by the process-wide Chrome
+    /// Trace export worker. Trace encoding and atomic file publication remain
+    /// behind this composition edge so UI threads never touch the filesystem.
+    pub fn trace_export_client(&self) -> Result<TraceExportClient, TraceExportRuntimeStartError> {
+        self.trace_export_runtime
+            .get_or_init(TraceExportCoordinator::start)
+            .as_ref()
+            .map(TraceExportCoordinator::client)
             .map_err(Clone::clone)
     }
 
