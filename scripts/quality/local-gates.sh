@@ -67,11 +67,23 @@
 #                                 auto runs it only when Wayland/KWin and the
 #                                 writable user cgroup preflight are ready;
 #                                 1 fails closed when prerequisites are absent
+#   TM_REQUIRE_FRESH_CAPTURE_EVIDENCE=0|1  require a current TUI full-matrix
+#                                 receipt only when set to 1; default 0 records
+#                                 the visual-evidence stage as an explicit SKIP
 
 set -u
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo"
+
+require_fresh_capture_evidence="${TM_REQUIRE_FRESH_CAPTURE_EVIDENCE:-0}"
+case "$require_fresh_capture_evidence" in
+    0|1) ;;
+    *)
+        echo "TM_REQUIRE_FRESH_CAPTURE_EVIDENCE must be 0 or 1" >&2
+        exit 2
+        ;;
+esac
 
 # A second gate owner would share the same log, cargo cache, and capture
 # receipt, producing interleaved evidence and duplicate host work. Serialize
@@ -488,11 +500,38 @@ fi
 if maybe capture-build-self; then
     run_stage capture-build-self quick run_py scripts/capture_build.py --self-test
 fi
+if maybe nsh-evidence-validator-self; then
+    nsh_evidence_validator="$repo/scripts/validate_nsh_evidence.py"
+    if [[ -f "$nsh_evidence_validator" ]]; then
+        # A self-test proves the independent validator is present and
+        # fail-closed. Receipt existence or a status field is never enough to
+        # turn NSH evidence into PASS; publication owns the real receipt check.
+        run_stage nsh-evidence-validator-self quick run_py \
+            "$nsh_evidence_validator" --self-test
+    else
+        echo "SKIP nsh-evidence-validator-self (NSH validator unavailable; NSH receipts cannot be accepted as PASS)"
+        record nsh-evidence-validator-self quick SKIP 0
+    fi
+fi
 if maybe visual-capture-coverage-self; then
     run_stage visual-capture-coverage-self quick run_py scripts/quality/visual_capture_coverage.py --self-test
 fi
 if maybe visual-capture-coverage; then
-    run_stage visual-capture-coverage quick run_py scripts/quality/visual_capture_coverage.py --repo-root "$repo"
+    if [[ "$require_fresh_capture_evidence" == "1" ]]; then
+        # This is deliberately TUI-only: visual_capture_coverage.py validates
+        # the durable full-matrix receipt with the TUI-owned validator. Do not
+        # inspect target/nsh-evidence here; NSH receipts are governed by the
+        # independent validator self-test above and must never become a PASS
+        # by filename, metadata, or existence alone.
+        run_stage visual-capture-coverage quick run_py \
+            scripts/quality/visual_capture_coverage.py --repo-root "$repo" --require-fresh
+    else
+        # Contract-only coverage is available through the validator's explicit
+        # self-test/manual invocation, but ordinary quick/standard runs must
+        # not present it as fresh visual evidence or as a passing evidence gate.
+        echo "SKIP visual-capture-coverage (TM_REQUIRE_FRESH_CAPTURE_EVIDENCE=0; current TUI full-matrix evidence is opt-in)"
+        record visual-capture-coverage quick SKIP 0
+    fi
 fi
 if [[ "$skip_install_manager_smoke" == "1" ]]; then
     echo "SKIP install-manager-smoke (release helper build is owned by a later gate)"

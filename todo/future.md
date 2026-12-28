@@ -3,32 +3,42 @@
 > 已有具体 task、范围、依赖与验收，暂缓排期；前置与当前窗口成立时迁入
 > [now.md](now.md)。远景设想不冒充工程 task。流转协议见 [README.md](README.md)。
 >
-> **版本纪律（2026-12-02 起）**：每个 task header 必须带
-> `[version: 0.6.2|0.7.0|0.8.0|0.9.0|1.0.0|external]`、`[kind: ...]`、`[target: ...]`。
-> `kind: bug` 必须在下一补丁版本修完；`kind: arch-risk` 必须在三个版本内关闭。
-> 一个 ID 只能住一个佛位；计划文档记步骤，台账记状态。
-> 当前补丁窗口是 `0.6.2`（见 [now.md](now.md)），因此本文件的版本号一律大于 `0.6.2`。
+> **版本纪律（2026-12-27 起）**：每个 task header 必须带
+> `[version: 0.8.0|0.9.0|1.0.0|external]`、`[kind: ...]`、`[target: ...]`。
+> `kind: bug` 必须在当前发布窗口 `0.7.2` 关闭；`kind: arch-risk` 必须在三个版本内关闭。
+> 一个 ID 只能住一个佛位；计划文档记步骤，台账记状态；未完成的旧窗口工作必须显式改期，不能伪造 `DONE`。
+> 当前公开基线是 `v0.7.2`（`6093bf73`，见 [now.md](now.md)），因此本文件不再承载
+> `0.7.0` 的活动窗口条目。
+>
+> **ADR-066 硬切换（当前事实）**：本文件只承载 NSH（`taskforest-n`，GPUI 仅作宿主）
+> 与 TUI（`taskforest-nt`）的当前产品任务。Iced、Bevy 与独立 GPUI 产品不再是活动交付面；
+> 它们的 v0.6.1 源码与完整历史仍由 [ADR-066](../adr/066-two-surface-product-nsh-tui.md)
+> 指向的私有归档保留，公开台账历史入口见 [archive.md](archive.md)。下文若在 NSH census 或历史进展中出现 GPUI 名称，仅表示历史参考，
+> 不表示独立产品仍在发布矩阵中。
 
-## 0.7.0 功能窗口
+## 0.8.0 活动窗口（原 0.7.0 工作的明确改期）
+
+> 下列条目原计划在 `0.7.0`，但未在 `v0.7.2` 前完成；它们保持 `OPEN`，现明确改排到
+> `0.8.0`。这不是完成声明，也不把历史窗口重新打开。
 
 
-### CORE-62 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: core]：容器运行时专属图标语义补齐
-- 波次：0.7.0 四端 UI 事实补齐
+### CORE-62 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：容器运行时专属图标语义补齐
+- 波次：0.7.0 NSH/TUI UI 事实补齐
 - **背景**：`ContainerRuntime` 目前只有 Docker / Podman 有专属品牌图标；Kubernetes、
   LXC、systemd-nspawn、Flatpak、Snap、WSL 与 Other 全部回落到 `IconId::System`，
-  四端容器页无法用图标区分运行时族。
+  NSH/TUI容器页无法用图标区分运行时族。
 - **范围**：在 `taskmanager-ui-contract::IconId` 增加缺失的运行时语义变体，在
   `taskmanager-assets` 提供对应矢量资产，在 `taskmanager-icons::path` 建立唯一映射；
-  GPUI / Iced / TUI / Bevy 只绑定，不各自造字形。没有品牌资产的运行时使用中性但可区分的
+  NSH / TUI 只绑定，不各自造字形。没有品牌资产的运行时使用中性但可区分的
   语义图标，不伪造品牌。
 - **验收依据**：`IconId::ALL` 与声明顺序测试同步；每个运行时映射到唯一 `IconId`；
-  四端容器页 headless 渲染测试覆盖全部 `ContainerRuntime` 变体；真实 capture 至少覆盖
+  NSH/TUI 容器页 headless 渲染测试覆盖全部 `ContainerRuntime` 变体；真实 capture 至少覆盖
   Docker、Podman、Kubernetes、Flatpak 四种。
-- **依赖**：无；与 `GLASS-08` 独立。
+- **依赖**：无；与现有 NSH/TUI 视觉任务独立。
 
-### NSH-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: nsh]：NSH 逐页对齐 GPUI 发布面（自底向上分阶段落实）
+### NSH-0701 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: nsh]：NSH 逐页完成桌面参考面（自底向上分阶段落实）
 - 波次：0.7.0 NSH 落实（ADR-065 Tier-1 后继面）
-- **双宿主统一基准**：以 `42e72a7` 中 `0.6.2` 的 GPUI／TUI 实际页面为基准。
+- **统一参考基准**：以 `42e72a7` 中 `0.6.2` 的历史 GPUI 桌面／TUI 实际页面为参考；GPUI 桌面仅是历史基线，不是当前产品。
   两端实际挂载 `taskmanager-nsh-surface::ui` 的导航、搜索、状态、确认、进程动作、
   性能图卡、系统页、设置、应用历史、可展开进程树和亲和性编辑。启动项／用户按同一列
   和动作目录绑定，服务的相关成功回执只触发一次刷新。进程组不借子行身份下发操作，
@@ -45,18 +55,18 @@
   度量、绘制、输入和获准的宿主能力；这些工作流不等于原生逐像素一致或全页签收。
   原生窗口／终端回执统一进 [RECV-0703](manual.md)，不阻塞
   代码迭代和快进提交，也不由无头截图或文字帧冒充。覆盖声明只因真实能力证据升级。
-- **背景**：Stage 0 已完成 GPUI 发布面迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
-  三处 `open_window` 改为 spawn 任务）并落地第五前端 `crates/taskmanager-nsh`
+- **背景**：Stage 0 已完成 NSH 的 GPUI 宿主迁移（GPUI Kit 0.13 / `gpui-pre` 0.3.16，
+  三处 `open_window` 改为 spawn 任务）并落地 NSH 产品 crate `crates/taskmanager-nsh`
   （`nsh-platform-gpui` 宿主、纯 Rust 根、共享 shell/application 投影）；
   Stage 1 已按 GPUI census 复刻进程属性面（18 个 Overview 字段、七个 insight
   facet、owner formatter 拼写、Pending/Unavailable 语义）；Stage 2 已完成
   Performance 侧栏双行 caption 与选中设备详情投影（标题/副标题/vital line/
   有序统计行/状态 footer/逐核心 label）、磁盘读写与网络收发方向通道；
-  Stage 2b 已把 Performance 改版为 GPUI 单设备页（选中设备主图 + swap/
+  Stage 2b 已把 Performance 改版为历史 GPUI reference 的单设备页（选中设备主图 + swap/
   逐核心/GPU 引擎迷你图 + 电池功率/风扇温度 secondary 通道）；Stage 2c 已补
   分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）。
   分区面板与目录用量面板（纯投影，扫描/钻取交互 pill 未接）；Stage 2d 已补
-  SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与 GPUI 一致）。
+  SMART 对话框（纯投影行 + 磁盘页入口按钮，门控与历史 GPUI reference 一致）。
   Stage 2e 已补 CPU 详情的包功率与 MSR 子区投影（只读，Ready 才有行）
   及 MSR 热状态 spec 行。
   Stage 2f 已完成 GPU 内存构成条：共享 `GpuVramComposition`/`GpuVramRow`
@@ -70,10 +80,10 @@
   Stage 3b 已完成 Services 日志流（shell 所有的 composed-track 状态机：
   开流/快照填充/feed 过滤/1Hz follow 轮询，详情文本含日志区，控制条含
   Refresh/Follow/Pause/Level/Time；Copy/Export 未接）。
-  Stage 4a 已完成 Startup 页第一遍对齐（GPUI 五列 census 文本行：状态/影响
+  Stage 4a 已完成 Startup 页第一遍对齐（历史 GPUI reference 五列 census 文本行：状态/影响
   证据/来源/命令、shell 所有的状态过滤器与前端本地查询、降级来源说明、
   启动关键链时间线文本投影；图形瀑布与基线增量未接）。
-  Stage 5a 已完成 Users 页第一遍对齐（GPUI 六列 census 文本行：会话/用户/
+  Stage 5a 已完成 Users 页第一遍对齐（历史 GPUI reference 六列 census 文本行：会话/用户/
   席位/TTY/家族/登录时间、合并来源通知、Disconnect/Lock 唯一身份门控的
   确认链与操作反馈状态行；来源通知的重试按钮未接）。
   Stage 6a 已完成 System 页分区骨架（Dashboard/Hardware/Health 页签与
@@ -93,7 +103,7 @@
   Stage 7d 已完成 Services 日志 Export（可见条目 pretty JSON 经诊断包
   文件运行时写出 `taskmanager-{name}-logs.json`，Nothing/Exporting/
   Exported/Failed 类型化通知行，drain 轮询完成态）。
-  Stage 8 已完成 Startup 启动时间线图形条（GPUI 瀑布行：段名 + 按
+  Stage 8 已完成 Startup 启动时间线图形条（历史 GPUI reference 瀑布行：段名 + 按
   `fraction_of_total` 宽度条（最小 2px）+ 时长，untimed/collapsed 仍为
   文本行；基线增量无 baseline 源未接）。
   Stage 9a 已完成进程菜单动作组（结束进程树/Kill/Suspend/Resume 经
@@ -101,7 +111,7 @@
   Stage 9b 已完成进程菜单尾组（打开位置 RevealResource、在线搜索
   OpenUrl（空名类型化反馈）、Linux 信号组经能力门 + 冻结身份提交）。
   Stage 10 已完成 GPU 内存图（按设备键记录内存使用百分比历史，指标
-  偏好聚合内存→专用→共享与 GPUI 同序，选中 GPU 紧凑图；无计数对不渲染）。
+  偏好聚合内存→专用→共享与历史 GPUI reference 同序，选中 GPU 紧凑图；无计数对不渲染）。
   Stage 11 已完成 System Dashboard 图形网格（1m/5m/15m/60m 窗口 pill +
   覆盖行 + 四指标历史画布，读数随窗口切换；统计选择/分页当时未接；
   事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard 头部直达 action
@@ -118,17 +128,17 @@
   随窗口收敛；事件中心/已保存视图面板随后在 Stage 16/18 完成，Dashboard
   头部直达 action 由 `b1b429f` 补齐）。
   Stage 15 已完成告警规则剪贴板导入/导出（导出经平台剪贴板、导入
-  经 Merge/ReplaceExisting 合并，成功/失败反馈模板与 GPUI 逐字）。
+  经 Merge/ReplaceExisting 合并，成功/失败反馈模板与历史 GPUI reference 逐字）。
   Stage 16 已完成告警事件中心（All/Active/Cleared 过滤、最新优先行、
-  全部已读与清空，Alerts 面入口带未读计数；与 GPUI 面板同语义）。
+  全部已读与清空，Alerts 面入口带未读计数；与历史 GPUI reference 面板同语义）。
   Stage 17 已完成 Applications 进程状态过滤 pill（All/Running/Sleeping/
   Stopped/Zombie/Other 六桶经 shell 所有的 `ProcessStatusFilter`，
   VM 暴露 key token；为已保存视图提供状态维度）。
   Stage 18 已完成已保存视图面板（内置三预设 + 自定义保存/应用/删除、
   状态过滤/排序/隐藏列恢复、剪贴板 JSON 导入导出、配置快照恢复
-  与回写，Alerts 面入口）。Dashboard header follow-up（`b1b429f`）已将旧 GPUI
+  与回写，Alerts 面入口）。Dashboard header follow-up（`b1b429f`）已将旧历史 GPUI reference
   `render_system_header` 的 Alert Rules / Event Center / Saved Views 三个直达入口
-  接入共享 `DashboardDestination` / `SystemIntent`；GPUI/TUI 共用 action row 与
+  接入共享 `DashboardDestination` / `SystemIntent`；NSH/TUI 共用 action row 与
   owner panel route，并以 headless typed-route 回归锁定。Cargo/runtime/native
   仍待复验.
   Stage 19 已完成 Hardware 分区事实行（owner 分组之后追加 GPUI
@@ -137,7 +147,7 @@
   清单卡、NPU 清单行与复制 affordance 未接）。
   Stage 20 已完成 Startup 基线增量行（经 core `segment_deltas`
   的逐单元 ±ms 增量，基线缺席或单元无对照时不渲染；生产基线源
-  与 GPUI 同为未接线的 opt-in 启动历史通道，共享
+  与 历史 GPUI reference 同为未接线的 opt-in 启动历史通道，共享
   boot-comparison client 待立项，不在此虚构数据）。
   Stage 21 已完成 Hardware 的 SMBIOS 内存清单行（shell 所有的
   请求会话 + owner 行投影，非 Ready 状态不渲染、授权走既有
@@ -148,36 +158,36 @@
   快照导出会话写出 `taskmanager-snapshot`，queued/busy/failed/
   success 类型化通知行与 drain 完成折叠；无会话或无快照时为
   类型化不可用）。头部动作审计：About/SystemAbout/Diagnostics
-  已由全局菜单覆盖，图表 detach-to-window 为 GPUI 多窗能力，
+  已由全局菜单覆盖，图表 detach-to-window 为 历史 GPUI reference 多窗能力，
   NSH 单根架构以模态图对话框覆盖查看面（分离窗口不移植）。
-  Stage 23 已完成 Hardware 参数磁贴行（GPUI `build_tiles` 文本
+  Stage 23 已完成 Hardware 参数磁贴行（历史 GPUI reference `build_tiles` 文本
   镜像：CPU 紧凑品牌 + 物理/逻辑核与基频、内存容量 + 模块类型
   或速度、存储总量、图形首卡 + 显存，四行常驻、缺失为诚实破折
   号；hero 卡为既有事实的图形排版，仍未接）。
-  Stage 24 已完成 Hardware hero 身份行（GPUI hero 卡文本镜像：
+  Stage 24 已完成 Hardware hero 身份行（历史 GPUI reference hero 卡文本镜像：
   产品名/主机名标题、主机名·系统·内核副标题、虚拟化徽章行，
   置于正文之首；卡片图形几何仍未接，实机 capture 走单列
   `RECV-0703`）。
-  Stage 25 已形式化 GPUI 0.3 离线回归矩阵（`NSH-0702`）：GPUI 侧
+  Stage 25 已形式化 历史 GPUI reference 0.3 离线回归矩阵（`NSH-0702`）：历史 GPUI reference 侧
   scoped nextest（gpui/ui-contract/ui）1205/1205 全绿、NSH 115/115
   全绿，逐页 census 对照表写入 `crates/taskmanager-nsh/README.md`；
   本条保持 `OPEN`（standard 档环境项与实机 capture 仍单列）。
-  Stage 26 已完成硬切换前审计（结论：不切换）：按 STANDARDS §8
+  Stage 26 已完成硬切换审计（结论：按 ADR-066 采用 NSH/TUI 两产品）：按 STANDARDS §8
   八问核查——平台中立代码 + GPUI host（本机仅 x86_64 实证，
-  发布矩阵仍排除 NSH，packaging 已 stage-verified）、单一 owner
+  NSH/TUI 已进入当前发布矩阵，packaging 已 stage-verified）、单一 owner
   与零伪造数据经守卫全绿、quick gate 全绿（standard 档未跑）；
   抽查修复一处真缺口（CpuInstructionFeatures 未渲染 → CPU 分区
   补指令集行），并与 FirmwareSecureBoot 一同升级 Ported（锁定
   断言齐备）；BatteryRemainingTimeEstimate/MemoryCompressionZswap
   已有专用行但无锁定测试，保持 Divergent 待补测。图形卡片几何、
-  SUMMARY_ONLY 余项、standard 门禁与实机 capture 未闭环前 GPUI
-  保持发布面（ADR-065）。
+  SUMMARY_ONLY 余项、standard 门禁与实机 capture 未闭环前，NSH
+  仍保持当前桌面产品面；GPUI 仅作为 NSH 宿主（ADR-066）。
   Stage 27 已补齐审计遗留的锁定测试并升级声明：
   BatteryRemainingTimeEstimate（time_to_full/time_to_empty 行随
   类型化观测出现/消失）与 MemoryCompressionZswap（压缩比与
   zswap 开关行随观测出现/消失）由 Divergent 升级 Ported；
   `perf::{dynamic,memory}` 模块为测试可见性放宽至 pub(crate)。
-  Stage 28 已完成设置面对照审计：GPUI settings 十四个分区
+  Stage 28 已完成设置面对照审计：历史 GPUI reference settings 十四个分区
   （appearance/fonts/density/ui_size/rendering/history/
   notifications/privilege_center/refresh/shortcuts/devices/
   graphs/units/zero_values）的每一轴在 NSH 都有对应开关或循环
@@ -185,42 +195,42 @@
   （布尔翻转 + token 循环 + 安静时段），快捷键图例由 owner
   `command_help` 行覆盖。形态差异仅呈现形式（全页表单 vs
   文本条），事实与 token 一致。
-  Stage 29 已完成对话框/菜单面审计：GPUI 十一类窗口面
+  Stage 29 已完成对话框/菜单面审计：历史 GPUI reference 十一类窗口面
   （Settings/Help/SystemAbout/About/FirstRun/RunTask/
   DiagnosticBundle/ServiceDetails/DiskSmart/DashboardPanel/
   ProcessAffinity）在 NSH LocalBar 均有对应面；审计发现真缺口
   并已补齐——Applications 列可见性下拉（Choose columns）：
-  十六列逐列开关经 config 快照持久化（GPUI dropdown 文本镜像，
+  十六列逐列开关经 config 快照持久化（历史 GPUI reference dropdown 文本镜像，
   身份列不可隐藏、Swap 策略隐藏时禁用，session 双重门控）。
   Stage 30 已完成 Hardware 图形卡片渲染：桥梁侧结构化
-  `HardwareView`（hero 块 + 参数磁贴行 + 分区卡片组，GPUI 页序）
+  `HardwareView`（hero 块 + 参数磁贴行 + 分区卡片组，历史 GPUI reference 页序）
   驱动根视图卡片块渲染，文本正文由同一结构 flatten 以保持复制/
   导出与卡片一致；实机视觉对比仍单列 `RECV-0703`，不阻塞本条。
   Stage 31 已运行 standard 门禁并如实记录（`NSH-0702`）：115 档
   中 114 PASS、SKIP 为已退役探针与无 capture 收据的 presentation
   项，唯一 FAIL 为 `ui-route`——UI 边界自基线 `ff8ddf` 变更后
-  要求 `--with-gui` 四前端交互验收（240m 驱动，属既定环境项，
-  非 NSH 回归），fail-fast 位于末档故全档实际执行完毕。本条与
+  要求 `--with-gui` 的 NSH/TUI 交互验收（240m 驱动，属既定环境项，
+  非离线回归），fail-fast 位于末档故全档实际执行完毕。本条与
   `NSH-0702` 保持 `OPEN` 至该验收跑通（或所有者将其改判 manual）。
   Stage 32 已完成 SUMMARY_ONLY 余项抽查收口：抽查
   StorageTrimDiscardSupport/MemoryChannelSymmetry/
   CpuThermalBoostStatus/ProcessFreezeThawControl/
   DirtyWritebackFlow/UserServiceAggregation/PowerProfilesDaemon
-  七项——NSH 均无专用渲染面，GPUI 同为 summary 级声明（无 core
+  七项——NSH 均无专用渲染面，历史 GPUI reference 同为 summary 级声明（无 core
   事实或同级未交付），声明诚实、无廉价升级项；余项属共享
   vocabulary 缺口而非 NSH 独有遗漏，逐项交付须各自专用面 +
   锁定测试独立立项，不在本追赶线内虚报 Ported。
   Stage 33 已完成第二批抽查升级：ThermalThrottleEvents（CPU
   详情热节流行随 package/core 计数观测）与 GpuThrottleReasons
   （GPU 详情节流原因行随类型化观测）补锁定测试；前者由
-  Divergent 升级 Ported（GPUI 同级为 reference 渲染面），后者由
+  Divergent 升级 Ported（历史 GPUI reference 同级为 reference 渲染面），后者由
   Unsupported 修正为 Divergent summary 级（与 GPUI 声明层级
   一致，行已渲染）；平台门 NSH 缺口基线 102→99。
   Stage 34 已完成第三批抽查升级：CpuCStateAnalysis（CPU 详情
-  空闲状态行随类型化 residency 观测，与 GPUI 同一 owner 摘要）、
+  空闲状态行随类型化 residency 观测，与历史 GPUI reference 同一 owner 摘要）、
   ServiceFailureDiagnosis（服务详情 result/exit 诊断行）、
   ServiceRestartChurn（restart_count 行）补锁定测试并由
-  Divergent 升级 Ported（三项 GPUI 同为 reference 渲染面）。
+  Divergent 升级 Ported（三项 历史 GPUI reference 同为 reference 渲染面）。
   NetworkRollingBandwidth/MultiFormatExport/ProcessWakeupFrequency
   本批未达升级门槛（渲染深度或事实面不足），保持声明待后续。
   Stage 35 已完成第四批抽查升级：ServiceTimerSchedule（next
@@ -231,7 +241,7 @@
   Stage 36 已完成第五批抽查升级：PsiMultiWindowTelemetry（CPU
   详情 some/full 多窗口 PSI 行）、PressureLoadAverageNormalized
   （归一化负载行）、CpuInterruptAffinityBalance（中断行）补
-  锁定测试并由 Divergent 升级 Ported（三项 GPUI 同为 reference
+  锁定测试并由 Divergent 升级 Ported（三项 历史 GPUI reference 同为 reference
   渲染面，同一 owner 摘要）。
   Stage 37 已完成第六批抽查升级：PressureSaturationGrade 与
   MemoryThrashingHealthScore 由 Hardware 设备区既有健康分数行
@@ -249,15 +259,15 @@
   Stage 39 已完成批量历史导出面：shell 组合轨在 batch 会话状态
   中保留已接受的终态结果（owner 权威），NSH drain 后按 request
   id 恰好一次折叠进有界 ProcessBatchHistory（core owner），呈现
-  GPUI 同款本地化回执并刷新进程页；Applications 操作条新增
+  历史 GPUI reference 同款本地化回执并刷新进程页；Applications 操作条新增
   批量历史复制按钮（JSON 序列化经剪贴板，typed 失败行回显），
   MultiFormatExport 补锁定测试（回执拼写、导出载荷与 owner
   序列化逐字一致）并升级 Ported。NetworkRollingBandwidth 本批
-  查无 GPUI/NSH 滚动窗口渲染面，保持声明待后续。
+  查无 历史 GPUI reference/NSH 滚动窗口渲染面，保持声明待后续。
   Stage 40 已完成第八批抽查升级：DiskReadOnlyFailureAlert（System
   健康面只读文件系统行，seed_shell_health 夹具锁定挂载点/类型/
   状态标签）与 PressureNativeAlertIntegration（新增桌面通知
-  drain：shell typed 队列经平台原生通知端口以 GPUI 同款
+  drain：shell typed 队列经平台原生通知端口以 历史 GPUI reference 同款
   severity 前缀标题投递，demo 无平台仍排空队列；即时 CPU 规则
   触发后队列被 NSH 消费的锁定测试）补锁定测试并升级 Ported。
   ProcessOwnerCredentials/ProcessCoreDump/ProcessIoPriority/
@@ -291,7 +301,7 @@
   编造），新增 system.memory_channels 双语词条；种子化清单
   锁定双通道判定与双 locator 行，MemoryChannelSymmetry
   升级 Ported。
-  Stage 44 已刷新 NSH-0702 回归矩阵证据：GPUI scoped 批次
+  Stage 44 已刷新 NSH-0702 回归矩阵证据：历史 GPUI reference scoped 批次
   于 0.3 线上重跑仍 1205/1205 全绿（无漂移），NSH census
   134/134；NSH README 快照计数与模块图同步到当前模块面
   （batch_history/notifications/hardware_view 等）。
@@ -441,11 +451,11 @@
   capability）、投影与终局物化、platform-runtime lane/spawn/
   binding 接线，Linux provider 从 /proc/<pid>/maps 解析并按
   start_token 锁定身份（假 proc 树锁定测试含畸形行过滤），
-  NSH/GPUI/Iced/Bevy 四前端各有诚实 facet 渲染（NSH 同步
-  8/8 census）；MemoryVmaMap 由 Unsupported 升级 Ported，
+  NSH/TUI 各有诚实 facet 渲染（NSH 同步 8/8 census）；历史 GPUI/Iced/Bevy
+  结果只保留为审计参考，不是当前产品面。MemoryVmaMap 由 Unsupported 升级 Ported，
   基线 72→69 并同步 pinned 集。顺带清除 bridge.rs 的
   ProcessBatchAction 跨 crate pub use 转发（Stage 39 遗留，
-  重导出门禁）与 Iced 选择器计数。
+  重导出门禁）与历史选择器计数。
   Stage 63 已完成 SysV 共享内存系统清单跨层交付：core 新增
   SysvShmSegment typed fact（kernel pid 0 诚实 None）与
   SystemSnapshot.sysv_shm_segments 字段（memory observation
@@ -519,28 +529,29 @@
   模块边界 `use`（inline-path 门禁由 FAIL 转 PASS）。
   尚未完成：
   对话框、菜单、设置面的呈现形式逐项对比（事实面已审计闭环，
-  Stage 28/29），以及硬切换执行的前置项（standard 门禁、实机
-  目检、SUMMARY_ONLY 余项）。
-- **范围**：自底向上逐页复刻 GPUI 的 pure projection（行序、门控、拼写、缺失
-  语义）后再接渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
+  Stage 28/29），以及当前 NSH/TUI 仍待收口的 standard 门禁、实机
+  目检与 SUMMARY_ONLY 余项。
+- **范围**：自底向上逐页复刻历史 GPUI reference 的 pure projection（行序、门控、拼写、缺失
+  语义）后再接 NSH 渲染；每完成一个阶段独立提交推送；验收证据以离线/headless
   census 测试为准，实机目检单列 `manual.md` 的 `RECV-0703`，不作为本条或窗口
   关闭的前置。
-- **验收依据**：每一页的 GPUI pure builder（caption/stats/vital/footer）在 NSH
+- **验收依据**：每一页的历史 GPUI pure builder（caption/stats/vital/footer）在 NSH
   census 测试中有对应断言；未渲染的面在 `feature_coverage.rs` 保持
   `Divergent`/`Unsupported` 诚实声明，渲染后才升级；NSH 测试全绿且 quick gate
   该阶段 scoped 子集干净。
 - **明确不做**：不 fork 词典、design token 或图标语义（ADR-063 单一权威）；不让
-  NSH 直读 OS 源；全部页面 parity 完成前不做 GPUI→NSH 硬切换、不进 release
-  matrix（ADR-065）。
+  NSH 直读 OS 源；全部页面 parity 完成前不宣称 NSH 已完成硬切换，不把历史 GPUI
+  reference 重新加入 release matrix（ADR-066）。
 
-### NSH-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: gpui]：GPUI 0.3 发布面全页离线回归矩阵
-- 波次：0.7.0 GPUI 0.3 迁移收口
+### NSH-0702 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: nsh]：NSH 0.3 宿主线全页离线回归矩阵
+- 波次：0.7.0 NSH GPUI 宿主 0.3 迁移收口
 - **当前 0.7.0 非图形验收**：统一使用 `cargo nextest run --locked -j 4`，对三包
   `taskmanager-nsh-surface`、`taskmanager-nsh`、`taskmanager-nsh-tui` 合跑全部用例；
   不要求桌面会话或硬件通道。已提交的 `37ff7eb` 为 295/295，`4cf069d` 为 319/319。
   `547c5637` 的默认分类树、服务日志、Events、只读 SMART 和列选择的合跑为 339/339；
-  原 GPUI/UI 参考包 1205/1205，共享 shell/application 751/751，依赖边界
-  专项 20/20，NSH/CLI/共享 owner 严格 Clippy 无警告。两个实际二进制在无图形环境
+  历史 GPUI/UI 参考快照 1205/1205（仅作基线，不是当前产品），共享
+  shell/application 751/751，依赖边界专项 20/20，NSH/CLI/共享 owner 严格 Clippy 无警告。
+  两个实际二进制在无图形环境
   对默认，以及 0×0、1×1、40×12、80×24、100×30、175×48 的同一演示快照逐字节一致。
 - **可单独复验的行为**：服务／流定向 31/31（共享 owner 定向另 4/4），
   `service_inspector_dispatches_only_its_read_ports_and_rejects_old_openings` 用实际
@@ -550,8 +561,8 @@
   防止设备代际误指；列选择定向 3/3。仅演示数据 PTY 验证分类行无 PID 操作、窄屏
   拒绝不完整的清除确认，以及 `q` / Ctrl+C 恢复终端。没有据此宣称外发信号恢复、
   原生桌面、真实 SMART、系统剪贴板或真实服务日志已验证。
-- **共享数据与命令的非图形复验**：`9c627897` 的三包 NSH 347/347，原 GPUI/UI 参考包
-  1205/1205，架构 20/20，数据/配置/CLI 等 owner（剔除只因本地环境无法执行的四项）1537/1537，严格 Clippy 通过。实际命令协议可以重跑：
+- **共享数据与命令的非图形复验**：`9c627897` 的三包 NSH 347/347，历史 GPUI/UI
+  参考快照 1205/1205（仅作基线），架构 20/20，数据/配置/CLI 等 owner（剔除只因本地环境无法执行的四项）1537/1537，严格 Clippy 通过。实际命令协议可以重跑：
   `cargo build --locked -j 4 -p taskmanager-nsh -p taskmanager-nsh-tui`，
   `python3 scripts/quality/verify_nsh_cli_protocol.py`；默认不启动窗口、不给系统执行
   动作，在隔离配置目录对齐两程序字节快照、帮助、尺寸及不可解参数失败（退出 2）。
@@ -577,9 +588,9 @@
   - 终端可选的 POSIX `--pty` 用私有演示子进程分别验证 `q` / Ctrl+C（退出 0）
     和 SIGTERM（退出 143）。确认备用屏幕、鼠标、焦点、粘贴模式都关闭，且 termios 完全恢复。
     不保证 SIGKILL、进程崩溃、事件循环长期阻塞，或未实测宿主的恢复。
-- **`2cdad7ee` 离线合跑**：NSH 363/363（终端包 32/32），原 GPUI/UI 参考包 1205/1205，
-  架构 20/20；共享 owner 1542/1542（四个宿主用例未纳入）。NSH/CLI/共享 owner 严格
-  Clippy 通过。`bash scripts/quality/production-config-check.sh nsh nsh-tui` 编译两
+- **`2cdad7ee` 离线合跑**：NSH 363/363（终端包 32/32），历史 GPUI/UI 参考快照
+  1205/1205（仅作基线），架构 20/20；共享 owner 1542/1542（四个宿主用例未纳入）。
+  NSH/CLI/共享 owner 严格 Clippy 通过。`bash scripts/quality/production-config-check.sh nsh nsh-tui` 编译两
   个生产配置；无显示会话运行 `python3 scripts/quality/verify_nsh_cli_protocol.py`
   及 `--pty` 均通过。生产编译不是实机画面签收。
 - **0.6.2 工作流续补**：已保存视图 22/22（含桌面 Core 与终端实际入口），列选择/顺序
@@ -600,22 +611,22 @@
   `live_export_diagnostic_bundle_writes_valid_json`、`live_json_snapshot_collects_valid_typed_json`
   两个真实采集失败，不删改门禁；需实机的情况使用同一 [RECV-0703](manual.md)，
   不能用演示或无头帧签收。
-- **背景**：GPUI 发布面已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
+- **背景**：NSH 的 GPUI 宿主已迁至 GPUI Kit 0.13 / `gpui-pre` 0.3.16（Stage 0），三处
   窗口打开站点已改为 spawned async task；后续 NSH 各阶段都会触碰共享投影与
   图表面，需要一条在 0.3 线上可重复的全页回归证据链，防止迁移回退或共享面漂移。
-  Stage 25 已形式化矩阵：GPUI scoped nextest 1205/1205 全绿（2026-12-11
+  Stage 25 已形式化矩阵：历史 GPUI reference scoped nextest 1205/1205 全绿（2026-12-11
   离线运行）、NSH 同 fixture census 115/115 全绿、逐页对照表落
   `crates/taskmanager-nsh/README.md`；本条保持 `OPEN` 至 standard 档
   环境项记录闭环（实机 capture 仍走 `RECV-0703`）。
   Stage 31 已跑 standard 全档：114/115 PASS（SKIP 为退役探针与无
-  收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 四前端交互验收
+  收据项），唯一 FAIL `ui-route` 要求 `--with-gui` 的 NSH/TUI 交互验收
   （既定环境项）；本条保持 `OPEN` 至该验收执行或所有者改判。
   Stage 39 批量历史导出面补锁定测试后 NSH census 129/129 全绿，
   矩阵证据链继续累积；Stage 40 两条升级后 131/131 全绿；
   Stage 41 分区拓扑升级后 132/132 全绿；
   Stage 42 所有者凭据升级后 133/133 全绿；
   Stage 43 内存通道判定升级后 134/134 全绿；
-  Stage 44 矩阵重验：GPUI scoped 1205/1205、NSH 134/134；
+  Stage 44 矩阵重验：历史 GPUI reference 1205/1205、NSH 134/134；
   Stage 45 GPU 节流原因升级后仍 134/134 全绿；
   Stage 46 优先级动作补齐后仍 134/134 全绿；
   Stage 47 调度策略声明审计修正后仍 134/134、ui-contract
@@ -660,24 +671,22 @@
   Linux 环境失败除外；基线 39）；
   Stage 68–89 期间 NSH 自身测试保持全绿（Stage 89 实测
   `taskmanager-nsh` 169/169、`taskmanager-ui-contract` 207/207）；
-  官方 `gpui` 0.3.0 迁移（`52acffec`、`531323c3`）落地后的
-  GPUI scoped 批次已重新跑完，`taskmanager-gpui` +
-  `taskmanager-ui-contract` + `taskmanager-ui` 为 1205/1205 全绿；
-  NSH 后端链（`nsh-platform-gpui` → `gpui-fast` 0.1.22 → `gpui-pre`
-  0.3.16）仍钉在上游，crates.io 上 `gpui-fast` 尚无官方 0.3 版本，
-  NSH 后端迁移官方 0.3 仍属外部阻塞；前端 GPUI 0.3 迁移本身已有
-  离线回归证据。
+  官方 `gpui` 0.3.0 迁移（`52acffec`、`531323c3`）的结果只作为历史
+  GPUI reference 证据保留，不代表独立 GPUI 产品仍在树中；当前 NSH 后端链
+  （`nsh-platform-gpui` → `gpui-fast` 0.1.22 → `gpui-pre` 0.3.16）仍钉在上游，
+  crates.io 上 `gpui-fast` 尚无官方 0.3 版本，NSH 后端迁移官方 0.3 仍属外部阻塞。
+  当前条目只验证 NSH/TUI 及共享 owner；历史 GPUI reference 不进入发布矩阵。
   本条仍 `OPEN`。
 - **范围**：Applications / Performance（逐设备）/ Services / Startup / Users /
   System 六页在 0.3 线上的离线/headless 回归：页面投影 census、图表 hover/分离
   窗口、三处旧 `open_window` 站点不得回退为同步调用；实机 capture 与目检走
   `RECV-0703` 单列，不阻塞本条。
-- **验收依据**：GPUI 侧 scoped nextest（gpui/ui-contract/ui）全绿；NSH 对同一
-  fixture 的 census 断言与 GPUI pure builder 逐行一致；quick gate standard 档的
+- **验收依据**：NSH/TUI 及共享 owner 的 scoped nextest 全绿；NSH 对同一
+  fixture 的 census 断言与历史 GPUI reference projection 逐行一致；quick gate standard 档的
   已知环境项（`--with-gui` capture、lockfile advisory）如实记录，不冒充通过。
-- **依赖**：`NSH-0701` 各阶段提交；与 `GPUI-0701`（0.7 平台新事实参考面接线）同线推进。
+- **依赖**：`NSH-0701` 各阶段提交；与 `TUI-0701` 同线推进，历史 GPUI reference 仅作对照。
 
-### CORE-61 `OPEN` [line: mainline] [version: 0.7.0] [kind: release] [target: core]：`taskforest-*` 首次 crates.io 发布
+### CORE-61 `OPEN` [line: mainline] [version: 0.8.0] [kind: release] [target: core]：`taskforest-*` 首次 crates.io 发布
 - 波次：0.7.0 独立库发布
 - **背景**：0.6.0 已完成 `taskforest-*` 命名空间硬切断与 20/20 semver 通过，但 crates.io
   首次发布仍需所有者按依赖顺序执行；这是 `CORE-44` 唯一未闭合的剩余动作。
@@ -689,66 +698,30 @@
 - **blocker**：需要所有者提供 crates.io 令牌与发布授权；没有授权时保持 `OPEN`，不伪发。
 
 
-### GLASS-08 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: bevy]：光学玻璃测试场景、性能与真实 capture 矩阵
-- 波次：GLASS optical glass
-- **来源**：`GLASS-03` 方案 §9–§10；现有纯色/低频背景不能证明 blur/refraction。
-- **范围与实现**：
-  1. 增加仅测试/capture 使用的高频背景：棋盘、细网格、斜线、文字块、RGB 色条、噪声渐变。
-  2. 对 P0 `GO` 的后端登记 `glass-optical-card`、`glass-optical-menu-over-card`、
-     `glass-optical-modal`、`glass-optical-modal-menu`、compact、HC、light/dark/EyeForest；
-     `NO_GO` 后端登记同名 fallback 帧与 unavailable capability。
-  3. 增加像素机检：玻璃外一致性、玻璃内高频能量下降、边缘采样位移、R/B 色散差异、
-     圆角外泄漏、rim 亮度、文字清晰度。
-  4. 增加性能/缓存验证：空闲无额外 pass、动态图表 revision、resize/DPI/主题失效、
-     嵌套层上限；真实 capture 串行执行，禁止 provenance 互踩。
-- **依赖**：`GLASS-06/07` 的可运行光学切片；`GLASS-03` 裁决。
-- **验收依据**：GO 后端光学场景矩阵全绿，NO_GO 后端 fallback 矩阵全绿且不计入 Optical；
-  像素机检报告可复核；性能门槛有设备/方法/基线；
-  720x480、1180x780、1440x900 与可用 DPI 无裁切/旧纹理；owner 目检签字。
-- **证据要求**：scene registry、capture manifest、validator、机检 JSON/PNG、性能日志；
-  headless 行为测试不能替代真实 capture。
-- **blocker**：真实 capture 必须串行；Windows/macOS 真机由 owner 排期，不以 Linux 结果替代。
-- **fallback**：无光学能力的场景保留 fallback 帧并明确标注，不纳入 Optical 通过数。
-
-
-### GLASS-09 `OPEN` [line: mainline] [version: 0.7.0] [kind: docs] [target: core]：ADR-062 与旧玻璃声明收口
+### GLASS-09 `OPEN` [line: mainline] [version: 0.8.0] [kind: docs] [target: core]：ADR-062 与旧玻璃声明收口
 - 波次：GLASS optical glass
 - **来源**：`GLASS-03` 方案 §11；ADR-061 当前只描述绘制式材质，不能继续承载光学完成语义。
 - **范围与实现**：
-  1. 新增 ADR-062：backdrop-sampled optical glass 的 P0 裁决、三端能力、纹理时序、
-     嵌套上限、性能门槛、typed fallback。
+  1. 新增 ADR-062：backdrop-sampled optical glass 的 P0 裁决、NSH 能力与 TUI
+     typed fallback、纹理时序、嵌套上限、性能门槛。
   2. 修订 ADR-061 标题/正文为 frosted fallback material system；删除“真实玻璃质感”等
      可能被误读为已光学采样的表述。
-  3. 更新 GPUI/Iced/Bevy/theme README 与 capability 表；`GLASS-01` 保持 fallback 身份。
+  3. 更新 NSH/TUI 与 theme README 及 capability 表；`GLASS-01` 保持 fallback 身份。
   4. 清理所有把声明 blur 半径当成真实模糊的注释、测试名和 capture 文案。
-- **依赖**：`GLASS-03` 裁决；`GLASS-08` 证据；各端实现验收。
-- **验收依据**：ADR-061/062 边界不冲突；公开文档不声称未实现的光学能力；三端 README
+- **依赖**：`GLASS-03` 裁决；NSH 的实现验收与 TUI fallback 口径复核。
+- **验收依据**：ADR-061/062 边界不冲突；公开文档不声称未实现的光学能力；NSH/TUI README
   与 capability 表一致；旧 “Liquid Glass” 完成声明全部有 fallback 注记。
 - **证据要求**：文档 diff、链接检查、quick gate、owner 复核记录。
-- **blocker**：`GLASS-08` 未全绿前不得写“Optical glass 已完成”。
+- **blocker**：没有 fresh optical receipt 前不得写“Optical glass 已完成”。
 - **fallback**：文档只声明现有 painted/frosted fallback，并保留后续光学 task 入口。
 
 
-### UIFRAME-154 `OPEN` [line: mainline] [version: 0.7.0] [kind: refactor] [target: gpui]：阴影阶梯与 Card 表面角色单入口收口
-- **范围**：`crates/taskmanager-ui/src/overlays/dialog.rs` 的 `panel_shadow()` 直接调用
-  `glass_shadow(theme, GlassSurfaceRole::Dialog.tier())`，与 `CardSurface::for_role`
-  形成同一阴影阶梯的第二入口。先界定 Dialog 是否需要 unpadded surface，再把唯一
-  调用链收口到 `for_role` 或显式命名的同一 owner helper；删除旧入口与调用者，不留下
-  兼容门面、别名或双栈。
-- **执行线索**：核对 `GlassSurfaceRole::tier()`、`CardSurface::for_role`、
-  `CardSurface::unpadded_for_role` 与现有 Dialog/headless shadow 断言；用源码 owner
-  绑定门或等价断言防复发。
-- **验收依据**：Dialog shadow 与同 tier 测试逐项一致；产品调用点只有一个入口；
-  quick gate、相关 GPUI/gui 与 ui 定向 nextest 全绿；无可见布局变化时按
-  `ui-evidence-route.sh --with-gui` 的路由结论补最小证据。
-
-
-### UIFRAME-155 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: core]：响应式 label-width 预算事实与 Card-tier 内嵌角色
+### UIFRAME-155 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：响应式 label-width 预算事实与 Card-tier 内嵌角色
 - **范围**：把 `root/responsive/dashboard.rs` 的
   `SECTION_HEADER_ONE_LINE_WIDTH = 880.0` 与
   `WINDOW_CONTROLS_ONE_LINE_WIDTH = 500.0` 从局部裸数评估为具名 label-width
   budget fact；若决定上收，先由 `presentation::chrome_rows` / 共享合同拥有事实，
-  再让 GPUI 与需要同一判据的前端绑定。另审计 `GlassSurfaceRole::InlinePlot`：
+  再让 NSH/TUI 与需要同一判据的当前产品绑定。另审计 `GlassSurfaceRole::InlinePlot`：
   它目前是 Card tier 唯一的嵌套不透明内容轨道角色，决定是否补一个具名角色，
   或把当前单一用途写成 owner 不变量。
 - **执行线索**：沿用 `CardFlowBudget`、`chrome_rows` 与现有 responsive budget 测试；
@@ -756,48 +729,19 @@
   底/右边界和 headless bounds + real capture。
 - **明确不做**：不重做已被否决的 primitive-height 实验；pill / segmented / button
   的 24/28px 紧凑面是产品决定，不绑定到 38px 统一高度。
-- **验收依据**：阈值或角色有唯一 owner 且有测试钉住；四端消费同一事实或不消费；
+- **验收依据**：阈值或角色有唯一 owner 且有测试钉住；NSH/TUI消费同一事实或不消费；
   `scene_registry_guard.py` / `parity-evidence` / `ui-evidence-route.sh --with-gui`
   按真实改动路由通过；无旧常量别名或平行判据。
 
 
-### ICED-055 `OPEN` [line: iced] [version: 0.7.0] [kind: refactor] [target: iced]：summary 尺寸字面量绑定共享卡片流词汇表
-- **范围**：`src/ui/components/dashboard_budget.rs` 的
-  `SUMMARY_CARD_HEIGHT = 148.0` 与 `COMPACT_SUMMARY_LINE_HEIGHT = 68.0` 仍是本地
-  summary 字面量。评估其与共享 `chrome_rows` / `CardFlowBudget` 的关系：语义相同
-  则把事实交给共享 owner；确属 Iced 自身布局则写明 scope，并用具名预算结构包裹。
-- **相邻缺口**：共享 `CardFlowBudget::card_height` 文档语义是 FLOOR，但公开面只有
-  `card_height` 字段，没有 `min_height` / `fill` 一类 helper；若 GPUI/Iced/Bevy 的
-  弹性行准入继续重复解释，补一个共享 helper 或把当前字段契约写成可执行断言。
-- **执行线索**：核对 GPUI `dashboard/view.rs` 的 `min_h(px(layout.card_height))`、
-  Iced `card_height_floor`、`bevy/widgets/layout.rs` 与 card_flow 测试；任何可见
-  改动执行同场景 GPUI-vs-Iced 对照和最小真实 capture。
-- **验收依据**：数值有单一 owner 或被明确登记为 renderer-local；FLOOR 语义有
-  共享测试覆盖；Iced/GPUI 定向 nextest、parity 门与实图审查通过。
-
-
-### BEVY-194 `OPEN` [line: bevy] [version: 0.7.0] [kind: test] [target: bevy]：光学标准层硬件复证与焦点连续性边界复核
-- **范围**：按当前源码摘要重跑 standard-tier optical GPU proof，刷新
-  `target/optical-gpu-evidence/receipt.json` 的 `source_digest`；receipt 只记录
-  当次真实 adapter 身份，PROVEN / SOFTWARE_ADAPTER / NO_ADAPTER / SKIPPED 按门
-  现有口径落盘，不把软件适配器或无 adapter 写成光学通过。另在页面重建路径复核
-  通用 `FocusIdentity` 是否覆盖全部交互控件族；发现缺口再开独立 task。
-- **执行线索**：`scripts/quality/bevy-optical-gpu-gate.sh`、
-  `bevy_optical_capability_guard.py --require-fresh`、`NESTED_OPTICAL_CHAIN.md`
-  对应断言、focus 重建行为测试。GUI 一律走后台私有合成器，不触碰宿主桌面。
-- **验收依据**：freshness 门 PASS；chain camera 两层像素断言与 adapter 身份一致；
-  Bevy 定向 nextest / quick gate 干净；任何未证明边界继续 typed `Painted` fallback，
-  不抬高 capability 声明。
-
-
-### CORE-19 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: core]：Linux 现代沙箱分发渠道构建与自动化（Flatpak 与 AppImage 完善）
+### CORE-19 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：Linux 现代沙箱分发渠道构建与自动化（Flatpak 与 AppImage 完善）
 - **app-id 裁决**：Flatpak 保持 `io.github.YellowWhiteBlackCat.TaskForest`——与 .desktop/polkit/metainfo
   同一反向 DNS 身份，且清单文件名与 app-id 逐字一致；台账草案的 `org.taskforest.TaskForest` 与既有身份
   冲突，未采用。
-- **组件元数据修正**：清单原先把 GPUI 变体的 metainfo 安装成 app-id 名，而 AppStream 以「文件名 + `<id>`」
+- **组件元数据修正**：清单原先把桌面变体的 metainfo 安装成 app-id 名，而 AppStream 以「文件名 + `<id>`」
   双重认领组件；新增 `packaging/flatpak/io.github.YellowWhiteBlackCat.TaskForest.metainfo.xml`
   （`<id>` = app-id）并改装该文件。
-- **AppImage 发行名**：`packaging/linux/build-appimage.sh` 自己派生 `TaskForest-G-<版本>-<平台>.AppImage`
+- **AppImage 发行名**：`packaging/linux/build-appimage.sh` 自己派生 `TaskForest-N-<版本>-<平台>.AppImage`
   （调用方只给输出目录，不能自选文件名），新增 `--print-name` 与 `--self-test`（不依赖 linuxdeploy/FUSE/网络
   即可验证 AppDir 布局与命名）。
 - **门禁**：新增 `scripts/quality/test_linux_sandbox_packaging.py`（含 `--self-test`）接入 quick 的
@@ -810,7 +754,7 @@
   「当前不在自动发布矩阵内」）。
 
 
-### CORE-27 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: core]：长效运行内存防泄漏与句柄稳定性浸泡测试（Long-term Soak Testing）
+### CORE-27 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: core]：长效运行内存防泄漏与句柄稳定性浸泡测试（Long-term Soak Testing）
 - **新线束**：`tests/soak.rs`（根 `taskmanager-gates` 第 3 个测试目标，随 `nextest-core` 的 standard 层运行），三臂：
   1. **历史环淘汰**（平台无关、确定性）：向容量 8 的 `TelemetryStore` 灌 40 个采样，断言保留数恰为容量、
      水位在新摄入值、最早保留样本＝新窗首项（未观测＝不猜，缺省不补）；
@@ -823,7 +767,7 @@
 - **剩余验证**：按验收需跑一次真实长驻留（≥1 小时）并归档度量报告；本机已跑通默认 60 tick（6.3s）与 8 tick 门禁，
   报告见运行日志。
 
-### PLAT-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-macos]：macOS 静态显示与 GPU 身份
+### PLAT-0701 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-macos]：macOS 静态显示与 GPU 身份
 - 波次：0.7.0 平台事实补齐
 - **背景（2026-12-02 复核）**：静态显示清单并非三平台同缺。Windows 已由
   `taskmanager-windows-api::enumerate_display_monitors`（`EnumDisplayDevicesW` + 缓存注册表
@@ -847,14 +791,14 @@
 - **blocker**：缺 macOS 实机**不阻塞**本条实现推进（实机回执见 `RECV-0701`）；Linux 交叉
   编译结果不能替代 receipt。
 
-### PLAT-0702 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-windows]：Windows 服务事件日志（实机回执与清单对齐收口）
+### PLAT-0702 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-windows]：Windows 服务事件日志（实机回执与清单对齐收口）
 - 波次：0.7.0 平台事实补齐
 - **背景（2026-12-02 复核）**：本条原先按“Windows 服务日志整块 `Unsupported`”登记，与当前
   代码不符——`taskmanager-windows-api::query_event_log` 已走 `winevtapi` 的
   `EvtQuery`/`EvtNext`/`EvtRender`/`EvtFormatMessage`（无命令解释器），
   `WinServiceLogSnapshotProvider` 与 `WinServiceLogStreamProvider` 已注册，
   `CapabilityId::SERVICE_LOGS` 与 `SERVICE_LOG_STREAM` 在 Windows 目录均为 `Present`，
-  四端也已有服务日志消费面。真正欠的是**实机回执**与**公开清单对齐**：
+  NSH/TUI也已有服务日志消费面。真正欠的是**实机回执**与**公开清单对齐**：
   `docs/TELEMETRY_MANIFEST.md` 第 144 行 Windows 列仍写“快照保持 typed `Unsupported` /
   事件日志接入；实时流保持 `Unsupported`”。
 - **范围**：
@@ -863,40 +807,40 @@
   2. 复核既有边界约束仍然成立：读取上限、超时、权限失败与日志被清空分别 typed；
      快照与实时流的 record id 游标不重复、不丢号；事件身份含 provider、event id、
      record id、level、timestamp；遥测路径不含命令解释器。
-  3. 四端真实 capture 证明服务日志场景可见；UI 只消费统一 projection。
+  3. NSH/TUI真实 capture 证明服务日志场景可见；UI 只消费统一 projection。
 - **窗口外**：Windows 实机的原生 receipt 由 [manual.md](manual.md) 的 `RECV-0702` 单独跟踪，
   不作为本条关闭的前置。
-- **验收依据**：Windows 原生 receipt 落盘可复核；清单单元格与能力目录一致；四端 capture 覆盖
+- **验收依据**：Windows 原生 receipt 落盘可复核；清单单元格与能力目录一致；NSH/TUI capture 覆盖
   该场景；遥测路径不含 PowerShell 或任何命令解释器。**实机 receipt 不作为本窗口关闭的
   前置**，登记在 [manual.md](manual.md) 的 `RECV-0702`。
-- **依赖**：`CORE-63`；`GPUI-0701`/`ICED-0701`/`TUI-0701`/`BEVY-0701` 的消费面。
+- **依赖**：`CORE-63`；`TUI-0701` 与 NSH-0701/0702 的消费面。
 - **blocker**：缺 Windows 实机**不阻塞**本条收口（实机回执见 `RECV-0702`）；Wine 不能
   替代实机。
 
-### PLAT-0703 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-windows]：Windows 进程打开文件（实机回执与清单对齐收口）
+### PLAT-0703 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-windows]：Windows 进程打开文件（实机回执与清单对齐收口）
 - 波次：0.7.0 平台事实补齐
 - **背景（2026-12-02 复核）**：本条原先按“Windows 打开文件清单仍是 `Unsupported`”登记，与当前
   代码不符——`taskmanager-windows-api::query_process_open_files` 已走 ADR-018 路线 B
   （`SystemHandleInformation` + `NtDuplicateObject` + `NtQueryObject`），
   `WinProcessOpenFilesProvider` 已注册并带 creation-token 前后复核，
-  `CapabilityId::PROCESS_INSIGHTS_OPEN_FILES` 在 Windows 目录为 `Present`，四端已有打开文件
+  `CapabilityId::PROCESS_INSIGHTS_OPEN_FILES` 在 Windows 目录为 `Present`，NSH/TUI已有打开文件
   消费面。欠的是**实机回执**与**公开清单对齐**：`docs/TELEMETRY_MANIFEST.md` 第 122 行
   Windows 列仍写“注册为 Pending `Unsupported`（`NtQuerySystemInformation` 框架过大）”。
 - **范围**：
   1. 把清单第 122 行 Windows 单元格改写为当前事实（与 `BUG-0602` 同批）。
   2. 复核边界上限与身份复核仍然成立：条数、单路径长度与总耗时有界；只返回可读路径与
      句柄类型，不读取文件内容，不伪造“全量句柄”；PID 复用返回 typed `IdentityChanged`。
-  3. 四端 capture 覆盖该场景。
+  3. NSH/TUI capture 覆盖该场景。
 - **窗口外**：Windows 实机的原生 receipt 由 [manual.md](manual.md) 的 `RECV-0702` 单独跟踪，
   不作为本条关闭的前置。
 - **验收依据**：Windows 原生 receipt 落盘可复核；清单单元格与能力目录一致；`IdentityChanged`
-  路径在 headless 测试与 receipt 中可复核；四端 capture 覆盖该场景。**实机 receipt 不作为
+  路径在 headless 测试与 receipt 中可复核；NSH/TUI capture 覆盖该场景。**实机 receipt 不作为
   本窗口关闭的前置**，登记在 [manual.md](manual.md) 的 `RECV-0702`。
 - **依赖**：`PLAT-0705` 同类 exact identity 语义；`CORE-63`。
 - **blocker**：缺 Windows 实机**不阻塞**本条收口（实机回执见 `RECV-0702`）；内核对象枚举若需
   未公开 API，必须先过 ADR，不得直接引入。
 
-### PLAT-0704 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-macos]：macOS 进程打开文件
+### PLAT-0704 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-macos]：macOS 进程打开文件
 - 波次：0.7.0 平台事实补齐
 - **背景**：macOS 进程详情的 FD/打开文件清单仍为 `Unsupported`；现有 safe adapter 没有 `proc_pidinfo` 边界。
 - **范围**：新增最小 `proc_pidinfo` 只读边界，按 PID + exact identity 返回 FD 类型与可读路径；只读取元数据，不读取内容；对受保护进程、权限不足、进程退出分别 typed；明确不声称覆盖内核全量句柄。
@@ -908,7 +852,7 @@
 - **blocker**：`proc_pidinfo` 私有字段必须由审计边界隔离；缺 macOS 主机**不阻塞**本条实现
   推进（实机回执见 `RECV-0701`）。
 
-### PLAT-0705 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-macos]：macOS 精确进程身份令牌
+### PLAT-0705 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-macos]：macOS 精确进程身份令牌
 - 波次：0.7.0 平台事实补齐
 - **背景**：macOS 当前只有秒级清单时间，target read/control/reveal 无法在 PID 复用下 fail-closed；这是控制面可信度的硬缺口。
 - **范围**：用 `proc_pidinfo` 取得精确创建时间/唯一身份 token，形成与 Linux starttime、Windows 100ns creation time 同语义的 `ProcessIdentityToken`；所有 target read/control/reveal 在动作前复核，拿不到即拒绝。
@@ -921,15 +865,15 @@
 - **blocker**：不得用 `sysinfo` 秒级时间冒充精确 token；缺 macOS 主机**不阻塞**本条实现
   推进（实机回执见 `RECV-0701`）。
 
-### PLAT-0706 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform]：显示运行时遥测
+### PLAT-0706 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform]：显示运行时遥测
 - 波次：0.7.0 平台事实补齐
 - **背景**：静态显示硬件详情与当前合成器运行态混在一起，刷新率、HDR 开关、VRR 策略与合成器能力没有独立 typed 事实。
 - **范围**：定义 `DisplayRuntime` 事实并与静态 `DisplayInventory` 分离；Linux 读取 DRM/合成器可用信息，Windows 读取 DXGI/显示配置，macOS 读取 CoreGraphics/IOKit 可用信息；缺观测保持 gap，不从静态 EDID 推断当前模式。
-- **验收依据**：三平台 fixture + 契约证据；当前模式、刷新率、HDR、VRR、合成器能力逐字段有 availability；模式切换/热插拔后 revision 正确；四端只消费同一 projection。实机 receipt 由 [manual.md](manual.md) 的 `RECV-0701`/`RECV-0702` 单独跟踪，不作为本条关闭的前置。
+- **验收依据**：三平台 fixture + 契约证据；当前模式、刷新率、HDR、VRR、合成器能力逐字段有 availability；模式切换/热插拔后 revision 正确；NSH/TUI只消费同一 projection。实机 receipt 由 [manual.md](manual.md) 的 `RECV-0701`/`RECV-0702` 单独跟踪，不作为本条关闭的前置。
 - **依赖**：`PLAT-0701`；`CORE-63`。
 - **blocker**：合成器私有协议不可用时必须 typed `Unsupported`，不得读取截图或猜测。
 
-### PLAT-0707 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: platform-macos]：macOS 进程控制面解锁（结束进程 / 优先级 / 资源定位）
+### PLAT-0707 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: platform-macos]：macOS 进程控制面解锁（结束进程 / 优先级 / 资源定位）
 - 波次：0.7.0 平台事实补齐
 - **背景（2026-12-02 复核补入）**：macOS 的 `CapabilityId::PROCESS_CONTROL`、
   `PROCESS_AFFINITY_CONTROL`、`PROCESS_RESOURCE_CONTROL` 与 `RESOURCE_REVEAL` 在
@@ -955,44 +899,26 @@
 - **依赖**：`PLAT-0705`（硬前置）、`CORE-63`。
 - **blocker**：缺 macOS 实机**不阻塞**本条实现推进（实机回执见 `RECV-0701`）。
 
-### UIFRAME-156 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: core]：0.7 新平台事实的共享 UI 词汇、布局预算与场景登记
-- 波次：0.7.0 四端 UI 消费面
-- **背景**：`PLAT-0701..0706` 会新增显示、服务日志、打开文件、身份令牌与运行时遥测五类事实；若四端各自命名、各自排版，会立即形成第二套词汇和第二套布局预算。
+### UIFRAME-156 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：0.7 新平台事实的共享 UI 词汇、布局预算与场景登记
+- 波次：0.7.0 NSH/TUI UI 消费面
+- **背景**：`PLAT-0701..0706` 会新增显示、服务日志、打开文件、身份令牌与运行时遥测五类事实；若NSH/TUI各自命名、各自排版，会立即形成第二套词汇和第二套布局预算。
 - **范围**：在 `taskmanager-application`/`taskmanager-shell` 定义唯一 projection 与 i18n 词条；在 `taskmanager-ui-contract` 登记新的 `FeatureId`、场景 Token 与卡片角色；在 elastic-layout playbook 下给出 720x480、1180x780、1440x900 的 slot budget；同步 `scene_registry.tsv`、`feature_coverage.rs`、`UI_PARITY_AUDIT.md` 与 capture manifest。
-- **验收依据**：新增事实零本地解码；四端引用同一词汇；每个新场景有 headless 行为锚 + 真实 capture 行；布局在三种尺寸无裁切/无重叠；`scene_registry_guard.py`、`parity-evidence`、`visual_capture_coverage.py` 全绿。
+- **验收依据**：新增事实零本地解码；NSH/TUI引用同一词汇；每个新场景有 headless 行为锚 + 真实 capture 行；布局在三种尺寸无裁切/无重叠；`scene_registry_guard.py`、`parity-evidence`、`visual_capture_coverage.py` 全绿。
 - **依赖**：`PLAT-0701..0706` 的 typed contract；`CORE-63`。
 
-### GPUI-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: feature] [target: gpui]：0.7 平台新事实参考面接线
-- 波次：0.7.0 四端 UI 消费面
-- **范围**：GPUI 作为参考面，接入显示静态/运行时详情、Windows 服务日志、Windows/macOS 打开文件、macOS exact identity 的 typed projection；新增/扩展 System、Performance、Services、Process Details 页面卡片；缺失字段显示共享缺省文案与原因，不补零、不隐藏整块。
-- **验收依据**：`PLAT-0701..0706` 每项在 GPUI 有可见入口或 typed `Unsupported` 说明；行为测试覆盖成功/缺失/权限/身份变化；720x480、1180x780、1440x900 真实 capture；不直接读平台源。
-- **依赖**：`UIFRAME-156`、`PLAT-0701..0706`。
-
-### ICED-0701 `OPEN` [line: iced] [version: 0.7.0] [kind: feature] [target: iced]：0.7 平台新事实 Iced 消费面
-- 波次：0.7.0 四端 UI 消费面
-- **范围**：按 GPUI 同场景接入显示、服务日志、打开文件、exact identity 事实；Iced 只做 renderer-local 排版，不复制 projection/词表；补齐 198 场景矩阵中新增行的真实截图。
-- **验收依据**：同场景 GPUI-vs-Iced 对照；每项事实有可见入口或 typed 缺省；Iced 定向 nextest + capture matrix 通过；不引入本地事实解码。
-- **依赖**：`UIFRAME-156`、`PLAT-0701..0706`。
-
-### TUI-0701 `OPEN` [line: tui] [version: 0.7.0] [kind: feature] [target: tui]：0.7 平台新事实 TUI 消费面
-- 波次：0.7.0 四端 UI 消费面
+### TUI-0701 `OPEN` [line: tui] [version: 0.8.0] [kind: feature] [target: tui]：0.7 平台新事实 TUI 消费面
+- 波次：0.7.0 NSH/TUI UI 消费面
 - **范围**：以终端表格/详情/状态行承载显示、服务日志、打开文件与 identity 事实；对终端无法表达的能力使用 typed `Unsupported` 与 footer 原因；保持键盘可达、焦点单一 owner 与 dirty draw。
-- **验收依据**：TestBackend 行为测试覆盖新场景成功/缺失/权限/身份变化；80x24 与 160x48 无裁切；真实终端 capture 与 GPUI 同语义；不读取 OS 源。
+- **验收依据**：TestBackend 行为测试覆盖新场景成功/缺失/权限/身份变化；80x24 与 160x48 无裁切；真实终端 capture 与 NSH 同语义；不读取 OS 源。
 - **依赖**：`UIFRAME-156`、`PLAT-0701..0706`。
 
-### BEVY-0701 `OPEN` [line: bevy] [version: 0.7.0] [kind: feature] [target: bevy]：0.7 平台新事实 Bevy 消费面
-- 波次：0.7.0 四端 UI 消费面
-- **范围**：接入显示、服务日志、打开文件与 identity 事实；使用官方 `bevy_ui_widgets` 控件，不复制 Iced/GPUI 组件；光学材质只用于既有 Glass 角色，新事实卡不得绕过 capability 声明。
-- **验收依据**：Bevy 定向 nextest + 230 行矩阵扩展；每项事实可见或 typed 缺省；焦点/滚动/键盘路径通过；真实 capture 与 GPUI 同语义。
-- **依赖**：`UIFRAME-156`、`PLAT-0701..0706`、`GLASS-08`。
-
-### CORE-63 `OPEN` [line: mainline] [version: 0.7.0] [kind: docs] [target: core]：0.7 平台事实的 manifest、feature registry 与 parity 账同步
+### CORE-63 `OPEN` [line: mainline] [version: 0.8.0] [kind: docs] [target: core]：0.7 平台事实的 manifest、feature registry 与 parity 账同步
 - 波次：0.7.0 文档与账本
-- **范围**：更新 `docs/TELEMETRY_MANIFEST.md`、`crates/taskmanager-ui-contract/src/feature_coverage.rs`、`scripts/parity/blueprint_dispositions.tsv`、`scripts/parity/feature_evidence.tsv`、`docs/UI_PARITY_AUDIT.md` 与四端 README；新增能力必须同时有 owner、availability 语义、UI 场景与证据入口。
+- **范围**：更新 `docs/TELEMETRY_MANIFEST.md`、`crates/taskmanager-ui-contract/src/feature_coverage.rs`、`scripts/parity/blueprint_dispositions.tsv`、`scripts/parity/feature_evidence.tsv`、`docs/UI_PARITY_AUDIT.md` 与NSH/TUI README；新增能力必须同时有 owner、availability 语义、UI 场景与证据入口。
 - **验收依据**：225 槽蓝图不出现未处置项；新事实无孤儿 FeatureId；文档不声称未实现能力；`docs` 链接检查与 parity 门全绿。
 - **依赖**：`PLAT-0701..0706`、`UIFRAME-156`。
 
-### INFRA-0704 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：遥测清单逐行能力映射与三平台防漂移门禁
+### INFRA-0704 `OPEN` [line: mainline] [version: 0.8.0] [kind: infra] [target: infra]：遥测清单逐行能力映射与三平台防漂移门禁
 - 波次：0.7.0 文档与门禁完整性
 - **背景**：`INFRA-0602` 已经挡住四个已知 Windows 漂移项，但当前 provider catalog
   仍以较粗的能力 ID 登记，不能把复合清单行安全地自动归属到单一能力。例如硬件清单
@@ -1009,14 +935,14 @@
   quick gate 与平台 CI 全绿。
 - **依赖**：`CORE-63`、`PLAT-0701..0707`。
 
-### DEP-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: infra] [target: infra]：0.7 依赖锁步升级与最新稳定版基线
+### DEP-0701 `OPEN` [line: mainline] [version: 0.8.0] [kind: infra] [target: infra]：0.7 依赖锁步升级与最新稳定版基线
 - 波次：0.7.0 依赖治理
-- **背景**：0.6.0 已把 `gpui-kit` 升到 0.12.0（`gpui-pre`/`gpui-pre-platform` 0.3.15），但四端工具链、共享 UI 包与平台依赖仍需在 0.7 开工前做一次锁步审计，避免平台事实工作被旧依赖卡住。
-- **范围**：逐项核对 `gpui-kit 0.12.0`、`iced 0.14.0`、`bevy 0.20.1`、`ratatui 0.30.2`、`winit 0.30.13`、`wgpu` 27/30/31 三条外部链、`zhuge-ui-core 0.1.19`、`zhuge-ui-tokens 0.1.2`、`zhuge-ui-kit-iced 0.3.0`、`zhuge-ui-kit-bevy 0.4.2` 的 crates.io 最新稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。
-- **验收依据**：`cargo metadata --locked` 干净；`cargo tree -d` 的重复项逐条有理由；`cargo deny`/advisories、semver、四端 nextest、quick gate 全绿；`Cargo.lock` diff 可复核；不引入 vendor/fork/patch 作为升级捷径。
+- **背景**：0.6.0 的两产品收口后，NSH GPUI 宿主链、TUI/ratatui、共享 UI 包与平台依赖仍需在 0.7 开工前做一次锁步审计，避免平台事实工作被旧依赖卡住。
+- **范围**：逐项核对 `nsh-platform-gpui`/`gpui-fast`/`gpui-pre`、`ratatui`、`winit`、`wgpu`、`zhuge-ui-core`、`zhuge-ui-tokens` 及 NSH/TUI 直接依赖的 crates.io 稳定版与兼容矩阵；只做同 major/minor 兼容升级，跨 major 必须单独 ADR/任务；升级后删除可消除的重复版本，保留的重复必须写明上游约束。历史 Iced/Bevy 产品依赖不再纳入当前矩阵。
+- **验收依据**：`cargo metadata --locked` 干净；`cargo tree -d` 的重复项逐条有理由；`cargo deny`/advisories、semver、NSH/TUI nextest、quick gate 全绿；`Cargo.lock` diff 可复核；不引入 vendor/fork/patch 作为升级捷径。
 - **明确不做**：不为“最新”盲目跨 major；不把上游未发布 master 当稳定版；不保留无理由的旧 pin。
 
-### UIFRAME-153 `OPEN` [line: mainline] [version: 0.7.0] [kind: test] [target: core]：0.7.0 UIKIT 子集（001..020 / 041..060）销账与窗口关闭核对
+### UIFRAME-153 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: core]：0.7.0 UIKIT 子集（001..020 / 041..060）销账与窗口关闭核对
 - 波次：0.7.0 跨端 UI 资产收口
 - **背景**：子台账 `zhuge_ui_kit_enterprise_100_todo.md` 中 `UIKIT-001..020`（阶段一：
   纯算法/Token）与 `UIKIT-041..060`（阶段三：TaskManager 页面平权）共 40 项的
@@ -1031,7 +957,7 @@
 - **依赖**：`UIFRAME-150`（唯一挂载）；`UIFRAME-156`。
 - **明确不做**：不把子项正文复制进台账；不因为伞项在 0.8.0 就把子项统一拖到 0.8.0。
 
-### REL-0701 `OPEN` [line: mainline] [version: 0.7.0] [kind: release] [target: infra]：0.7.0 版本收口
+### REL-0701 `OPEN` [line: mainline] [version: 0.8.0] [kind: release] [target: infra]：0.7.0 版本收口
 - 波次：0.7.0 发布
 - **范围**：统一 workspace 与发布库版本到 `0.7.0`，写 `CHANGELOG.md` 的 `0.7.0` 段
   （按“能力新增”口径而非纯重构口径——平台事实进入公开合同属于用户可见变化），跑完整
@@ -1058,7 +984,7 @@
 - 波次：0.8.0 诊断工作台
 - **背景**：`FeatureId::SystemSnapshotDiff` 已登记，但当前只有单点快照导出，没有两个时间点/两台主机的 typed diff。
 - **范围**：在 core/application 定义可比较的事实集合与缺失语义；按 CPU、内存、磁盘、网络、GPU、进程、服务分组；缺失不等于 0，身份变化单独标注；输出可导出为 JSON 与人类可读摘要。
-- **验收依据**：同一主机两个时间点、两台主机同一时刻、缺观测、身份变化四类夹具；四端至少有 GPUI/Iced/TUI 的可见入口；diff 文件可被外部工具解析。
+- **验收依据**：同一主机两个时间点、两台主机同一时刻、缺观测、身份变化四类夹具；NSH/TUI 均有可见入口；diff 文件可被外部工具解析。
 - **依赖**：`PLAT-0701`/`PLAT-0706`（硬件与显示事实）。
 
 ### DIAG-0802 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：Chrome Trace / Perfetto 导出
@@ -1071,7 +997,7 @@
 - **波次**：0.8.0 诊断工作台
 - **背景**：`FeatureId::ProcessAncestorLineage` 已登记，但当前进程详情只展示当前树，缺少启动/退出/身份变化的时间线。
 - **范围**：从历史环与进程事件构造祖先链；标注每个节点的首次观测、最后观测、退出、PID 复用与身份变化；缺失事件保持 `Unavailable`。
-- **验收依据**：PID 复用、父进程先退出、跨采样窗口三类夹具；四端至少 GPUI/Iced 可见；时间线与当前树身份一致。
+- **验收依据**：PID 复用、父进程先退出、跨采样窗口三类夹具；NSH/TUI 均有可见入口；时间线与当前树身份一致。
 
 ### DIAG-0804 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：服务依赖图
 - **波次**：0.8.0 诊断工作台
@@ -1089,13 +1015,13 @@
 - **波次**：0.8.0 诊断工作台
 - **背景**：当前 SMART 是单点读数；耐久度、备用块、温度与自检结果没有趋势。
 - **范围**：把 SMART 观测写入历史环；定义趋势查询与缺测语义；单点不冒充趋势；设备身份变化断开序列。
-- **验收依据**：真实 SMART fixture + 合成缺测；趋势图在 GPUI/Iced/TUI 可见；设备热插拔后序列正确断开。
+- **验收依据**：真实 SMART fixture + 合成缺测；趋势图在 NSH/TUI 可见；设备热插拔后序列正确断开。
 
 ### DIAG-0807 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：热/功耗/频率关联
 - **波次**：0.8.0 诊断工作台
 - **背景**：CPU/GPU 温度、功耗、频率与负载分散在不同卡片，缺少同一时间轴关联。
 - **范围**：定义关联查询与缺失对齐规则；同一时间戳才对齐，缺观测保持 gap；不推断因果，只呈现相关。
-- **验收依据**：对齐/缺测/时钟回退三类夹具；GPUI/Iced 至少一页可见；导出保留原始时间戳。
+- **验收依据**：对齐/缺测/时钟回退三类夹具；NSH 至少一页可见；导出保留原始时间戳。
 
 ### DIAG-0808 `OPEN` [line: tui] [version: 0.8.0] [kind: feature] [target: tui]：TUI 告警规则编辑
 - **波次**：0.8.0 诊断工作台
@@ -1122,73 +1048,40 @@
 - **验收依据**：三平台 fixture；多 GPU 归属测试；前端显示与 GPU 身份一致。
 
 ### UIFRAME-157 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：诊断工作台共享词汇、证据 schema 与 FeatureId 收口
-- 波次：0.8.0 四端诊断工作台
-- **背景**：`DIAG-0801..0809` 会同时引入 diff、trace、lineage、dependency graph、startup chain、SMART trend、thermal correlation 与 redaction 八类新事实；若四端各自造词、各自解释缺失，诊断会退化成四套互相对不上的界面。
+- 波次：0.8.0 NSH/TUI诊断工作台
+- **背景**：`DIAG-0801..0809` 会同时引入 diff、trace、lineage、dependency graph、startup chain、SMART trend、thermal correlation 与 redaction 八类新事实；若 NSH/TUI 各自造词、各自解释缺失，诊断会退化成两套互相对不上的界面。
 - **范围**：在 application/shell 定义唯一诊断 projection、时间线/图/导出 schema 与 i18n 词条；在 `taskmanager-ui-contract` 登记 FeatureId、场景 Token、严重度与证据类型；明确“缺观测”“无权限”“不支持”“外部阻塞”四类状态在诊断链路上的统一表达。
-- **验收依据**：每个 DIAG 能力有唯一 FeatureId 与 projection；四端不出现本地诊断词表；缺失/失败不折叠成空图或 0；schema 版本与导出器一致；parity 门与文档链接检查全绿。
+- **验收依据**：每个 DIAG 能力有唯一 FeatureId 与 projection；NSH/TUI 不出现本地诊断词表；缺失/失败不折叠成空图或 0；schema 版本与导出器一致；parity 门与文档链接检查全绿。
 - **依赖**：`DIAG-0801..0809` 的 contract 草案；`CORE-63`。
 
-### UIFRAME-158 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: core]：诊断工作台弹性布局与四端场景/截图矩阵
-- 波次：0.8.0 四端诊断工作台
+### UIFRAME-158 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: core]：诊断工作台弹性布局与NSH/TUI场景/截图矩阵
+- 波次：0.8.0 NSH/TUI诊断工作台
 - **范围**：为 diff 表、祖先时间线、服务依赖图、启动关键链、SMART 趋势、热/功耗/频率关联与脱敏预览定义 slot budget；覆盖 720x480、1180x780、1440x900、compact、中文长文案与空/缺测状态；把新增场景写入 `scene_registry.tsv`、capture manifest 与 `UI_PARITY_AUDIT.md`。
-- **验收依据**：每个场景有 headless 行为锚 + 真实 capture 行；底/右边界无裁切；图/表在缺测时保留 gap；四端场景 Token 一致；`scene_registry_guard.py`、`parity-evidence`、`visual_capture_coverage.py` 全绿。
+- **验收依据**：每个场景有 headless 行为锚 + 真实 capture 行；底/右边界无裁切；图/表在缺测时保留 gap；NSH/TUI 场景 Token 一致；`scene_registry_guard.py`、`parity-evidence`、`visual_capture_coverage.py` 全绿。
 - **依赖**：`UIFRAME-157`。
 
-### GPUI-0801 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: gpui]：GPUI 诊断工作台（对比、祖先、依赖图、启动链）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：新增快照对比视图、进程祖先时间线、服务依赖图与跨平台启动关键链；所有图/表消费 `UIFRAME-157` 的 projection；缺失节点、未知边、PID 复用、启动阶段不可用均有可见 typed 说明。
-- **验收依据**：`DIAG-0801/0803/0804/0805` 场景可见；行为测试覆盖缺测/环依赖/身份变化；真实 capture 覆盖标准与 compact；不把单点当趋势、不把缺失补零。
-- **依赖**：`DIAG-0801/0803/0804/0805`、`UIFRAME-157/158`。
-
-### GPUI-0802 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: gpui]：GPUI 诊断工作台（trace、SMART、热功耗、脱敏导出）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：新增 Chrome Trace/Perfetto 导出入口与进度/失败反馈、SMART 健康趋势、热/功耗/频率关联视图、诊断包脱敏预览与导出；导出前展示字段清单，失败保留 typed 回执。
-- **验收依据**：`DIAG-0802/0806/0807/0809` 场景可见；Trace 可被外部工具打开；SMART 设备热插拔断开序列；关联图缺测保留 gap；脱敏预览零敏感字段泄漏。
-- **依赖**：`DIAG-0802/0806/0807/0809`、`UIFRAME-157/158`。
-
-### ICED-0801 `OPEN` [line: iced] [version: 0.8.0] [kind: feature] [target: iced]：Iced 诊断工作台（对比、祖先、依赖图、启动链）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：按 GPUI 同场景实现快照对比、祖先时间线、服务依赖图与启动关键链；使用 Iced 原生表格/画布/滚动组件，不复制 projection；新增场景进入 198 场景矩阵。
-- **验收依据**：同场景 GPUI-vs-Iced 对照；`DIAG-0801/0803/0804/0805` 可见；缺测/环依赖/身份变化有行为断言；真实 capture 覆盖标准与 compact。
-- **依赖**：`DIAG-0801/0803/0804/0805`、`UIFRAME-157/158`。
-
-### ICED-0802 `OPEN` [line: iced] [version: 0.8.0] [kind: feature] [target: iced]：Iced 诊断工作台（trace、SMART、热功耗、脱敏导出）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：实现 trace 导出、SMART 趋势、热/功耗/频率关联与脱敏预览；导出动作走共享 application 命令与确认门，Iced 只负责选择、进度和结果展示。
-- **验收依据**：`DIAG-0802/0806/0807/0809` 可见；Trace 可外部打开；脱敏预览零泄漏；真实 capture 与 GPUI 同语义。
-- **依赖**：`DIAG-0802/0806/0807/0809`、`UIFRAME-157/158`。
-
 ### TUI-0801 `OPEN` [line: tui] [version: 0.8.0] [kind: feature] [target: tui]：TUI 诊断工作台（对比、祖先、依赖图、启动链）
-- 波次：0.8.0 四端诊断工作台
+- 波次：0.8.0 NSH/TUI诊断工作台
 - **范围**：用终端表格/树/时间线承载快照对比、进程祖先、服务依赖与启动关键链；图关系用可展开树与边列表表达，不伪造像素图；`DIAG-0808` 负责告警规则编辑，不并入本条。
-- **验收依据**：`DIAG-0801/0803/0804/0805` 在 80x24 与 160x48 可见；缺测/环依赖/身份变化有 TestBackend 行为断言；真实终端 capture 与 GPUI 同语义。
+- **验收依据**：`DIAG-0801/0803/0804/0805` 在 80x24 与 160x48 可见；缺测/环依赖/身份变化有 TestBackend 行为断言；真实终端 capture 与 NSH 同语义。
 - **依赖**：`DIAG-0801/0803/0804/0805`、`UIFRAME-157/158`。
 
 ### TUI-0802 `OPEN` [line: tui] [version: 0.8.0] [kind: feature] [target: tui]：TUI 诊断工作台（trace、SMART、热功耗、脱敏导出）
-- 波次：0.8.0 四端诊断工作台
+- 波次：0.8.0 NSH/TUI诊断工作台
 - **范围**：提供 trace 导出、SMART 趋势、热/功耗/频率文本关联与脱敏预览；导出前显示字段清单与确认门；失败在 footer 保留 typed 原因。
-- **验收依据**：`DIAG-0802/0806/0807/0809` 可见；Trace 可外部打开；脱敏预览零泄漏；真实终端 capture 与 GPUI 同语义。
-- **依赖**：`DIAG-0802/0806/0807/0809`、`UIFRAME-157/158`。
-
-### BEVY-0801 `OPEN` [line: bevy] [version: 0.8.0] [kind: feature] [target: bevy]：Bevy 诊断工作台（对比、祖先、依赖图、启动链）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：用 Bevy 官方 UI 控件实现快照对比、祖先时间线、服务依赖图与启动关键链；新场景不得依赖未证明的光学能力，缺省使用既有 Painted/Frosted fallback。
-- **验收依据**：`DIAG-0801/0803/0804/0805` 可见；焦点/滚动/键盘路径通过；真实 capture 覆盖标准与 compact；capability 声明与实际挂载一致。
-- **依赖**：`DIAG-0801/0803/0804/0805`、`UIFRAME-157/158`。
-
-### BEVY-0802 `OPEN` [line: bevy] [version: 0.8.0] [kind: feature] [target: bevy]：Bevy 诊断工作台（trace、SMART、热功耗、脱敏导出）
-- 波次：0.8.0 四端诊断工作台
-- **范围**：实现 trace 导出、SMART 趋势、热/功耗/频率关联与脱敏预览；导出确认与失败反馈走共享命令/反馈契约，不新增本地状态机。
-- **验收依据**：`DIAG-0802/0806/0807/0809` 可见；Trace 可外部打开；脱敏预览零泄漏；真实 capture 与 GPUI 同语义。
+- **验收依据**：`DIAG-0802/0806/0807/0809` 可见；Trace 可外部打开；脱敏预览零泄漏；真实终端 capture 与 NSH 同语义。
 - **依赖**：`DIAG-0802/0806/0807/0809`、`UIFRAME-157/158`。
 
 ### DEP-0801 `OPEN` [line: mainline] [version: 0.8.0] [kind: infra] [target: infra]：0.8 诊断依赖升级与导出/图形链锁步
 - 波次：0.8.0 依赖治理
-- **范围**：为 trace 导出、图形/时间线渲染与诊断包压缩审计新增依赖；优先复用现有 owner，不引入第二套序列化/图形库；对 `wgpu` 双链、Iced/Bevy 图形依赖、`serde`/压缩/编码库做兼容矩阵；升级后删除可消除的重复版本。
-- **验收依据**：新增依赖有 owner、许可证与 advisory 记录；`cargo tree -d` 逐条有理由；Trace 导出与图形测试全绿；四端 nextest + quick gate 通过。
+- **范围**：为 trace 导出、图形/时间线渲染与诊断包压缩审计新增依赖；优先复用现有 owner，不引入第二套序列化/图形库；对 `wgpu` 双链、NSH 宿主图形依赖、`serde`/压缩/编码库做兼容矩阵；升级后删除可消除的重复版本。
+- **验收依据**：新增依赖有 owner、许可证与 advisory 记录；`cargo tree -d` 逐条有理由；Trace 导出与图形测试全绿；NSH/TUI nextest + quick gate 通过。
 - **依赖**：`DIAG-0802` 设计裁决；`UIFRAME-157`。
 
 ## 0.8.0 架构隐患窗口
+
+> 下方带日期的 R94–R107 审计进展保留旧 toolkit 名称仅作历史证据；当前活动范围仍是
+> NSH/TUI 与共享 owner，不重新激活 Iced、Bevy 或独立 GPUI 产品任务。
 
 ### UIFRAME-150 `OPEN` [line: mainline] [version: 0.8.0] [kind: arch-risk] [target: core]：Zhuge UI Kit & TaskForest 企业级 100 项后续演进批次（挂载台账）
 - 波次：跨端 UI 资产求同存异与企业级质量深化（阶段一至阶段五）
@@ -1203,7 +1096,7 @@
 
 
 ### UIFRAME-140 `OPEN` [line: mainline] [version: 0.8.0] [kind: arch-risk] [target: core]：公共组件求同第二轴收敛（分页 / 浮层 / 滚动条 / 时序绑定）
-- **2026-11-07 R94 进展**：本条其余候选（分页轴 / 浮层 / 滚动条 / 时序绑定）此前已由 R8 / R50 / R60 等轮次分别以 PUSH 或 KEEP 收口；R94 另在 P03 主线上完成「typed vocabulary 的本地化解析只有一个 owner」（core 拥有词表键、application i18n 拥有九个具名解析器、四端硬切删除 26 个本地折叠函数与 20 处行内匹配），并新增 quick stage `i18n-vocabulary-owner` 防复发。证据：`2026-11-07-r94-i18n-vocabulary-owner-push-receipt.md`。本条仍 `OPEN`：漏斗里 `denominator` 等 P01 数值律候选尚未清零。
+- **2026-11-07 R94 进展**：本条其余候选（分页轴 / 浮层 / 滚动条 / 时序绑定）此前已由 R8 / R50 / R60 等轮次分别以 PUSH 或 KEEP 收口；R94 另在 P03 主线上完成「typed vocabulary 的本地化解析只有一个 owner」（core 拥有词表键、application i18n 拥有九个具名解析器、NSH/TUI硬切删除 26 个本地折叠函数与 20 处行内匹配），并新增 quick stage `i18n-vocabulary-owner` 防复发。证据：`2026-11-07-r94-i18n-vocabulary-owner-push-receipt.md`。本条仍 `OPEN`：漏斗里 `denominator` 等 P01 数值律候选尚未清零。
 - **2026-11-08 R95 进展**：本条在 P01 主线上完成「百分比读数只有一个 owner」
   ——`taskforest-core::core::percent` 拥有拼写（level 整数 / rate 一位小数），
   `taskmanager-shell::presentation::percent` 拥有缺省感知读数；八个 crate 的
@@ -1218,7 +1111,7 @@
 - **2026-11-08 R96 进展**：P01 的 `denominator` 候选清零——
   `taskmanager-shell::presentation::ChartSlots` 成为样本窗口→像素槽位网格的
   唯一 owner（ICED `WindowSlots` 93 行、Bevy `ChartSlots` 91 行、三份对
-  「单样本窗口/右缘光标/框外光标」的不同答案全部硬切）；GPUI/Iced 画布逐位
+  「单样本窗口/右缘光标/框外光标」的不同答案全部硬切）；历史 GPUI reference 画布逐位
   不变、Bevy ≤1 ULP（1,628,100 组量化：max 0.000122 px、设备像素翻转率
   0.039%）；同轮把 TUI/Bevy 各写一份的「runtime 状态推进了吗」合并律收回到
   `HistoryFrontendRuntime::drain_changes()`。前端漏斗 candidates 105→104、
@@ -1265,7 +1158,7 @@
   `taskmanager-ui-contract::overlay::tooltip_dismisses`（ICED + Bevy 各删一份逐字相同
   的本地包装）；② **属性分区词汇**归 `taskmanager-application::ProcessDetailsSection`
   （变体集/规范顺序/稳定 token/目录键/循环次序）+ `i18n::process_details_section_label`
-  具名解析器（ADR-063），四端删除合计 150 行本地枚举 + 顺序表 + 键表，类型名统一；
+  具名解析器（ADR-063），NSH/TUI删除合计 150 行本地枚举 + 顺序表 + 键表，类型名统一；
   **无可见变化**（GPUI element id 仍 `properties-overview`、ICED focus id 仍
   `iced-details-tab-overview`）。前端漏斗 candidates 99→96、exact 34→32、near 61→60、
   SHARED 3358→3364；全仓 nextest 7123/7123；quick gate 全绿。证据：
@@ -1315,7 +1208,7 @@
   `2026-11-08-r105-chart-inventory-owner-push-receipt.md`。
 - **2026-11-08 R106 进展**：新开**类型级扫描轴**——扫描器
   （`.private/tools/r106_type_level_duplicate_scan.py`，修正 `re.MULTILINE` 缺陷 +
-  剥注释防 doc 误报）在四前端 + 共享层找到 47 个跨 crate 同名类型，逐字段分诊：
+  剥注释防 doc 误报）在旧四前端快照 + 共享层找到 47 个跨 crate 同名类型，逐字段分诊：
   43 族 KEEP（形状/字段本质不同），唯一逐字段同形的 GPUI/ICED frame-timing `Sink`
   状态机（7 字段 + observe 主体，仅 identity/receipt env/hook 文案三处不同）连
   进程级 OnceLock 全局一并推到 owner `taskmanager_app_host::frame_timing_sink`
@@ -1338,18 +1231,18 @@
 - **范围与实现**：
   1. `row_page` 增 page-number 轴（`page_count`/`max_page`/`clamped_page`/`page_bounds`/`page_of_index`），
      迁 MusicFrog `rules::view` 四函数与 `connections_window` 内联重复（TODO-102）；
-  2. `zhuge-ui-kit-iced::surface::state_panel` 标题/消息改可选契约，删 TF 侧 `f32::EPSILON` 消隐技巧（TODO-103）；
-  3. 抽滚动条轨道/滑块纯几何与浮层定位轴（TF Bevy/GPUI/Iced/TUI 四方先做差异枚举再定 owner，TODO-104/105）；
+  2. 复核共享 `surface::state_panel` 的标题/消息可选契约，删除产品侧 `f32::EPSILON` 消隐技巧（TODO-103）；
+  3. 抽滚动条轨道/滑块纯几何与浮层定位轴（NSH/TUI 先做差异枚举再定 owner，TODO-104/105）；
   4. `EasingClass` 数值绑定归一到 `zhuge-ui-core::easing`，先出 capture 对照，再决定统一或参数化（TODO-101）；
-  5. ~~Bevy badge/card/tree/virtual-scroll 场景与 kit-bevy owner 的重叠度逐条判定（TODO-110~112）~~ **已完成（第七轮 R13：kit-bevy 0.4.0 删除 badge/tree/virtual_scroll/navigation 全部孤儿与门面，带宽算术下沉 core 0.1.7 `max_band_rows`）**；
+  5. ~~历史 kit 的 badge/card/tree/virtual-scroll 重叠度判定（TODO-110~112）~~ **已随 ADR-066 归档，不属于当前 NSH/TUI 产品面**；
   6. 建 owner 重复度机械门：第二套解算器/第二套窗公式/同常量重复定义即失败（TODO-108）。
 - **验收依据**：每条只能以三选一结论收口（`PUSH` 已发布并两产品跟随 / `KEEP` 差异类别+承载测试+触发条件 / `BLOCKED` 转 TODO），
   全部记入台账；台账无未闭合 `PUSH` 候选且判据四条成立，方可申报"推无可推"。
-- **前置**：kit 发布纪律（本地覆盖已可验证工作树）；四端与两产品测试基线已全绿。
+- **前置**：kit 发布纪律（本地覆盖已可验证工作树）；NSH/TUI 与共享 owner 测试基线已全绿。
 
 
 ### UIFRAME-141 `OPEN` [line: mainline] [version: 0.8.0] [kind: arch-risk] [target: core]：公共组件求同第三轴（药丸几何 / 滚动条 / 浮层定位 / 算术唯一性门）
-- 波次：共享 UI 收敛（承接 kit-bevy 0.4.0 + core 0.1.7 的第七轮 R13）
+- 波次：共享 UI 收敛（承接共享 UI kit 0.4.0 + core 0.1.7 的第七轮 R13）
 - **来源**：`.private/plans/2026-11-05-shared-ui-convergence-ledger.md` 未闭合候选 3、4、5、12 与
   `.private/plans/2026-11-06-band-rule-orphan-purge-release-receipt.md` 的"未做"一节。
 - **范围与实现**：
@@ -1361,7 +1254,7 @@
   3. ~~**浮层定位轴**（TODO-105）~~ **已审结=KEEP（第九轮）**：翻转/钳制属原生 Popover 权威；残留封顶策略差异转 TODO-131（需 capture）。原判据素材：TF Bevy `widgets/menu.rs`、GPUI overlay/tooltip、Iced popover、
      TUI `centered_popup`（终端格特例需判定留 TUI 还是参数化）。
   4. ~~**算术唯一性机械门**（TODO-125）~~ **已完成（core 0.1.8，R14）**：`UIK-BAND-001..002` 随 crate 发布，两产品 vendor + 零存量台账 + 自证；剩余同族规则转 4b。
-  4b. **律法执行器去重**（TODO-129/128）：退役两产品遗留的 `bevy_bsn_guard`/`bevy_rem_guard` 三份并存状态（本轮实证 MF 遗留门把共享律法允许的 `window.top/bottom` spacer 判红）；并把门扩展到「同一几何被两处实现」「同一常量两处定义」「第二套解算器」。
+  4b. **律法执行器去重**（TODO-129/128）：审计 NSH/TUI 与共享层的重复门状态，并把门扩展到「同一几何被两处实现」「同一常量两处定义」「第二套解算器」。历史 Bevy/GPUI 门禁已随 ADR-066 归档。
   5. **MF key/value 行收敛到 `stat_row_scene`**：把 MF 内联的 label/value `SpaceBetween` 行收进
      已有权威，使 `stat_row_scene` 从单消费者变跨产品；先出差异清单，避免把不同事实强行合并。
   6. ~~**`visible_window` 适配器**（TODO-124）~~ **已闭合（R16，core 0.1.10）**：适配器实为 6 份，core 补 `visible_for_rows`/`visible_for_sticky_rows` 并等价性测试后全部删除。
@@ -1443,58 +1336,22 @@
 - **依赖**：`OPS-0901/0902/0906/0907` 的 typed 结果。
 
 ### UIFRAME-159 `OPEN` [line: mainline] [version: 0.9.0] [kind: feature] [target: core]：0.9 运维设置、同意门与多主机身份 UI 合同
-- 波次：0.9.0 四端运维面
-- **背景**：exporter、计划任务、告警路由、远程主机与多主机清单都需要“默认关闭、显式开启、可审计”的同意门；四端不能各自发明开关和警告文案。
+- 波次：0.9.0 NSH/TUI运维面
+- **背景**：exporter、计划任务、告警路由、远程主机与多主机清单都需要“默认关闭、显式开启、可审计”的同意门；NSH/TUI不能各自发明开关和警告文案。
 - **范围**：定义运维设置词汇、风险等级、同意门、状态/失败投影与多主机身份展示规则；在 `taskmanager-ui-contract` 登记 FeatureId 与场景；明确远程只读、无 shell、无隐式提权。
-- **验收依据**：四端共享同一设置/同意/状态投影；默认关闭；敏感字段脱敏；每个开关有审计回执；场景与 capture 行登记。
+- **验收依据**：NSH/TUI共享同一设置/同意/状态投影；默认关闭；敏感字段脱敏；每个开关有审计回执；场景与 capture 行登记。
 - **依赖**：`OPS-0901..0908`。
 
-### GPUI-0901 `OPEN` [line: mainline] [version: 0.9.0] [kind: feature] [target: gpui]：GPUI 本机运维面（exporter、计划、路由、保留、恢复）
-- 波次：0.9.0 四端运维面
-- **范围**：新增本机运维设置/状态页，承载 exporter 开关与端点、计划任务、告警路由/静默、历史保留、崩溃恢复与升级状态；所有开关走 `UIFRAME-159` 同意门，默认关闭。
-- **验收依据**：`OPS-0901..0905` 可见；默认关闭；失败/跳过/权限不足有 typed 反馈；敏感字段脱敏；真实 capture 与审计回执。
-- **依赖**：`OPS-0901..0905`、`UIFRAME-159`。
-
-### GPUI-0902 `OPEN` [line: mainline] [version: 0.9.0] [kind: feature] [target: gpui]：GPUI 只读远程与多主机清单
-- 波次：0.9.0 四端运维面
-- **范围**：新增远程主机添加/校验/连接状态、只读快照与历史查看、多主机清单；明确“只读”标识与主机身份，不提供远程控制入口。
-- **验收依据**：`OPS-0906/0907` 可见；主机密钥变化/认证失败/超时/版本不匹配有 typed 失败；无远程 shell/写操作；真实双机 capture。
-- **依赖**：`OPS-0906/0907`、`UIFRAME-159`。
-
-### ICED-0901 `OPEN` [line: iced] [version: 0.9.0] [kind: feature] [target: iced]：Iced 本机运维面（exporter、计划、路由、保留、恢复）
-- 波次：0.9.0 四端运维面
-- **范围**：按 GPUI 同场景实现本机运维设置/状态页；Iced 只负责控件与布局，设置/同意/审计走共享合同；新增场景进入 198 场景矩阵。
-- **验收依据**：`OPS-0901..0905` 可见；默认关闭；同场景 GPUI-vs-Iced 对照；真实 capture 与审计回执。
-- **依赖**：`OPS-0901..0905`、`UIFRAME-159`。
-
-### ICED-0902 `OPEN` [line: iced] [version: 0.9.0] [kind: feature] [target: iced]：Iced 只读远程与多主机清单
-- 波次：0.9.0 四端运维面
-- **范围**：实现远程主机校验/状态、只读快照/历史与多主机清单；不提供远程控制；所有失败走共享 typed 结果。
-- **验收依据**：`OPS-0906/0907` 可见；失败态完整；无远程 shell/写操作；真实双机 capture。
-- **依赖**：`OPS-0906/0907`、`UIFRAME-159`。
-
 ### TUI-0901 `OPEN` [line: tui] [version: 0.9.0] [kind: feature] [target: tui]：TUI 本机运维面（exporter、计划、路由、保留、恢复）
-- 波次：0.9.0 四端运维面
+- 波次：0.9.0 NSH/TUI运维面
 - **范围**：以终端表单/状态表承载本机运维设置与状态；同意门保留键盘确认与风险文案；失败/跳过在 footer 保留 typed 原因。
 - **验收依据**：`OPS-0901..0905` 在 80x24/160x48 可见；默认关闭；TestBackend 行为测试 + 真实终端 capture。
 - **依赖**：`OPS-0901..0905`、`UIFRAME-159`。
 
 ### TUI-0902 `OPEN` [line: tui] [version: 0.9.0] [kind: feature] [target: tui]：TUI 只读远程与多主机清单
-- 波次：0.9.0 四端运维面
+- 波次：0.9.0 NSH/TUI运维面
 - **范围**：以主机列表 + 只读快照/历史详情承载远程观察；明确只读标识，不提供远程控制；主机密钥/认证/超时错误可见。
 - **验收依据**：`OPS-0906/0907` 可见；无远程 shell/写操作；真实双机 terminal capture。
-- **依赖**：`OPS-0906/0907`、`UIFRAME-159`。
-
-### BEVY-0901 `OPEN` [line: bevy] [version: 0.9.0] [kind: feature] [target: bevy]：Bevy 本机运维面（exporter、计划、路由、保留、恢复）
-- 波次：0.9.0 四端运维面
-- **范围**：用官方 Bevy UI 控件实现本机运维设置/状态页；同意门/审计/设置走共享合同；新场景使用既有 Painted/Frosted fallback，不抬高光学能力。
-- **验收依据**：`OPS-0901..0905` 可见；默认关闭；焦点/滚动/键盘路径通过；真实 capture 与审计回执。
-- **依赖**：`OPS-0901..0905`、`UIFRAME-159`。
-
-### BEVY-0902 `OPEN` [line: bevy] [version: 0.9.0] [kind: feature] [target: bevy]：Bevy 只读远程与多主机清单
-- 波次：0.9.0 四端运维面
-- **范围**：实现远程主机校验/状态、只读快照/历史与多主机清单；不提供远程控制；失败态走共享 typed 结果。
-- **验收依据**：`OPS-0906/0907` 可见；无远程 shell/写操作；真实双机 capture。
 - **依赖**：`OPS-0906/0907`、`UIFRAME-159`。
 
 ### DEP-0901 `OPEN` [line: mainline] [version: 0.9.0] [kind: infra] [target: infra]：0.9 远程、导出与历史依赖锁步升级
@@ -1515,24 +1372,24 @@
 
 ### REL-1002 `OPEN` [line: mainline] [version: 1.0.0] [kind: release] [target: infra]：macOS 签名与公证
 - 波次：1.0.0 稳定与生态
-- **范围**：四端 `.app` 打包、Developer ID 签名、notarization、安装/卸载与 Gatekeeper 验证；无证书时只产出明确标注的未签名预发布包。
-- **验收依据**：macOS 原生 runner + Apple Developer 证书；四端安装/启动/卸载 receipt；`spctl`/notarization 回执；release 矩阵更新。
+- **范围**：NSH/TUI `.app` 打包、Developer ID 签名、notarization、安装/卸载与 Gatekeeper 验证；无证书时只产出明确标注的未签名预发布包。
+- **验收依据**：macOS 原生 runner + Apple Developer 证书；NSH/TUI安装/启动/卸载 receipt；`spctl`/notarization 回执；release 矩阵更新。
 - **blocker**：需要 macOS 原生环境与证书；Linux 不能替代。
 
 ### REL-1003 `OPEN` [line: mainline] [version: 1.0.0] [kind: release] [target: infra]：Windows 签名与 SmartScreen
 - 波次：1.0.0 稳定与生态
-- **范围**：四端 MSI 的 Authenticode 签名、升级/卸载、SmartScreen 适配与签名轮换；无证书时明确标注未签名预发布包。
-- **验收依据**：Windows 原生 runner + 代码签名证书；四端安装/升级/卸载 receipt；签名校验与 SmartScreen 结果；release 矩阵更新。
+- **范围**：NSH/TUI MSI 的 Authenticode 签名、升级/卸载、SmartScreen 适配与签名轮换；无证书时明确标注未签名预发布包。
+- **验收依据**：Windows 原生 runner + 代码签名证书；NSH/TUI安装/升级/卸载 receipt；签名校验与 SmartScreen 结果；release 矩阵更新。
 
 ### REL-1004 `OPEN` [line: mainline] [version: 1.0.0] [kind: test] [target: core]：无障碍审计
 - 波次：1.0.0 稳定与生态
-- **范围**：GPUI/Iced 的键盘、焦点、屏幕阅读器与 TUI 终端可达性逐场景复核；覆盖 59 个场景、模态/浮层/表格/图表/设置；修复项回写各端。
+- **范围**：NSH 的键盘、焦点、屏幕阅读器与 TUI 终端可达性逐场景复核；覆盖 59 个场景、模态/浮层/表格/图表/设置；修复项回写各端。
 - **验收依据**：每端逐场景审计表；键盘全路径无陷阱；屏幕阅读器可读名称/角色/状态；TUI 低色彩/无 Unicode 可用；真实 capture + 行为测试。
 
 ### REL-1005 `OPEN` [line: mainline] [version: 1.0.0] [kind: test] [target: core]：性能与规模预算
 - 波次：1.0.0 稳定与生态
-- **范围**：10,000 进程、144Hz、长历史、多主机与四端同时运行场景的 CPU/内存/帧时间/句柄预算；建立回归门与设备/方法/基线记录。
-- **验收依据**：四端真实设备 receipt；预算超限即红；浸泡测试 ≥72h；无 UI 线程阻塞 I/O；历史/告警/导出不拖垮采集。
+- **范围**：10,000 进程、144Hz、长历史、多主机与NSH/TUI同时运行场景的 CPU/内存/帧时间/句柄预算；建立回归门与设备/方法/基线记录。
+- **验收依据**：NSH/TUI真实设备 receipt；预算超限即红；浸泡测试 ≥72h；无 UI 线程阻塞 I/O；历史/告警/导出不拖垮采集。
 
 ### REL-1006 `OPEN` [line: mainline] [version: 1.0.0] [kind: test] [target: core]：安全审计
 - 波次：1.0.0 稳定与生态
@@ -1541,12 +1398,12 @@
 
 ### REL-1007 `OPEN` [line: mainline] [version: 1.0.0] [kind: feature] [target: core]：首次运行与演示数据
 - 波次：1.0.0 稳定与生态
-- **范围**：确定性 demo 数据、首次运行引导、空状态、隐私说明与支持矩阵；demo 不暴露真实主机，不冒充 live 采集；四端一致。
+- **范围**：确定性 demo 数据、首次运行引导、空状态、隐私说明与支持矩阵；demo 不暴露真实主机，不冒充 live 采集；NSH/TUI一致。
 - **验收依据**：首次运行全流程行为测试；demo provenance 明确；空状态无假 0；隐私说明覆盖本地/远程/导出；真实 capture。
 
 ### REL-1008 `OPEN` [line: mainline] [version: 1.0.0] [kind: release] [target: infra]：1.0 发布就绪
 - 波次：1.0.0 稳定与生态
-- **范围**：发布清单、回滚方案、支持矩阵、CHANGELOG、升级/降级路径与所有者签收；四端三平台逐格证据；不夹带新平台能力。
+- **范围**：发布清单、回滚方案、支持矩阵、CHANGELOG、升级/降级路径与所有者签收；NSH/TUI三平台逐格证据；不夹带新平台能力。
 - **验收依据**：支持矩阵逐格 PASS/明确不支持；发布/回滚演练；附件计数与校验和；所有者签收。
 
 ### REL-1009 `OPEN` [line: mainline] [version: 1.0.0] [kind: release] [target: infra]：1.x 维护与安全补丁承诺
@@ -1554,70 +1411,25 @@
 - **范围**：定义 1.x 支持窗口、安全补丁 SLA、CVE 响应、依赖升级节奏与 LTS 策略；明确 1.0 后不破坏公开契约的边界。
 - **验收依据**：书面政策 + 发布流程；安全补丁演练；依赖升级/回滚记录；支持窗口在 README/RELEASE 中可查。
 
-### UIFRAME-160 `OPEN` [line: mainline] [version: 1.0.0] [kind: docs] [target: core]：1.0 四端 UI 合同冻结与支持矩阵
-- 波次：1.0.0 四端稳定化
-- **范围**：冻结 59 场景 Token、FeatureId、组件能力、主题/图标/字体合同与四端支持矩阵；明确 `AcceptedDifference`/`Unsupported` 的 owner 声明与复审日期；删除过期实验入口。
-- **验收依据**：合同清单与四端声明一致；无 `Pending` 场景；支持矩阵逐格有证据；过期实验入口清零；文档链接与 parity 门全绿。
-
-### GPUI-1001 `OPEN` [line: mainline] [version: 1.0.0] [kind: test] [target: gpui]：GPUI 无障碍与键盘全路径收口
-- 波次：1.0.0 四端稳定化
-- **范围**：按 `REL-1004` 审计 GPUI 全部场景的焦点顺序、模态陷阱、屏幕阅读器名称/角色/状态、高对比度与 reduced-motion；修复项进入同一批。
-- **验收依据**：逐场景审计表；键盘全路径无陷阱；AccessKit 节点断言；真实 capture；无仅鼠标可达场景。
-
-### GPUI-1002 `OPEN` [line: mainline] [version: 1.0.0] [kind: test] [target: gpui]：GPUI 性能、规模与长驻留预算
-- 波次：1.0.0 四端稳定化
-- **范围**：10,000 进程、144Hz、长历史、多主机与 72h 长驻留下的帧时间、内存、句柄与重绘预算；把预算接入回归门。
-- **验收依据**：真实设备 receipt；超预算即红；空闲无额外 pass；大列表滚动/筛选不阻塞；长驻留无泄漏。
-
-### GPUI-1003 `OPEN` [line: mainline] [version: 1.0.0] [kind: feature] [target: gpui]：GPUI 首次运行、演示数据与支持矩阵
-- 波次：1.0.0 四端稳定化
-- **范围**：首次运行引导、确定性 demo、空状态、隐私说明与支持矩阵入口；demo 与 live 明确区分；不暴露真实主机。
-- **验收依据**：首次运行全流程行为测试；demo provenance 可见；空状态无假 0；真实 capture。
-
-### ICED-1001 `OPEN` [line: iced] [version: 1.0.0] [kind: test] [target: iced]：Iced 无障碍与键盘全路径收口
-- 波次：1.0.0 四端稳定化
-- **范围**：按 `REL-1004` 审计 Iced 全部场景；重点补齐焦点环、模态陷阱、屏幕阅读器桥与高对比度；修复项进入同一批。
-- **验收依据**：逐场景审计表；键盘全路径无陷阱；真实 capture；无仅鼠标可达场景。
-
-### ICED-1002 `OPEN` [line: iced] [version: 1.0.0] [kind: test] [target: iced]：Iced 性能、规模与长驻留预算
-- 波次：1.0.0 四端稳定化
-- **范围**：10,000 进程、144Hz、长历史、多主机与 72h 长驻留下的帧时间、内存、句柄与重绘预算；把预算接入回归门。
-- **验收依据**：真实设备 receipt；超预算即红；大列表滚动/筛选不阻塞；长驻留无泄漏。
-
-### ICED-1003 `OPEN` [line: iced] [version: 1.0.0] [kind: feature] [target: iced]：Iced 首次运行、演示数据与支持矩阵
-- 波次：1.0.0 四端稳定化
-- **范围**：首次运行引导、确定性 demo、空状态、隐私说明与支持矩阵入口；demo 与 live 明确区分；不暴露真实主机。
-- **验收依据**：首次运行全流程行为测试；demo provenance 可见；空状态无假 0；真实 capture。
+### UIFRAME-160 `OPEN` [line: mainline] [version: 1.0.0] [kind: docs] [target: core]：1.0 NSH/TUI UI 合同冻结与支持矩阵
+- 波次：1.0.0 NSH/TUI稳定化
+- **范围**：冻结 59 场景 Token、FeatureId、组件能力、主题/图标/字体合同与NSH/TUI支持矩阵；明确 `AcceptedDifference`/`Unsupported` 的 owner 声明与复审日期；删除过期实验入口。
+- **验收依据**：合同清单与NSH/TUI声明一致；无 `Pending` 场景；支持矩阵逐格有证据；过期实验入口清零；文档链接与 parity 门全绿。
 
 ### TUI-1001 `OPEN` [line: tui] [version: 1.0.0] [kind: test] [target: tui]：TUI 无障碍与终端可达性收口
-- 波次：1.0.0 四端稳定化
+- 波次：1.0.0 NSH/TUI稳定化
 - **范围**：按 `REL-1004` 审计 TUI 全部场景；覆盖低色彩/无 Unicode、窄终端、焦点/光标、帮助/快捷键与屏幕阅读器文本；修复项进入同一批。
 - **验收依据**：逐场景审计表；80x24/160x48 全路径；低色彩/无 Unicode 可用；真实终端 capture。
 
 ### TUI-1002 `OPEN` [line: tui] [version: 1.0.0] [kind: test] [target: tui]：TUI 性能、规模与长驻留预算
-- 波次：1.0.0 四端稳定化
+- 波次：1.0.0 NSH/TUI稳定化
 - **范围**：10,000 进程、长历史、多主机与 72h 长驻留下的帧时间、内存、句柄与重绘预算；把预算接入回归门。
 - **验收依据**：真实终端 receipt；超预算即红；大列表滚动/筛选不阻塞；长驻留无泄漏。
 
 ### TUI-1003 `OPEN` [line: tui] [version: 1.0.0] [kind: feature] [target: tui]：TUI 首次运行、演示数据与支持矩阵
-- 波次：1.0.0 四端稳定化
+- 波次：1.0.0 NSH/TUI稳定化
 - **范围**：首次运行引导、确定性 demo、空状态、隐私说明与支持矩阵入口；demo 与 live 明确区分；不暴露真实主机。
 - **验收依据**：首次运行全流程行为测试；demo provenance 可见；空状态无假 0；真实终端 capture。
-
-### BEVY-1001 `OPEN` [line: bevy] [version: 1.0.0] [kind: test] [target: bevy]：Bevy 无障碍与键盘全路径收口
-- 波次：1.0.0 四端稳定化
-- **范围**：按 `REL-1004` 审计 Bevy 全部场景的焦点、模态、屏幕阅读器节点、高对比度与 reduced-motion；修复项进入同一批。
-- **验收依据**：逐场景审计表；键盘全路径无陷阱；AccessKit 节点断言；真实 capture；无仅鼠标可达场景。
-
-### BEVY-1002 `OPEN` [line: bevy] [version: 1.0.0] [kind: test] [target: bevy]：Bevy 性能、规模与长驻留预算
-- 波次：1.0.0 四端稳定化
-- **范围**：10,000 进程、144Hz、长历史、多主机与 72h 长驻留下的帧时间、内存、句柄与重绘预算；把预算接入回归门。
-- **验收依据**：真实设备 receipt；超预算即红；大列表滚动/筛选不阻塞；长驻留无泄漏。
-
-### BEVY-1003 `OPEN` [line: bevy] [version: 1.0.0] [kind: feature] [target: bevy]：Bevy 首次运行、演示数据与支持矩阵
-- 波次：1.0.0 四端稳定化
-- **范围**：首次运行引导、确定性 demo、空状态、隐私说明与支持矩阵入口；demo 与 live 明确区分；不暴露真实主机。
-- **验收依据**：首次运行全流程行为测试；demo provenance 可见；空状态无假 0；真实 capture。
 
 ### DEP-1001 `OPEN` [line: mainline] [version: 1.0.0] [kind: infra] [target: infra]：1.0 依赖冻结、MSRV 与可复现构建
 - 波次：1.0.0 依赖治理

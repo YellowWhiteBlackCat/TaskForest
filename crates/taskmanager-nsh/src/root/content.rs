@@ -15,6 +15,7 @@ use super::bars::{
     users_source_notice,
 };
 use super::charts::{dashboard_plot, performance_charts, replay_plot};
+use super::chrome::HeaderBandBudget;
 use super::page_text::{SummaryFact, page_body, page_list, summary_facts};
 use super::table::{Pager, applications_table, page_controls};
 use taskmanager_nsh_surface::bridge::SystemPlan;
@@ -26,14 +27,9 @@ use taskmanager_nsh_surface::ui::primitives::{
     chrome_metrics_context, fact_chip, font_weight, read_metrics, surface_card,
 };
 use taskmanager_nsh_surface::ui::system::system_page;
-use taskmanager_theme::tokens::FONT_WEIGHT_MEDIUM;
+use taskmanager_theme::tokens::{FONT_WEIGHT_MEDIUM, SPACE_8};
 use taskmanager_ui_contract::presentation::card_width::{CardRowWidthSpec, card_row_columns};
 use taskmanager_ui_contract::presentation::vocabulary::{LayoutProfile, VerticalSpace};
-
-/// The content width below which the header's summary chips drop as one
-/// group: the page title, the device disclosure and the toolbar icons keep
-/// their room, and a chip is never clipped.
-const SUMMARY_CHIPS_MIN_WIDTH: f32 = 660.0;
 
 impl ShellUi {
     pub(super) fn page_content(&self, page: PageKind) -> AnyElement {
@@ -305,30 +301,40 @@ impl ShellUi {
     /// The header row already carries the page title and the toolbar icons,
     /// and Performance has no search field, so this band shares that one row
     /// instead of claiming a second line above the charts.
-    pub(super) fn performance_summary(&self) -> impl IntoElement + use<> {
+    pub(super) fn performance_summary(
+        &self,
+        budget: Memo<HeaderBandBudget>,
+        facts_width: Signal<f32>,
+        actions_width: Signal<f32>,
+    ) -> impl IntoElement + use<> {
         let model = self.model;
-        let frame = self.frame;
         let expanded = self.expanded;
         let choose = self.clone();
         let inspect = self.clone();
         let devices = self.clone();
         let replay = computed(move || model.with(|vm| vm.performance_replay.clone()));
         view()
+            .test_id("nsh-performance-summary")
             .flex_row()
             .items_center()
             .gap_2()
             .min_w_0()
             .w_full()
             .child(when(
-                // The chips are admissible content: when the header cannot
-                // hold them whole they drop as one group, never clip.
-                move || frame.get().layout.content_width >= SUMMARY_CHIPS_MIN_WIDTH,
+                // The measured budget admits the facts as one lower group. The
+                // candidate mounts once on the first pass so its real intrinsic
+                // width (including Large UI and long copy) can be charged.
+                move || budget.get().admits_summary_facts(),
                 move || {
                     view()
+                        .test_id("nsh-performance-summary-facts")
+                        .on_layout(move |bounds: &Bounds<Points>| {
+                            facts_width.set(bounds.size.width.0)
+                        })
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .min_w_0()
+                        .flex_shrink_0()
                         .child(each(
                             move || model.with(summary_facts),
                             |fact: &SummaryFact| fact.label.clone(),
@@ -342,16 +348,27 @@ impl ShellUi {
                 },
             ))
             .child(view().flex_1().min_w(px(4.0)))
-            .child(replay_entry(replay, move |action| {
-                choose.dispatch(|session| session.performance_replay_action(action))
-            }))
-            .child(smart_entry(
-                computed(move || model.with(|vm| vm.smart_entry.clone())),
-                move |action| inspect.dispatch(|session| session.smart_action(action)),
-            ))
-            .child(devices.disclosure("sidebar.devices", move || {
-                expanded.set(!expanded.get_untracked())
-            }))
+            .child(
+                view()
+                    .test_id("nsh-performance-summary-actions")
+                    .on_layout(move |bounds: &Bounds<Points>| {
+                        actions_width.set(bounds.size.width.0)
+                    })
+                    .flex_row()
+                    .items_center()
+                    .gap(px(SPACE_8.0))
+                    .flex_shrink_0()
+                    .child(replay_entry(replay, move |action| {
+                        choose.dispatch(|session| session.performance_replay_action(action))
+                    }))
+                    .child(smart_entry(
+                        computed(move || model.with(|vm| vm.smart_entry.clone())),
+                        move |action| inspect.dispatch(|session| session.smart_action(action)),
+                    ))
+                    .child(devices.disclosure("sidebar.devices", move || {
+                        expanded.set(!expanded.get_untracked())
+                    })),
+            )
     }
 
     fn performance_live(&self) -> impl IntoElement + use<> {

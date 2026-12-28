@@ -12,21 +12,56 @@ use crate::service::session::ClientSession;
 use crate::transport::framed::{FramedReader, FramedWriter};
 
 /// Shared state aggregating on-demand subscriptions across all connected frontends.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SubscriptionHub {
     sessions: HashMap<u64, ClientSession>,
     aggregated_mask: SubscriptionMask,
+    next_session_id: u64,
+}
+
+impl Default for SubscriptionHub {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SubscriptionHub {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            sessions: HashMap::new(),
+            aggregated_mask: SubscriptionMask::empty(),
+            next_session_id: 1,
+        }
     }
 
     pub fn register_session(&mut self, session: ClientSession) {
-        self.sessions.insert(session.session_id, session);
+        let _ = self.register_session_with_id(session);
+    }
+
+    pub fn register_session_with_id(
+        &mut self,
+        mut session: ClientSession,
+    ) -> Option<ClientSession> {
+        let session_id = self.allocate_session_id()?;
+        session.session_id = session_id;
+        self.sessions.insert(session_id, session.clone());
         self.recompute_mask();
+        Some(session)
+    }
+
+    fn allocate_session_id(&mut self) -> Option<u64> {
+        let start = self.next_session_id;
+        loop {
+            let candidate = self.next_session_id;
+            self.next_session_id = self.next_session_id.wrapping_add(1);
+            if candidate != 0 && !self.sessions.contains_key(&candidate) {
+                return Some(candidate);
+            }
+            if self.next_session_id == start {
+                return None;
+            }
+        }
     }
 
     pub fn unregister_session(&mut self, session_id: u64) {
@@ -135,18 +170,25 @@ impl<S: Read + Write> IpcConnectionHandler<S> {
                 client_name,
                 pid,
             } => {
-                let session_id = now_ms.wrapping_add(pid as u64);
-                let session =
-                    ClientSession::new(session_id, client_name, client_version, pid, now_ms);
-                self.hub
+                let session = self
+                    .hub
                     .lock()
                     .map_err(|_| IpcError::ProtocolViolation("Hub lock poisoned".to_string()))?
-                    .register_session(session.clone());
+                    .register_session_with_id(ClientSession::new(
+                        0,
+                        client_name,
+                        client_version,
+                        pid,
+                        now_ms,
+                    ))
+                    .ok_or_else(|| {
+                        IpcError::ProtocolViolation("No IPC session ID available".to_string())
+                    })?;
                 self.session = Some(session);
 
                 let welcome = DaemonMessage::Welcome {
                     daemon_version: self.daemon_version.clone(),
-                    supported_facets: SubscriptionMask::ALL,
+                    supported_facets: SubscriptionMask::CPU | SubscriptionMask::MEMORY,
                     min_interval_ms: 100,
                 };
                 self.send_daemon_message(&welcome)

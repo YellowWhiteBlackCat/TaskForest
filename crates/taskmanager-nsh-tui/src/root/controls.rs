@@ -7,16 +7,17 @@ mod navigation;
 mod sidebar;
 
 use lookup::{directory_action_for_key, filter, types_search_character};
-use nsh_core::element::{KeyOptions, PressEvent, desktop, on_key_with};
-use nsh_core::keymap::When;
-use nsh_core::prelude::{IntoElement, when};
+use nsh_core::element::{KeyOptions, ParentElement, PressEvent, desktop, on_key_with};
+use nsh_core::keymap::{OverFocused, When};
+use nsh_core::prelude::{IntoElement, computed, view, when};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
 use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
 use taskmanager_nsh_surface::bridge::{
     GlobalAction, InsightDirection, PageKind, ProcRow, ProcessPick, ProcessProperties, ProcessView,
     PropertiesAction, PropertiesLease, ServiceDetailsLease, ServiceLogAction,
-    ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, ViewModel, section_token,
+    ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, SystemPlan, ViewModel,
+    section_token,
 };
 use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
@@ -113,36 +114,46 @@ impl Controls {
 
     pub(super) fn navigation_bindings(&self) -> impl IntoElement + use<> {
         let model = self.model;
-        let controls = self.clone();
-        when(
-            move || {
-                model.with(|vm| {
-                    vm.settings.is_none()
-                        && vm.affinity.is_none()
-                        && vm.global_panel().is_none()
-                        && vm.event_center.is_none()
-                        && vm.column_toggles.is_none()
-                        && vm.saved_views.is_none()
+        let eligible = computed(move || {
+            model.with(|vm| {
+                vm.settings.is_none()
+                    && vm.affinity.is_none()
+                    && vm.global_panel().is_none()
+                    && vm.event_center.is_none()
+                    && vm.column_toggles.is_none()
+                    && vm.saved_views.is_none()
+            })
+        });
+        let ordinary = computed(move || {
+            eligible.get()
+                && model.with(|vm| {
+                    vm.service_details.is_none()
+                        && vm.smart_details.is_none()
+                        && vm.page != PageKind::System
+                        && (vm.page != PageKind::Performance || !vm.performance_replay.is_replay())
                 })
-            },
-            move || {
+        });
+        let system = computed(move || {
+            eligible.get()
+                && model.with(|vm| {
+                    vm.service_details.is_none()
+                        && vm.smart_details.is_none()
+                        && vm.page == PageKind::System
+                })
+        });
+        let controls = self.clone();
+        let system_controls = controls.clone();
+        let ordinary_controls = controls.clone();
+        view()
+            .child(when(eligible, move || {
                 controls.bind_navigation(&["up", "down", "home", "end", "pageup", "pagedown"]);
-                let actions = controls.clone();
-                when(
-                    move || {
-                        model.with(|vm| {
-                            vm.service_details.is_none()
-                                && vm.smart_details.is_none()
-                                && (vm.page != PageKind::Performance
-                                    || !vm.performance_replay.is_replay())
-                        })
-                    },
-                    move || {
-                        actions.bind_navigation(&["left", "right", "tab", "shift+tab", "enter"])
-                    },
-                )
-            },
-        )
+            }))
+            .child(when(ordinary, move || {
+                ordinary_controls.bind_navigation(&["left", "right", "tab", "shift+tab", "enter"]);
+            }))
+            .child(when(system, move || {
+                system_controls.bind_system_navigation();
+            }))
     }
 
     fn bind_navigation(&self, keys: &[&'static str]) {
@@ -152,6 +163,48 @@ impl Controls {
             let controls = self.clone();
             on_key_with(key, options, move |key| controls.handle(key));
         }
+    }
+
+    fn bind_system_navigation(&self) {
+        for key in ["tab", "shift+tab", "enter"] {
+            let controls = self.clone();
+            let mut options = shortcut();
+            if key == "enter" {
+                options.over_focused = OverFocused::Never;
+            }
+            on_key_with(key, options, move |key| controls.system_navigation_key(key));
+        }
+    }
+
+    fn system_navigation_key(&self, key: &str) {
+        let choices = self
+            .model
+            .with_untracked(|model| SystemPlan::build(model).choices());
+        if choices.is_empty() {
+            return;
+        }
+        if key == "enter" {
+            let Some(cursor) = self.system_cursor.get_untracked() else {
+                let model = self.model.with_untracked(|model| model.clone());
+                self.open(&model);
+                return;
+            };
+            if let Some(choice) = choices.into_iter().find(|choice| choice.id == cursor) {
+                self.system_choice(choice.intent);
+            }
+            return;
+        }
+        let current = self
+            .system_cursor
+            .get_untracked()
+            .and_then(|cursor| choices.iter().position(|choice| choice.id == cursor));
+        let next = match (key, current) {
+            ("shift+tab", None) => choices.len() - 1,
+            ("shift+tab", Some(index)) => index.checked_sub(1).unwrap_or(choices.len() - 1),
+            (_, None) => 0,
+            (_, Some(index)) => (index + 1) % choices.len(),
+        };
+        self.system_cursor.set(Some(choices[next].id.clone()));
     }
 
     fn global_key(&self, binding: Shortcut) {

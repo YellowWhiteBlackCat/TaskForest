@@ -154,6 +154,16 @@ impl Screen {
             .join("\n")
     }
 
+    fn row_has_ink(&self, row: u16) -> bool {
+        let grid = self.terminal.backend().buffer();
+        let width = usize::from(grid.area.width);
+        let start = usize::from(row).saturating_mul(width);
+        let end = start.saturating_add(width);
+        grid.content
+            .get(start..end)
+            .is_some_and(|cells| cells.iter().any(|cell| !cell.symbol().trim().is_empty()))
+    }
+
     fn showing(&mut self, expected: &str) -> String {
         self.until(expected, |screen, _| screen.contains(expected))
     }
@@ -212,6 +222,39 @@ fn flat_demo_rows() -> Vec<ProcRow> {
 impl Drop for Screen {
     fn drop(&mut self) {
         self.view.stop();
+    }
+}
+
+fn open_open_files(screen: &mut Screen) {
+    screen.focus_demo_process();
+    screen.key(KeyCode::Enter);
+    for _ in 0..3 {
+        screen.key(KeyCode::Tab);
+    }
+    screen.key(KeyCode::Char('6'));
+    screen.showing("1–200 / 205");
+}
+
+#[test]
+fn bottom_safety_row_stays_between_content_and_footer_at_reference_sizes() {
+    for (width, height) in [(54, 16), (80, 24), (120, 36)] {
+        let mut screen = Screen::demo(width, height);
+        open_open_files(&mut screen);
+
+        let safety_row = height - 2;
+        let last_content_row = height - 3;
+        assert!(
+            screen.row_has_ink(last_content_row),
+            "the content budget should reach the row above the safety band at {width}x{height}"
+        );
+        assert!(
+            !screen.row_has_ink(safety_row),
+            "the bottom safety row must stay clear at {width}x{height}"
+        );
+        assert!(
+            screen.row_has_ink(height - 1),
+            "the footer must remain below the safety row at {width}x{height}"
+        );
     }
 }
 

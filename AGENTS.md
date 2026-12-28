@@ -15,10 +15,12 @@ the lower document layers.
   redact keys, accounts, and host-specific absolute paths before publication). Scores, dated
   receipts, host snapshots, and real captures remain private in ignored `.private/` storage.
 ## Mission and architecture
-- Linux, Windows, and macOS share one typed product contract. GPUI, Iced, TUI,
-  Bevy, and NSH consume the same application projections; NSH (GPUI-hosted,
-  ADR-065) is the Tier-1 successor surface, and GPUI remains the shipped
-  release surface until the NSH parity hard cutover.
+- Linux, Windows, and macOS share one typed product contract. NSH and TUI consume
+  the same application projections; NSH (GPUI-hosted, ADR-066) is the desktop
+  reference surface and TUI is the terminal/recovery surface. GPUI is only the
+  NSH host; Iced, Bevy, and the independent GPUI product are historical v0.6.1
+  surfaces preserved through [ADR-066](adr/066-two-surface-product-nsh-tui.md) and its
+  archive link, not current products.
 - Preserve the one-way flow: frontend → application → core/shell → platform runtime →
   app-host/native composition → OS.
 - `core` owns typed facts and pure rules; `application` owns commands, reducers, and
@@ -41,7 +43,7 @@ the lower document layers.
 - Tri-platform parity & crates.io rule: Published libraries must be platform-neutral or fully tri-platform (Linux/Windows/macOS parity); only platform-suffixed crates specialize; publish namespaces reserve `taskforest-*`.
 - The application is unprivileged by default. Escalation is per feature, OS-native, typed, and observable; unavailable data is never fabricated as zero or success.
 - Frontends never read OS sources directly. Blocking collection stays off the UI thread; rendering and keyboard paths consume the same cached projection.
-- Conditional compilation is a platform-axis mechanism only (ADR-051). Each frontend is an independent product crate with its own binary over the shared `taskmanager-cli` harness; the workspace carries no `ui-*` features, and shared layers never gate code on a frontend identity.
+- Conditional compilation is a platform-axis mechanism only (ADR-051). Each of the two product surfaces is an independent product crate with its own binary over the shared `taskmanager-cli` harness; the workspace carries no `ui-*` features, and shared layers never gate code on a frontend identity.
 - Use the owned theme/component layer, toolkit-neutral contracts, typed layout tokens, and the `foo.rs` + `foo/` module shape; do not add `foo/mod.rs`.
 - Public UI resources have one authority (ADR-063): `locales/*.json` + `taskmanager-application::i18n` own all copy/language, `taskmanager-theme` owns all design tokens including the axis token codecs, the font collection, and the type size/weight ladders, and `IconId` + `taskmanager-icons` + `taskmanager-assets` own all icon semantics; frontends bind, never fork. No second dictionary, `Language`, key enum, palette, glyph set, saved-theme decoder, font family, or hand-numbered size/weight is permitted; gates reject new forks at zero tolerance.
 - Windows telemetry, tests, and helpers never use PowerShell or another command interpreter.
@@ -52,7 +54,7 @@ the lower document layers.
 - Read [docs/ARCH.md](docs/ARCH.md), [docs/STATE_OWNERSHIP.md](docs/STATE_OWNERSHIP.md),
   [docs/STANDARDS.md](docs/STANDARDS.md), [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md);
   house terminology is defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
-- For shared Iced/Bevy changes, follow [shared UI packages](docs/SHARED_UI_PACKAGES.md): extend the owner first and verify consumers/version compatibility.
+- For shared UI package changes, follow [shared UI packages](docs/SHARED_UI_PACKAGES.md): extend the owner first and verify NSH/TUI consumers and version compatibility.
 - For responsive or dense UI layout work, follow [docs/ELASTIC_LAYOUT_PLAYBOOK.md](docs/ELASTIC_LAYOUT_PLAYBOOK.md) and the affected UI/component charter before editing the renderer.
 - Read [docs/PERMISSION_MODEL.md](docs/PERMISSION_MODEL.md), the affected crate README, and
   [ADRs](adr/README.md) by index — never top-to-bottom — before trust/platform changes.

@@ -3,7 +3,7 @@
 use std::io::{self, ErrorKind, Read, Write};
 
 use crate::protocol::error::{IpcError, IpcResult};
-use crate::protocol::frame::{Frame, FrameHeader, HEADER_LEN};
+use crate::protocol::frame::{Frame, FrameHeader, HEADER_LEN, MAX_PAYLOAD_LEN};
 
 /// Synchronous reader that yields structured `Frame` instances with bounds enforcement.
 #[derive(Debug, Default)]
@@ -73,6 +73,19 @@ impl FramedWriter {
 
     /// Encode and write a frame to the underlying sink, flushing immediately.
     pub fn write_frame<W: Write>(&mut self, writer: &mut W, frame: &Frame) -> IpcResult<()> {
+        if frame.payload.len() > MAX_PAYLOAD_LEN {
+            return Err(IpcError::PayloadTooLarge {
+                len: frame.payload.len(),
+                limit: MAX_PAYLOAD_LEN,
+            });
+        }
+        if frame.header.payload_len as usize != frame.payload.len() {
+            return Err(IpcError::ProtocolViolation(format!(
+                "Frame header payload length {} does not match payload size {}",
+                frame.header.payload_len,
+                frame.payload.len()
+            )));
+        }
         let wire = frame.encode();
         writer.write_all(&wire)?;
         writer.flush()?;

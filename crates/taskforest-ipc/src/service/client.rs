@@ -1,11 +1,13 @@
 //! Lightweight IPC client connector for TaskForest frontends.
 
 use std::io::{Read, Write};
+use std::time::Duration;
 
 use crate::protocol::error::{IpcError, IpcResult};
 use crate::protocol::frame::Frame;
 use crate::protocol::mask::SubscriptionMask;
 use crate::protocol::message::{ClientMessage, DaemonMessage};
+use crate::transport::TransportStream;
 use crate::transport::framed::{FramedReader, FramedWriter};
 
 /// IPC client handle connected to the TaskForest background daemon.
@@ -70,6 +72,14 @@ impl<S: Read + Write> IpcClient<S> {
         let payload = msg.encode_payload()?;
         let frame = Frame::new(msg.opcode(), self.sequence, payload);
         self.writer.write_frame(&mut self.stream, &frame)
+    }
+
+    /// Bound the underlying stream read so a caller can observe cancellation.
+    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()>
+    where
+        S: TransportStream,
+    {
+        self.stream.set_read_timeout(timeout)
     }
 
     /// Block and receive the next daemon message.

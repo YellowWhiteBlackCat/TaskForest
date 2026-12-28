@@ -25,6 +25,29 @@ pub(crate) struct Grid {
     pub(in crate::root) inspector_header: InspectorHeader,
 }
 
+/// The root-owned row between page content and the footer.
+///
+/// This is part of the frame budget, not a page-local padding tweak. Every
+/// page sharing the footer gets the same one-cell separation from it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::root) enum BottomSafetyRow {
+    None,
+    One,
+}
+
+impl BottomSafetyRow {
+    fn for_footer(footer: bool) -> Self {
+        if footer { Self::One } else { Self::None }
+    }
+
+    fn deduct(self, rows: u16) -> u16 {
+        rows.saturating_sub(match self {
+            Self::None => 0,
+            Self::One => 1,
+        })
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::root) enum InspectorHeader {
     None,
@@ -78,14 +101,28 @@ impl Grid {
             } else {
                 height >= 2 && !model.search_query.is_empty()
             });
-        let heading = !covered && height >= 2 + u16::from(search) + u16::from(footer);
+        let mut heading = !covered && height >= 2 + u16::from(search) + u16::from(footer);
         let tabs = !covered && height >= 5 + u16::from(search) && width >= 20;
-        let body_height =
-            height - u16::from(tabs) - u16::from(search) - u16::from(heading) - u16::from(footer);
+        let bottom_safety = BottomSafetyRow::for_footer(footer);
+        let mut body_height = height
+            .saturating_sub(u16::from(tabs))
+            .saturating_sub(u16::from(search))
+            .saturating_sub(u16::from(heading))
+            .saturating_sub(u16::from(footer));
+        body_height = bottom_safety.deduct(body_height);
+        // Heading is optional chrome. Preserve a readable content floor after
+        // the safety row has been charged, rather than hiding the focused row
+        // behind a title that is useful only when the page has spare height.
+        const MIN_CONTENT_ROWS: u16 = 5;
+        if heading && body_height < MIN_CONTENT_ROWS {
+            heading = false;
+            body_height = body_height.saturating_add(1);
+        }
         let inspector_header = InspectorHeader::fit(model, width, body_height);
         Self {
             width,
-            body_height: body_height - u16::from(inspector_header != InspectorHeader::None),
+            body_height: body_height
+                .saturating_sub(u16::from(inspector_header != InspectorHeader::None)),
             tabs,
             search,
             search_input,

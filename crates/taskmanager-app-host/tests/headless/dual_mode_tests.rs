@@ -2,6 +2,8 @@ use super::*;
 use taskforest_ipc::transport::IpcEndpoint;
 
 #[cfg(not(windows))]
+use std::io::Read;
+#[cfg(not(windows))]
 use std::thread;
 #[cfg(not(windows))]
 use std::time::Duration;
@@ -11,6 +13,14 @@ use taskforest_ipc::protocol::{DaemonMessage, Frame, Opcode, SubscriptionMask};
 use taskforest_ipc::transport::{FramedReader, FramedWriter};
 #[cfg(not(windows))]
 use taskmanager_test_support::unix_socket::socket_temp_root;
+
+#[test]
+fn daemon_probe_requires_the_complete_frontend_facet_contract() {
+    assert!(!daemon_supports_frontend(
+        SubscriptionMask::CPU | SubscriptionMask::MEMORY
+    ));
+    assert!(daemon_supports_frontend(SubscriptionMask::ALL));
+}
 
 #[test]
 fn probe_host_mode_defaults_to_standalone_when_no_daemon_active() {
@@ -119,6 +129,13 @@ fn daemon_subscription_worker_streaming_test() {
         };
         let batch_frame = Frame::new(Opcode::TelemetryBatch, 2, batch.encode_payload().unwrap());
         writer.write_frame(&mut stream, &batch_frame).unwrap();
+
+        let mut probe = [0u8; 1];
+        assert_eq!(
+            stream.read(&mut probe).unwrap(),
+            0,
+            "worker stop closes the stream"
+        );
     });
 
     thread::sleep(Duration::from_millis(20));
@@ -137,6 +154,73 @@ fn daemon_subscription_worker_streaming_test() {
         panic!("Expected TelemetryBatch message");
     }
 
+    worker.stop();
+    server_handle.join().unwrap();
+}
+
+#[cfg(not(windows))]
+#[test]
+fn daemon_subscription_worker_stop_does_not_wait_for_a_full_receiver_queue() {
+    let temp_dir = tempfile::Builder::new()
+        .prefix("s")
+        .tempdir_in(socket_temp_root())
+        .unwrap();
+    let socket_path = temp_dir.path().join("sub_worker_full_queue.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket_path).unwrap();
+
+    let server_handle = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = FramedReader::new();
+        let mut writer = FramedWriter::new();
+        assert_eq!(
+            reader.read_frame(&mut stream).unwrap().header.opcode,
+            Opcode::ClientHello
+        );
+        let welcome = DaemonMessage::Welcome {
+            daemon_version: "0.3.0".to_string(),
+            supported_facets: SubscriptionMask::ALL,
+            min_interval_ms: 100,
+        };
+        writer
+            .write_frame(
+                &mut stream,
+                &Frame::new(Opcode::DaemonWelcome, 1, welcome.encode_payload().unwrap()),
+            )
+            .unwrap();
+        assert_eq!(
+            reader.read_frame(&mut stream).unwrap().header.opcode,
+            Opcode::ClientSubscribe
+        );
+        for sequence in 0u32..512 {
+            let batch = DaemonMessage::TelemetryBatch {
+                timestamp_ms: u64::from(sequence),
+                facet_mask: SubscriptionMask::CPU.bits(),
+                payload_json: "{\"cpu\":15.0}".to_string(),
+            };
+            writer
+                .write_frame(
+                    &mut stream,
+                    &Frame::new(
+                        Opcode::TelemetryBatch,
+                        sequence + 2,
+                        batch.encode_payload().unwrap(),
+                    ),
+                )
+                .unwrap();
+        }
+        let mut probe = [0u8; 1];
+        assert_eq!(
+            stream.read(&mut probe).unwrap(),
+            0,
+            "worker stop closes the stream"
+        );
+    });
+
+    thread::sleep(Duration::from_millis(20));
+    let endpoint = IpcEndpoint::unix(&socket_path);
+    let (worker, _receiver) =
+        DaemonSubscriptionWorker::start(&endpoint, SubscriptionMask::CPU, 200).unwrap();
+    thread::sleep(Duration::from_millis(50));
     worker.stop();
     server_handle.join().unwrap();
 }

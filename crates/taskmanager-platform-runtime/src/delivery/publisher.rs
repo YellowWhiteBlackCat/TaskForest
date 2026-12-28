@@ -203,7 +203,7 @@ impl RuntimeEventPublisher {
             observed_at_ms,
             result,
         );
-        if outcome.is_delivered() {
+        if outcome.renews_target_lease() {
             self.capabilities
                 .renew_target_lease(&capability, request_id);
         }
@@ -376,8 +376,8 @@ pub(super) enum EnqueueOutcome {
 }
 
 impl EnqueueOutcome {
-    pub(super) const fn is_delivered(self) -> bool {
-        matches!(self, Self::Delivered)
+    pub(super) const fn renews_target_lease(self) -> bool {
+        matches!(self, Self::Delivered | Self::Coalesced)
     }
 }
 

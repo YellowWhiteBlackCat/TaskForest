@@ -13,6 +13,7 @@ use nsh_core::{
     ApproxTextEngine, Core, EventKind, EventPayload, KeyEvent, Measurement, MountItem, NodeId,
     PayloadValue, PressEvent, ROOT_ID,
 };
+use taskforest_core::core::process::custom_label::MAX_PROCESS_LABEL_ALIAS_CHARS;
 use taskmanager_application::AppPage;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::theme_binding;
@@ -273,6 +274,135 @@ fn performance_summary_facts_share_the_header_line_with_the_page_title() {
         .iter()
         .find_map(|(id, (key, _))| (key == "nsh-header").then_some(app.core.measure(*id)));
     assert!(mount.is_some(), "header not measured");
+}
+
+fn assert_header_band_geometry(app: &Desktop, width: f32, height: f32) {
+    let top_level = [
+        "nsh-header-title-slot",
+        "nsh-header-summary-slot",
+        "nsh-header-fixed-controls",
+    ];
+    let mut slots = Vec::new();
+    for name in top_level {
+        app.visible(name, width, height);
+        let geometry = app.measure(name);
+        assert!(
+            geometry.page.x.0 >= -1.0
+                && geometry.page.y.0 >= -1.0
+                && geometry.page.x.0 + geometry.frame.size.width.0 <= width + 1.0
+                && geometry.page.y.0 + geometry.frame.size.height.0 <= height + 1.0,
+            "header slot escaped {width}x{height}: {name}={geometry:?}"
+        );
+        slots.push((name, geometry));
+    }
+    slots.sort_by(|(_, left), (_, right)| left.page.x.0.total_cmp(&right.page.x.0));
+    for window in slots.windows(2) {
+        let (left_name, left) = &window[0];
+        let (right_name, right) = &window[1];
+        let y_overlap = left.page.y.0 < right.page.y.0 + right.frame.size.height.0 - 1.0
+            && right.page.y.0 < left.page.y.0 + left.frame.size.height.0 - 1.0;
+        assert!(
+            !y_overlap || left.page.x.0 + left.frame.size.width.0 <= right.page.x.0 + 1.0,
+            "header slots overlap at {width}x{height}: {left_name}={left:?}, {right_name}={right:?}"
+        );
+    }
+
+    let fixed = app.measure("nsh-header-fixed-controls");
+    let mut controls = Vec::new();
+    for name in [
+        "common.refresh",
+        "header.window-capture",
+        "common.run",
+        "common.actions",
+    ] {
+        app.visible(name, width, height);
+        let geometry = app.measure(name);
+        assert!(
+            geometry.page.x.0 >= fixed.page.x.0 - 1.0
+                && geometry.page.x.0 + geometry.frame.size.width.0
+                    <= fixed.page.x.0 + fixed.frame.size.width.0 + 1.0,
+            "fixed header control escaped its group at {width}x{height}: {name}={geometry:?}, fixed={fixed:?}"
+        );
+        controls.push((name, geometry));
+    }
+    controls.sort_by(|(_, left), (_, right)| left.page.x.0.total_cmp(&right.page.x.0));
+    for window in controls.windows(2) {
+        let (_, left) = &window[0];
+        let (_, right) = &window[1];
+        assert!(
+            left.page.x.0 + left.frame.size.width.0 <= right.page.x.0 + 1.0,
+            "fixed header controls overlap at {width}x{height}: left={left:?}, right={right:?}"
+        );
+    }
+
+    let summary = app.measure("nsh-performance-summary");
+    let actions = app.measure("nsh-performance-summary-actions");
+    assert!(
+        actions.page.x.0 >= summary.page.x.0 - 1.0
+            && actions.page.x.0 + actions.frame.size.width.0
+                <= summary.page.x.0 + summary.frame.size.width.0 + 1.0,
+        "summary actions escaped its slot at {width}x{height}: actions={actions:?}, summary={summary:?}"
+    );
+    if app.has("nsh-performance-summary-facts") {
+        let facts = app.measure("nsh-performance-summary-facts");
+        assert!(
+            facts.page.x.0 >= summary.page.x.0 - 1.0
+                && facts.page.x.0 + facts.frame.size.width.0
+                    <= summary.page.x.0 + summary.frame.size.width.0 + 1.0,
+            "summary facts escaped its slot at {width}x{height}: facts={facts:?}, summary={summary:?}"
+        );
+        assert!(
+            facts.page.x.0 + facts.frame.size.width.0 <= actions.page.x.0 + 1.0,
+            "summary facts overlap actions at {width}x{height}: facts={facts:?}, actions={actions:?}"
+        );
+    }
+}
+
+#[test]
+fn performance_header_admits_summary_facts_as_one_measured_group() {
+    let mut app = Desktop::new(1280.0, 720.0);
+    app.click("command.show_performance.label");
+    for (width, height) in [(600.0, 720.0), (720.0, 480.0), (1280.0, 720.0)] {
+        app.core.set_viewport(size(px(width), px(height)));
+        app.flush();
+        app.visible("nsh-performance-summary", width, height);
+        assert_header_band_geometry(&app, width, height);
+        if width == 1280.0 {
+            assert!(
+                app.has("nsh-performance-summary-facts"),
+                "wide Performance header should admit the complete facts group"
+            );
+        }
+    }
+}
+
+#[test]
+fn performance_header_keeps_large_ui_and_longer_copy_inside_the_band() {
+    let mut app = Desktop::new(1280.0, 720.0);
+    app.click("tab.settings");
+    app.visible("settings.ui_size.Large", 1280.0, 720.0);
+    app.click("settings.ui_size.Large");
+    app.visible("settings.language.zh", 1280.0, 720.0);
+    app.click("settings.language.zh");
+    app.click("nsh-panel-close");
+    app.click("command.show_performance.label");
+    app.core.set_viewport(size(px(720.0), px(480.0)));
+    app.flush();
+
+    app.visible("nsh-performance-summary", 720.0, 480.0);
+    assert_header_band_geometry(&app, 720.0, 480.0);
+    if app.has("nsh-performance-summary-facts") {
+        let facts = app.measure("nsh-performance-summary-facts");
+        let summary = app.measure("nsh-performance-summary");
+        let actions = app.measure("nsh-performance-summary-actions");
+        assert!(
+            facts.page.x.0 >= summary.page.x.0 - 1.0
+                && facts.page.x.0 + facts.frame.size.width.0
+                    <= summary.page.x.0 + summary.frame.size.width.0 + 1.0
+                && facts.page.x.0 + facts.frame.size.width.0 <= actions.page.x.0 + 1.0,
+            "Large UI facts must remain in a bounded non-overlapping slot: facts={facts:?}, summary={summary:?}, actions={actions:?}"
+        );
+    }
 }
 
 /// A page's OWN navigation band shares the header line with its title.
@@ -572,6 +702,153 @@ fn properties_are_keyboard_accessible_and_each_owner_section_is_selectable() {
         }
     }
     app.visible("nsh-properties-close", 720.0, 480.0);
+    app.click("nsh-properties-close");
+    assert!(app.has("nsh-process-list"));
+}
+
+#[test]
+fn properties_keep_fixed_chrome_and_a_reachable_inspector_at_narrow_profiles() {
+    for (width, height) in [(440.0, 350.0), (530.0, 310.0), (720.0, 480.0)] {
+        let mut app = Desktop::new(width, height);
+        app.shortcut("ArrowDown", false);
+        app.shortcut("Enter", false);
+
+        for name in [
+            "nsh-properties-title",
+            "nsh-properties-sections",
+            "nsh-properties-actions",
+            "nsh-properties-refresh",
+            "nsh-properties-close",
+            "nsh-inspector",
+        ] {
+            app.visible(name, width, height);
+        }
+
+        let sections = app.measure("nsh-properties-sections");
+        let actions = app.measure("nsh-properties-actions");
+        let inspector = app.measure("nsh-inspector");
+        let mut section_right = sections.page.x.0;
+        for section in [
+            "prop.overview",
+            "prop.performance",
+            "prop.command",
+            "prop.insights",
+        ] {
+            let tab = app.measure(section);
+            assert!(
+                tab.page.y.0 >= sections.page.y.0 - 1.0
+                    && tab.page.y.0 + tab.frame.size.height.0
+                        <= sections.page.y.0 + sections.frame.size.height.0 + 1.0,
+                "section tab wrapped outside its bounded row at {width}x{height}: sections={sections:?}, tab={tab:?}"
+            );
+            assert!(
+                tab.page.x.0 >= section_right - 1.0,
+                "section tabs overlap at {width}x{height}: previous_right={section_right}, tab={tab:?}"
+            );
+            section_right = tab.page.x.0 + tab.frame.size.width.0;
+        }
+        assert!(
+            section_right <= sections.page.x.0 + sections.frame.size.width.0 + 1.0,
+            "section navigation overflowed its slot at {width}x{height}: sections={sections:?}, right={section_right}"
+        );
+        assert!(
+            actions.page.y.0 >= sections.page.y.0 + sections.frame.size.height.0 - 1.0,
+            "actions mixed into section navigation at {width}x{height}: sections={sections:?}, actions={actions:?}"
+        );
+        assert!(
+            inspector.page.y.0 >= actions.page.y.0 + actions.frame.size.height.0,
+            "inspector started inside fixed chrome at {width}x{height}: actions={actions:?}, inspector={inspector:?}"
+        );
+        assert!(
+            inspector.frame.size.height.0 > 0.0,
+            "inspector lost its body floor at {width}x{height}: {inspector:?}"
+        );
+
+        app.click("prop.command");
+        assert!(app.selected("prop.command"));
+        app.click("prop.insights");
+        assert!(app.selected("prop.insights"));
+        assert!(app.has("nsh-properties-facet-next"));
+        assert!(!app.has("nsh-properties-facet-network"));
+        let body_before = app.mount.texts[&app.id("nsh-properties-body")].clone();
+        app.click("nsh-properties-facet-next");
+        let body_after = app.mount.texts[&app.id("nsh-properties-body")].clone();
+        assert_ne!(
+            body_before, body_after,
+            "compact facet navigation did not advance"
+        );
+        app.click("nsh-properties-facet-previous");
+        app.click("nsh-properties-refresh");
+        assert!(app.selected("prop.insights"));
+        app.click("nsh-properties-close");
+        assert!(app.has("nsh-process-list"));
+    }
+}
+
+fn reveal_large_ui_size_choice(app: &mut Desktop) -> &'static str {
+    let viewport = app.measure("nsh-inspector");
+    let scroll = app.id("nsh-inspector");
+    for step in 0..16 {
+        for candidate in ["settings.ui_size.Large", "settings.ui_size.large"] {
+            if app.has(candidate) {
+                return candidate;
+            }
+        }
+        let offset = viewport.frame.size.height.0 * (step as f32 + 1.0) / 2.0;
+        app.core
+            .set_scroll_offset(scroll, nsh_core::geometry::point(px(0.0), px(offset)), step);
+        app.flush();
+    }
+    panic!("the Settings page did not mount a Large UI size choice");
+}
+
+#[test]
+fn properties_keep_actions_reachable_with_large_ui_and_a_long_saved_label() {
+    let mut app = Desktop::new(720.0, 480.0);
+    app.click("tab.settings");
+    let large_size = reveal_large_ui_size_choice(&mut app);
+    app.click(large_size);
+    app.click("nsh-panel-close");
+
+    app.shortcut("ArrowDown", false);
+    app.shortcut("Enter", false);
+    let long_label = "A very long process label that must stay inside the title slot";
+    app.core
+        .input_changed(app.id("nsh-process-label-alias"), long_label, 1);
+    app.event(
+        "nsh-process-label-alias",
+        EventKind::ChangeText,
+        EventPayload::Text {
+            text: long_label.to_owned(),
+            count: 1,
+        },
+    );
+    app.click("nsh-process-label-save");
+
+    for name in [
+        "nsh-properties-title",
+        "nsh-properties-sections",
+        "nsh-properties-actions",
+        "nsh-properties-refresh",
+        "nsh-properties-close",
+        "nsh-inspector",
+    ] {
+        app.visible(name, 720.0, 480.0);
+    }
+    let expected_title: String = long_label
+        .chars()
+        .take(MAX_PROCESS_LABEL_ALIAS_CHARS)
+        .collect();
+    assert_eq!(
+        app.mount.texts[&app.id("nsh-properties-title")],
+        expected_title.trim_end()
+    );
+    let title = app.measure("nsh-properties-title");
+    let sections = app.measure("nsh-properties-sections");
+    assert!(
+        title.frame.size.width.0 <= sections.frame.size.width.0 + 1.0,
+        "long title escaped its bounded slot: title={title:?}, sections={sections:?}"
+    );
     app.click("nsh-properties-close");
     assert!(app.has("nsh-process-list"));
 }

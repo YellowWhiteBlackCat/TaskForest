@@ -46,7 +46,7 @@ interactive tab and command bars.
 
 | Input | Behavior |
 | --- | --- |
-| Alt+1…7, Tab / Shift+Tab | Performance, Apps, Services, System, Startup, Users, History. Click a tab to select it. |
+| Alt+1…7, Tab / Shift+Tab | Performance, Apps, Services, System, Startup, Users, History. Click a tab to select it. On System, Tab / Shift+Tab traverse the shared section and action choices; use Alt+1…7 to change pages. |
 | ← / → on Performance · CPU | Move the shared chart cursor across measured CPU samples; the selected value, sample position and measured timestamp appear in the chart row. A gap remains a dash. |
 | ↑ / ↓, wheel, Home / End | Select a row, device or System section. Click a listed item to select it. |
 | 1–8 on Performance | Select the corresponding visible Performance sidebar device. The current shared row order is authoritative. |

@@ -93,6 +93,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     // The shared device editor renders the rows and owns the actions; the
     // cell host owns which row the keyboard is on, because a cell host has no
     // pointer focus ring to move between the rows.
+    let system_cursor = signal(None::<String>);
     let sidebar_cursor = signal(None::<String>);
     let grid = computed(move || Grid::measure(&model.get(), editing.get()));
     let frame = computed(move || {
@@ -114,6 +115,7 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         offset,
         chart_cursor,
         directory_cursor,
+        system_cursor,
         sidebar_cursor,
     };
     let live = controls.clone();
@@ -188,6 +190,8 @@ struct Controls {
     chart_cursor: Signal<ChartCursor>,
     /// Terminal-only focus identity for shared directory actions.
     directory_cursor: Signal<Option<String>>,
+    /// Terminal-owned cursor over the shared System choices.
+    system_cursor: Signal<Option<String>>,
     /// Terminal-owned cursor over the shared device editor rows.
     sidebar_cursor: Signal<Option<String>>,
 }

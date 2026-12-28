@@ -23,8 +23,9 @@
 | capability delivery registry | 拒绝参考层把语义合同能力声明为已挂载组件（`Reference`）；语义合同须声明 `Ported`，集合只按挂载证据增长 |
 
 CI 与本地门禁都使用 [`rust-toolchain.toml`](../rust-toolchain.toml) 声明的 1.101.0；`Cargo.toml` 的 `rust-version` 仅是兼容性下限。
-所有 Cargo 验证使用锁文件，并行度不超过四。Windows 原生边界以及 macOS 编译/库测试在每次 PR 与 main push 的
-portability workflow 中阻塞运行；macOS 打包和真实设备视觉验证仍然 deferred，跨平台编译不能替代原生 API 或设备证据。
+所有 Cargo 验证使用锁文件，并行度不超过四。`portability.yml` 在目标为 `main` 的 pull request、手动
+`workflow_dispatch` 和月度 `schedule` 上运行；其中 PR 运行阻塞 Windows 原生边界以及 macOS 编译/库测试，手动与月度
+运行用于漂移检测。macOS 打包和真实设备视觉验证仍然 deferred，跨平台编译不能替代原生 API 或设备证据。
 
 ## 2. 本地层级
 
@@ -50,7 +51,7 @@ bash scripts/quality/local-gates.sh standard
 bash scripts/quality/local-gates.sh extended
 ```
 
-- `quick`：公开边界、文档、格式、依赖版本底线、模块、安装清单、自动化、测试执行器、测试布局政策门，以及 `release-pin-parity`（两个共享 crate 锁定 crates.io 精确版本，锁文件带 registry source/checksum，绝不接受本机 `[patch]` 或 Git rev 源）、`release-version-boundary`（全仓工作区包版本统一为 0.7.0）、`clippy-parity`、`production-config-wiring`、`clippy-ratchet`、`allow-ceiling`、`semver-checks`、`inline-path`、`flatpak-manifest`、`linux-sandbox-packaging`、`soak-stability`、根浸泡套件 `tests/soak.rs`、四份共享律法门、四类 owner 门、`wired-tests`、`chart-slot-owner`、`input-modality-owner` 和 `capture-isolation`。每道门的规则正文与自测归各自 owner；`scripts/quality/local-gates.sh` 是唯一阶段编排。私有补充层按能力探测运行：`background-compositor-guard` 用 AST 拒绝裸 Wayland socket、宿主 display 或错误 `start_host` 元组；缺材料时显式 SKIP，强制开启但缺能力则真 FAIL。跨出两仓范围的旧 `funnel-adjudication-self`、`numeric-fact-census`、`owner-import-shape`、`owner-family-call-sites` 已退役：前两类由 kit 的 TF+kit CI 普查替代，后两类由公共 `inline-path` 与共享 owner 门替代。
+- `quick`：公开边界、文档、格式、依赖版本底线、模块、安装清单、自动化、测试执行器、测试布局政策门，以及 `release-pin-parity`（两个共享 crate 锁定 crates.io 精确版本，锁文件带 registry source/checksum，绝不接受本机 `[patch]` 或 Git rev 源）、`release-version-boundary`（全仓工作区包版本统一为当前发布边界，由 `scripts/quality/release_version_guard.py` 校验；本文不复制版本号）、`clippy-parity`、`production-config-wiring`、`clippy-ratchet`、`allow-ceiling`、`semver-checks`、`inline-path`、`flatpak-manifest`、`linux-sandbox-packaging`、`soak-stability`、根浸泡套件 `tests/soak.rs`、四份共享律法门、四类 owner 门、`wired-tests`、`chart-slot-owner`、`input-modality-owner` 和 `capture-isolation`。每道门的规则正文与自测归各自 owner；`scripts/quality/local-gates.sh` 是唯一阶段编排。私有补充层按能力探测运行：`background-compositor-guard` 用 AST 拒绝裸 Wayland socket、宿主 display 或错误 `start_host` 元组；缺材料时显式 SKIP，强制开启但缺能力则真 FAIL。跨出两仓范围的旧 `funnel-adjudication-self`、`numeric-fact-census`、`owner-import-shape`、`owner-family-call-sites` 已退役：前两类由 kit 的 TF+kit CI 普查替代，后两类由公共 `inline-path` 与共享 owner 门替代。
 - `standard`：quick + dependency audit、clippy、production-config、nextest、doctest、rustdoc、release build、平台无关形态矩阵，以及 Linux release/package smoke；
 - `extended`：standard + coverage、mutation、Miri、fuzz 和性能/体积回归。
 

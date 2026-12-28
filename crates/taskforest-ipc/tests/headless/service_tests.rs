@@ -177,3 +177,33 @@ impl std::io::Write for MockStream {
         self.0.flush()
     }
 }
+
+#[test]
+fn subscription_hub_allocates_unique_session_ids_and_cleans_independently() {
+    let mut hub = taskforest_ipc::SubscriptionHub::new();
+    let first = hub
+        .register_session_with_id(taskforest_ipc::ClientSession::new(
+            0,
+            "first".to_owned(),
+            "1".to_owned(),
+            7,
+            100,
+        ))
+        .expect("first session id");
+    let second = hub
+        .register_session_with_id(taskforest_ipc::ClientSession::new(
+            0,
+            "second".to_owned(),
+            "1".to_owned(),
+            7,
+            100,
+        ))
+        .expect("second session id");
+
+    assert_ne!(first.session_id, second.session_id);
+    assert_eq!(hub.active_session_count(), 2);
+    hub.unregister_session(first.session_id);
+    assert_eq!(hub.active_session_count(), 1);
+    hub.unregister_session(second.session_id);
+    assert_eq!(hub.active_session_count(), 0);
+}

@@ -9,7 +9,8 @@
 当前官方发布矩阵只有两个产品面（ADR-066）：NSH 桌面（TaskForest-N，GPUI 仅作为 NSH 宿主）与
 TUI 终端（TaskForest-T）。Linux 提供两端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
 `taskforest-common` 与可选服务包 `taskforest-daemon` 的同架构 DEB/RPM；Windows 提供两端的 x64/arm64 MSI 安装包；
-macOS 在 PR/main 上由 portability workflow 阻塞执行原生编译与库测试，打包、签名、公证和真实设备视觉验证仍暂缓。
+macOS 在 portability workflow 的目标为 `main` 的 pull request 运行中阻塞执行原生编译与库测试；该 workflow 另有手动
+`workflow_dispatch` 与月度 `schedule` 运行。打包、签名、公证和真实设备视觉验证仍暂缓。
 v0.6.1 是 TaskForest-G / TaskForest-I / TaskForest-B 的最后一个发行版，完整历史保存在私有归档仓库。
 
 ### 发行面与平价矩阵
@@ -159,7 +160,7 @@ RC 编号。打 RC tag 前必须满足：
 | Workflow | 触发 | 作用 |
 |---|---|---|
 | `ci.yml` | PR、main push、手动 | 合并质量门，不生产发布物 |
-| `portability.yml` | PR、main push、手动、月度 | Windows（PR/main 阻塞原生边界）与 macOS（PR/main 阻塞原生编译和库测试；打包、签名、真实设备视觉暂缓） |
+| `portability.yml` | 目标为 `main` 的 PR、手动 `workflow_dispatch`、月度 `schedule` | Windows（PR 阻塞原生边界；手动/月度用于漂移检测）与 macOS（PR 阻塞原生编译和库测试；手动/月度用于漂移检测；打包、签名、真实设备视觉暂缓） |
 | `packaging.yml` | 仅 `workflow_call` | 构建和验证 Linux/Windows 多架构产物 |
 | `rehearsal.yml` | 手动 | 同时排练 Linux 与 Windows，不发布 |
 | `release.yml` | `v*` tag、指定已有 tag 手动 | 当前树与上一稳定 tag 以来的历史预检 → packaging → 单一发布 |

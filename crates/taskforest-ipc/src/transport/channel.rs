@@ -1,6 +1,7 @@
 //! Platform-independent transport traits and connection factory.
 
 use std::io::{self, Read, Write};
+use std::time::Duration;
 
 use super::endpoint::IpcEndpoint;
 
@@ -8,11 +9,35 @@ use super::endpoint::IpcEndpoint;
 pub trait TransportStream: Read + Write + Send + 'static {
     /// Attempt to duplicate the stream handle for independent concurrent read and write operations.
     fn try_clone(&self) -> io::Result<Box<dyn TransportStream>>;
+
+    /// Interrupt a blocked reader when the owning worker is shutting down.
+    fn shutdown(&self) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "transport shutdown is unavailable",
+        ))
+    }
+
+    /// Bound a blocking read so a worker can observe its cancellation flag.
+    fn set_read_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "transport read timeout is unavailable",
+        ))
+    }
 }
 
 impl TransportStream for Box<dyn TransportStream> {
     fn try_clone(&self) -> io::Result<Box<dyn TransportStream>> {
         (**self).try_clone()
+    }
+
+    fn shutdown(&self) -> io::Result<()> {
+        (**self).shutdown()
+    }
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        (**self).set_read_timeout(timeout)
     }
 }
 
@@ -21,6 +46,14 @@ impl TransportStream for std::os::unix::net::UnixStream {
     fn try_clone(&self) -> io::Result<Box<dyn TransportStream>> {
         let cloned = self.try_clone()?;
         Ok(Box::new(cloned))
+    }
+
+    fn shutdown(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Both)
+    }
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.set_read_timeout(timeout)
     }
 }
 
@@ -36,6 +69,14 @@ impl TransportStream for std::net::TcpStream {
     fn try_clone(&self) -> io::Result<Box<dyn TransportStream>> {
         let cloned = self.try_clone()?;
         Ok(Box::new(cloned))
+    }
+
+    fn shutdown(&self) -> io::Result<()> {
+        self.shutdown(std::net::Shutdown::Both)
+    }
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.set_read_timeout(timeout)
     }
 }
 

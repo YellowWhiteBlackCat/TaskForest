@@ -16,6 +16,8 @@ use taskmanager_nsh_surface::bridge::{
 };
 use taskmanager_nsh_surface::ui::process_labels;
 use taskmanager_nsh_surface::ui::process_properties::insight_controls;
+use taskmanager_theme::tokens::UiSize;
+use taskmanager_ui_contract::presentation::vocabulary::LayoutProfile;
 
 use super::publish;
 
@@ -87,37 +89,26 @@ fn body(
     });
     bind_pager_keys(document, lease, apply.clone());
 
-    let mut tabs = view().flex_row().flex_wrap().min_w_0().gap_1();
-    for section in ProcessDetailsSection::ALL {
-        let press = apply.clone();
-        let selected = move || {
-            document.with(|doc| {
-                doc.as_ref()
-                    .is_some_and(|p| p.lease == lease && p.section_selected == section)
-            })
-        };
-        tabs = tabs.child(
-            crate::root::action_button()
-                .test_id(section.i18n_key())
-                .role(Some(AccessibilityRole::Tab))
-                .selected(selected)
-                .bg(move || {
-                    if selected() {
-                        theme().secondary
-                    } else {
-                        theme().card
-                    }
-                })
-                .on_press(move || press(PropertiesAction::Section(section)))
-                .child(
-                    text(process_details_section_label(section))
-                        .text_color(move || theme().foreground),
-                ),
-        );
-    }
     let composition = use_context::<crate::root::CompositionState>();
     let refresh = apply.clone();
     let close = apply.clone();
+    let frame = use_context::<Memo<super::super::Frame>>();
+    let compact_body = computed(move || {
+        frame.is_some_and(|frame| {
+            let frame = frame.get();
+            frame.size != UiSize::Large && frame.layout.content_height < frame.control * 6.0
+        })
+    });
+    let editor = process_labels::editor(
+        document,
+        lease,
+        move |action| label_apply(action),
+        move |editing| {
+            if let Some(state) = composition {
+                state.0.set(editing);
+            }
+        },
+    );
     view()
         .flex_col()
         .flex_1()
@@ -137,21 +128,32 @@ fn body(
             .truncate()
             .text_color(move || theme().foreground),
         )
+        .child(section_navigation(document, lease, apply.clone()))
         .child(
-            tabs.child(
-                crate::root::action_button()
-                    .test_id("nsh-properties-refresh")
-                    .on_press(move || refresh(PropertiesAction::Refresh))
-                    .child(text(t("common.refresh")).text_color(move || theme().foreground)),
-            )
-            .child(
-                crate::root::action_button()
-                    .test_id("nsh-properties-close")
-                    .on_press(move || close(PropertiesAction::Close))
-                    .child(text(t("common.close")).text_color(move || theme().foreground)),
-            ),
+            view()
+                .test_id("nsh-properties-actions")
+                .flex_row()
+                .justify_end()
+                .gap_1()
+                .min_w_0()
+                .w_full()
+                .flex_shrink_0()
+                .child(
+                    crate::root::action_button()
+                        .test_id("nsh-properties-refresh")
+                        .flex_shrink_0()
+                        .on_press(move || refresh(PropertiesAction::Refresh))
+                        .child(text(t("common.refresh")).text_color(move || theme().foreground)),
+                )
+                .child(
+                    crate::root::action_button()
+                        .test_id("nsh-properties-close")
+                        .flex_shrink_0()
+                        .on_press(move || close(PropertiesAction::Close))
+                        .child(text(t("common.close")).text_color(move || theme().foreground)),
+                ),
         )
-        .child(responsive_facets(document, lease, apply))
+        .child(responsive_facets(document, lease, apply.clone()))
         .child(
             scroll()
                 .test_id("nsh-inspector")
@@ -166,31 +168,99 @@ fn body(
                         .gap_2()
                         .p_2()
                         .min_w_0()
-                        .child(process_labels::editor(
-                            document,
-                            lease,
-                            move |action| label_apply(action),
-                            move |editing| {
-                                if let Some(state) = composition {
-                                    state.0.set(editing);
-                                }
-                            },
-                        ))
-                        .child(
-                            text(move || {
-                                document.with(|doc| {
-                                    doc.as_ref().map_or_else(String::new, |doc| {
-                                        doc.section(doc.section_selected).to_owned()
-                                    })
-                                })
-                            })
-                            .min_w_0()
-                            .test_id("nsh-properties-body")
-                            .selectable(true)
-                            .text_color(move || theme().foreground),
-                        ),
+                        .child(when(compact_body, move || {
+                            section_text(document).into_element()
+                        }))
+                        .child(editor)
+                        .child(when(
+                            move || !compact_body.get(),
+                            move || section_text(document).into_element(),
+                        )),
                 ),
         )
+}
+
+fn section_text(document: Document) -> impl IntoElement {
+    text(move || {
+        document.with(|doc| {
+            doc.as_ref().map_or_else(String::new, |doc| {
+                doc.section(doc.section_selected).to_owned()
+            })
+        })
+    })
+    .min_w_0()
+    .test_id("nsh-properties-body")
+    .selectable(true)
+    .text_color(move || theme().foreground)
+}
+
+fn section_navigation(
+    document: Document,
+    lease: PropertiesLease,
+    apply: Apply,
+) -> impl IntoElement {
+    let frame = use_context::<Memo<super::super::Frame>>();
+    let compact_apply = apply.clone();
+    when(
+        move || {
+            frame.is_some_and(|frame| frame.get().layout.profile == LayoutProfile::UltraCompact)
+        },
+        move || section_tabs(document, lease, compact_apply.clone(), true).into_element(),
+    )
+    .otherwise(move || section_tabs(document, lease, apply.clone(), false).into_element())
+}
+
+fn section_tabs(
+    document: Document,
+    lease: PropertiesLease,
+    apply: Apply,
+    compact: bool,
+) -> impl IntoElement {
+    let frame = use_context::<Memo<super::super::Frame>>();
+    let height = move || px(frame.map_or(30.0, |frame| frame.get().control));
+    let mut tabs = view()
+        .test_id("nsh-properties-sections")
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .min_w_0()
+        .w_full()
+        .flex_none()
+        .h(height);
+    for section in ProcessDetailsSection::ALL {
+        let press = apply.clone();
+        let selected = move || {
+            document.with(|doc| {
+                doc.as_ref()
+                    .is_some_and(|p| p.lease == lease && p.section_selected == section)
+            })
+        };
+        let mut tab = crate::root::action_button()
+            .test_id(section.i18n_key())
+            .role(Some(AccessibilityRole::Tab))
+            .selected(selected)
+            .min_w_0()
+            .on_press(move || press(PropertiesAction::Section(section)))
+            .bg(move || {
+                if selected() {
+                    theme().secondary
+                } else {
+                    theme().card
+                }
+            })
+            .child(
+                text(process_details_section_label(section))
+                    .min_w_0()
+                    .number_of_lines(1)
+                    .truncate()
+                    .text_color(move || theme().foreground),
+            );
+        if compact {
+            tab = tab.flex_1();
+        }
+        tabs = tabs.child(tab);
+    }
+    tabs
 }
 
 fn responsive_facets(document: Document, lease: PropertiesLease, apply: Apply) -> impl IntoElement {
@@ -198,8 +268,7 @@ fn responsive_facets(document: Document, lease: PropertiesLease, apply: Apply) -
     let compact = apply.clone();
     when(
         move || {
-            let viewport = window();
-            viewport.height.0 < 430.0 || viewport.width.0 < 540.0
+            frame.is_some_and(|frame| frame.get().layout.profile == LayoutProfile::UltraCompact)
         },
         move || {
             let action = compact.clone();

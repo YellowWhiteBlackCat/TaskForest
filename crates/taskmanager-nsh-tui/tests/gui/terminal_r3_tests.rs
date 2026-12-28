@@ -178,6 +178,20 @@ fn system_hardware_copy_uses_the_write_only_clipboard_port() {
 }
 
 #[test]
+fn system_choices_use_keyboard_tab_and_enter() {
+    let mut screen = Screen::demo(120, 20);
+    screen.showing("4201");
+    screen.chord(KeyCode::Char('4'), KeyModifiers::ALT);
+    let dashboard = format!("▸ {}", t(section_label_key(SystemPageSection::Dashboard)));
+    let hardware = format!("▸ {}", t(section_label_key(SystemPageSection::Hardware)));
+    screen.showing(&dashboard);
+    screen.key(KeyCode::Tab);
+    screen.key(KeyCode::Tab);
+    screen.key(KeyCode::Enter);
+    assert!(screen.showing(&hardware).contains(&hardware));
+}
+
+#[test]
 fn system_shares_section_controls_and_the_dashboard_window() {
     let mut screen = Screen::demo(120, 18);
     screen.showing("4201");

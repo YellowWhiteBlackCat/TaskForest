@@ -39,6 +39,17 @@ pub enum IpcError {
     Closed,
 }
 
+impl IpcError {
+    #[must_use]
+    pub fn is_timeout(&self) -> bool {
+        matches!(
+            self,
+            Self::Io(error)
+                if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)
+        )
+    }
+}
+
 impl From<serde_json::Error> for IpcError {
     fn from(error: serde_json::Error) -> Self {
         Self::Deserialization(error.to_string())
