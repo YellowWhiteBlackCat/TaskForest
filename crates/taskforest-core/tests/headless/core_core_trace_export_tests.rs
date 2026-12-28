@@ -37,6 +37,7 @@ fn process(pid: u32, name: &str, cpu: f32, memory: u64) -> ProcessItem {
         start_token: ScalarObservation::available(100, 1),
         cpu_percentage: ScalarObservation::available(cpu, 1),
         memory_bytes: ScalarObservation::available(memory, 1),
+        threads: ScalarObservation::available(4, 1),
         ..ProcessScalarObservations::default()
     });
     item
@@ -229,6 +230,7 @@ fn chrome_trace_golden_covers_system_process_metadata_and_json_schema() {
         value_of(event(&document, "process.memory_bytes", 1_000_000)),
         120.0
     );
+    assert_eq!(value_of(event(&document, "process.threads", 0)), 4.0);
 
     // JSON stays externally parseable with the Chrome Trace field names.
     let encoded = document.encode_json().expect("trace encodes");

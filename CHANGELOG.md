@@ -15,9 +15,9 @@
 
 - **Chrome Trace / Perfetto 导出（DIAG-0802，进行中）**：
   - `taskforest-core::core::trace_export` 从采样快照构造有界 Chrome Trace Event JSON：
-    CPU、内存、磁盘、网络、GPU 与进程 counter，缺失观测导出显式 `gap.*` 完成事件
-    （`ph: "X"`）而不补零，时间戳统一为相对首个样本的单调微秒时间轴，文档头带
-    `taskforest.trace.v1` schema 版本与来源身份元数据。
+    CPU、内存、磁盘、网络、GPU 与进程 CPU/内存/线程计数 counter，缺失观测导出显式
+    `gap.*` 完成事件（`ph: "X"`）而不补零，时间戳统一为相对首个样本的单调微秒时间轴，
+    文档头带 `taskforest.trace.v1` schema 版本与来源身份元数据。
   - 共享 CLI 新增 `--export-trace PATH`（`-` 输出到 stdout），在短有界采样窗口内导出。
   - `taskmanager-application::trace_export` 提供无阻塞导出 port/session/reducer；
     `taskmanager-app-host` 的 `trace_export_runtime` 后台 worker 负责编码与单文件原子

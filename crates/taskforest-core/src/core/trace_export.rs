@@ -369,7 +369,8 @@ fn collect_sample_slots(
     for process in processes.iter().take(MAX_TRACE_PROCESSES) {
         let cpu = process.current_cpu_percentage().map(f64::from);
         let memory = process.current_memory_bytes().map(|v| v as f64);
-        if cpu.is_none() && memory.is_none() {
+        let threads = process.current_threads().map(f64::from);
+        if cpu.is_none() && memory.is_none() && threads.is_none() {
             continue;
         }
         let lane = PROCESS_TRACE_PID_OFFSET.saturating_add(process.pid);
@@ -391,6 +392,14 @@ fn collect_sample_slots(
             "process",
             "process.memory_bytes".to_owned(),
             memory,
+        );
+        insert_slot(
+            &mut slots,
+            lane,
+            0,
+            "process",
+            "process.threads".to_owned(),
+            threads,
         );
     }
     slots
