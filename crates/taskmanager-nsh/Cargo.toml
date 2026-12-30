@@ -15,9 +15,9 @@ publish = false
 # dev server, updater, sound, video) stays off.
 
 [dependencies]
-nsh-core = { version = "=0.11.0", default-features = false, features = ["svg"] }
-nsh-base = { version = "=0.11.0", default-features = false }
-nsh-platform-gpui = { version = "=0.11.0", default-features = false }
+nsh-core = { version = "=0.12.0", default-features = false, features = ["svg"] }
+nsh-base = { version = "=0.12.0", default-features = false }
+nsh-platform-gpui = { version = "=0.12.0", default-features = false }
 zhuge-ui-core.workspace = true
 taskforest-core = { path = "../taskforest-core" }
 taskforest-contract = { path = "../taskforest-contract" }

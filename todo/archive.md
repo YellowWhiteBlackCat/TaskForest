@@ -32,6 +32,24 @@
   `taskmanager-nsh-surface` 定向 25/25 与全量受影响测试通过（宿主 FUSE 挂载忽略
   `chmod 000` 的既有两个非本任务夹具失败已登记于 `INFRA-0703`，与本次无文件改动关联）。
 
+### UIFRAME-157 `DONE` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：诊断工作台共享词汇、证据 schema 与 FeatureId 收口
+- **办结（2026-12-30）**：core `taskforest-core::core::diagnostic_workbench` 统一
+  `Observed` 与缺观测/无权限/不支持/外部阻塞四类不可用状态，并提供八类诊断导出
+  schema 描述符；快照差异与 Chrome Trace 描述符直接复用各自导出的既有
+  `taskforest.snapshot-diff.v1` / `taskforest.trace.v1` 标识与版本。
+- **共享投影**：`taskmanager-application::diagnostic_workbench` 提供唯一
+  `DiagnosticProjection`、时间线、图节点/边与关系、severity/evidence-kind 词表；
+  不可用投影保留 typed 状态且不伪造空图/时间线，缺失目标边与环由 graph 方法显式暴露。
+- **注册与呈现**：`taskmanager-ui-contract::diagnostic_workbench` 将八个能力分别绑定
+  `SystemSnapshotDiff`、`TraceDataStandardExport`、`ProcessAncestorLineage`、
+  `SystemdDependencyDag`、`StartupImpactAssessment`、`DiskSmartHealth`、
+  `ThermalZoneSensors`、`EnterprisePrivacyRedaction` 与唯一场景 Token/严重度/证据类型；
+  application 集中提供中英文词条，shell 提供投影摘要/缺口/环与缺失目标渲染，
+  NSH/TUI 不保存本地诊断词表。
+- **证据**：core/application/ui-contract/shell 新增 13 个定向测试全绿；NSH 0.12.0 三宿主
+  713/713；共享层 1838/1839（唯一失败为 `INFRA-0703` 的 FUSE `chmod 000` 夹具）；
+  受影响包 `cargo clippy --all-targets -D warnings` 通过。
+
 ### 0.6.2 关闭批次摘要（2026-12-12）
 
 > 以下十二项原在 `now.md` 作为 0.6.2 收口历史；随着 `v0.7.0`、`v0.7.1`、

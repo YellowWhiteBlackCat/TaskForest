@@ -27,6 +27,18 @@ fn demo_session() -> Session {
     session
 }
 
+fn scratch_directory(label: &str) -> std::path::PathBuf {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/test-scratch");
+    std::fs::create_dir_all(&root).expect("test scratch");
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let path = root.join(format!("taskforest-{label}-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&path).expect("unique test scratch");
+    path
+}
+
 #[test]
 fn demo_seed_projects_two_snapshots_with_resource_and_process_deltas() {
     with_language(Language::En, || {
@@ -169,9 +181,7 @@ fn trace_export_runs_through_the_worker_and_folds_its_completion() {
         );
         let client = host.trace_export_client().expect("trace export client");
         session.trace_export.session = Some(TraceExportSession::new(client));
-        let directory =
-            std::env::temp_dir().join(format!("taskforest-trace-ui-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("create temp directory");
+        let directory = scratch_directory("trace-ui");
         let destination = directory.join("history-trace.json");
         assert!(session.view_model().snapshot_diff.can_export_trace);
         assert!(session.submit_trace_export_to(TraceExportTarget::file_path(&destination)));
@@ -352,9 +362,7 @@ fn diff_export_uses_the_worker_and_folds_its_completion() {
             .snapshot_diff_export_client()
             .expect("diff export client");
         session.snapshot_diff_export.session = Some(SnapshotDiffExportSession::new(client));
-        let directory =
-            std::env::temp_dir().join(format!("taskforest-diff-ui-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("create temp directory");
+        let directory = scratch_directory("diff-ui");
         let destination = directory.join("history-diff.json");
         assert!(session.view_model().snapshot_diff.can_export_diff);
         assert!(

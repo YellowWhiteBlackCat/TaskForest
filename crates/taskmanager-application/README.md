@@ -74,6 +74,7 @@ src/process_resource_projection.rs         per-process resource projection
 src/service_lifecycle.rs                   service dependency and log-stream sessions
 src/snapshot_export.rs  window_capture.rs  immutable export and capture requests
 src/diagnostic_bundle/ (models.rs report.rs)  diagnostic bundle assembly
+src/diagnostic_workbench.rs                 shared diagnostic projection, timeline/graph vocabulary
 src/diagnostics.rs                         redacted diagnostic plans and publication port
 src/boot_baseline.rs  device_lifecycle.rs  boot evidence and device lifecycle
 src/telemetry_refresh_policy.rs            refresh cadence policy

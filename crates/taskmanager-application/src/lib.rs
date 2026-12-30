@@ -25,6 +25,7 @@ mod config_store;
 mod control;
 mod device_lifecycle;
 pub mod diagnostic_bundle;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod first_run;
 /// Toolkit-neutral history-series decimation kernels (LTTB run selection and
@@ -128,6 +129,11 @@ pub use diagnostic_bundle::{
     DiagnosticProcessTopEntry, DiagnosticProviderHealth, DiagnosticSourceHealth,
     DiagnosticSystemOverview, DiagnosticTelemetryHealth, collect_diagnostic_bundle_from_client,
     export_client_diagnostic_bundle, export_diagnostic_bundle, generate_diagnostic_report,
+};
+pub use diagnostic_workbench::{
+    DiagnosticCapability, DiagnosticEvidenceKind, DiagnosticGraph, DiagnosticGraphEdge,
+    DiagnosticGraphNode, DiagnosticGraphRelation, DiagnosticProjection, DiagnosticSeverity,
+    DiagnosticTimeline, DiagnosticTimelinePoint,
 };
 pub use diagnostics::{
     DiagnosticBundleCompletion, DiagnosticBundlePort, DiagnosticBundleRequest,

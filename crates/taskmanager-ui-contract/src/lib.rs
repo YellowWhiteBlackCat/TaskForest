@@ -6,6 +6,7 @@ mod accessibility;
 mod capabilities;
 pub mod columns;
 mod command;
+pub mod diagnostic_workbench;
 mod feature_coverage;
 mod focus;
 mod functional;
@@ -39,6 +40,10 @@ pub use columns::{
     PROCESS_SELECTION_WIDTH, PROCESS_TREND_WIDTH, ProcessColumnSpec, ProcessTableLayout, find,
 };
 pub use command::{CommandDescriptor, descriptor};
+pub use diagnostic_workbench::{
+    DIAGNOSTIC_WORKBENCH, DiagnosticCapabilitySpec, diagnostic_capability_for_scene,
+    diagnostic_capability_spec, diagnostic_feature,
+};
 pub use feature_coverage::{
     BLUEPRINT_ITEM_COUNT, BlueprintDisposition, BlueprintDispositionFinding,
     BlueprintDispositionRow, BlueprintDispositionTable, FEATURE_INDEPENDENT_CAPABILITIES,

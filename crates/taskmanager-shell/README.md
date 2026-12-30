@@ -62,6 +62,7 @@ src/app/on_demand.rs  local_keys.rs  row_summary.rs
 src/saved_views.rs  system_timeline.rs   saved view definitions and system timeline state
 src/presentation.rs                 renderer-neutral presentation helpers
 src/presentation/history_replay.rs  shared metric/device/core replay headings
+src/presentation/diagnostic_workbench.rs  shared diagnostic projection row/status rendering
 ├── cpu.rs  telemetry.rs  trend.rs  network.rs  storage.rs  process.rs
 ├── gpu_chart_metric.rs  gpu_engine_rows.rs  service_exit.rs
 │                     constants.rs → MISSING_VALUE + ALERT_MARKER（告警标记的文本形式，唯一拼写）

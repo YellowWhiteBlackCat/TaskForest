@@ -36,6 +36,23 @@
   - NSH/TUI 共享的 History 快照差异面板新增 Export trace 入口与 typed 通知行，点击后
     把已记录快照 ring 交给 worker，完成回执回到界面。
   - 剩余：线程级事件与真实 capture/外部工具打开回执。
+- **诊断工作台共享词汇与证据契约（UIFRAME-157）**：
+  - `taskforest-core::core::diagnostic_workbench` 统一诊断证据状态
+    （`Observed` 与缺观测/无权限/不支持/外部阻塞四类不可用原因）及八类诊断导出
+    schema 描述符；快照差异与 Chrome Trace 复用各自导出的既有 schema 标识与版本。
+  - `taskmanager-application::diagnostic_workbench` 提供唯一诊断 projection 词汇、
+    时间线/图结构（保留缺失节点、缺失目标边与环检测）以及 capability、severity、
+    evidence-kind 与 graph-relation 的集中 i18n 解析。
+  - `taskmanager-ui-contract::diagnostic_workbench` 将八个诊断能力分别登记到唯一
+    `FeatureId`、共享场景 Token、默认严重度与证据类型；`taskmanager-shell` 统一
+    渲染投影摘要、时间线缺口与图缺失/环标记，NSH/TUI 不保存本地诊断词表。
+  - 新增中英文词条（capability/state/severity/evidence/relation/graph 标记）。
+
+### 依赖
+
+- **NSH 宿主升级到 0.12.0**：`taskmanager-nsh`、`taskmanager-nsh-surface` 与
+  `taskmanager-nsh-tui` 的 `nsh-core`/`nsh-base`/`nsh-platform-gpui`/
+  `nsh-platform-tui` 精确版本由 0.11.0 升级到 0.12.0，并同步 workspace lockfile。
 
 ### 修复（0.7.2 发布后收口）
 

@@ -1045,13 +1045,6 @@
 - **范围**：按 adapter 精确归属；工具缺失、多 GPU 无法归属时保持缺省；不从驱动名推断。
 - **验收依据**：三平台 fixture；多 GPU 归属测试；前端显示与 GPU 身份一致。
 
-### UIFRAME-157 `OPEN` [line: mainline] [version: 0.8.0] [kind: feature] [target: core]：诊断工作台共享词汇、证据 schema 与 FeatureId 收口
-- 波次：0.8.0 NSH/TUI诊断工作台
-- **背景**：`DIAG-0801..0809` 会同时引入 diff、trace、lineage、dependency graph、startup chain、SMART trend、thermal correlation 与 redaction 八类新事实；若 NSH/TUI 各自造词、各自解释缺失，诊断会退化成两套互相对不上的界面。
-- **范围**：在 application/shell 定义唯一诊断 projection、时间线/图/导出 schema 与 i18n 词条；在 `taskmanager-ui-contract` 登记 FeatureId、场景 Token、严重度与证据类型；明确“缺观测”“无权限”“不支持”“外部阻塞”四类状态在诊断链路上的统一表达。
-- **验收依据**：每个 DIAG 能力有唯一 FeatureId 与 projection；NSH/TUI 不出现本地诊断词表；缺失/失败不折叠成空图或 0；schema 版本与导出器一致；parity 门与文档链接检查全绿。
-- **依赖**：`DIAG-0801..0809` 的 contract 草案；`CORE-63`。
-
 ### UIFRAME-158 `OPEN` [line: mainline] [version: 0.8.0] [kind: test] [target: core]：诊断工作台弹性布局与NSH/TUI场景/截图矩阵
 - 波次：0.8.0 NSH/TUI诊断工作台
 - **范围**：为 diff 表、祖先时间线、服务依赖图、启动关键链、SMART 趋势、热/功耗/频率关联与脱敏预览定义 slot budget；覆盖 720x480、1180x780、1440x900、compact、中文长文案与空/缺测状态；把新增场景写入 `scene_registry.tsv`、capture manifest 与 `UI_PARITY_AUDIT.md`。

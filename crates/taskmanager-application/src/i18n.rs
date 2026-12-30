@@ -24,6 +24,9 @@
 //! and typed/results diagnostics; sentence order belongs here in locale
 //! templates so shared UI remains independent of platform commands.
 
+use crate::diagnostic_workbench::{
+    DiagnosticCapability, DiagnosticEvidenceKind, DiagnosticGraphRelation, DiagnosticSeverity,
+};
 use crate::process_details_section::ProcessDetailsSection;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -31,6 +34,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 use taskforest_core::core::alerts::{AlertMetric, AlertSeverity};
 use taskforest_core::core::config::DeviceVisibilityKey;
+use taskforest_core::core::diagnostic_workbench::DiagnosticEvidenceState;
 use taskforest_core::core::failure::FailureKind;
 use taskforest_core::core::history::HistoryBookmarkError;
 use taskforest_core::core::history::HistoryWindow;
@@ -452,6 +456,36 @@ pub fn snapshot_process_delta_kind_label(kind: SnapshotProcessDeltaKind) -> &'st
 #[must_use]
 pub fn snapshot_metric_group_label(group: SnapshotMetricGroup) -> &'static str {
     t(group.i18n_key())
+}
+
+/// The one localized label for a diagnostic-workbench capability.
+#[must_use]
+pub fn diagnostic_capability_label(capability: DiagnosticCapability) -> &'static str {
+    t(capability.i18n_key())
+}
+
+/// The one localized label for an observation/evidence state.
+#[must_use]
+pub fn diagnostic_evidence_state_label(state: DiagnosticEvidenceState) -> &'static str {
+    t(state.i18n_key())
+}
+
+/// The one localized severity label.
+#[must_use]
+pub fn diagnostic_severity_label(severity: DiagnosticSeverity) -> &'static str {
+    t(severity.i18n_key())
+}
+
+/// The one localized evidence-kind label.
+#[must_use]
+pub fn diagnostic_evidence_kind_label(kind: DiagnosticEvidenceKind) -> &'static str {
+    t(kind.i18n_key())
+}
+
+/// The one localized graph-relation label.
+#[must_use]
+pub fn diagnostic_graph_relation_label(relation: DiagnosticGraphRelation) -> &'static str {
+    t(relation.i18n_key())
 }
 
 /// The one localized label for an observation completeness state.

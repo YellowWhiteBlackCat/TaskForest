@@ -20,6 +20,7 @@ mod constants;
 pub mod container_quota;
 mod cpu;
 pub mod device_caption;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod energy;
 pub mod feedback;
@@ -71,6 +72,10 @@ pub use connection_audit::{
 pub use constants::{ALERT_MARKER, MISSING_VALUE, SUCCESS_MARKER};
 pub use cpu::*;
 pub use device_caption::{append_status_badge, battery_caption, fan_caption};
+pub use diagnostic_workbench::{
+    diagnostic_capability_title, diagnostic_graph_rows, diagnostic_projection_rows,
+    diagnostic_projection_summary, diagnostic_timeline_rows,
+};
 pub use energy::process_energy_impact_summary;
 pub use feedback::status_marker;
 pub use gpu_engine_rows::{format_engine_cycles, format_engine_time};

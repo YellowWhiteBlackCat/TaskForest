@@ -11,6 +11,7 @@ pub mod cpu_codename;
 pub mod cpu_features;
 pub mod device_state;
 pub mod diagnostic_source;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod directory_usage;
 pub mod export;
@@ -63,6 +64,11 @@ pub use device_state::{
     StableDeviceSelection,
 };
 pub use diagnostic_source::DiagnosticSourceIdentity;
+pub use diagnostic_workbench::{
+    ALL_SCHEMA_IDS, DiagnosticEvidenceState, DiagnosticSchema, PROCESS_LINEAGE_SCHEMA,
+    REDACTION_MANIFEST_SCHEMA, SERVICE_GRAPH_SCHEMA, SMART_TREND_SCHEMA, SNAPSHOT_DIFF_SCHEMA,
+    STARTUP_CHAIN_SCHEMA, THERMAL_CORRELATION_SCHEMA, TRACE_SCHEMA,
+};
 pub use diagnostics::{
     DiagnosticBundleError, DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticPreview,
     DiagnosticSource, RedactionSummary,

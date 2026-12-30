@@ -50,6 +50,7 @@ src/core.rs                     owner-module index for every fact below
 ├── time/                       TZif parsing, local time rules, time-zone transitions
 ├── config/  config.rs          configuration facts and runtime config groups
 ├── diagnostics/                diagnostic snapshot and bundle facts
+├── diagnostic_workbench.rs     shared diagnostic evidence states and export schema descriptors
 ├── history.rs                  gap-aware history facts
 ├── storage.rs  storage_health.rs  directory_usage.rs   storage and health facts;
 │                                                       NVMe wear/spare warning rules

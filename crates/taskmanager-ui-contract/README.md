@@ -58,6 +58,8 @@ src/feature_coverage.rs          FeatureId/FeatureArea coverage registry and the
 │                                feature_coverage_findings gate: one explicit
 │                                declaration per frontend, proving declaration
 │                                discipline only, never behavioral equivalence
+src/diagnostic_workbench.rs      diagnostic capability → FeatureId / scene token /
+│                                severity / evidence-kind registry (UIFRAME-157)
 src/feature_coverage/            delivery semantic specs, per-feature platform
                                  binding, the read-only three-axis ledger fold,
                                  and the 225-slot blueprint disposition census
