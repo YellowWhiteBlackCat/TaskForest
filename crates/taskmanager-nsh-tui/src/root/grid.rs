@@ -8,8 +8,10 @@ use nsh_core::element::cell_size;
 use nsh_core::prelude::*;
 use nsh_platform_tui::CellSize;
 use taskmanager_application::ProcessDetailsSection;
-use taskmanager_nsh_surface::bridge::ViewModel;
+use taskmanager_nsh_surface::bridge::{PageKind, ViewModel};
 use taskmanager_nsh_surface::ui::scene::SurfaceScene;
+
+use super::layout::{self, LayoutPreset};
 
 /// Resolve the backend's *actual* cell dimensions. Round only at the
 /// character boundary, never scale a desktop layout into a terminal.
@@ -17,6 +19,10 @@ use taskmanager_nsh_surface::ui::scene::SurfaceScene;
 pub(crate) struct Grid {
     pub(in crate::root) width: u16,
     pub(in crate::root) body_height: u16,
+    /// Width of the page body slot after an admitted detail sidebar.
+    pub(in crate::root) body_width: u16,
+    /// Reserved sidebar columns; zero when no sidebar is painted.
+    pub(in crate::root) detail_width: u16,
     pub(in crate::root) tabs: bool,
     pub(in crate::root) search: bool,
     pub(in crate::root) search_input: bool,
@@ -78,7 +84,11 @@ impl InspectorHeader {
 }
 
 impl Grid {
-    pub(in crate::root) fn measure(model: &ViewModel, editing: bool) -> Self {
+    pub(in crate::root) fn measure(
+        model: &ViewModel,
+        editing: bool,
+        layout_preset: LayoutPreset,
+    ) -> Self {
         let viewport = window();
         let fallback = CellSize::default();
         let (w, h) = cell_size().map_or((fallback.width(), fallback.height()), |cell| {
@@ -118,11 +128,27 @@ impl Grid {
             heading = false;
             body_height = body_height.saturating_add(1);
         }
+        if layout_preset.compact_chrome() && heading {
+            heading = false;
+            body_height = body_height.saturating_add(1);
+        }
+        let detail_eligible = layout_preset.shows_detail_sidebar()
+            && model.page == PageKind::Applications
+            && !model.has_panel()
+            && model.overlay.is_none();
+        let detail_width = if detail_eligible {
+            layout::detail_columns(width, body_height)
+        } else {
+            0
+        };
+        let body_width = width.saturating_sub(detail_width + u16::from(detail_width > 0));
         let inspector_header = InspectorHeader::fit(model, width, body_height);
         Self {
             width,
             body_height: body_height
                 .saturating_sub(u16::from(inspector_header != InspectorHeader::None)),
+            body_width,
+            detail_width,
             tabs,
             search,
             search_input,

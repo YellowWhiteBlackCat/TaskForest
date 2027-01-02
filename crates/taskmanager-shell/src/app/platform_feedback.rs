@@ -251,6 +251,22 @@ impl ShellApp {
             );
             self.set_service_control_feedback(Some(outcome));
         }
+        for outcome in output.socket_control_outcomes {
+            let target = format!(
+                "{}:{} -> {}:{}",
+                outcome.target.connection.local.ip(),
+                outcome.target.connection.local.port(),
+                outcome.target.connection.remote.ip(),
+                outcome.target.connection.remote.port()
+            );
+            self.report_control_outcome(
+                i18n::t("port_browser.disconnect"),
+                &target,
+                false,
+                outcome.result,
+            );
+            self.set_socket_control_feedback(Some(outcome));
+        }
         if output.changes.snapshot_recorded
             && let Some(snapshot) = self.data.snapshot.as_ref()
         {

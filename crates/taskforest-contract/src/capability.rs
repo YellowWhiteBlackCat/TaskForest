@@ -157,6 +157,9 @@ impl CapabilityId {
     pub const MEMORY_HUGEPAGES: Self = Self::borrowed("memory.hugepages");
     /// Advisory file locks (`/proc/locks`) with owner and range identity.
     pub const FILESYSTEM_FILE_LOCKS: Self = Self::borrowed("filesystem.file-locks");
+    /// Bounded reverse lookup of file/directory handles across processes plus
+    /// the deleted-but-held ghost-handle audit (DIAG-0903).
+    pub const FILESYSTEM_FILE_OCCUPATION: Self = Self::borrowed("filesystem.file-occupation");
     /// Handles whose backing file was deleted while the descriptor stayed open.
     pub const FILESYSTEM_DELETED_HANDLES: Self = Self::borrowed("filesystem.deleted-handles");
     /// Descriptor-table limits (`RLIMIT_NOFILE` soft/hard) and their pressure.
@@ -243,7 +246,7 @@ impl CapabilityId {
     /// Every product capability constant must be listed here; the contract
     /// surface census and the per-platform catalog contracts fail when a
     /// registered capability is not product-expected.
-    pub const EXPECTED_SURFACE: [Self; 81] = [
+    pub const EXPECTED_SURFACE: [Self; 82] = [
         Self::TELEMETRY_HOST,
         Self::TELEMETRY_CPU,
         Self::TELEMETRY_MEMORY,
@@ -299,6 +302,7 @@ impl CapabilityId {
         Self::MEMORY_COMPRESSION,
         Self::MEMORY_HUGEPAGES,
         Self::FILESYSTEM_FILE_LOCKS,
+        Self::FILESYSTEM_FILE_OCCUPATION,
         Self::FILESYSTEM_DELETED_HANDLES,
         Self::FILESYSTEM_FD_LIMITS,
         Self::PROCESS_SCHEDULING,

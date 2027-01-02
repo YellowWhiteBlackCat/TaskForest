@@ -575,7 +575,13 @@ impl FeatureId {
             Self::EnterprisePrivacyRedaction => Some(225),
             Self::StartupImpactAssessment => Some(164),
             Self::StartupItemControl => Some(165),
-            Self::MemoryProcessSwapCharge => None,
+            Self::MemoryProcessSwapCharge
+            | Self::ProcessAutomationPolicy
+            | Self::SystemEntryIntegration
+            | Self::ResidentMonitorSurface
+            | Self::CustomDashboardPages
+            | Self::LocalReadOnlyMcpServer
+            | Self::LocalReadOnlyWebDashboard => None,
         }
     }
 

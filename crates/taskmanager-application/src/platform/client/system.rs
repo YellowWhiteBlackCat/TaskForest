@@ -7,8 +7,8 @@ use crate::platform::{
     ContainerRollupRequest, CpuTelemetryRequest, GpuEngineRowsRequest, GpuTelemetryRequest,
     HardwareInventoryRequest, HostTelemetryRequest, MemoryTelemetryRequest, MsrReadoutRequest,
     NetworkTelemetryRequest, NpuInventoryRequest, RaplPowerRequest, SmbiosMemoryRequest,
-    StorageTelemetryRequest, SystemTelemetryDomain, SystemTelemetrySubmission,
-    SystemTelemetrySubmissionError, SystemTelemetryUnavailable,
+    SocketControlRequest, SocketInventoryRequest, StorageTelemetryRequest, SystemTelemetryDomain,
+    SystemTelemetrySubmission, SystemTelemetrySubmissionError, SystemTelemetryUnavailable,
 };
 
 use super::{PendingSystemTelemetryRequest, PlatformClient, submit_request};
@@ -320,6 +320,42 @@ impl PlatformClient {
         submit_request(
             id,
             self.handle.facets().system().gpu_engine_rows(),
+            submitted_at_ms,
+            request,
+        )?;
+        Ok(id)
+    }
+
+    /// Submit one bounded system-wide socket-inventory scan (DIAG-0904).
+    /// The scan runs on its own observation lane; the snapshot arrives as
+    /// `SocketInventoryEvent::Snapshot` in the next event batch.
+    pub fn submit_socket_inventory(
+        &mut self,
+        request: SocketInventoryRequest,
+        submitted_at_ms: u64,
+    ) -> Result<RequestId, SubmissionError> {
+        let id = self.request_ids.next_id();
+        submit_request(
+            id,
+            self.handle.facets().system().socket_inventory(),
+            submitted_at_ms,
+            request,
+        )?;
+        Ok(id)
+    }
+
+    /// Submit one validated controlled TCP disconnect (ADR-071). The command
+    /// runs on its own control lane; the correlated outcome arrives as
+    /// `SocketControlEvent::Completed` in the next event batch.
+    pub fn submit_socket_control(
+        &mut self,
+        request: SocketControlRequest,
+        submitted_at_ms: u64,
+    ) -> Result<RequestId, SubmissionError> {
+        let id = self.request_ids.next_id();
+        submit_request(
+            id,
+            self.handle.facets().system().socket_control(),
             submitted_at_ms,
             request,
         )?;

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Fail-closed guard: owner types are imported, never spelled inline.
 
-The charter is explicit: *"Import owner types with `use` at the module
-boundary. Do not introduce long qualified paths as a substitute for an import,
-especially after a core type migration."* An alias (`use X as Y`) is equally
+The charter is explicit: *"导入 owner 类型必须在模块边界 `use`，禁止用长限定路径替代导入。"*
+(see `docs/ARCH.md` §2). An alias (`use X as Y`) is equally
 forbidden (that is `rust_surface_guard`'s RUST-SURFACE-001/002), so the only
 legal way to name another workspace crate's type, function or constant is a
 plain `use taskmanager_owner::path::{Item};` at the module boundary.

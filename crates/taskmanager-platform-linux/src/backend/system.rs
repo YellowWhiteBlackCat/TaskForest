@@ -8,13 +8,14 @@ use taskmanager_application::{
     ContainerRollupRequest, CpuTelemetryRequest, CpuThrottleRequest, GpuEngineRowsRequest,
     GpuTelemetryRequest, HardwareInventoryRequest, HostTelemetryRequest, MemoryTelemetryRequest,
     MsrReadoutRequest, NetworkTelemetryRequest, NpuInventoryRequest, RaplPowerRequest,
-    SmbiosMemoryRequest, StorageTelemetryRequest,
+    SmbiosMemoryRequest, SocketControlRequest, SocketInventoryRequest, StorageTelemetryRequest,
 };
 use taskmanager_platform_provider::{
     ContainerRollupProvider, CpuTelemetryProvider, CpuThrottleProvider, GpuEngineRowsProvider,
     GpuTelemetryProvider, HardwareInventoryProvider, HostTelemetryProvider,
     MemoryTelemetryProvider, MsrReadoutProvider, NetworkTelemetryProvider, NpuInventoryProvider,
-    RaplPowerProvider, SmbiosMemoryProvider, StorageTelemetryProvider,
+    RaplPowerProvider, SmbiosMemoryProvider, SocketControlProvider, SocketInventoryProvider,
+    StorageTelemetryProvider,
 };
 use taskmanager_platform_runtime::{
     ProviderRegistration, SystemAuxiliaryExecutors, SystemExecutors, SystemObservationExecutors,
@@ -44,6 +45,10 @@ type RaplPowerRegistration = ProviderRegistration<RaplPowerRequest, Box<dyn Rapl
 type MsrReadoutRegistration = ProviderRegistration<MsrReadoutRequest, Box<dyn MsrReadoutProvider>>;
 type CpuThrottleRegistration =
     ProviderRegistration<CpuThrottleRequest, Box<dyn CpuThrottleProvider>>;
+type SocketInventoryRegistration =
+    ProviderRegistration<SocketInventoryRequest, Box<dyn SocketInventoryProvider>>;
+type SocketControlRegistration =
+    ProviderRegistration<SocketControlRequest, Box<dyn SocketControlProvider>>;
 
 /// Seven independently scheduled Linux observation providers.
 pub struct SystemObservationProviders {
@@ -130,13 +135,15 @@ pub struct SystemAuxiliaryProviders {
     rapl_power: RaplPowerRegistration,
     msr_readout: MsrReadoutRegistration,
     cpu_throttle: CpuThrottleRegistration,
+    socket_inventory: SocketInventoryRegistration,
+    socket_control: SocketControlRegistration,
 }
 
 /// Named composition input for [`SystemAuxiliaryProviders`].
 ///
 /// Each field is one hardware capability outside domain observation ownership,
 /// already erased to the platform-neutral provider trait object the group
-/// stores. Naming the seven axes keeps the auxiliary vocabulary explicit at the
+/// stores. Naming each axis keeps the auxiliary vocabulary explicit at the
 /// composition seam without a positional argument list.
 pub struct SystemAuxiliaryProvidersParams {
     /// Hardware inventory provider.
@@ -153,6 +160,10 @@ pub struct SystemAuxiliaryProvidersParams {
     pub msr_readout: MsrReadoutRegistration,
     /// CPU thermal-throttle counter provider.
     pub cpu_throttle: CpuThrottleRegistration,
+    /// Bounded system-wide socket-inventory provider.
+    pub socket_inventory: SocketInventoryRegistration,
+    /// Controlled TCP disconnect provider.
+    pub socket_control: SocketControlRegistration,
 }
 
 impl SystemAuxiliaryProviders {
@@ -166,6 +177,8 @@ impl SystemAuxiliaryProviders {
             rapl_power: params.rapl_power,
             msr_readout: params.msr_readout,
             cpu_throttle: params.cpu_throttle,
+            socket_inventory: params.socket_inventory,
+            socket_control: params.socket_control,
         }
     }
 
@@ -178,6 +191,8 @@ impl SystemAuxiliaryProviders {
             rapl_power,
             msr_readout,
             cpu_throttle,
+            socket_inventory,
+            socket_control,
         } = self;
         let mut hardware_inventory = hardware_inventory.into_provider();
         let mut gpu_engine_rows = gpu_engine_rows.into_provider();
@@ -186,6 +201,8 @@ impl SystemAuxiliaryProviders {
         let mut rapl_power = rapl_power.into_provider();
         let mut msr_readout = msr_readout.into_provider();
         let mut cpu_throttle = cpu_throttle.into_provider();
+        let mut socket_inventory = socket_inventory.into_provider();
+        let mut socket_control = socket_control.into_provider();
         SystemAuxiliaryExecutors::new(move || hardware_inventory.refresh())
             .with_gpu_engine_rows(move |request| {
                 gpu_engine_rows.read_engine_rows(&request.device_id)
@@ -195,6 +212,10 @@ impl SystemAuxiliaryProviders {
             .with_rapl_power(move || rapl_power.read_package_power())
             .with_msr_readout(move || msr_readout.read_msr_readouts())
             .with_cpu_throttle(move || cpu_throttle.read_cpu_throttle())
+            .with_socket_inventory(move |bounds, observed_at_ms| {
+                socket_inventory.scan(bounds, observed_at_ms)
+            })
+            .with_socket_control(move |command| socket_control.disconnect_tcp(command))
     }
 }
 
@@ -233,6 +254,8 @@ impl SystemProviders {
         .with_rapl_power(&self.auxiliary.rapl_power)
         .with_msr_readout(&self.auxiliary.msr_readout)
         .with_cpu_throttle(&self.auxiliary.cpu_throttle)
+        .with_socket_inventory(&self.auxiliary.socket_inventory)
+        .with_socket_control(&self.auxiliary.socket_control)
     }
 
     pub(crate) fn into_runtime(self) -> SystemExecutors {

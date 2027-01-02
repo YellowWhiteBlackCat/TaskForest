@@ -12,3 +12,7 @@ mod service_relations;
 mod session_family;
 #[path = "headless/core_core_session_identity_tests.rs"]
 mod session_identity;
+#[path = "headless/core_core_structured_export_tests.rs"]
+mod structured_export;
+#[path = "headless/core_core_structured_export_chart_tests.rs"]
+mod structured_export_chart;

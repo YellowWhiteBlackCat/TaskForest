@@ -69,6 +69,12 @@ src/bridge/startup.rs  startup rows, boot waterfall + baseline deltas
 src/bridge/system.rs   System sections (Dashboard/Hardware/Health) rows
 src/bridge/users.rs    Users rows
 src/bridge/viewmodel.rs per-tick ViewModel assembly from the store
+src/bridge/workbench.rs parity workbench registry/projection view + actions
+src/bridge/file_occupation.rs file-occupation reverse-lookup workflow state, actions and typed view
+src/bridge/port_browser.rs port/connection browser workflow state, actions and typed view
+src/ui/workbench.rs    parity workbench inspector shared component
+src/ui/file_occupation.rs file-occupation workflow inspector shared component
+src/ui/port_browser.rs port/connection browser workflow inspector shared component
 src/theme_binding.rs   taskmanager-theme palette → NSH token binding
 src/bridge/chart.rs    chart windows, device generations and units
 src/bridge/inventory.rs filtered list selection and action anchors

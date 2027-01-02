@@ -60,6 +60,9 @@ src/feature_coverage.rs          FeatureId/FeatureArea coverage registry and the
 │                                discipline only, never behavioral equivalence
 src/diagnostic_workbench.rs      diagnostic capability → FeatureId / scene token /
 │                                severity / evidence-kind registry (UIFRAME-157)
+src/parity_workbench.rs          parity capability → FeatureId / scene / column /
+│                                severity / evidence-kind registry (UIFRAME-161)
+src/ops_settings.rs (+ ops_settings/)  0.9 ops settings, consent gate, status projection and multi-host identity contract (UIFRAME-159)
 src/feature_coverage/            delivery semantic specs, per-feature platform
                                  binding, the read-only three-axis ledger fold,
                                  and the 225-slot blueprint disposition census

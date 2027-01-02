@@ -367,6 +367,34 @@ pub const fn delivery_definition(feature: FeatureId) -> &'static str {
                                       original time positions stay ordered, and a missing-data \
                                       interval is never connected across."
         }
+        FeatureId::ProcessAutomationPolicy => {
+            "A rules surface edits typed per-program automation policies with dry-run, \
+             conflict precedence, explicit consent, audit and undo; default-off rules \
+             never silently elevate privileges or retry-storm."
+        }
+        FeatureId::SystemEntryIntegration => {
+            "A system integration surface offers reversible opt-in task-manager entry, \
+             global hotkey, new-task launch and explorer restart actions with exact \
+             object identity, typed confirmation, audit and rollback."
+        }
+        FeatureId::ResidentMonitorSurface => {
+            "A resident monitor surface projects configured CPU/memory/GPU/NPU/disk/network/\
+             battery/temperature readings through tray, menu-bar, taskbar, Dock or compact \
+             overlay hosts with typed unavailable states and default-off consent."
+        }
+        FeatureId::CustomDashboardPages => {
+            "A dashboard surface renders typed metric cards and layouts, built-in presets \
+             and validated portable JSON import/export without executing arbitrary scripts."
+        }
+        FeatureId::LocalReadOnlyMcpServer => {
+            "A local MCP transport exposes only whitelisted read-only tools over stdio or \
+             loopback with versioned schemas, explicit opt-in, redaction, bounded concurrency \
+             and audit, and contains no control or shell tools."
+        }
+        FeatureId::LocalReadOnlyWebDashboard => {
+            "A default-off loopback-only web surface serves read-only snapshot, history and \
+             health views with host/CSRF/auth safeguards, redaction and no write endpoints."
+        }
         _ => "unspecified",
     }
 }

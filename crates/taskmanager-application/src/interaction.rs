@@ -5,13 +5,14 @@
 //! surface or dangerous confirmation may be active, and only an explicit,
 //! branch-matched confirm transition can produce platform work.
 
+use taskforest_core::TcpDisconnectCommand;
 use taskforest_core::core::process::{FrozenProcessIdentity, ProcessBatchIntent};
 use taskforest_core::core::session::{SessionControlAction, SessionItem};
 use taskforest_core::core::system_health::SmartSelfTestIntent;
 
 use crate::{
     ControlRequestId, PlatformEffect, ServiceControlTarget, SessionControlTarget,
-    SmartControlRequest, StartupControlRequest,
+    SmartControlRequest, SocketControlRequest, StartupControlRequest,
 };
 
 /// Stable semantic identity of every shared dangerous confirmation branch.
@@ -23,17 +24,19 @@ pub enum ConfirmationKind {
     StartupControl,
     SessionControl,
     SmartSelfTest,
+    SocketDisconnect,
 }
 
 impl ConfirmationKind {
     /// Single source for architecture tooling and presentation projections.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::EndTask,
         Self::ProcessBatch,
         Self::ServiceControl,
         Self::StartupControl,
         Self::SessionControl,
         Self::SmartSelfTest,
+        Self::SocketDisconnect,
     ];
 }
 
@@ -48,6 +51,15 @@ pub struct SessionControlConfirmation {
     pub action: SessionControlAction,
 }
 
+/// Exact validated TCP disconnect payload frozen while its confirmation is
+/// visible. The command already passed `PortBrowserSnapshot` validation; the
+/// provider revalidates identity and the four-tuple immediately before action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SocketDisconnectConfirmation {
+    pub request_id: ControlRequestId,
+    pub command: TcpDisconnectCommand,
+}
+
 /// The one shared dangerous intent awaiting explicit confirmation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingConfirmation {
@@ -57,6 +69,7 @@ pub enum PendingConfirmation {
     StartupControl(StartupControlRequest),
     SessionControl(SessionControlConfirmation),
     SmartSelfTest(SmartSelfTestIntent),
+    SocketDisconnect(SocketDisconnectConfirmation),
 }
 
 impl PendingConfirmation {
@@ -69,6 +82,7 @@ impl PendingConfirmation {
             Self::StartupControl(_) => ConfirmationKind::StartupControl,
             Self::SessionControl(_) => ConfirmationKind::SessionControl,
             Self::SmartSelfTest(_) => ConfirmationKind::SmartSelfTest,
+            Self::SocketDisconnect(_) => ConfirmationKind::SocketDisconnect,
         }
     }
 
@@ -93,6 +107,12 @@ impl PendingConfirmation {
             Self::SmartSelfTest(intent) => Some(PlatformEffect::SmartControl(
                 SmartControlRequest::StartSelfTest(intent),
             )),
+            Self::SocketDisconnect(pending) => {
+                Some(PlatformEffect::SocketControl(SocketControlRequest {
+                    request_id: pending.request_id,
+                    command: pending.command,
+                }))
+            }
         }
     }
 }
@@ -107,7 +127,7 @@ pub enum SurfaceKind {
 impl SurfaceKind {
     /// Complete branch registry. Adding a confirmation kind must update this
     /// catalog and every exhaustive surface projection in the same change.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ProcessProperties,
         Self::Confirmation(ConfirmationKind::EndTask),
         Self::Confirmation(ConfirmationKind::ProcessBatch),
@@ -115,6 +135,7 @@ impl SurfaceKind {
         Self::Confirmation(ConfirmationKind::StartupControl),
         Self::Confirmation(ConfirmationKind::SessionControl),
         Self::Confirmation(ConfirmationKind::SmartSelfTest),
+        Self::Confirmation(ConfirmationKind::SocketDisconnect),
     ];
 }
 

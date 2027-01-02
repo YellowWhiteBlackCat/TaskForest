@@ -6726,24 +6726,25 @@ dependencies = [
 
 [[package]]
 name = "taskforest-contract"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-core",
 ]
 
 [[package]]
 name = "taskforest-core"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
  "taskmanager-test-support",
+ "zhuge-ui-core",
 ]
 
 [[package]]
 name = "taskforest-daemon"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "crossbeam-channel",
  "ctrlc",
@@ -6764,7 +6765,7 @@ dependencies = [
 
 [[package]]
 name = "taskforest-ipc"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "crc32fast",
  "serde",
@@ -6777,7 +6778,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-accessibility-linux"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -6787,14 +6788,14 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-afpacket"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-app-host"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "crossbeam-channel",
  "ctrlc",
@@ -6813,7 +6814,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-application"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "atomicwrites",
  "crossbeam-channel",
@@ -6827,7 +6828,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-assets"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-core",
  "usvg 0.50.0",
@@ -6835,7 +6836,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-cli"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde_json",
  "taskforest-core",
@@ -6851,21 +6852,21 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-escalation"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskmanager-fd-bridge",
 ]
 
 [[package]]
 name = "taskmanager-fd-bridge"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-gates"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -6896,7 +6897,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-history-store"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6905,7 +6906,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-icons"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskmanager-assets",
  "taskmanager-ui-contract",
@@ -6914,7 +6915,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-msr-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6922,7 +6923,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-net-launcher"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskmanager-afpacket",
  "taskmanager-fd-bridge",
@@ -6930,7 +6931,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-nsh"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "nsh-base",
  "nsh-core",
@@ -6951,7 +6952,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-nsh-surface"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "fontdb 0.23.0",
  "nsh-base",
@@ -6975,13 +6976,14 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-nsh-tui"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "crossterm",
  "nsh-core",
  "nsh-platform-tui",
  "ratatui",
  "signal-hook",
+ "taskforest-contract",
  "taskforest-core",
  "taskmanager-app-host",
  "taskmanager-application",
@@ -6995,14 +6997,14 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-perf-ioctl"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "taskmanager-platform-android"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskmanager-application",
@@ -7011,7 +7013,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-conformance"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7020,7 +7022,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-linux"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "bitflags 2.13.2",
  "crossbeam-channel",
@@ -7044,6 +7046,7 @@ dependencies = [
  "taskmanager-platform-provider",
  "taskmanager-platform-runtime",
  "taskmanager-smbios-tables",
+ "taskmanager-socket-control",
  "taskmanager-test-support",
  "tracing",
  "wayland-backend",
@@ -7055,7 +7058,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-macos"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "objc2 0.6.5",
  "open",
@@ -7075,7 +7078,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-native"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7087,7 +7090,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-ohos"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskmanager-application",
@@ -7096,7 +7099,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-portable"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "nix 0.32.0",
  "starship-battery",
@@ -7108,7 +7111,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-provider"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7116,7 +7119,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-runtime"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
@@ -7128,7 +7131,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-platform-windows"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "notify-rust",
  "nvml-wrapper",
@@ -7154,7 +7157,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-privilege-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
@@ -7165,7 +7168,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-process-control-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "nix 0.32.0",
  "rustix 1.1.6",
@@ -7178,7 +7181,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-rapl-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
@@ -7186,11 +7189,11 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-setup-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 
 [[package]]
 name = "taskmanager-shell"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7203,7 +7206,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-smbios-helper"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "serde",
  "serde_json",
@@ -7212,11 +7215,29 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-smbios-tables"
-version = "0.8.0"
+version = "0.8.0-alpha1"
+
+[[package]]
+name = "taskmanager-socket-control"
+version = "0.8.0-alpha1"
+dependencies = [
+ "nix 0.32.0",
+ "taskforest-core",
+]
+
+[[package]]
+name = "taskmanager-socket-control-helper"
+version = "0.8.0-alpha1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "taskforest-core",
+ "taskmanager-socket-control",
+]
 
 [[package]]
 name = "taskmanager-telemetry-store"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "ringbuf",
  "taskforest-core",
@@ -7225,7 +7246,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-test-support"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7234,14 +7255,14 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-theme"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "zhuge-ui-tokens",
 ]
 
 [[package]]
 name = "taskmanager-tray-muda"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7250,7 +7271,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-ui-contract"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "taskforest-contract",
  "taskforest-core",
@@ -7259,7 +7280,7 @@ dependencies = [
 
 [[package]]
 name = "taskmanager-windows-api"
-version = "0.8.0"
+version = "0.8.0-alpha1"
 dependencies = [
  "windows 0.101.0",
 ]

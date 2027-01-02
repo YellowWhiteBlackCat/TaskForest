@@ -1,77 +1,64 @@
-# Repository Strategic Charter
-TaskForest is a Rust 2024 system monitor for Linux, Windows, and macOS. This file
-defines repository-wide engineering boundaries; implementation detail belongs to
-the lower document layers.
-## Public documentation contract
-- `README.md` is the human-facing product introduction; it is never navigation, index, or a route.
-- `AGENTS.md` defines the mission, boundaries, invariants, and the project-map top, refined downward through `docs/`.
-- `docs/` contains concise, size-capped current-state charters.
-- `crates/README.md` is the crate project map linking every crate README.
-  `crates/*/README.md` owns crate responsibilities, contracts, dependencies, and
-  checks, and links that crate's `docs/` charters; root `docs/` keeps only
-  cross-crate charters.
-- `adr/` records current irreversible decisions.
-- The TODO ledger and product roadmap are public in `todo/` and `plans/` (their sole authority;
-  redact keys, accounts, and host-specific absolute paths before publication). Scores, dated
-  receipts, host snapshots, and real captures remain private in ignored `.private/` storage.
-## Mission and architecture
-- Linux, Windows, and macOS share one typed product contract. NSH and TUI consume
-  the same application projections; NSH (GPUI-hosted, ADR-066) is the desktop
-  reference surface and TUI is the terminal/recovery surface. GPUI is only the
-  NSH host; Iced, Bevy, and the independent GPUI product are historical v0.6.1
-  surfaces preserved through [ADR-066](adr/066-two-surface-product-nsh-tui.md) and its
-  archive link, not current products.
-- Preserve the one-way flow: frontend → application → core/shell → platform runtime →
-  app-host/native composition → OS.
-- `core` owns typed facts and pure rules; `application` owns commands, reducers, and
-  ports; platform crates own I/O; frontends render projections; composition selects
-  adapters.
-- One fact has one authority. A lower layer may expand an upper layer, never redefine it.
-- Cross-crate forwarding facades and type re-exports are forbidden. Consumers import the
-  actual owner module (`taskforest-core` or `taskforest-contract`); composition
-  crates select adapters and expose behavior, not a second public address for shared types.
-- Core evolution is a hard cutover: once a new typed contract is current, delete the old
-  API, alias, wrapper, fallback, renderer state, fixture, demo/capture path, and caller in
-  the same change. Do not add `deprecated`, compatibility facades, dual-stack state, or a
-  migration wait-list. A private external-payload decoder may canonicalize an already
-  published format at ingress, but that decoder is not an implementation API or a second
-  semantic path.
-- Import owner types with `use` at the module boundary. Do not introduce long qualified
-  paths as a substitute for an import, especially after a core type migration.
-## Non-negotiable invariants
-- Business crates are safe Rust. `unsafe` exists only in the four audited boundary crates and crosses their APIs only as typed, owned values.
-- Tri-platform parity & crates.io rule: Published libraries must be platform-neutral or fully tri-platform (Linux/Windows/macOS parity); only platform-suffixed crates specialize; publish namespaces reserve `taskforest-*`.
-- The application is unprivileged by default. Escalation is per feature, OS-native, typed, and observable; unavailable data is never fabricated as zero or success.
-- Frontends never read OS sources directly. Blocking collection stays off the UI thread; rendering and keyboard paths consume the same cached projection.
-- Conditional compilation is a platform-axis mechanism only (ADR-051). Each of the two product surfaces is an independent product crate with its own binary over the shared `taskmanager-cli` harness; the workspace carries no `ui-*` features, and shared layers never gate code on a frontend identity.
-- Use the owned theme/component layer, toolkit-neutral contracts, typed layout tokens, and the `foo.rs` + `foo/` module shape; do not add `foo/mod.rs`.
-- Public UI resources have one authority (ADR-063): `locales/*.json` + `taskmanager-application::i18n` own all copy/language, `taskmanager-theme` owns all design tokens including the axis token codecs, the font collection, and the type size/weight ladders, and `IconId` + `taskmanager-icons` + `taskmanager-assets` own all icon semantics; frontends bind, never fork. No second dictionary, `Language`, key enum, palette, glyph set, saved-theme decoder, font family, or hand-numbered size/weight is permitted; gates reject new forks at zero tolerance.
-- Windows telemetry, tests, and helpers never use PowerShell or another command interpreter.
-- Production code is panic-free by gate. Tests prove behavior and side effects, not source text, vacuous assertions, or host-specific values.
-- Public-repository checks reject private paths, live captures, personal email addresses, credentials, and host-specific absolute paths.
-## Authority route
-- Start at [docs/README.md](docs/README.md): task-type routing and document layering live there.
-- Read [docs/ARCH.md](docs/ARCH.md), [docs/STATE_OWNERSHIP.md](docs/STATE_OWNERSHIP.md),
-  [docs/STANDARDS.md](docs/STANDARDS.md), [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md);
-  house terminology is defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
-- For shared UI package changes, follow [shared UI packages](docs/SHARED_UI_PACKAGES.md): extend the owner first and verify NSH/TUI consumers and version compatibility.
-- For responsive or dense UI layout work, follow [docs/ELASTIC_LAYOUT_PLAYBOOK.md](docs/ELASTIC_LAYOUT_PLAYBOOK.md) and the affected UI/component charter before editing the renderer.
-- Read [docs/PERMISSION_MODEL.md](docs/PERMISSION_MODEL.md), the affected crate README, and
-  [ADRs](adr/README.md) by index — never top-to-bottom — before trust/platform changes.
-## Working protocol
-- Preserve unrelated work. Cargo uses `.tmp/`, shared `target/`, and at most four jobs. Every non-doctest test must use `cargo nextest run ... -j 4`; only an explicit `cargo test --doc ... -j 4` is allowed for doctests. The quick gate mechanically rejects every other non-doctest form.
-- Routine work may proceed on `main` until the owner rescinds mainline mode.
-- Before completion, run the quick gate, verify the Eight Closure Questions (STANDARDS.md § 8), and report pass/fail/skip with relevant evidence.
-- Every visible layout change must complete the elastic-layout playbook: derive slot budgets, admit
-  lower content as whole groups, protect bottom/right edges, and run headless bounds plus real capture.
-- New or changed crates inherit the workspace lint table (`[lints] workspace = true`, ADR-056); only the
-  four audited unsafe trust roots carry an explicit table, and any new lint exemption must use the
-  scoped `cfg_attr(...)` form with a reason (bare `#[allow]`/`#[expect]` is a census violation).
-  Public API changes to publishable crates must pass the `semver-checks` gate against its recorded
-  baseline (QUALITY_GATES.md § 2).
-- Keep commits focused. Never publish `.private/` material (the public `todo/` ledger and `plans/` roadmap excepted), generated host receipts, or live captures.
-## Rust 测试运行器：nextest 唯一（机器门禁）
-所有非 doctest Rust 测试必须使用 `cargo nextest run`，并遵守本机预算；普通 `cargo test` 禁止。
-允许 nextest 内部的 `cargo test --no-run`，以及没有 nextest 等价物的 `cargo test --doc`。
-`cargo check --test` / `cargo build --tests` 仅用于显式选包的编译验证；预算细则见
-`~/.local/share/dev-cpu/rust_budget.py` 与 `~/.local/share/dev-cpu/test_rust_budget.py`。
+# TaskForest 工程章程（T0）
+
+TaskForest 是 Rust 2024 的三平台（Linux / Windows / macOS）系统监视器。**NSH 是统一产品**：
+同一套应用投影与 NSH surface（`taskmanager-nsh-surface`）运行在桌面宿主（GPUI）和终端宿主
+（`nsh-platform-tui`）上；`taskforest-n` 与 `taskforest-nt` 是它的两个二进制入口（ADR-066）。
+
+## 判断主线（三原则）
+- **Code is truth（代码即真相）**：需求、口头描述、文档都可能含糊失真；以可运行、可复现的
+  代码与执行结果为事实。文档与代码冲突时先查真实代码与行为，再把文档改对。
+- **Shift left（左移）**：校验、验证、风险排查前移到构思与生成阶段；动手前先查 owner 与
+  影响面，写完即验证，不把问题留到收尾返工。
+- **First principles（第一性原理）**：回到最基础的事实重新推导，不套旧模板、不照搬类比；
+  制度只写当前有效事实。
+- 一句话：**用代码作为判断标准 + 早期就做校验 + 依靠底层原理去推理。**
+
+## 文档权威层级（唯一真源）
+- 层级固定：`AGENTS.md`（T0：使命、主线、不可协商边界）→ [docs/README.md](docs/README.md)
+  路由的 `docs/*.md`（T1：跨 crate 章程，≤200 行）→ [crates/README.md](crates/README.md)
+  与各 crate README（职责 / 边界 / 契约 / 检查）→ crate `docs/`；`adr/` 只记不可逆决策；
+  `todo/` 与 `plans/` 是台账与路线图的唯一权威。
+- 一项事实只有一个权威来源；下层展开上层，不重定义、不回抄。规则变化直接重写当前正文，
+  删除旧表述与阶段流水；`README.md` 只做人向产品介绍，不是导航。
+- 公开文档不含 `.private/`、真实截图、个人邮箱、凭据与主机绝对路径；任务路由与必读集合查
+  [docs/README.md](docs/README.md)，术语查 [docs/GLOSSARY.md](docs/GLOSSARY.md)。
+
+## 不可协商边界
+- 单向数据流：frontend → application → core/shell → platform runtime →
+  app-host/native composition → OS。`core` 拥有 typed facts 与纯规则，`application` 拥有
+  命令/reducer/ports；一个事实一个权威；禁止跨 crate forwarding facade；frontends 不直接
+  读 OS 源，阻塞采集不占 UI 线程，渲染与键盘消费同一缓存投影。
+- 同异律：NSH 桌面与终端共享同一 application projection、shell 语义与交互词汇；宿主差异
+  只是绑定并须登记，改共享语义必须两端同批落地（[docs/ARCH.md](docs/ARCH.md) §8、
+  [docs/HOST_ARCHITECTURE.md](docs/HOST_ARCHITECTURE.md)）。
+- 公共 UI 资源单源（ADR-063）：`locales/*.json` + `taskmanager-application::i18n` 唯一持有
+  文案，`taskmanager-theme` owns all design tokens，`IconId` + `taskmanager-icons` +
+  `taskmanager-assets` 唯一持有图标语义；frontends bind, never fork. No second dictionary、
+  `Language`、key enum、palette、glyph set、saved-theme decoder、font family 或手写
+  size/weight；门禁零容忍。
+- 安全与真实：业务 crate 是 safe Rust，`unsafe` 只在四个审计边界 crate；应用默认无特权，
+  权限按能力 typed 请求且可观察；缺失、陈旧、权限不足、不支持与真实零必须区分，绝不伪造
+  成功或 0；生产代码无 panic。
+- 平台与组合：条件编译只用于平台轴（ADR-051）；共享层不按前端身份 `cfg`，工作区没有
+  `ui-*` feature；发布库三平台平权或按平台后缀特化，命名空间 `taskforest-*`。
+- 演进：core 演进硬切换，同一变更删除旧 API/别名/兼容层/双栈；只有私有 ingress decoder
+  可规范化已发布格式（[docs/WIRE_DOMAIN_BOUNDARIES.md](docs/WIRE_DOMAIN_BOUNDARIES.md)）。
+  导入 owner 类型用模块边界 `use`，禁长限定路径；模块用 `foo.rs` + `foo/`，禁 `foo/mod.rs`。
+- 测试与证据：非 doctest 一律 `cargo nextest run ... -j 4`，只有显式
+  `cargo test --doc ... -j 4` 可跑 doctest（细则见 [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md) §2）；
+  测试证明真实行为与副作用，不用源码文本代理语义；Windows 采集、测试与 helper 不用 PowerShell
+  等命令解释器。
+
+## 工作协议
+- 日常在 `main` 推进；保留无关工作。使用共享 `target/` 与 `.tmp/`，并行不超过四；临时产物
+  自建自收。
+- 验证按当前环境最大化：本机可证的行为必须实测到边界；本机不可证的目标平台差异保留 typed
+  未验证/人工台账并继续共享层推进，不因缺少他平台环境阻塞；但不得把未验证写成完成，安全、
+  精确身份、权限与零伪造观测等核心不变式缺口仍须阻塞。细则见
+  [docs/CROSSPLATFORM_STRATEGY.md](docs/CROSSPLATFORM_STRATEGY.md) 与
+  [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md)。
+- 收口前跑 `bash scripts/quality/local-gates.sh quick`，按 [docs/STANDARDS.md](docs/STANDARDS.md) §8
+  过八问并报告 pass/fail/skip 与证据；可见布局改动走完
+  [docs/ELASTIC_LAYOUT_PLAYBOOK.md](docs/ELASTIC_LAYOUT_PLAYBOOK.md) 的预算、应用与真实 capture。
+- 其余细节（lint 继承、unsafe 豁免、semver、`foo.rs`/文件规模、安装树等）归对应 T1 owner；
+  不在 T0 复制。

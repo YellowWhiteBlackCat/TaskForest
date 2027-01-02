@@ -12,13 +12,14 @@ use taskmanager_application::{
     ContainerRollupRequest, CpuTelemetryRequest, CpuThrottleRequest, GpuEngineRowsRequest,
     GpuTelemetryRequest, HardwareInventoryRequest, HostTelemetryRequest, MemoryTelemetryRequest,
     MsrReadoutRequest, NetworkTelemetryRequest, NpuInventoryRequest, RaplPowerRequest,
-    SmbiosMemoryRequest, StorageTelemetryRequest,
+    SmbiosMemoryRequest, SocketControlRequest, SocketInventoryRequest, StorageTelemetryRequest,
 };
 use taskmanager_platform_provider::{
     ContainerRollupProvider, CpuTelemetryProvider, CpuThrottleProvider, GpuEngineRowsProvider,
     GpuTelemetryProvider, HardwareInventoryProvider, HostTelemetryProvider,
     MemoryTelemetryProvider, MsrReadoutProvider, NetworkTelemetryProvider, NpuInventoryProvider,
-    RaplPowerProvider, SmbiosMemoryProvider, StorageTelemetryProvider,
+    RaplPowerProvider, SmbiosMemoryProvider, SocketControlProvider, SocketInventoryProvider,
+    StorageTelemetryProvider,
 };
 use taskmanager_platform_runtime::ProviderRegistration;
 
@@ -36,6 +37,8 @@ use crate::provider::msr_readout::NativeMsrReadoutProvider;
 use crate::provider::npu_inventory::NativeNpuInventoryProvider;
 use crate::provider::rapl_power::NativeRaplPowerProvider;
 use crate::provider::smbios_memory::NativeSmbiosMemoryProvider;
+use crate::provider::socket_control::NativeSocketControlProvider;
+use crate::provider::socket_inventory::NativeSocketInventoryProvider;
 
 const HOST_TELEMETRY_PROVIDER: ProviderId = ProviderId::borrowed("linux.telemetry.host.procfs");
 const CPU_TELEMETRY_PROVIDER: ProviderId =
@@ -60,6 +63,10 @@ const RAPL_POWER_PROVIDER: ProviderId =
 const MSR_READOUT_PROVIDER: ProviderId = ProviderId::borrowed("linux.telemetry.cpu.msr-helper");
 const CPU_THROTTLE_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.telemetry.cpu.throttle-sysfs");
+const SOCKET_INVENTORY_PROVIDER: ProviderId =
+    ProviderId::borrowed("linux.network.socket-inventory.procfs");
+const SOCKET_CONTROL_PROVIDER: ProviderId =
+    ProviderId::borrowed("linux.network.socket-control.sock-diag");
 
 pub(super) struct NativeHostTelemetryProvider {
     pub(super) collector: LinuxHostTelemetryCollector,
@@ -265,6 +272,14 @@ pub(super) fn native_system_providers() -> (SystemProviders, StorageTargetResolv
         cpu_throttle: ProviderRegistration::<CpuThrottleRequest, _>::new(
             CPU_THROTTLE_PROVIDER.clone(),
             Box::new(NativeCpuThrottleProvider) as Box<dyn CpuThrottleProvider>,
+        ),
+        socket_inventory: ProviderRegistration::<SocketInventoryRequest, _>::new(
+            SOCKET_INVENTORY_PROVIDER.clone(),
+            Box::new(NativeSocketInventoryProvider) as Box<dyn SocketInventoryProvider>,
+        ),
+        socket_control: ProviderRegistration::<SocketControlRequest, _>::new(
+            SOCKET_CONTROL_PROVIDER.clone(),
+            Box::new(NativeSocketControlProvider) as Box<dyn SocketControlProvider>,
         ),
     });
     (

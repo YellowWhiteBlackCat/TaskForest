@@ -19,7 +19,7 @@ capability) and verification are specified in
 ## Module map
 
 ```text
-src/system.rs  process.rs  storage.rs   one SPI module per capability domain
+src/system.rs  process.rs  network.rs  storage.rs   one SPI module per capability domain
 src/sensor.rs  service.rs  power.rs     (facts, failures, provenance; no OS choice)
 src/environment.rs  integration.rs
 ```

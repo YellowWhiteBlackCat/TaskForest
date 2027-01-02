@@ -398,7 +398,7 @@ fn read_elf_tls_from_path(path: &Path) -> Option<ThreadLocalStorageSizing> {
 /// Read the scheduler run-queue delay (the second field of schedstat). The
 /// value is nanoseconds and is intentionally kept separate from D-state or
 /// futex sleep time, which procfs does not expose as a portable counter.
-fn read_run_queue_wait_ns(path: &Path) -> Option<u64> {
+pub(super) fn read_run_queue_wait_ns(path: &Path) -> Option<u64> {
     std::fs::read_to_string(path)
         .ok()?
         .split_whitespace()
@@ -421,7 +421,7 @@ fn read_active_timer_count(proc_dir: &Path) -> Option<u32> {
 /// Read the cumulative voluntary/involuntary context-switch counters
 /// from a task `status` file. Either counter is `None` when the file
 /// or its line is absent or unparseable — never a fabricated zero.
-fn read_context_switches(path: &Path) -> (Option<u64>, Option<u64>) {
+pub(super) fn read_context_switches(path: &Path) -> (Option<u64>, Option<u64>) {
     let Ok(text) = std::fs::read_to_string(path) else {
         return (None, None);
     };
@@ -440,7 +440,7 @@ fn read_context_switches(path: &Path) -> (Option<u64>, Option<u64>) {
 /// Read the thread's CPU affinity from its `Cpus_allowed_list` status line.
 /// An absent file, line, or malformed list yields `None`; a missing affinity
 /// is never rendered as an unrestricted core set.
-fn read_cpu_affinity(path: &Path) -> Option<CpuAffinityList> {
+pub(super) fn read_cpu_affinity(path: &Path) -> Option<CpuAffinityList> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return None;
     };
@@ -454,7 +454,7 @@ fn read_cpu_affinity(path: &Path) -> Option<CpuAffinityList> {
 /// file. A running thread, an unreadable or permission-denied file, a
 /// non-futex syscall, or an architecture without a known futex syscall
 /// number yields `None`; absent parameters are never fabricated.
-fn read_futex_wait(path: &Path) -> Option<FutexWaitParameters> {
+pub(super) fn read_futex_wait(path: &Path) -> Option<FutexWaitParameters> {
     let futex_syscall = FUTEX_SYSCALL?;
     let text = std::fs::read_to_string(path).ok()?;
     parse_futex_syscall(&text, futex_syscall)

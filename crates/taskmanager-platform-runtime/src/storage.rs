@@ -9,13 +9,14 @@ use taskforest_core::core::device_state::DeviceState;
 use taskforest_core::core::directory_usage::{
     DirectoryScanControl, DirectoryScanSpec, DirectoryUsageSnapshot,
 };
+use taskforest_core::core::file_occupation::{FileOccupationScanBounds, FileOccupationSnapshot};
 use taskforest_core::core::smart::SmartSelfTestReport;
 use taskforest_core::core::storage::StorageDeviceTarget;
 use taskforest_core::core::storage_health::FilesystemHealthSnapshot;
 use taskforest_core::core::system_health::SmartSelfTestIntent;
 use taskmanager_application::{
-    DirectoryUsageRequest, PlatformEvent, SmartControlRequest, SmartObservationRequest,
-    StorageHealthEvent, StorageHealthRequest,
+    DirectoryUsageRequest, FileOccupationEvent, FileOccupationRequest, PlatformEvent,
+    SmartControlRequest, SmartObservationRequest, StorageHealthEvent, StorageHealthRequest,
 };
 
 use crate::{
@@ -49,6 +50,9 @@ type DirectoryUsageExecutor = dyn FnMut(
     ) -> Result<DirectoryUsageSnapshot, ProviderFailure>
     + Send
     + 'static;
+type FileOccupationExecutor = dyn FnMut(&FileOccupationScanBounds, u64) -> Result<FileOccupationSnapshot, ProviderFailure>
+    + Send
+    + 'static;
 
 /// Native storage operations adapted into OS-independent executor closures.
 ///
@@ -61,6 +65,7 @@ pub struct StorageExecutors {
     smart_observation: Box<SmartObservationExecutor>,
     smart_control: Box<SmartControlExecutor>,
     directory_usage: Option<Box<DirectoryUsageExecutor>>,
+    file_occupation: Option<Box<FileOccupationExecutor>>,
 }
 
 impl StorageExecutors {
@@ -86,6 +91,7 @@ impl StorageExecutors {
             smart_observation: Box::new(smart_observation),
             smart_control: Box::new(smart_control),
             directory_usage: None,
+            file_occupation: None,
         }
     }
 
@@ -105,6 +111,19 @@ impl StorageExecutors {
         self.directory_usage = Some(Box::new(directory_usage));
         self
     }
+
+    /// Attach the optional bounded file-occupation executor (mirrors the
+    /// optional binding; absence means the capability is honestly unavailable).
+    #[must_use]
+    pub fn with_file_occupation<F>(mut self, file_occupation: F) -> Self
+    where
+        F: FnMut(&FileOccupationScanBounds, u64) -> Result<FileOccupationSnapshot, ProviderFailure>
+            + Send
+            + 'static,
+    {
+        self.file_occupation = Some(Box::new(file_occupation));
+        self
+    }
 }
 
 /// Optional storage receivers while native capability bindings are assembled.
@@ -113,6 +132,7 @@ pub struct PendingStorageRuntimeLanes {
     pub smart_observation_rx: Option<Receiver<Queued<SmartObservationRequest>>>,
     pub smart_control_rx: Option<Receiver<Queued<SmartControlRequest>>>,
     pub directory_usage_rx: Option<Receiver<Queued<DirectoryUsageRequest>>>,
+    pub file_occupation_rx: Option<Receiver<Queued<FileOccupationRequest>>>,
 }
 
 impl PendingStorageRuntimeLanes {
@@ -121,12 +141,14 @@ impl PendingStorageRuntimeLanes {
         smart_observation_rx: Option<Receiver<Queued<SmartObservationRequest>>>,
         smart_control_rx: Option<Receiver<Queued<SmartControlRequest>>>,
         directory_usage_rx: Option<Receiver<Queued<DirectoryUsageRequest>>>,
+        file_occupation_rx: Option<Receiver<Queued<FileOccupationRequest>>>,
     ) -> Self {
         Self {
             health_rx,
             smart_observation_rx,
             smart_control_rx,
             directory_usage_rx,
+            file_occupation_rx,
         }
     }
 
@@ -152,6 +174,7 @@ impl PendingStorageRuntimeLanes {
             smart_observation_rx: Some(smart_observation),
             smart_control_rx: Some(smart_control),
             directory_usage_rx,
+            file_occupation_rx,
         } = self
         else {
             return None;
@@ -161,6 +184,7 @@ impl PendingStorageRuntimeLanes {
             smart_observation,
             smart_control,
             directory_usage: directory_usage_rx,
+            file_occupation: file_occupation_rx,
         })
     }
 }
@@ -172,6 +196,7 @@ pub struct StorageRuntimeLanes {
     smart_observation: Receiver<Queued<SmartObservationRequest>>,
     smart_control: Receiver<Queued<SmartControlRequest>>,
     directory_usage: Option<Receiver<Queued<DirectoryUsageRequest>>>,
+    file_occupation: Option<Receiver<Queued<FileOccupationRequest>>>,
 }
 
 /// Attach the storage executors to independent bounded lanes. The optional
@@ -189,12 +214,14 @@ pub fn spawn_storage_lanes(
         smart_observation,
         smart_control,
         directory_usage,
+        file_occupation,
     } = lanes;
     let StorageExecutors {
         filesystem_health: mut execute_filesystem_health,
         smart_observation: mut execute_smart_observation,
         smart_control: mut execute_smart_control,
         directory_usage: execute_directory_usage,
+        file_occupation: execute_file_occupation,
     } = executors;
 
     spawn_lazy_observation_lane(
@@ -233,7 +260,19 @@ pub fn spawn_storage_lanes(
     })?;
 
     if let (Some(receiver), Some(executor)) = (directory_usage, execute_directory_usage) {
-        spawn_directory_usage_lane(workers, receiver, events, executor, clock_ms)?;
+        spawn_directory_usage_lane(workers, receiver, events.clone(), executor, clock_ms)?;
+    }
+    if let (Some(receiver), Some(mut executor)) = (file_occupation, execute_file_occupation) {
+        spawn_lazy_observation_lane(
+            workers,
+            receiver,
+            events,
+            move |request: FileOccupationRequest| {
+                let FileOccupationRequest::Scan { bounds } = request;
+                executor(&bounds, clock_ms())
+            },
+            |snapshot| PlatformEvent::FileOccupation(FileOccupationEvent::Snapshot(snapshot)),
+        )?;
     }
     Ok(())
 }

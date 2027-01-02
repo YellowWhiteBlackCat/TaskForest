@@ -50,6 +50,7 @@ build() {
     -p taskmanager-privilege-helper \
     -p taskmanager-net-launcher \
     -p taskmanager-process-control-helper \
+    -p taskmanager-socket-control-helper \
     -p taskmanager-smbios-helper \
     -p taskmanager-rapl-helper \
     -p taskmanager-msr-helper
@@ -86,7 +87,8 @@ package() {
   # suffix to the canonical action filename. The installed helper paths use the
   # taskforest product prefix; the cargo build names stay taskmanager-*
   # internally. Paths match the manifest rows POLKIT-PERF-HELPER/POLICY,
-  # POLKIT-NET-HELPER/POLICY, and POLKIT-PROCESS-HELPER/POLICY exactly so the
+  # POLKIT-NET-HELPER/POLICY, POLKIT-PROCESS-HELPER/POLICY, and
+  # POLKIT-SOCKET-CONTROL-HELPER/POLICY exactly so the
   # system_install_manifest_guard stays green.
   install -Dm755 target/release/taskmanager-privilege-helper \
     "$pkgdir/usr/libexec/taskforest-privilege-helper"
@@ -102,6 +104,10 @@ package() {
     "$pkgdir/usr/libexec/taskforest-process-control-helper"
   install -Dm644 polkit/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy.in \
     "$pkgdir/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy"
+  install -Dm755 target/release/taskmanager-socket-control-helper \
+    "$pkgdir/usr/libexec/taskforest-socket-control-helper"
+  install -Dm644 polkit/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy.in \
+    "$pkgdir/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy"
   install -Dm755 target/release/taskmanager-smbios-helper \
     "$pkgdir/usr/libexec/taskforest-smbios-helper"
   install -Dm644 polkit/io.github.YellowWhiteBlackCat.TaskForest.smbios-helper.policy.in \

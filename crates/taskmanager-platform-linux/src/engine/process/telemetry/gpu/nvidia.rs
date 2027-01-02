@@ -11,6 +11,7 @@
 //! with `drm-pdev` without inventing a UUID-to-DRM association. UUID-only
 //! process attribution remains open until the shared device registry exposes
 //! an observed PCI↔UUID identity edge.
+use taskmanager_socket_control::parse_proc_stat_start_token;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,7 +23,7 @@ use taskforest_core::{DeviceState, ProcessIdentity};
 use super::{ProcessGpuEnrichmentProvider, RawGpuCounter, RawGpuSnapshot};
 use crate::engine::hardware::gpu::normalize_pci_slot;
 use crate::engine::nvml::{NvmlFailureKind, classify_error};
-use crate::engine::process::telemetry::{parse_start_time_ticks, state_for_status};
+use crate::engine::process::telemetry::state_for_status;
 
 pub(super) struct NvmlProcessMemoryProvider {
     nvml: Option<Nvml>,
@@ -152,7 +153,7 @@ fn process_identity_matches(proc_root: &Path, identity: ProcessIdentity) -> bool
 
 fn read_start_token(proc_root: &Path, pid: u32) -> Option<u64> {
     let stat = std::fs::read_to_string(proc_root.join(pid.to_string()).join("stat")).ok()?;
-    parse_start_time_ticks(&stat)
+    parse_proc_stat_start_token(&stat)
 }
 
 fn failed_snapshot(failure: NvmlFailureKind, now_ms: u64) -> RawGpuSnapshot {

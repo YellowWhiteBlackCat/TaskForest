@@ -1,8 +1,8 @@
 # 自有 UI 组件层总纲
 
-TaskForest 当前只有两个产品面：NSH 桌面（GPUI 宿主）与 TUI 终端。GPUI 是 NSH
-的宿主后端，不是独立产品；Iced、Bevy、GPUI 产品与 `taskmanager-ui` 组件层已随
-ADR-066 删除。v0.6.1 的旧前端源码保存在私有 `TaskForest-v0.6.1-archive` 仓库。
+TaskForest 只有 NSH 统一产品：桌面（GPUI 宿主）与终端（`nsh-platform-tui`）是它的两个
+宿主后端。GPUI 不是独立产品；Iced、Bevy、GPUI 产品与 `taskmanager-ui` 组件层已随
+ADR-066 删除。
 
 ## 边界
 
@@ -37,7 +37,7 @@ TUI 终端：
 ## 参考语义
 
 `taskmanager-ui-contract` 是唯一矩阵：`capabilities.rs`、`keybindings.rs`、
-`functional.rs`、`feature_coverage.rs`。NSH 是桌面参考面，TUI 是终端面；两者都必须
+`functional.rs`、`feature_coverage.rs`。NSH 桌面与终端共享同一 NSH surface 与语义；两者都必须
 对每个契约项显式声明 `Reference`/`Shared`/`Local`/`Ported`/`Divergent`/`Unsupported`
 之一，静默缺行是 drift。
 
@@ -76,9 +76,9 @@ TUI 的 viewport 由终端行列决定，超出时整组丢弃而不是半裁。
 - 第二次出现的几何/状态语义必须下沉到对应 owner；不得用 alias、改名 re-export 或
   forwarding facade 绕过组件边界。
 
-## 两产品对齐
+## 两宿主对齐
 
-NSH 是桌面参考面，TUI 是终端面。TUI 的每项差异必须在
+NSH 桌面与终端共享同一语义。终端每项差异必须在
 `crates/taskmanager-nsh-tui/src/functional.rs` 或 `feature_coverage.rs`
 登记 `Ported`/`Divergent`/`Unsupported` 及理由；NSH 的对应声明随 `NSH-0701` 落地。
 禁止用“已对齐” prose 代替登记表。

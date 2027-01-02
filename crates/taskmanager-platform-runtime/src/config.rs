@@ -5,6 +5,8 @@
 //! descriptor, request port, or execution lane.
 
 mod memory_maps_binding;
+mod network_bindings;
+mod storage_bindings;
 
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -16,9 +18,9 @@ use taskforest_core::core::identity::ProviderId;
 use taskmanager_application::{
     CommandLaunchRequest, ContainerRollupRequest, CpuTelemetryRequest, CpuThrottleRequest,
     DesktopAppearanceRequest, DesktopNotificationRequest, DirectoryUsageRequest,
-    GpuEngineRowsRequest, GpuTelemetryRequest, HardwareInventoryRequest, HostTelemetryRequest,
-    MemoryTelemetryRequest, MsrReadoutRequest, NetworkTelemetryRequest, NpuInventoryRequest,
-    PowerSupplyRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
+    FileOccupationRequest, GpuEngineRowsRequest, GpuTelemetryRequest, HardwareInventoryRequest,
+    HostTelemetryRequest, MemoryTelemetryRequest, MsrReadoutRequest, NetworkTelemetryRequest,
+    NpuInventoryRequest, PowerSupplyRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
     ProcessControlRequest, ProcessEnvironmentRequest, ProcessGpuRequest, ProcessIsolationRequest,
     ProcessListRequest, ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest,
     ProcessNetworkRequest, ProcessOpenFilesRequest, ProcessResourceControlRequest,
@@ -26,8 +28,9 @@ use taskmanager_application::{
     SensorRequest, ServiceControlRequest, ServiceDependenciesRequest, ServiceInventoryRequest,
     ServiceLogSnapshotRequest, ServiceLogStreamRequest, SessionControlRequest,
     SessionInventoryRequest, SetupScriptRequest, SmartControlRequest, SmartObservationRequest,
-    SmbiosMemoryRequest, StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
-    StorageHealthRequest, StorageTelemetryRequest, UrlOpenRequest,
+    SmbiosMemoryRequest, SocketControlRequest, SocketInventoryRequest, StartupControlRequest,
+    StartupEvidenceRequest, StartupInventoryRequest, StorageHealthRequest, StorageTelemetryRequest,
+    UrlOpenRequest,
 };
 
 use crate::registration::ProviderBinding;
@@ -199,6 +202,8 @@ pub struct SystemProviderBindings {
     pub(crate) rapl_power: crate::ProviderBinding<RaplPowerRequest>,
     pub(crate) msr_readout: crate::ProviderBinding<MsrReadoutRequest>,
     pub(crate) cpu_throttle: crate::ProviderBinding<CpuThrottleRequest>,
+    pub(crate) socket_inventory: crate::ProviderBinding<SocketInventoryRequest>,
+    pub(crate) socket_control: crate::ProviderBinding<SocketControlRequest>,
 }
 
 /// Required system capability bindings installed as one named composition
@@ -232,6 +237,8 @@ impl SystemProviderBindings {
             rapl_power: crate::ProviderBinding::absent(),
             msr_readout: crate::ProviderBinding::absent(),
             cpu_throttle: crate::ProviderBinding::absent(),
+            socket_inventory: crate::ProviderBinding::absent(),
+            socket_control: crate::ProviderBinding::absent(),
         }
     }
 
@@ -506,6 +513,7 @@ pub struct StorageProviderBindings {
     pub(crate) smart_observation: crate::ProviderBinding<SmartObservationRequest>,
     pub(crate) smart_control: crate::ProviderBinding<SmartControlRequest>,
     pub(crate) directory_usage: crate::ProviderBinding<DirectoryUsageRequest>,
+    pub(crate) file_occupation: crate::ProviderBinding<FileOccupationRequest>,
 }
 
 impl StorageProviderBindings {
@@ -520,20 +528,8 @@ impl StorageProviderBindings {
             smart_observation: smart_observation.binding(),
             smart_control: smart_control.binding(),
             directory_usage: crate::ProviderBinding::absent(),
+            file_occupation: crate::ProviderBinding::absent(),
         }
-    }
-
-    /// Attach the optional directory-usage scan provider. Native adapters
-    /// without this facet leave it absent: no catalog descriptor, request
-    /// port, or execution lane is created (mirrors `with_open_files`), and
-    /// the UI reports the capability as honestly unavailable.
-    #[must_use]
-    pub fn with_directory_usage<P>(
-        mut self,
-        directory_usage: &crate::ProviderRegistration<DirectoryUsageRequest, P>,
-    ) -> Self {
-        self.directory_usage = directory_usage.binding();
-        self
     }
 }
 
@@ -697,6 +693,8 @@ impl RuntimeProviderBindings {
             route::<RaplPowerRequest>(&self.system.rapl_power, observation, system),
             route::<MsrReadoutRequest>(&self.system.msr_readout, observation, system),
             route::<CpuThrottleRequest>(&self.system.cpu_throttle, observation, system),
+            route::<SocketInventoryRequest>(&self.system.socket_inventory, observation, system),
+            route::<SocketControlRequest>(&self.system.socket_control, control, system),
             route::<ProcessListRequest>(&self.process.list, observation, process),
             route::<ProcessControlRequest>(&self.process.control, control, process),
             route::<ProcessNetworkRequest>(&self.process.network, observation, process),
@@ -760,6 +758,7 @@ impl RuntimeProviderBindings {
             ),
             route::<StorageHealthRequest>(&self.storage.health, observation, storage),
             route::<DirectoryUsageRequest>(&self.storage.directory_usage, observation, storage),
+            route::<FileOccupationRequest>(&self.storage.file_occupation, observation, storage),
             route::<SensorRequest>(&self.sensor.observation, observation, sensor),
             route::<PowerSupplyRequest>(&self.power.supplies, observation, power),
             route::<SmartObservationRequest>(&self.storage.smart_observation, observation, storage),

@@ -57,7 +57,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "process.auto-restart-rule",
             "memory.macos-classification",
             "memory.code-integrity-audit",
-            "handles.reverse-path-search",
             "handles.emergency-close-action",
             "handles.windows-token-audit",
             "threads.callstack-sampling",
@@ -65,7 +64,6 @@ fn the_unsupported_feature_set_is_pinned() {
             "threads.suspend-resume",
             "network.dns-reverse-lookup",
             "network.geoip-asn-lookup",
-            "network.socket-reset",
             "network.traffic-shaping",
             "hardware.numa-memory-policy",
             "hardware.heterogeneous-interconnect",
@@ -99,6 +97,12 @@ fn the_unsupported_feature_set_is_pinned() {
             "history.offline-session-recording",
             "history.benchmark-ab-diff",
             "history.enterprise-privacy-redaction",
+            "process.automation-policy",
+            "system.entry-integration",
+            "surface.resident-monitor",
+            "surface.custom-dashboard",
+            "integration.local-mcp",
+            "integration.local-web-dashboard",
         ]
     );
 }
@@ -724,8 +728,8 @@ fn process_cgroup_resource_limiting_is_backed_by_the_resource_limits_editor() {
 /// P5 M3.4 hard gate against the REAL layer-B declaration of the selected
 /// native adapter, with the committed feature-level evidence anchors attached.
 ///
-/// The NSH anchor batch (ADR-065) commits the six census features on this
-/// shape's real delivered surfaces in `scripts/parity/feature_evidence.tsv`:
+/// The NSH anchor batch commits the delivered desktop features on this
+/// shape's real surfaces in `scripts/parity/feature_evidence.tsv`:
 /// every anchored `(feature, frontend)` cell folds to `Ready` on the platform
 /// axis whose static source surface is complete and carries the hand-declared
 /// nextest anchor. G2 is not relaxed: a source-complete delivery cell without
@@ -826,7 +830,7 @@ fn the_committed_feature_anchors_produce_the_first_ready_batch_for_this_shape() 
             .rows_for(declaration.frontend)
             .filter(|row| row.is_anchored())
             .count(),
-        8,
+        12,
         "the committed anchored census for this shape moved"
     );
     let admitted = ledger

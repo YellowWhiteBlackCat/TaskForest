@@ -36,7 +36,7 @@ fn full_declaration(
 /// five-item baseline.
 const fn area_census(area: FeatureArea) -> usize {
     match area {
-        FeatureArea::ProcessLifecycle => 15,
+        FeatureArea::ProcessLifecycle => 17,
         FeatureArea::MemoryForensics => 16,
         FeatureArea::HandleDescriptorAudit => 15,
         FeatureArea::ThreadTopology => 15,
@@ -47,10 +47,10 @@ const fn area_census(area: FeatureArea) -> usize {
         FeatureArea::PowerThermal => 15,
         FeatureArea::SecurityIsolation => 15,
         FeatureArea::ServicesInit => 15,
-        FeatureArea::PressureSaturation => 14,
+        FeatureArea::PressureSaturation => 16,
         FeatureArea::IpcDbus => 15,
         FeatureArea::DynamicTracing => 15,
-        FeatureArea::HistoryTimeTravel => 15,
+        FeatureArea::HistoryTimeTravel => 17,
     }
 }
 
@@ -59,7 +59,7 @@ const fn area_census(area: FeatureArea) -> usize {
 /// a conscious registry change.
 #[test]
 fn all_covers_features_exactly_once() {
-    assert_eq!(FeatureId::ALL.len(), 225);
+    assert_eq!(FeatureId::ALL.len(), 231);
     let wave = FeatureId::ALL
         .iter()
         .filter(|feature| feature.origin() == FeatureOrigin::Wave3Wave4)
@@ -67,6 +67,14 @@ fn all_covers_features_exactly_once() {
     assert_eq!(
         wave, 10,
         "ten registered features are Wave 3/4 deliverables"
+    );
+    let competitive = FeatureId::ALL
+        .iter()
+        .filter(|feature| feature.origin() == FeatureOrigin::CompetitiveParity)
+        .count();
+    assert_eq!(
+        competitive, 6,
+        "six registered features are the 0.9.0 competitive-parity cluster"
     );
     let dispositions = BlueprintDispositionTable::committed();
     assert!(
@@ -101,8 +109,16 @@ fn all_covers_features_exactly_once() {
         .collect();
     assert_eq!(
         extras,
-        vec![&FeatureId::MemoryProcessSwapCharge],
-        "only the deliberate per-process swap extra sits outside the 225 slots"
+        vec![
+            &FeatureId::MemoryProcessSwapCharge,
+            &FeatureId::ProcessAutomationPolicy,
+            &FeatureId::SystemEntryIntegration,
+            &FeatureId::ResidentMonitorSurface,
+            &FeatureId::CustomDashboardPages,
+            &FeatureId::LocalReadOnlyMcpServer,
+            &FeatureId::LocalReadOnlyWebDashboard,
+        ],
+        "only the deliberate extras sit outside the 225 blueprint slots"
     );
     let mut ids: Vec<_> = FeatureId::ALL.iter().map(|feature| feature.id()).collect();
     let count = ids.len();

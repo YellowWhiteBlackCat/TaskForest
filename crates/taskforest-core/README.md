@@ -40,11 +40,35 @@ src/core.rs                     owner-module index for every fact below
 │   └── collateral.rs           the frozen tree closure: root, members, depth
 ├── process_telemetry/          per-process GPU/network/resource telemetry facts
 │   └── quota.rs                the container's declared cgroup ceilings (absent = undeclared)
+├── port_browser.rs             port/connection browser projection and TCP disconnect request validation
+├── on_demand_diagnostics.rs    bounded sampling, redacted diagnostic reports and confirmed core-dump plans
+├── file_occupation.rs          read-only path reverse lookup, file locks and deleted-but-held ghost audit
+├── accelerator_attribution.rs  per-process GPU/NPU engine and memory attribution facts
 ├── process_batch_history.rs    batched process history snapshots
+├── leak_heuristic.rs           sustained resource-growth leak heuristics
+├── process_automation.rs       typed process automation rules: dry-run, precedence, audit, undo
+├── resource_budget.rs          per-application budget model and lifecycle
+├── batch_operations/           batch actions, compound query and core-topology plans
+├── alert_routing/              alert routing, silence, dedupe, escalation and delivery audit
+├── history_retention/          hot/warm/cold retention, gap-preserving compaction and audit
+├── snapshot_schedule.rs        scheduled snapshot/report planner with DST and typed receipts
+├── resident_monitor/           always-on monitoring config, consent, projection and budget
+├── custom_dashboard/           typed dashboard pages, presets and versioned import/export
+├── dangerous_actions/          confirmed service/startup dangerous actions with rollback
+├── container_inventory/        container/sandbox inventory, alerts and export rows
+├── mcp_service/                local read-only MCP service contract (default off, whitelist, redaction, audit)
+├── local_web_dashboard.rs      local read-only web dashboard contract (loopback only, default off)
+├── resilience.rs               single-instance, crash recovery and upgrade/downgrade safety
+├── remote_host.rs              read-only remote host and multi-host inventory contract
+├── startup_extensions.rs       extended startup inventory (timers, cron, launchd, scheduled tasks)
+├── energy_facts.rs             macOS per-process energy/sensor facts (Energy Impact, wakeups, 12hr Power, App Nap, Preventing Sleep, GPU History, Cache)
+├── macos_process_facts.rs      macOS open files, socket endpoints/connections, file locks and partial-source outcomes
+├── system_entry.rs             Windows system entry plans: TM replacement, hotkey, run new task, explorer restart (default off)
 ├── services/  startup/         service and startup-item facts
 │   └── startup/timeline.rs     the per-phase boot split (each phase optional)
 ├── alerts/                     alert rules, active-set transitions, bounded event export
 ├── export/                     typed export formatting (CSV and friends)
+├── structured_export/          bounded CSV/JSONL and chart SVG/PNG encoders
 ├── sensors/                    thermal and fan sensor facts
 ├── smart/                      SMART health, attribute and self-test capability facts
 ├── time/                       TZif parsing, local time rules, time-zone transitions

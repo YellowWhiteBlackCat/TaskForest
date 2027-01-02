@@ -107,6 +107,10 @@ static PROCESS_OOM_LANES: &[CapabilityId] =
     &[CapabilityId::PROCESS_LIST, CapabilityId::PROCESS_OOM_SCORE];
 static PROCESS_THREAD_LANES: &[CapabilityId] = &[CapabilityId::PROCESS_INSIGHTS_THREADS];
 static PROCESS_HANDLE_LANES: &[CapabilityId] = &[CapabilityId::PROCESS_INSIGHTS_OPEN_FILES];
+static HANDLE_REVERSE_PATH_LANES: &[CapabilityId] = &[
+    CapabilityId::PROCESS_INSIGHTS_OPEN_FILES,
+    CapabilityId::FILESYSTEM_FILE_OCCUPATION,
+];
 static PROCESS_RESOURCE_LANES: &[CapabilityId] = &[CapabilityId::PROCESS_INSIGHTS_RESOURCES];
 static PROCESS_NETWORK_LANES: &[CapabilityId] = &[CapabilityId::PROCESS_INSIGHTS_NETWORK];
 static SOCKET_INVENTORY_LANES: &[CapabilityId] = &[CapabilityId::NETWORK_SOCKET_INVENTORY];
@@ -210,6 +214,24 @@ impl super::FeatureId {
                 "the compound filter is evaluated over the shared process projection; \
                  it has no operating-system source step of its own",
             ),
+            Self::ProcessAutomationPolicy => Requires(PROCESS_POLICY_LANES),
+            Self::SystemEntryIntegration => Requires(PROCESS_CONTROL_LANES),
+            Self::ResidentMonitorSurface => NotApplicable(
+                "the resident monitor is a shared application-level projection over \
+                 existing platform telemetry features and adds no operating-system source step",
+            ),
+            Self::CustomDashboardPages => NotApplicable(
+                "custom dashboard cards are a shared presentation projection over existing \
+                 telemetry features with no operating-system source step of their own",
+            ),
+            Self::LocalReadOnlyMcpServer => NotApplicable(
+                "the local MCP transport is an application projection and protocol boundary \
+                 over existing platform telemetry capabilities",
+            ),
+            Self::LocalReadOnlyWebDashboard => NotApplicable(
+                "the local read-only web transport is an application projection and protocol \
+                 boundary over existing platform telemetry capabilities",
+            ),
             Self::ProcessCustomLabel => NotApplicable(
                 "custom process labels and highlight aliases are an application-level configuration over \
                  the shared process projection; they have no operating-system source step of its own",
@@ -251,8 +273,8 @@ impl super::FeatureId {
             | Self::DeviceNodeHandleInspection
             | Self::MemfdSealsAudit
             | Self::KernelEventNotifiers
-            | Self::EpollSubscriptionHotspots
-            | Self::HandleReversePathSearch => Requires(PROCESS_HANDLE_LANES),
+            | Self::EpollSubscriptionHotspots => Requires(PROCESS_HANDLE_LANES),
+            Self::HandleReversePathSearch => Requires(HANDLE_REVERSE_PATH_LANES),
             Self::FileLocksAudit => Requires(FILESYSTEM_LOCKS_LANES),
             // The descriptor-limit fact rides the resources insight lane
             // (`ResourceLimit` rows), so the platform source already exists;

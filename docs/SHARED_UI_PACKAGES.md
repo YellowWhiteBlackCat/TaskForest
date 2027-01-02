@@ -8,7 +8,7 @@
 | `zhuge-ui-tokens` | 工具包无关的已解析颜色值、sRGB/WCAG 数值事实与 transient status 的四语义色投影（`status::StatusKind` / `StatusColors::resolve`） |
 
 共享包发布于 crates.io（源码托管于 `YellowWhiteBlackCat/zhuge-ui-kit` 单 workspace），
-两个包独立发版。产品面已收敛为 NSH 与 TUI，不再消费 Iced/Bevy 工具包。
+两个包独立发版。产品已收敛为 NSH 统一产品（桌面与终端两个宿主后端），不再消费 Iced/Bevy 工具包。
 根 Cargo.toml 统一在 `[workspace.dependencies]` 声明精确发布版本；子 crate 通过 `workspace = true` 继承。
 产品提交 Cargo.lock，锁文件必须解析到 crates.io 源并带 registry checksum。
 本地联调不得把 `[patch.crates-io]` 或 Git rev 锁文件提交成发布状态。
@@ -22,7 +22,7 @@
    必要差异通过显式布局/颜色/搜索策略参数或产品适配表达，不按产品名分叉。
 4. 产品继续拥有业务命令、筛选谓词、拼音匹配、文案、主题预设、宿主与平台 I/O。
    NSH 的宿主状态与 TUI 的终端状态分别留在自己的产品 crate，不强制抽象两者没有交集的能力。
-5. 改共享包后检查本仓受影响的构建、行为/几何测试与 capture 绑定；不要只验证单个产品面。
+5. 改共享包后检查本仓受影响的构建、行为/几何测试与 capture 绑定；不要只验证单个宿主后端。
    同一切片迁完旧调用并删除被替换实现，保留既有业务、布局、输入和无障碍契约。
 
 ## 共享律法的机械门

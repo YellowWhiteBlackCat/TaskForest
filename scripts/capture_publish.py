@@ -141,6 +141,60 @@ def _tui_matrix_receipt_module():
     return module
 
 
+def _frontend_source_manifest_module():
+    """Load the shared frontend source-manifest helper."""
+
+    path = Path(__file__).with_name("frontend_source_manifest.py")
+    spec = spec_from_file_location("frontend_source_manifest", path)
+    if spec is None or spec.loader is None:
+        raise PublishError(f"cannot load frontend source manifest helper: {path}")
+    scripts = str(path.parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    module = module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (OSError, ImportError, ValueError) as error:
+        raise PublishError(f"cannot load frontend source manifest helper: {error}") from error
+    return module
+
+
+def current_live_source_manifest_sha256(repo_root: Path) -> str:
+    """Return the live TUI source-manifest digest.
+
+    A matrix capture session computes the canonical manifest once and exports
+    its path through ``TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST`` for row
+    publications. That fast path still re-hashes every recorded file and
+    re-enumerates package source trees, while the ordinary path recomputes the
+    canonical manifest from ``cargo metadata``. The environment override is
+    accepted only for a ``.sha256`` manifest inside the local TUI evidence root.
+    """
+
+    override = os.environ.get("TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST", "")
+    if override:
+        candidate = Path(override)
+        if not candidate.is_absolute():
+            candidate = repo_root / candidate
+        try:
+            resolved = candidate.resolve()
+            resolved.relative_to((repo_root / "target" / "tui-evidence").resolve())
+        except (OSError, ValueError) as error:
+            raise PublishError(
+                f"session live source manifest is outside target/tui-evidence: {override}"
+            ) from error
+        if resolved.name != "tui-source-manifest.sha256":
+            raise PublishError(
+                f"session live source manifest has unexpected name: {resolved.name}"
+            )
+        helper = _frontend_source_manifest_module()
+        try:
+            return helper.verify_manifest_live(repo_root, "tui", resolved)
+        except (OSError, ValueError) as error:
+            raise PublishError(f"session live source manifest is stale: {error}") from error
+    validator = _tui_matrix_receipt_module()
+    return validator.current_source_manifest_sha256(repo_root)
+
+
 def current_tui_provenance(repo_root: Path) -> dict[str, str]:
     """Return the live provenance tuple used by the TUI receipt schema."""
     try:
@@ -160,8 +214,7 @@ def current_tui_provenance(repo_root: Path) -> dict[str, str]:
             capture_output=True,
             timeout=30,
         ).stdout else "clean"
-        validator = _tui_matrix_receipt_module()
-        source = validator.current_source_manifest_sha256(repo_root)
+        source = current_live_source_manifest_sha256(repo_root)
     except (
         OSError,
         subprocess.CalledProcessError,
@@ -612,6 +665,48 @@ def main(argv: list[str]) -> int:
                 raise PublishError("self-test concurrent publication selected an unknown run")
             if list((root / "target" / "screenshot-evidence").glob(".latest.*.next")):
                 raise PublishError("self-test left a temporary latest pointer")
+
+            # The session fast path still rejects edited source files and
+            # refuses manifests outside target/tui-evidence.
+            fast_root = root / "fast-session"
+            package = fast_root / "crate"
+            (package / "src").mkdir(parents=True)
+            (package / "Cargo.toml").write_text("[package]\nname = \"crate\"\n", encoding="utf-8")
+            (package / "src" / "lib.rs").write_text("pub fn live() {}\n", encoding="utf-8")
+            fast_manifest = (
+                fast_root / "target" / "tui-evidence" / "sessions" / "tui-source-manifest.sha256"
+            )
+            fast_manifest.parent.mkdir(parents=True)
+            fast_manifest.write_text(
+                f"{sha256_file(package / 'Cargo.toml')}  crate/Cargo.toml\n"
+                f"{sha256_file(package / 'src' / 'lib.rs')}  crate/src/lib.rs\n",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {"TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST": str(fast_manifest)},
+            ):
+                if current_live_source_manifest_sha256(fast_root) != sha256_file(fast_manifest):
+                    raise PublishError("session live manifest fast path returned the wrong digest")
+                (package / "src" / "lib.rs").write_text("pub fn stale() {}\n", encoding="utf-8")
+                try:
+                    current_live_source_manifest_sha256(fast_root)
+                except PublishError:
+                    pass
+                else:
+                    raise PublishError("session live manifest fast path accepted edited source")
+            outside_manifest = root / "outside.sha256"
+            outside_manifest.write_text("manifest\n", encoding="utf-8")
+            with patch.dict(
+                os.environ,
+                {"TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST": str(outside_manifest)},
+            ):
+                try:
+                    current_live_source_manifest_sha256(fast_root)
+                except PublishError:
+                    pass
+                else:
+                    raise PublishError("session live manifest accepted a path outside evidence")
         print("capture publish self-test: PASS")
         return 0
     required = (args.repo_root, args.frontend, args.run_root, args.run_uuid)

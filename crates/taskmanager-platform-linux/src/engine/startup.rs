@@ -17,6 +17,7 @@
 
 mod control;
 pub mod evidence;
+pub mod extensions;
 mod init_source;
 pub mod phases;
 

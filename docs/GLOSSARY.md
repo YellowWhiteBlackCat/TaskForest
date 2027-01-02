@@ -60,10 +60,10 @@
 
 ## 前端与 UI
 
-- **双产品面（product surfaces）**：NSH 桌面（`taskforest-n`，GPUI 仅作为宿主）与 TUI
-  终端（`taskforest-nt`）共享同一应用投影，互不拥有业务事实（ADR-066、
-  [ARCH](ARCH.md)）。GPUI 不是独立产品面。
-- **平权 / 对等（parity）**：包含产品面轴与平台轴两根独立维度。**平台轴**：Linux、Windows、macOS 对同一 feature 各自给出 typed 结果——真实可用，或 `Unsupported`、`PermissionRequired`、`RequiresEscalation`、`MissingDependency`、`TemporarilyUnavailable`（均为 `platform-contract::CapabilityStatus` 的真实变体名）；`PermissionDenied` 属失败原因轴 `FailureKind`，与能力级 `PermissionRequired` 分属两轴。平台按 typed 原因诚实降级是 parity 的达成形态。**产品面轴**：NSH 是桌面参考面，TUI 是终端面；CORE-04 要求每个产品意图都对两端给出显式裁决，`feature_evidence.tsv` 只登记 `nsh | tui` 的真实 nextest 锚点。视觉证据按表面能力成立：TUI 走终端 capture 矩阵，NSH 的真实主机 capture 随 parity 收口落地，未取得回执只能报 `SKIP`。不得表述为两端「像素完全一致」或 Linux-only 能力「跨平台可用」，缺口不得用 `0`、空值或静态占位表示（[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、[ARCH §8](ARCH.md)）。
+- **NSH 双宿主（NSH host backends）**：NSH 是统一产品；桌面（`taskforest-n`，GPUI 仅作为
+  宿主）与终端（`taskforest-nt`，`nsh-platform-tui`）共享同一应用投影与
+  `taskmanager-nsh-surface`，互不拥有业务事实（ADR-066、[ARCH](ARCH.md)）。GPUI 不是独立产品。
+- **平权 / 对等（parity）**：包含宿主轴与平台轴两根独立维度。**平台轴**：Linux、Windows、macOS 对同一 feature 各自给出 typed 结果——真实可用，或 `Unsupported`、`PermissionRequired`、`RequiresEscalation`、`MissingDependency`、`TemporarilyUnavailable`（均为 `platform-contract::CapabilityStatus` 的真实变体名）；`PermissionDenied` 属失败原因轴 `FailureKind`，与能力级 `PermissionRequired` 分属两轴。平台按 typed 原因诚实降级是 parity 的达成形态。**宿主轴**：NSH 桌面与终端各自给出显式裁决，`feature_evidence.tsv` 只登记 `nsh | tui` 的真实 nextest 锚点。视觉证据按表面能力成立：TUI 走终端 capture 矩阵，NSH 桌面走 `scripts/capture-nsh.sh` 真实捕获，未取得回执只能报 `SKIP`。不得表述为两端「像素完全一致」或 Linux-only 能力「跨平台可用」，缺口不得用 `0`、空值或静态占位表示（[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、[ARCH §8](ARCH.md)）。
 - **Ready（静态来源承诺）**：对等/覆盖账本中"平台 × 前端"格子的就绪状态，表示该组合声明
   的来源与前端语义入口均已具备；这是**静态来源承诺**，不是运行时实测 `Available`——运行时
   可用性由 catalog 的 typed 状态（真实观测、typed 缺席或 typed 降级）承载，并在真机
@@ -92,3 +92,10 @@
   旧图与构造 Scene 不能替代（[QUALITY_GATES](QUALITY_GATES.md)）。
 - **test-intent / source-inspection**：测试文件头声明；默认禁止读生产源码证明行为
   （[TEST_LAYOUT](TEST_LAYOUT.md)）。
+- **环境感知验证（environment-aware verification）**：按当前环境最大化可证边界；证据分
+  平台无关/当前宿主/交叉编译/目标实机四层，未验证项记 typed 未验证或人工台账，不写成完成，
+  也不以缺目标环境阻塞非核心共享层推进（[CROSSPLATFORM_STRATEGY](CROSSPLATFORM_STRATEGY.md)、
+  [QUALITY_GATES](QUALITY_GATES.md)）。
+- **typed 未验证（typed unverified）**：某平台/硬件/权限场景尚未实机验证的静态声明；不是
+  运行时 `Unsupported`/`Unavailable` 观测，不得冒充 PASS，须有 owner、原因与恢复条件并单列
+  人工验证台账。

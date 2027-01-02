@@ -32,7 +32,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SCAN_ROOTS: [&str; 44] = [
+const SCAN_ROOTS: [&str; 46] = [
     "src",
     "crates/taskmanager-accessibility-linux/src",
     "crates/taskmanager-afpacket/src",
@@ -70,6 +70,8 @@ const SCAN_ROOTS: [&str; 44] = [
     "crates/taskmanager-setup-helper/src",
     "crates/taskmanager-shell/src",
     "crates/taskmanager-smbios-helper/src",
+    "crates/taskmanager-socket-control/src",
+    "crates/taskmanager-socket-control-helper/src",
     "crates/taskmanager-smbios-tables/src",
     "crates/taskmanager-telemetry-store/src",
     "crates/taskmanager-test-support/src",

@@ -11,7 +11,7 @@ use taskmanager_application::{
     DesktopAppearanceRequest, PlatformClient, PlatformEffect, PlatformEventBatch,
     ProcessControlRequest, ServiceControlOutcome, ServiceControlRequest, ServiceControlTarget,
     SessionControlOutcome, SessionControlRequest, SessionControlTarget, ShellUiActionIntent,
-    StartupControlOutcome, StartupControlRequest,
+    SocketControlOutcome, StartupControlOutcome, StartupControlRequest,
 };
 use taskmanager_application::{
     SmartControlRequest, request_submission_failure, service_submission_failure,
@@ -362,6 +362,24 @@ fn dispatch_effect(
         // their completion correlation like EndTask.
         PlatformEffect::DirectoryUsage(request) => {
             vec![platform.submit_directory_usage(request.clone(), now_ms)]
+        }
+        PlatformEffect::FileOccupation(request) => {
+            vec![platform.submit_file_occupation(request.clone(), now_ms)]
+        }
+        PlatformEffect::SocketInventory(request) => {
+            vec![platform.submit_socket_inventory(request.clone(), now_ms)]
+        }
+        PlatformEffect::SocketControl(request) => {
+            let submission = platform.submit_socket_control(request.clone(), now_ms);
+            if let Err(error) = &submission {
+                app.data.socket_control_requests.cancel(request.request_id);
+                app.set_socket_control_feedback(Some(SocketControlOutcome {
+                    request_id: request.request_id,
+                    target: request.command.target.clone(),
+                    result: Err(request_submission_failure(error.kind)),
+                }));
+            }
+            vec![submission]
         }
         PlatformEffect::GpuEngineRows(request) => {
             let attempt = app.begin_gpu_engine_rows_request(request.device_id.clone());

@@ -7,12 +7,21 @@ use taskforest_core::core::device_state::DeviceState;
 // counter path below, so the owner import follows that same platform axis.
 #[cfg(windows)]
 use taskforest_core::core::percent::ClampedPercent;
+#[cfg(any(windows, test))]
+use taskforest_core::{
+    ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
+    ProcessConnection,
+};
 #[cfg(windows)]
 use taskforest_core::{DeviceStatus, IsolationKind};
 use taskforest_core::{ProcessIsolation, ProcessNetworkSnapshot};
 use taskmanager_windows_api::{WindowsApiError, process_affinity};
 #[cfg(windows)]
 use taskmanager_windows_api::{WindowsIntegrityLevel, process_isolation};
+#[cfg(any(windows, test))]
+use taskmanager_windows_api::{
+    WindowsProcessConnection, WindowsTcpState, WindowsTransportProtocol,
+};
 
 /// Per-process resources from `sysinfo`: current memory usage is real; job
 /// limits/membership have no safe wrapper yet and stay empty.
@@ -210,7 +219,7 @@ impl ProcessGpuProvider for WinProcessGpuProvider {
 }
 
 #[cfg(windows)]
-fn map_windows_api_failure(error: WindowsApiError) -> ProviderFailure {
+pub(crate) fn map_windows_api_failure(error: WindowsApiError) -> ProviderFailure {
     match error {
         WindowsApiError::Unsupported => ProviderFailure::Unsupported,
         WindowsApiError::PermissionDenied => ProviderFailure::PermissionDenied,
@@ -220,6 +229,58 @@ fn map_windows_api_failure(error: WindowsApiError) -> ProviderFailure {
         WindowsApiError::ResourceLimit
         | WindowsApiError::InvalidText
         | WindowsApiError::QueryFailed => ProviderFailure::TemporarilyUnavailable,
+    }
+}
+
+/// Map one native IP Helper row onto the shared process-connection fact.
+#[cfg(any(windows, test))]
+pub(crate) fn map_windows_process_connection(
+    connection: &WindowsProcessConnection,
+) -> ProcessConnection {
+    use std::net::SocketAddr;
+
+    let transport = match connection.protocol {
+        WindowsTransportProtocol::Tcp => ConnectionTransport::Tcp,
+        WindowsTransportProtocol::Udp => ConnectionTransport::Udp,
+    };
+    let family = match connection.local_addr {
+        SocketAddr::V4(_) => ConnectionAddressFamily::Ipv4,
+        SocketAddr::V6(_) => ConnectionAddressFamily::Ipv6,
+    };
+    let state = match connection.state {
+        WindowsTcpState::Closed => ConnectionState::Closed,
+        WindowsTcpState::Listen => ConnectionState::Listen,
+        WindowsTcpState::SynSent => ConnectionState::SynSent,
+        WindowsTcpState::SynReceived => ConnectionState::SynReceived,
+        WindowsTcpState::Established => ConnectionState::Established,
+        WindowsTcpState::FinWait1 => ConnectionState::FinWait1,
+        WindowsTcpState::FinWait2 => ConnectionState::FinWait2,
+        WindowsTcpState::CloseWait => ConnectionState::CloseWait,
+        WindowsTcpState::Closing => ConnectionState::Closing,
+        WindowsTcpState::LastAck => ConnectionState::LastAck,
+        WindowsTcpState::TimeWait => ConnectionState::TimeWait,
+        WindowsTcpState::DeleteTcb | WindowsTcpState::Unknown => {
+            if connection.protocol == WindowsTransportProtocol::Udp {
+                ConnectionState::Unconnected
+            } else {
+                ConnectionState::Unknown
+            }
+        }
+    };
+    let remote = match connection.remote_addr {
+        Some(addr) => ConnectionEndpoint::Ip(addr),
+        None => ConnectionEndpoint::Unspecified,
+    };
+    ProcessConnection {
+        transport,
+        family,
+        local: ConnectionEndpoint::Ip(connection.local_addr),
+        remote,
+        state,
+        provider_key: None,
+        rtt_ms: None,
+        recv_queue_bytes: None,
+        send_queue_bytes: None,
     }
 }
 
@@ -234,15 +295,8 @@ impl ProcessNetworkProvider for WinProcessNetworkProvider {
     ) -> Result<ProcessInsightSnapshot<ProcessNetworkSnapshot>, ProviderFailure> {
         #[cfg(windows)]
         {
-            use std::net::SocketAddr;
             use taskforest_core::core::device_state::DeviceState;
-            use taskforest_core::core::process_telemetry::{
-                ConnectionAddressFamily, ConnectionEndpoint, ConnectionState, ConnectionTransport,
-                ProcessConnection, ProcessNetworkSnapshot,
-            };
-            use taskmanager_windows_api::{
-                WindowsTcpState, WindowsTransportProtocol, query_process_network_connections,
-            };
+            use taskmanager_windows_api::query_process_network_connections;
 
             let expected = validate_process_target(target)?;
             let target_pid = target.pid;
@@ -252,50 +306,7 @@ impl ProcessNetworkProvider for WinProcessNetworkProvider {
             let mut connections = Vec::new();
 
             for conn in all_connections.into_iter().filter(|c| c.pid == target_pid) {
-                let transport = match conn.protocol {
-                    WindowsTransportProtocol::Tcp => ConnectionTransport::Tcp,
-                    WindowsTransportProtocol::Udp => ConnectionTransport::Udp,
-                };
-                let family = match conn.local_addr {
-                    SocketAddr::V4(_) => ConnectionAddressFamily::Ipv4,
-                    SocketAddr::V6(_) => ConnectionAddressFamily::Ipv6,
-                };
-                let state = match conn.state {
-                    WindowsTcpState::Closed => ConnectionState::Closed,
-                    WindowsTcpState::Listen => ConnectionState::Listen,
-                    WindowsTcpState::SynSent => ConnectionState::SynSent,
-                    WindowsTcpState::SynReceived => ConnectionState::SynReceived,
-                    WindowsTcpState::Established => ConnectionState::Established,
-                    WindowsTcpState::FinWait1 => ConnectionState::FinWait1,
-                    WindowsTcpState::FinWait2 => ConnectionState::FinWait2,
-                    WindowsTcpState::CloseWait => ConnectionState::CloseWait,
-                    WindowsTcpState::Closing => ConnectionState::Closing,
-                    WindowsTcpState::LastAck => ConnectionState::LastAck,
-                    WindowsTcpState::TimeWait => ConnectionState::TimeWait,
-                    WindowsTcpState::DeleteTcb | WindowsTcpState::Unknown => {
-                        if conn.protocol == WindowsTransportProtocol::Udp {
-                            ConnectionState::Unconnected
-                        } else {
-                            ConnectionState::Unknown
-                        }
-                    }
-                };
-                let remote = match conn.remote_addr {
-                    Some(addr) => ConnectionEndpoint::Ip(addr),
-                    None => ConnectionEndpoint::Unspecified,
-                };
-
-                connections.push(ProcessConnection {
-                    transport,
-                    family,
-                    local: ConnectionEndpoint::Ip(conn.local_addr),
-                    remote,
-                    state,
-                    provider_key: None,
-                    rtt_ms: None,
-                    recv_queue_bytes: None,
-                    send_queue_bytes: None,
-                });
+                connections.push(map_windows_process_connection(&conn));
             }
 
             let snapshot = ProcessNetworkSnapshot {

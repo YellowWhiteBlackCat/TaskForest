@@ -6,16 +6,15 @@
 
 ## 发布面
 
-当前官方发布矩阵只有两个产品面（ADR-066）：NSH 桌面（TaskForest-N，GPUI 仅作为 NSH 宿主）与
-TUI 终端（TaskForest-T）。Linux 提供两端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
+当前官方发布矩阵只有 NSH 统一产品的两个发布入口（ADR-066）：NSH 桌面（TaskForest-N，GPUI 仅作为 NSH 宿主）与
+NSH 终端（TaskForest-T）。Linux 提供两端的 amd64/arm64 DEB 与 x86_64/aarch64 RPM 发布物，另有共享数据包
 `taskforest-common` 与可选服务包 `taskforest-daemon` 的同架构 DEB/RPM；Windows 提供两端的 x64/arm64 MSI 安装包；
 macOS 在 portability workflow 的目标为 `main` 的 pull request 运行中阻塞执行原生编译与库测试；该 workflow 另有手动
 `workflow_dispatch` 与月度 `schedule` 运行。打包、签名、公证和真实设备视觉验证仍暂缓。
-v0.6.1 是 TaskForest-G / TaskForest-I / TaskForest-B 的最后一个发行版，完整历史保存在私有归档仓库。
 
 ### 发行面与平价矩阵
 
-正式发行面是两个产品面的全格式体系：Linux 发布流水线原生构建与发布 NSH/TUI 全量 DEB 与 RPM 安装包；
+正式发行面是 NSH 桌面与终端的全格式体系：Linux 发布流水线原生构建与发布 NSH/TUI 全量 DEB 与 RPM 安装包；
 Windows 原生流水线构建与发布 NSH/TUI 全量 MSI。NSH 的 Linux normal closure 通过 `nsh-platform-gpui` 携带
 gpui-fast 宿主；`Cargo.lock` 是跨 target 的统一解析结果，可能保留其他 target 或可选上游路径的 X11 传递包，
 锁文件出现 X11 crate 不等于 Linux 产品闭包主动支持 X11。TUI 为零图形栈终端渲染，不依赖任何显示服务器。
@@ -26,8 +25,8 @@ gpui-fast 宿主；`Cargo.lock` 是跨 target 的统一解析结果，可能保�
 （`CapabilityId::EXPECTED_SURFACE`）的作答机制见 [TELEMETRY_MANIFEST](TELEMETRY_MANIFEST.md) 与
 [ADR-053](../adr/053-product-expected-capability-surface.md)。
 
-只有推送与根 `Cargo.toml` 版本逐字一致的 `vX.Y.Z` 或 `vX.Y.Z-rcN` tag，才会创建对应 Release（预发布 tag 自动标记为
-GitHub prerelease）并生成 20 项构建产物（两端各 x64/arm64 DEB、RPM 与 MSI，`taskforest-common` 与
+只有推送与根 `Cargo.toml` 版本一致的 `vX.Y.Z` 或 `vX.Y.Z-<channel>N` tag 才会创建 Release（预发布 tag 自动标记为
+GitHub prerelease）；正式 tag 生成 20 项构建产物（两端各 x64/arm64 DEB、RPM 与 MSI，`taskforest-common` 与
 `taskforest-daemon` 各 x64/arm64 DEB/RPM）加 4 份 sha256 校验清单，共 24 个发布附件。所有发布产物遵循统一命名
 `TaskForest-<UI>-<版本>-<平台>.<格式>`（UI 对应为 `N`、`T`，共享数据包用 `Common`，服务包用 `Daemon`，平台为 `x64`/`arm64`）；权威定义见 [PRODUCT_IDENTITY.md](PRODUCT_IDENTITY.md)。
 
@@ -52,13 +51,17 @@ GitHub prerelease）并生成 20 项构建产物（两端各 x64/arm64 DEB、RPM
 | Windows | x64 | `TaskForest-T-<ver>-x64.msi` | `x64` | `packaging/windows/build-msi.sh ... T` |
 | Windows | arm64 | `TaskForest-T-<ver>-arm64.msi` | `arm64` | `packaging/windows/build-msi.sh ... T` |
 
-任一 DEB、RPM 或 MSI 架构缺失或验证失败，发布必须失败。Windows 不再是可选或
-`continue-on-error` 平台。
-
-Linux amd64/arm64 和 Windows x64/arm64 均使用对应的 GitHub-hosted 原生 runner，
-构建 target 与包架构由同一矩阵项绑定，不能用 x64 二进制伪装 arm64 包。
+任一 DEB、RPM 或 MSI 架构缺失或验证失败，发布必须失败；Windows 不是可选或 `continue-on-error` 平台。
+Linux amd64/arm64 和 Windows x64/arm64 均使用对应的 GitHub-hosted 原生 runner，构建 target 与包架构由同一矩阵项绑定，不能用 x64 二进制伪装 arm64 包。
 
 沙箱渠道（Flatpak/AppImage）已有构建入口与机械自测（`packaging/flatpak/**`、`packaging/linux/build-appimage.sh`、quick 门禁 `linux-sandbox-packaging`），但**当前不在自动发布矩阵内**：便携单文件按上文暂不进发行面，Flatpak 需在构建沙箱内取得私有共享 UI kit 依赖。
+
+## 预发布渠道与平台独立发布
+
+- `vX.Y.Z-alphaN` / `vX.Y.Z-betaN` 是显式预发布渠道：`alpha` 只代表共享代码与自动门禁通过，`beta` 代表该平台自动打包验证通过；两者都不表示已完成真实设备安装/视觉验证，GitHub Release 标题与 prerelease 标记保留渠道名；
+- 平台独立发布使用 `vX.Y.Z-alphaN-linux`、`vX.Y.Z-alphaN-windows`、`vX.Y.Z-betaN-linux`、`vX.Y.Z-betaN-windows`，只构建并发布该平台的完整产物集（Linux 16 包 + 2 清单；Windows 4 包 + 2 清单）；也可在手动 dispatch 用 `platforms=linux|windows` 指定已有 alpha/beta tag；
+- 正式 `vX.Y.Z` 与 `vX.Y.Z-rcN` 必须全平台发布（20 包 + 4 清单），拒绝平台后缀或 `platforms` 子集；平台独立发布不得冒充正式版；
+- 平台后缀只作发布路由，不进入 Cargo 版本与产物文件名；版本一致性按去掉后缀后的版本比较。
 
 ## Linux 安装树
 
@@ -107,20 +110,13 @@ CI 构建后通过 WiX 反编译实际 MSI、提取载荷，校验版本、安�
 
 ## 版本与 tag
 
-- tag 形如 `vX.Y.Z` 或 `vX.Y.Z-rcN`（例如 `v0.3.2`）；预发布后缀统一连写不带点（如 `v0.1.0-rc5`），与 Cargo
-  版本、产物文件名逐字一致；semver 按字典序比较预发布标识（`rc10` 排在 `rc5` 前），故 `rcN` 仅用于个位数编号，
-  更多轮次应直接发正式版；
-- 默认要求 tag 版本与根 `Cargo.toml` 完全一致；
-- `Cargo.lock` 必须提交且 `cargo metadata --locked` 通过；
-- prerelease tag 自动创建 GitHub prerelease；
+- tag 形如 `vX.Y.Z`、`vX.Y.Z-<alpha|beta|rc>N`（预发布后缀统一连写，如 `v0.1.0-rc5`），与 Cargo 版本、产物文件名逐字一致；semver 字典序中 `rc10` 排在 `rc5` 前，`rcN` 仅用于个位数编号，更多轮次直接发正式版；
+- 默认要求 tag 版本与根 `Cargo.toml` 完全一致（平台独立发布 tag 的 `-linux`/`-windows` 后缀除外，比较时去掉）；
+- `Cargo.lock` 必须提交且 `cargo metadata --locked` 通过；prerelease tag 自动创建 GitHub prerelease；
 - DEB/RPM 的版本字段禁止预发布连字符：`0.1.0-rc5` 落盘为 `0.1.0~rc5`（~ 排序低于正式版，保证 rc 可被 `0.1.0` 升级覆盖）；
-- `packaging/split-version` 是 `taskforest-common` 接管下界的单一来源（Cargo 形式），与 tag 和 `Cargo.toml` 版本独立：
-  固定为首个拆包版本 `0.2.0-rc1`，渲染为 `0.2.0~rc1`；
-- MSI 文件名使用完整 Cargo 版本（含 `rcN` 预发布后缀），与其他产物一致；MSI `ProductVersion` 属性只使用数字段 `X.Y.Z`
-  （WiX 要求），由 CI 从完整版本剥离；
-- 每个平台输出独立 SHA-256 清单；
-- tag 一经推送不可移动、重打或删除重发；
-- prerelease 编号连续递增，作废编号不回收，缺失原因在根 [CHANGELOG.md](../CHANGELOG.md) 中说明。
+- `packaging/split-version` 是 `taskforest-common` 接管下界的单一来源（Cargo 形式），与 tag 和 `Cargo.toml` 版本独立：固定为首个拆包版本 `0.2.0-rc1`，渲染为 `0.2.0~rc1`；
+- MSI 文件名使用完整 Cargo 版本（含预发布后缀），与其他产物一致；MSI `ProductVersion` 属性只使用数字段 `X.Y.Z`（WiX 要求），由 CI 从完整版本剥离；
+- 每个平台输出独立 SHA-256 清单；tag 一经推送不可移动、重打或删除重发；prerelease 编号连续递增，作废编号不回收，缺失原因在根 [CHANGELOG.md](../CHANGELOG.md) 中说明。
 
 ## 可复现发布记录
 
@@ -146,14 +142,10 @@ CI 构建后通过 WiX 反编译实际 MSI、提取载荷，校验版本、安�
 
 ## 预发布（RC）准出
 
-RC 仅在特性集冻结后切出；日常验证使用 `main` 的 CI 构建与手动 Rehearsal，不消耗
-RC 编号。打 RC tag 前必须满足：
-
-1. 对应提交上 Linux 与 Windows 阻塞 CI 为绿，Rehearsal 的 Linux/Windows x64 与
-   arm64 job 全部成功；
-2. 版本号已在根 `Cargo.toml` 提升，并与 tag 同一次推送发布；
-3. 上一 RC 遗留问题在 Release notes 中声明状态；
-4. 打包行为变化已在本文或 Release notes 中说明。
+RC 仅在特性集冻结后切出；日常验证使用 `main` CI 与手动 Rehearsal，不消耗 RC 编号。打 RC tag 前：
+1. 对应提交 Linux 与 Windows 阻塞 CI 为绿，Rehearsal 的 Linux/Windows x64 与 arm64 job 全部成功；
+2. 版本号已在根 `Cargo.toml` 提升并与 tag 同一次推送发布；
+3. 上一 RC 遗留问题与打包行为变化在 Release notes 中声明。
 
 ## Workflow
 
@@ -163,7 +155,7 @@ RC 编号。打 RC tag 前必须满足：
 | `portability.yml` | 目标为 `main` 的 PR、手动 `workflow_dispatch`、月度 `schedule` | Windows（PR 阻塞原生边界；手动/月度用于漂移检测）与 macOS（PR 阻塞原生编译和库测试；手动/月度用于漂移检测；打包、签名、真实设备视觉暂缓） |
 | `packaging.yml` | 仅 `workflow_call` | 构建和验证 Linux/Windows 多架构产物 |
 | `rehearsal.yml` | 手动 | 同时排练 Linux 与 Windows，不发布 |
-| `release.yml` | `v*` tag、指定已有 tag 手动 | 当前树与上一稳定 tag 以来的历史预检 → packaging → 单一发布 |
+| `release.yml` | `v*` tag、指定已有 tag 手动 | 历史预检 → packaging → 单一发布；alpha/beta 可带 `-linux`/`-windows` 或 `platforms` 单平台发布 |
 
 Release 只把 `contents: write` 授予发布 job。可复用 workflow 显式接收 shared UI kit 的
 只读依赖凭据和两个 Windows 签名 secret，不继承其他仓库 secret。依赖凭据只在 `cargo fetch`
@@ -171,13 +163,10 @@ Release 只把 `contents: write` 授予发布 job。可复用 workflow 显式接
 
 ## 发布事务
 
-1. precheck 验证 tag、版本、锁文件、安装清单和公开历史边界；
-2. Linux amd64/arm64 与 Windows x64/arm64 并行构建并上传 workflow artifact；
-3. Linux 验证双架构 DEB/RPM，Windows 验证双架构 MSI；
-4. publish job 下载所有 artifact，断言全部架构和校验文件齐全；
-5. 所有断言成功后一次性附加到 GitHub Release。
-
-该顺序避免 Linux 已发布而 Windows 失败的半成品 Release。
+1. precheck 验证 tag、版本、渠道/平台选择、锁文件、安装清单和公开历史边界；
+2. 按所选平台并行构建并上传 workflow artifact（正式/RC 必选 Linux+Windows；alpha/beta 可单平台）；
+3. 各平台验证其完整产物集与校验清单；
+4. publish job 下载 artifact，按所选平台断言完整矩阵（全量 20 包/4 清单；Linux 16 包/2 清单；Windows 4 包/2 清单）后一次性附加到 GitHub Release。
 
 ## 首次公开发布前
 

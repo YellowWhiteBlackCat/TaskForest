@@ -494,6 +494,11 @@ impl Session {
             repository_available: self.repository_available(),
             service_details,
             diagnostic,
+            workbench: (self.local_bar == LocalBar::Workbench).then(|| self.workbench_view()),
+            file_occupation: (self.local_bar == LocalBar::FileOccupation)
+                .then(|| self.file_occupation_view()),
+            port_browser: (self.local_bar == LocalBar::PortBrowser)
+                .then(|| self.port_browser_view()),
             first_run: (self.local_bar == LocalBar::FirstRun)
                 .then(|| projections::first_run_text(self.first_run.view())),
             run_task_active: self.local_bar == LocalBar::RunTask,

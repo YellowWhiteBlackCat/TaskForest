@@ -22,8 +22,8 @@ use taskmanager_application::{
     ConfigClient, ConfigCoordinator, ConfigRuntimeStartError, PlatformClient,
 };
 use taskmanager_platform_native::{
-    NativePlatformRuntime, history_lock_holder_is_gone, native_config_path, native_history_dir,
-    native_local_time_rules, native_locale_name,
+    NativePlatformRuntime, history_lock_holder_is_gone, host_platform_axis, native_config_path,
+    native_history_dir, native_local_time_rules, native_locale_name,
 };
 use taskmanager_platform_runtime::CompositionError;
 
@@ -481,6 +481,7 @@ impl NativeAppHost {
     /// Spawn the selected OS adapter and wrap it in the application port
     /// consumed by a frontend or the neutral CLI.
     pub fn spawn_client(&self) -> Result<PlatformClient, CompositionError> {
-        NativePlatformRuntime::spawn().map(PlatformClient::new)
+        NativePlatformRuntime::spawn()
+            .map(|handle| PlatformClient::new(handle).with_host_platform(host_platform_axis()))
     }
 }

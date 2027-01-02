@@ -3,6 +3,30 @@
 
 use super::*;
 use taskforest_core::SmartSelfTestPhase;
+use taskforest_core::core::diagnostic_workbench::DiagnosticEvidenceState;
+
+impl FileOccupationProvider for FakeProvider {
+    fn scan(
+        &mut self,
+        _bounds: &FileOccupationScanBounds,
+        observed_at_ms: u64,
+    ) -> Result<FileOccupationSnapshot, ProviderFailure> {
+        Ok(FileOccupationSnapshot {
+            observed_at_ms: Some(observed_at_ms),
+            processes: Vec::new(),
+            locks: FileLockInventory {
+                state: DiagnosticEvidenceState::Observed,
+                entries: Vec::new(),
+            },
+            scan: FileOccupationScanSummary {
+                performed: true,
+                root_state: DiagnosticEvidenceState::Observed,
+                status: FileOccupationScanStatus::Complete,
+                ..Default::default()
+            },
+        })
+    }
+}
 
 impl DirectoryUsageProvider for FakeProvider {
     fn scan_chunk(

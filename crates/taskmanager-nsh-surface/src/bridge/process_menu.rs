@@ -14,8 +14,27 @@ use taskmanager_application::i18n::{control_error_detail, t};
 use taskmanager_shell::ProcessControlAvailability;
 use taskmanager_shell::presentation::priority_tier_tooltip_key;
 
-use super::{LocalBar, ProcCopyField, Session};
+use super::{LocalBar, Session};
 use crate::text::one_line;
+
+/// Which selected-process field a Copy action writes (GPUI Win11-TM
+/// Copy group parity).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcCopyField {
+    Name,
+    Pid,
+    Cmdline,
+}
+
+impl ProcCopyField {
+    pub(super) const fn label_key(self) -> &'static str {
+        match self {
+            Self::Name => "common.name",
+            Self::Pid => "proc.pid",
+            Self::Cmdline => "prop.command_line",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProcessAction {

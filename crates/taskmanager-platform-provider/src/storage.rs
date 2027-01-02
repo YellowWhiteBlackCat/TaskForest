@@ -1,4 +1,5 @@
 use taskforest_contract::{CompositeSourceSnapshot, ProviderFailure};
+use taskforest_core::core::file_occupation::{FileOccupationScanBounds, FileOccupationSnapshot};
 use taskforest_core::{
     DeviceState, DirectoryScanControl, DirectoryScanSpec, DirectoryUsageSnapshot,
     FilesystemHealthSnapshot, SmartSelfTestIntent, SmartSelfTestReport, StorageDeviceTarget,
@@ -50,4 +51,18 @@ pub trait DirectoryUsageProvider: Send + 'static {
         control: &DirectoryScanControl,
         observed_at_ms: u64,
     ) -> Result<DirectoryUsageSnapshot, ProviderFailure>;
+}
+
+/// Bounded read-only file-occupation scan provider (DIAG-0903).
+///
+/// The provider enumerates handles/locks and returns one typed snapshot; it
+/// never closes handles, signals processes, or writes to the filesystem.
+/// Hostile bounds are clamped by the provider with
+/// [`FileOccupationScanBounds::hardened`] before any read.
+pub trait FileOccupationProvider: Send + 'static {
+    fn scan(
+        &mut self,
+        bounds: &FileOccupationScanBounds,
+        observed_at_ms: u64,
+    ) -> Result<FileOccupationSnapshot, ProviderFailure>;
 }

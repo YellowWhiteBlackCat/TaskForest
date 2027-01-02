@@ -15,10 +15,10 @@ use taskforest_core::core::process::FrozenProcessIdentity;
 use taskforest_core::core::process_telemetry::ResourceGroupLimitRequest;
 use taskforest_core::core::target::ServiceId;
 use taskmanager_application::{
-    DirectoryUsageRequest, GpuEngineRowsRequest, MsrReadoutRequest, NpuInventoryRequest,
-    PlatformEffect, ProcessAffinityControlRequest, ProcessAffinityRequest,
+    DirectoryUsageRequest, FileOccupationRequest, GpuEngineRowsRequest, MsrReadoutRequest,
+    NpuInventoryRequest, PlatformEffect, ProcessAffinityControlRequest, ProcessAffinityRequest,
     ProcessResourceControlRequest, RaplPowerRequest, ServiceDependenciesRequest,
-    ServiceLogSnapshotRequest, SmartControlRequest, SmbiosMemoryRequest,
+    ServiceLogSnapshotRequest, SmartControlRequest, SmbiosMemoryRequest, SocketInventoryRequest,
 };
 
 impl ShellApp {
@@ -28,6 +28,20 @@ impl ShellApp {
     #[must_use]
     pub fn request_directory_usage(request: DirectoryUsageRequest) -> PlatformEffect {
         PlatformEffect::DirectoryUsage(request)
+    }
+
+    /// Queue one bounded file-occupation reverse-lookup scan. The typed
+    /// snapshot arrives as `PlatformEventBatch::file_occupation_events`.
+    #[must_use]
+    pub fn request_file_occupation(request: FileOccupationRequest) -> PlatformEffect {
+        PlatformEffect::FileOccupation(request)
+    }
+
+    /// Queue one bounded system-wide socket-inventory scan. The typed
+    /// snapshot arrives as `PlatformEventBatch::socket_inventory_events`.
+    #[must_use]
+    pub fn request_socket_inventory(request: SocketInventoryRequest) -> PlatformEffect {
+        PlatformEffect::SocketInventory(request)
     }
 
     /// Queue a per-engine GPU utilization read for `device_id` (capability

@@ -1,39 +1,62 @@
 # 跨平台策略总纲
 
-三平台是同等产品面，但不是同一事实源。共同能力进入 core/application/platform contract；
+三平台是同等交付面，但不是同一事实源。共同能力进入 core/application/platform contract；
 OS 特性留在 adapter；没有合格来源的能力保持 typed `Unsupported`，不以临时脚本或假数字
 扩大支持面。
 
 ## 平权口径
 
-**平权的两根轴是分开的。** 平台轴与产品面轴独立演进。平台轴：Linux、Windows、
+**平权的两根轴是分开的。** 平台轴与宿主轴独立演进。平台轴：Linux、Windows、
 macOS 对同一 feature 各自给出 typed 结果——真实可用，或五种 typed 不可用能力状态
 （变体名与 `PermissionDenied`/`PermissionRequired` 两轴规则见 [GLOSSARY](GLOSSARY.md)
 的「平权」条）。**平台 typed 降级是产品承诺的一部分**：平台 `Unsupported` 属于合规
-状态，产品面缺入口属于 parity 缺陷。
+状态，宿主缺入口属于 parity 缺陷。
 
-### 两个产品面的语义对等
+### NSH 桌面与终端的语义对等
 
-ADR-066 只保留两个产品面：NSH 桌面（GPUI 仅作为宿主）与 TUI 终端。两者共享同一套
-typed domain facts、application commands 与 shell projection，但按各自 surface 能力
-作出显式裁决：
+ADR-066 收敛为 NSH 统一产品：桌面（GPUI 仅作为宿主）与终端（`nsh-platform-tui`）两个
+宿主后端。两者共享同一套 typed domain facts、application commands 与 shell projection，
+但按各自宿主能力作出显式裁决：
 
 1. **数据契约同源**：feature、命令、失败原因、可用性和历史投影只有一个 owner。
    `scripts/parity/feature_evidence.tsv` 只登记 `nsh | tui` 的真实 nextest 锚点，并由
    `taskmanager-ui-contract` 在编译期嵌入校验。
-2. **交互深度显式**：CORE-04 注册表要求每个产品意图在 NSH 与 TUI 都有
-   shared/local/accepted-difference/typed-unsupported 裁决。NSH 是桌面参考面；TUI
-   的终端限制必须给出 reason，不允许静默缺入口。
-3. **视觉证据按能力成立**：TUI 由 `scripts/capture-tui.sh` 与终端场景矩阵提供真实
-   像素回执；NSH 的真实主机 capture 随 NSH parity 收口落地，未取得回执时只能报
+2. **交互深度显式**：CORE-04 注册表要求每个产品意图在 NSH 桌面与终端都有
+   shared/local/accepted-difference/typed-unsupported 裁决。终端限制必须给出 reason，
+   不允许静默缺入口。
+3. **视觉证据按能力成立**：TUI 由 `scripts/capture-tui-matrix.sh` 与终端场景矩阵提供真实
+   像素回执；NSH 桌面由 `scripts/capture-nsh.sh` 提供真实捕获；未取得回执时只能报
    `SKIP`。Headless 测试与 fixture 不能替代真实像素证据。
 
 承诺边界（不得越过）：
 
-- 允许表述：NSH 与 TUI 共享同一语义入口和 typed 平台裁决；两个产品面都进入官方发行
-  矩阵；平台缺口一律 typed 且可见。
+- 允许表述：NSH 桌面与终端共享同一语义入口和 typed 平台裁决；两个发布入口都进入官方
+  发行矩阵；平台缺口一律 typed 且可见。
 - 禁止表述：NSH/TUI「像素完全一致」；某 Linux-only 能力「跨平台可用」；仅凭 headless
   测试宣称视觉完成；缺口以 `0`/空值/静态占位表示；用 fixture 截图冒充 NSH 真机回执。
+
+## 环境感知验证与有界推进
+
+验证证据按环境分层，每个结论只能宣称该环境实际证明的部分：
+
+1. **平台无关层**：`core`/`application`/`shell` 的纯规则、typed facts、fixture 与行为测试在任意
+   开发环境最大化执行。
+2. **当前宿主平台层**：本机可运行的原生采集、控制、投影与交互必须实测；不能运行的目标平台
+   用交叉编译、契约/映射测试和 typed 边界检查验证接口、编译与失败语义。
+3. **目标平台实机层**：真实 OS API、权限、硬件与视觉回执只证明对应平台/主机/场景；缺目标
+   环境时记录为 typed 未验证（typed unverified）或人工验证台账（`todo/manual.md` 的 RECV
+   批次），不得写成完成。
+
+推进规则：
+
+- 本机可证的必须证到最大；跨平台差异先在共享层用 typed 状态、capability surface 与 adapter
+  边界建模，再进入各平台实现。
+- 非核心平台缺口（平台 adapter 细节、宿主/视觉验证、实机回执）不阻塞共享层、其他平台与已
+  可证交付推进，后续按台账补齐。
+- 核心不变式缺口（缺失/权限/不支持/真实零混淆、无精确身份授权、无确认门副作用、伪造观测、
+  绕过安全边界）仍须阻塞，并以 typed `Unsupported` 或未验证状态保持诚实。
+- 平台声明不因“能编译”升级为实机完成；未验证项必须在台账、README 或支持矩阵中带 owner、
+  原因与恢复条件。
 
 ## 安全选择顺序
 
@@ -51,8 +74,8 @@ Windows 生产、测试和开发辅助代码均禁止 PowerShell、CMD 或其他
 | 平台 | 事实源与组合 | 当前原则 |
 |---|---|---|
 | Linux | `/proc`、`/sys`、systemd/OpenRC、SMART、hwmon、DRM、NVML、审计 boundary | 参考实机面；权限和硬件差异必须 typed、可恢复；图形前端仅支持 Wayland，不再提供 X11 原生表面 |
-| macOS | `sysinfo`、`starship-battery`、plist、安全系统命令和原生 composition | 能编译不等于实机完成；缺 receipt 保持 contract/Unsupported |
-| Windows | `sysinfo`、`raw-cpuid`、`starship-battery`、安全 registry/service crate、ADR-031 boundary | safe/native-first；缺合格 seam 不实现 PDH/WMI/命令解释器旁路 |
+| macOS | `sysinfo`、`starship-battery`、plist、安全系统命令和原生 composition | 能编译不等于实机完成；缺 receipt 记 typed 未验证并单列台账，不阻塞共享层实现，也不冒充可用 |
+| Windows | `sysinfo`、`raw-cpuid`、`starship-battery`、安全 registry/service crate、ADR-031 boundary | safe/native-first；缺合格 seam 不实现 PDH/WMI/命令解释器旁路；实机 receipt 单列台账，不以本机编译代替 |
 
 ## 统一能力规则
 
@@ -97,8 +120,9 @@ Windows 生产、测试和开发辅助代码均禁止 PowerShell、CMD 或其他
 
 ## 跨平台全覆盖与独立库发布铁律
 
-TaskForest 始终是「一后端三平台双产品面」的系统级工程：架构覆盖 x86_64 与 aarch64，
-操作系统覆盖 Linux、Windows、macOS，产品面只有 NSH 桌面与 TUI 终端（ADR-066）。
+TaskForest 始终是「一后端三平台、NSH 双宿主」的系统级工程：架构覆盖 x86_64 与 aarch64，
+操作系统覆盖 Linux、Windows、macOS，产品只有 NSH 统一产品，桌面与终端是它的两个宿主
+后端（ADR-066）。
 
 面向 crates.io 发行的所有独立底层库（`taskforest-core`、`taskforest-contract`、`taskforest-ipc`、`taskforest-telemetry`、`taskforest-daemon`），必须无条件恪守 [STANDARDS.md §7](STANDARDS.md) 规定的五条发布铁律：
 1. **绝对平台无关律**（纯 safe-Rust、零系统 I/O、跨 target 100% 确定性行为一致）；

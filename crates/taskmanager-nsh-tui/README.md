@@ -40,7 +40,9 @@ Set `NO_COLOR=1` for monochrome output. The host resolves its terminal
 profile once at startup: `TERM`, `COLORTERM` and `NO_COLOR` decide the color
 depth the frame is painted at, and a dumb terminal, a non-UTF-8 locale or
 `TM_TUI_GLYPHS=ascii` selects the ASCII cell repertoire, which replaces every
-non-ASCII cell with a one-cell ASCII substitute. The shared CLI's
+non-ASCII cell with a one-cell ASCII substitute. Mouse capture is on by
+default; `TM_TUI_MOUSE=off` leaves the terminal's native pointer selection
+untouched and drops pointer events. The shared CLI's
 `--snapshot [W H]` is the demo body rather than an ANSI recording of the
 interactive tab and command bars.
 
@@ -74,6 +76,11 @@ interactive tab and command bars.
 | r on Performance | Enter read-only replay when continuous history is connected. Use 1/2/3 or w to switch windows, f/F5 to reread persisted data, or Esc/r to return to the same live device. |
 | 1/2/3, w, f/F5, PgUp / PgDn in History | Select the 1h/24h/7d range, cycle or refresh it, or page through accepted rows when history is enabled. |
 | F5 | Request a refresh. In service details, Tab/Enter, click, or a visible shortcut activates the corresponding shared log control. |
+| p | Pause rendering and the shared telemetry refresh policy; the footer shows PAUSED and the newest buffered frame is applied on resume. |
+| F (Shift+F) on Apps | Follow the selected process across refresh and sort resets by its stable identity. |
+| F7 | Cycle Balanced, Detail and Compact layout presets. Detail adds a selected-process sidebar with shared row facts (Threads, FDs) and typed unavailable facets (module, environment, memory map/VMA); the sidebar drops as a whole when the viewport is too narrow. |
+| F8 | Open the shared parity workbench. Select a capability and open the file-occupation reverse lookup or port/connection browser; typed unavailable states stay visible. |
+| k on Apps | Open the existing action review at the permitted signal group; the shared typed confirmation gate still requires an explicit confirm or cancel. |
 | Event center | Open from the System Dashboard's alert summary. Filter or mark events read; clearing in-memory events requires a separate review. |
 | F9, Delete | F9 opens the selected target's action review. Delete goes directly to the end-task confirmation on Apps. |
 | q, Ctrl+C | Quit outside text editing and pending confirmations; Ctrl+C always exits, including from an input. |
@@ -126,9 +133,11 @@ compositor nor a controlling terminal.
 - `src/profile.rs`: the terminal profile this host paints under — color depth, glyph repertoire and the ASCII cell pass.
 - `src/main.rs`, `src/lib.rs`, `src/transport.rs`: product entry, [CLI handlers](../taskmanager-cli/docs/MODES_AND_HANDLERS.md), terminal installation, restoration and event translation.
 - `src/root.rs`: session, signals, viewport budgeting and stable row hit keys.
+- `src/root/parity.rs`: cell host adapters for the shared parity workbench, file-occupation and port-browser panels.
 - `src/root/chrome.rs`: localized route tabs, controlled search input, hints and confirmation key.
-- `src/root/controls.rs` (`controls/` lookup, navigation and sidebar lanes), `src/root/menu.rs`: page navigation, detail scrolling and action review.
-- `src/root/grid.rs`: the cell grid the host composes into — band budgets and the inspector header.
+- `src/root/controls.rs` (`controls/` lookup, navigation, sidebar and interaction lanes), `src/root/menu.rs`: page navigation, detail scrolling and action review.
+- `src/root/grid.rs`: the cell grid the host composes into — band budgets, presentation presets and the inspector header.
+- `src/root/layout.rs`, `src/root/details.rs`: bounded layout presets, pause-frame gating and the selected-process detail sidebar.
 - `src/root/chrome.rs`, `src/root/saved_views.rs`, `src/root/system.rs`: shared chrome, Saved Views and write-only System Hardware copy over the shared owner projection.
 - `src/root/history.rs`, `src/root/performance.rs`, `src/root/lookup.rs`, `src/root/navigation.rs`, `src/root/special_line.rs`: range keys, digit keys, row/cursor lookups and special-line rendering.
 - `src/clipboard.rs`: write-only OSC52 clipboard port.

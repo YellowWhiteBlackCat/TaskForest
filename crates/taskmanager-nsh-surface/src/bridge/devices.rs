@@ -24,7 +24,7 @@ use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
 use taskmanager_application::trace_export::TraceExportSession;
 use taskmanager_application::window_capture::WindowCaptureSession;
-use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
+use taskmanager_application::{AppAction, AppPage, PlatformClient, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
 use taskmanager_shell::{ShellApp, queue_effect};
 
@@ -110,6 +110,14 @@ impl Session {
         self.cancel_sidebar_drag();
         let next = (self.sidebar_width() + delta).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
         self.mutate_config(|config| config.sidebar_width = next);
+    }
+
+    /// Compose a session over an existing shell projection and platform
+    /// client. Hosts with their own composition root and behavior tests use
+    /// this seam; [`Session::live_or_failed`] remains the production shortcut.
+    #[must_use]
+    pub fn with_platform(shell: ShellApp, platform: PlatformClient) -> Self {
+        Self::with_defaults(shell, Some(platform), false, None)
     }
 
     /// Live session over the app-host composition seam. On failure the
@@ -459,6 +467,26 @@ impl Session {
         let _ = shell.apply_action(AppAction::SelectPage(AppPage::Applications));
         seed_event_history(&mut shell);
         Self::with_defaults(shell, None, true, None)
+    }
+
+    /// Apply the private capture runner's deterministic demo scene state.
+    ///
+    /// The TUI capture entry calls this only when its marker environment is
+    /// present. Each branch installs a real shared-owner projection state
+    /// (an empty process snapshot or the mounted Event Center) rather than a
+    /// renderer-only substitute; ordinary demo launches never reach it.
+    pub fn apply_capture_scene(&mut self, scene: &str) {
+        match scene {
+            "apps-empty" => {
+                fixture::edit_processes(&mut self.shell, |processes| {
+                    *processes = Some(Vec::new());
+                });
+                self.shell.clear_process_selection();
+            }
+            "event-center" | "health-review-events" => self.open_alert_events(),
+            "workbench" => self.open_workbench(),
+            _ => {}
+        }
     }
 }
 

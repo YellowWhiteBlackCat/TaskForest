@@ -4,6 +4,7 @@
 //! start-time token immediately before and after collection. A PID reuse that
 //! occurs while vendor GPU APIs, cgroupfs, or procfs are blocked therefore
 //! rejects that facet instead of publishing mixed-generation data.
+use taskmanager_socket_control::parse_proc_stat_start_token;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,8 +20,7 @@ use taskforest_core::{
 use super::super::procfs::clock_ticks_per_second;
 use super::{
     ProcessGpuRateTracker, ProcessNetworkAccountingBackend, ProcessNetworkRateTracker, environment,
-    gpu, gpu_engines, isolation, memory_maps, network, open_files, parse_start_time_ticks,
-    resources, threads,
+    gpu, gpu_engines, isolation, memory_maps, network, open_files, resources, threads,
 };
 
 /// Byte-accounting backend shared between the network observation provider
@@ -339,7 +339,10 @@ impl ProcessThreadsCollector {
 }
 
 #[cfg(target_os = "linux")]
-fn read_process_identity(proc_root: &Path, pid: u32) -> Result<ProcessIdentity, ProviderFailure> {
+pub(super) fn read_process_identity(
+    proc_root: &Path,
+    pid: u32,
+) -> Result<ProcessIdentity, ProviderFailure> {
     let path: PathBuf = proc_root.join(pid.to_string()).join("stat");
     let text = std::fs::read_to_string(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ProviderFailure::IdentityChanged,
@@ -349,12 +352,12 @@ fn read_process_identity(proc_root: &Path, pid: u32) -> Result<ProcessIdentity, 
         | std::io::ErrorKind::WouldBlock => ProviderFailure::TemporarilyUnavailable,
         _ => ProviderFailure::ProviderFault,
     })?;
-    let start_token = parse_start_time_ticks(&text).ok_or(ProviderFailure::ProviderFault)?;
+    let start_token = parse_proc_stat_start_token(&text).ok_or(ProviderFailure::ProviderFault)?;
     Ok(ProcessIdentity { pid, start_token })
 }
 
 #[cfg(target_os = "linux")]
-fn validate_post_collection_identity(
+pub(super) fn validate_post_collection_identity(
     proc_root: &Path,
     expected: ProcessIdentity,
 ) -> Result<(), ProviderFailure> {

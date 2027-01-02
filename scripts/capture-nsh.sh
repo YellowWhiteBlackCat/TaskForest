@@ -277,7 +277,8 @@ EOF
             --socket "$local_virt_sock" >"$kwin_log" 2>&1 &
         kwin_pid=$!
 
-        for _ in $(seq 1 100); do
+        # Allow 30 s for compositor/socket startup under transient host load.
+        for _ in $(seq 1 300); do
             [[ -S "$XDG_RUNTIME_DIR/$local_virt_sock" ]] && break
             sleep 0.1
         done
@@ -288,7 +289,8 @@ EOF
 
         niri_sock=""
         niri_wl=""
-        for _ in $(seq 1 100); do
+        # Allow 30 s for the nested compositor to publish its sockets.
+        for _ in $(seq 1 300); do
             niri_sock="$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name "niri.*" -type s -print -quit 2>/dev/null || true)"
             niri_wl="$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name "wayland-*" -type s ! -name "$local_virt_sock" -print -quit 2>/dev/null || true)"
             if [[ -n "$niri_sock" && -n "$niri_wl" ]]; then
@@ -320,7 +322,7 @@ EOF
         "$bin" --demo >"$app_log" 2>&1 &
         app_pid=$!
 
-        for _ in $(seq 1 150); do
+        for _ in $(seq 1 300); do
             if [[ -f "$marker" ]]; then
                 break
             fi
@@ -334,7 +336,7 @@ EOF
         [[ -f "$marker" ]] || { echo "marker timeout" >&2; exit 13; }
 
         win_id=""
-        for _ in $(seq 1 150); do
+        for _ in $(seq 1 300); do
             win_id="$(NIRI_SOCKET="$niri_sock" niri msg -j windows 2>/dev/null \
                 | jq -r --arg aid "$app_id" --argjson pid "$app_pid" \
                     ".[] | select(.pid == \$pid or .app_id == \$aid) | .id" \

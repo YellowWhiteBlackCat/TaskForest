@@ -65,6 +65,14 @@ pub fn fake_registry(provider: FakeProvider) -> LinuxProviderRegistry {
                     ProviderId::borrowed("fixture.system.cpu-throttle"),
                     Box::new(provider.clone()) as Box<dyn CpuThrottleProvider>,
                 ),
+                socket_inventory: ProviderRegistration::<SocketInventoryRequest, _>::new(
+                    ProviderId::borrowed("fixture.system.socket-inventory"),
+                    Box::new(provider.clone()) as Box<dyn SocketInventoryProvider>,
+                ),
+                socket_control: ProviderRegistration::<SocketControlRequest, _>::new(
+                    ProviderId::borrowed("fixture.system.socket-control"),
+                    Box::new(provider.clone()) as Box<dyn SocketControlProvider>,
+                ),
             }),
         ),
         processes: ProcessProviders::new(
@@ -206,6 +214,10 @@ pub fn fake_registry(provider: FakeProvider) -> LinuxProviderRegistry {
             ),
             ProviderRegistration::new(
                 ProviderId::borrowed("fixture.storage.directory-usage"),
+                provider.clone(),
+            ),
+            ProviderRegistration::new(
+                ProviderId::borrowed("fixture.storage.file-occupation"),
                 provider.clone(),
             ),
         ),

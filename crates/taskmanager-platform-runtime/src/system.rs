@@ -15,7 +15,8 @@ use taskmanager_application::{
     GpuEngineRowsEvent, GpuEngineRowsRequest, GpuTelemetryRequest, HardwareInventoryEvent,
     HardwareInventoryRequest, HostTelemetryRequest, MemoryTelemetryRequest, MsrReadoutRequest,
     NetworkTelemetryRequest, NpuInventoryRequest, PlatformEvent, RaplPowerRequest,
-    SmbiosMemoryRequest, StorageTelemetryRequest, SystemTelemetryDomainEvent,
+    SmbiosMemoryRequest, SocketControlRequest, SocketInventoryRequest, StorageTelemetryRequest,
+    SystemTelemetryDomainEvent,
 };
 
 use crate::delivery::{recv_or_shutdown_with_idle, spawn_or_register_lane};
@@ -110,6 +111,8 @@ pub struct SystemAuxiliaryExecutors {
     rapl_power: Option<Box<RaplPowerExecutor>>,
     msr_readout: Option<Box<MsrReadoutExecutor>>,
     cpu_throttle: Option<Box<CpuThrottleExecutor>>,
+    socket_inventory: Option<Box<snapshot_lanes::SocketInventoryExecutor>>,
+    socket_control: Option<Box<snapshot_lanes::SocketControlExecutor>>,
 }
 
 impl SystemAuxiliaryExecutors {
@@ -128,6 +131,8 @@ impl SystemAuxiliaryExecutors {
             rapl_power: None,
             msr_readout: None,
             cpu_throttle: None,
+            socket_inventory: None,
+            socket_control: None,
         }
     }
 
@@ -264,6 +269,8 @@ pub struct PendingSystemAuxiliaryLanes {
     pub rapl_power_rx: Option<Receiver<Queued<RaplPowerRequest>>>,
     pub msr_readout_rx: Option<Receiver<Queued<MsrReadoutRequest>>>,
     pub cpu_throttle_rx: Option<Receiver<Queued<CpuThrottleRequest>>>,
+    pub socket_inventory_rx: Option<Receiver<Queued<SocketInventoryRequest>>>,
+    pub socket_control_rx: Option<Receiver<Queued<SocketControlRequest>>>,
 }
 
 impl PendingSystemAuxiliaryLanes {
@@ -276,6 +283,8 @@ impl PendingSystemAuxiliaryLanes {
         rapl_power_rx: Option<Receiver<Queued<RaplPowerRequest>>>,
         msr_readout_rx: Option<Receiver<Queued<MsrReadoutRequest>>>,
         cpu_throttle_rx: Option<Receiver<Queued<CpuThrottleRequest>>>,
+        socket_inventory_rx: Option<Receiver<Queued<SocketInventoryRequest>>>,
+        socket_control_rx: Option<Receiver<Queued<SocketControlRequest>>>,
     ) -> Self {
         Self {
             hardware_inventory_rx,
@@ -285,6 +294,8 @@ impl PendingSystemAuxiliaryLanes {
             rapl_power_rx,
             msr_readout_rx,
             cpu_throttle_rx,
+            socket_inventory_rx,
+            socket_control_rx,
         }
     }
 }
@@ -371,6 +382,8 @@ impl PendingSystemRuntimeLanes {
                     rapl_power_rx,
                     msr_readout_rx,
                     cpu_throttle_rx,
+                    socket_inventory_rx,
+                    socket_control_rx,
                 },
         } = self
         else {
@@ -394,6 +407,8 @@ impl PendingSystemRuntimeLanes {
                 rapl_power: rapl_power_rx,
                 msr_readout: msr_readout_rx,
                 cpu_throttle: cpu_throttle_rx,
+                socket_inventory: socket_inventory_rx,
+                socket_control: socket_control_rx,
             },
         })
     }
@@ -422,6 +437,8 @@ struct SystemAuxiliaryLanes {
     rapl_power: Option<Receiver<Queued<RaplPowerRequest>>>,
     msr_readout: Option<Receiver<Queued<MsrReadoutRequest>>>,
     cpu_throttle: Option<Receiver<Queued<CpuThrottleRequest>>>,
+    socket_inventory: Option<Receiver<Queued<SocketInventoryRequest>>>,
+    socket_control: Option<Receiver<Queued<SocketControlRequest>>>,
 }
 
 /// Attach every system operation to its own typed worker.
@@ -452,6 +469,8 @@ pub fn spawn_system_lanes(
                 rapl_power,
                 msr_readout,
                 cpu_throttle,
+                socket_inventory,
+                socket_control,
             },
     } = lanes;
     let SystemExecutors {
@@ -474,6 +493,8 @@ pub fn spawn_system_lanes(
                 rapl_power: execute_rapl_power,
                 msr_readout: execute_msr_readout,
                 cpu_throttle: execute_cpu_throttle,
+                socket_inventory: execute_socket_inventory,
+                socket_control: execute_socket_control,
             },
     } = executors;
 
@@ -591,6 +612,18 @@ pub fn spawn_system_lanes(
     }
     if let (Some(receiver), Some(execute)) = (cpu_throttle, execute_cpu_throttle) {
         snapshot_lanes::spawn_cpu_throttle_lane(workers, receiver, events.clone(), execute)?;
+    }
+    if let (Some(receiver), Some(execute)) = (socket_inventory, execute_socket_inventory) {
+        snapshot_lanes::spawn_socket_inventory_lane(
+            workers,
+            receiver,
+            events.clone(),
+            execute,
+            clock_ms,
+        )?;
+    }
+    if let (Some(receiver), Some(execute)) = (socket_control, execute_socket_control) {
+        snapshot_lanes::spawn_socket_control_lane(workers, receiver, events.clone(), execute)?;
     }
     spawn_lazy_observation_lane(
         workers,

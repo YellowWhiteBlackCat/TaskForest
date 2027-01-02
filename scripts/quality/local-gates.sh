@@ -784,6 +784,9 @@ fi
 if maybe capture-isolation-self; then
     run_stage capture-isolation-self quick run_py scripts/test_capture_isolation.py --self-test --repo-root "$repo"
 fi
+if maybe evidence-review-matrix-self; then
+    run_stage evidence-review-matrix-self quick run_py scripts/evidence_review_matrix.py --self-test
+fi
 if maybe capture-isolation; then
     capture_isolation_gate="${TM_CAPTURE_ISOLATION_GATE:-auto}"
     case "$capture_isolation_gate" in

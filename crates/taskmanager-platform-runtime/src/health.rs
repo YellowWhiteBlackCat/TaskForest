@@ -7,15 +7,18 @@
 use taskforest_contract::{
     CompositeSourceSnapshot, DeviceSourceSnapshot, PartialSourceSnapshot, ProviderFailure,
 };
+use taskforest_core::core::diagnostic_workbench::DiagnosticEvidenceState;
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::file_occupation::{FileOccupationScanStatus, FileOccupationSnapshot};
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
 use taskforest_core::{
     ContainerRollup, CpuTelemetryObservation, DeviceState, DeviceStatus, GpuTelemetryObservation,
     HostRuntimeObservation, MemoryTelemetryObservation, NetworkTelemetryObservation,
-    ProcessEnvironment, ProcessGpuSnapshot, ProcessInsightSnapshot, ProcessIsolation,
-    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceSnapshot,
-    ProcessTelemetrySnapshot, ProcessThreads, StartupBootEvidenceSnapshot,
-    StorageTelemetryObservation, SystemObservationState, SystemSnapshot,
+    PortBrowserSnapshot, PortQuery, PortQueryAvailability, ProcessEnvironment, ProcessGpuSnapshot,
+    ProcessInsightSnapshot, ProcessIsolation, ProcessMemoryMaps, ProcessNetworkSnapshot,
+    ProcessOpenFiles, ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreads,
+    StartupBootEvidenceSnapshot, StorageTelemetryObservation, SystemObservationState,
+    SystemSnapshot,
 };
 use taskmanager_application::{ProcessInsightObservation, SystemTelemetryRevision};
 
@@ -190,6 +193,80 @@ impl ObservationHealth for StartupBootEvidenceSnapshot {
 impl ObservationHealth for ContainerRollup {
     fn observation_health(&self) -> CapabilityHealth {
         device_state_health([self.state])
+    }
+}
+
+impl ObservationHealth for FileOccupationSnapshot {
+    fn observation_health(&self) -> CapabilityHealth {
+        let scan_state = if !self.scan.performed {
+            if self.scan.root_state.is_observed() {
+                DiagnosticEvidenceState::MissingObservation
+            } else {
+                self.scan.root_state
+            }
+        } else if self.scan.is_fully_observed() {
+            DiagnosticEvidenceState::Observed
+        } else if !self.scan.root_state.is_observed() {
+            self.scan.root_state
+        } else if self.scan.status == FileOccupationScanStatus::TimedOut {
+            DiagnosticEvidenceState::ExternalBlocked
+        } else {
+            DiagnosticEvidenceState::MissingObservation
+        };
+        let mut has_observed = false;
+        let mut strongest: Option<FailureKind> = None;
+        let mut note = |state: DiagnosticEvidenceState| {
+            if state.is_observed() {
+                has_observed = true;
+            } else if let Some(kind) = evidence_failure_kind(state) {
+                strongest = Some(FailureKind::strongest(strongest, kind));
+            }
+        };
+        note(scan_state);
+        note(self.locks.state);
+        for process in &self.processes {
+            note(process.state);
+            for handle in &process.handles {
+                note(handle.state);
+            }
+        }
+        match (has_observed, strongest) {
+            (true, Some(failure)) => CapabilityHealth::Degraded(failure),
+            (true, None) => CapabilityHealth::Available,
+            (false, Some(failure)) => {
+                CapabilityHealth::Unavailable(ProviderFailure::from_kind(failure))
+            }
+            (false, None) => CapabilityHealth::Unavailable(ProviderFailure::ProviderFault),
+        }
+    }
+}
+
+impl ObservationHealth for PortBrowserSnapshot {
+    fn observation_health(&self) -> CapabilityHealth {
+        let result = self.query(&PortQuery::new());
+        match result.availability {
+            PortQueryAvailability::Complete => CapabilityHealth::Available,
+            PortQueryAvailability::Partial => CapabilityHealth::Degraded(
+                evidence_failure_kind(result.evidence)
+                    .unwrap_or(FailureKind::TemporarilyUnavailable),
+            ),
+            PortQueryAvailability::Unavailable => {
+                CapabilityHealth::Unavailable(ProviderFailure::from_kind(
+                    evidence_failure_kind(result.evidence)
+                        .unwrap_or(FailureKind::TemporarilyUnavailable),
+                ))
+            }
+        }
+    }
+}
+
+fn evidence_failure_kind(state: DiagnosticEvidenceState) -> Option<FailureKind> {
+    match state {
+        DiagnosticEvidenceState::Observed => None,
+        DiagnosticEvidenceState::MissingObservation => Some(FailureKind::IdentityChanged),
+        DiagnosticEvidenceState::PermissionDenied => Some(FailureKind::PermissionDenied),
+        DiagnosticEvidenceState::Unsupported => Some(FailureKind::Unsupported),
+        DiagnosticEvidenceState::ExternalBlocked => Some(FailureKind::TemporarilyUnavailable),
     }
 }
 

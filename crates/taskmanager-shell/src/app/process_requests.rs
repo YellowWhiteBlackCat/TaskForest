@@ -341,6 +341,16 @@ impl ShellApp {
 
     #[must_use]
     pub fn apply_action(&mut self, action: AppAction) -> Option<PlatformEffect> {
+        // Dismissing the armed controlled-disconnect gate cancels the
+        // pending exact-target request so a stale outcome can never be
+        // correlated after the operator declined the confirmation.
+        if matches!(action, AppAction::DismissOverlay)
+            && let Some(PendingConfirmation::SocketDisconnect(pending)) =
+                self.pending_confirmation()
+        {
+            let request_id = pending.request_id;
+            self.data.socket_control_requests.cancel(request_id);
+        }
         self.sync_application_selection();
         let reduction = reduce(&mut self.application, action);
         self.apply_reduction(reduction)

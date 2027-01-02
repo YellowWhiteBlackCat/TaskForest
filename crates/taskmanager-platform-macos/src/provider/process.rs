@@ -11,6 +11,7 @@
 
 mod bundle_identity;
 mod composition;
+mod file_socket_facts;
 mod network_facts;
 mod pending;
 

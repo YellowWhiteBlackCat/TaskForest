@@ -27,6 +27,9 @@
 use crate::diagnostic_workbench::{
     DiagnosticCapability, DiagnosticEvidenceKind, DiagnosticGraphRelation, DiagnosticSeverity,
 };
+use crate::parity_workbench::{
+    ParityCapability, ParityDomain, ParityEvidenceKind, ParityPlatformPosture,
+};
 use crate::process_details_section::ProcessDetailsSection;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -36,9 +39,14 @@ use taskforest_core::core::alerts::{AlertMetric, AlertSeverity};
 use taskforest_core::core::config::DeviceVisibilityKey;
 use taskforest_core::core::diagnostic_workbench::DiagnosticEvidenceState;
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::file_occupation::{
+    FileOccupationQueryAvailability, OccupationPathScope,
+};
 use taskforest_core::core::history::HistoryBookmarkError;
 use taskforest_core::core::history::HistoryWindow;
 use taskforest_core::core::npu::NpuEngineKind;
+use taskforest_core::core::port_browser::DisconnectValidationError;
+use taskforest_core::core::port_browser::{PortConflictKind, PortQueryAvailability};
 use taskforest_core::core::process::custom_label::ProcessCustomLabelError;
 use taskforest_core::core::process::{LeaderboardMetric, LeaderboardMovement};
 use taskforest_core::core::services::{ServiceAction, ServiceScope};
@@ -464,6 +472,71 @@ pub fn diagnostic_capability_label(capability: DiagnosticCapability) -> &'static
     t(capability.i18n_key())
 }
 
+/// The one localized label for a 0.9.0 parity-workbench capability.
+#[must_use]
+pub fn parity_capability_label(capability: ParityCapability) -> &'static str {
+    t(capability.i18n_key())
+}
+
+/// The one localized label for a parity capability domain.
+#[must_use]
+pub fn parity_domain_label(domain: ParityDomain) -> &'static str {
+    t(domain.i18n_key())
+}
+
+/// The one localized label for a parity evidence kind.
+#[must_use]
+pub fn parity_evidence_kind_label(kind: ParityEvidenceKind) -> &'static str {
+    t(kind.i18n_key())
+}
+
+/// The one localized label for a planned platform posture.
+#[must_use]
+pub fn parity_platform_posture_label(posture: ParityPlatformPosture) -> &'static str {
+    t(posture.i18n_key())
+}
+
+/// The one localized label for a file-occupation query availability verdict.
+#[must_use]
+pub fn file_occupation_availability_label(
+    availability: FileOccupationQueryAvailability,
+) -> &'static str {
+    t(match availability {
+        FileOccupationQueryAvailability::Complete => "file_occupation.availability.complete",
+        FileOccupationQueryAvailability::Partial => "file_occupation.availability.partial",
+        FileOccupationQueryAvailability::Unavailable => "file_occupation.availability.unavailable",
+    })
+}
+
+/// The one localized label for a port-browser query availability verdict.
+#[must_use]
+pub fn port_browser_availability_label(availability: PortQueryAvailability) -> &'static str {
+    t(match availability {
+        PortQueryAvailability::Complete => "port_browser.availability.complete",
+        PortQueryAvailability::Partial => "port_browser.availability.partial",
+        PortQueryAvailability::Unavailable => "port_browser.availability.unavailable",
+    })
+}
+
+/// The one localized label for a listener-overlap conflict kind.
+#[must_use]
+pub fn port_browser_conflict_kind_label(kind: PortConflictKind) -> &'static str {
+    t(match kind {
+        PortConflictKind::DuplicateEndpoint => "port_browser.conflict_duplicate",
+        PortConflictKind::WildcardOverlap => "port_browser.conflict_wildcard",
+        PortConflictKind::CrossFamilyWildcardOverlap => "port_browser.conflict_cross_family",
+    })
+}
+
+/// The one localized label for a file-occupation path scope.
+#[must_use]
+pub fn file_occupation_scope_label(scope: OccupationPathScope) -> &'static str {
+    t(match scope {
+        OccupationPathScope::Exact => "file_occupation.scope_exact",
+        OccupationPathScope::DirectorySubtree => "file_occupation.scope_directory",
+    })
+}
+
 /// The one localized label for an observation/evidence state.
 #[must_use]
 pub fn diagnostic_evidence_state_label(state: DiagnosticEvidenceState) -> &'static str {
@@ -578,6 +651,34 @@ pub fn control_outcome_text(
             .replace("{target}", target)
             .replace("{detail}", control_error_detail(failure)),
     }
+}
+
+/// Localized reason a controlled TCP disconnect request failed validation.
+///
+/// One owner for the mapping from the core validation vocabulary to the
+/// shared catalog so every frontend names the same rejection identically.
+#[must_use]
+pub fn disconnect_validation_error_label(error: &DisconnectValidationError) -> String {
+    use DisconnectValidationError::{
+        AmbiguousTarget, ConfirmationRequired, ConfirmationTargetMismatch,
+        ConnectionNotDisconnectable, IdentityMismatch, IdentityUnverified, InvalidAuditField,
+        InvalidConnectionTuple, PlatformUnsupported, SourceUnavailable, TargetNotFound,
+    };
+    t(match error {
+        PlatformUnsupported { .. } => "port_browser.disconnect_unsupported",
+        ConfirmationRequired | ConfirmationTargetMismatch => {
+            "port_browser.disconnect_not_confirmed"
+        }
+        InvalidAuditField { .. } | InvalidConnectionTuple { .. } => {
+            "port_browser.disconnect_invalid"
+        }
+        TargetNotFound | IdentityMismatch => "port_browser.disconnect_target_changed",
+        IdentityUnverified => "port_browser.disconnect_owner_unverified",
+        AmbiguousTarget => "port_browser.disconnect_ambiguous",
+        ConnectionNotDisconnectable { .. } => "port_browser.disconnect_not_disconnectable",
+        SourceUnavailable { .. } => "port_browser.disconnect_source_unavailable",
+    })
+    .to_owned()
 }
 
 pub fn t(key: &'static str) -> &'static str {

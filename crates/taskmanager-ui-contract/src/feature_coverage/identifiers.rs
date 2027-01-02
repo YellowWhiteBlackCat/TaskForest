@@ -232,6 +232,12 @@ impl FeatureId {
             Self::HistoryChartImageExport => "history.chart-image-export",
             Self::VariableSpeedReplayEngine => "history.variable-speed-replay",
             Self::EnterprisePrivacyRedaction => "history.enterprise-privacy-redaction",
+            Self::ProcessAutomationPolicy => "process.automation-policy",
+            Self::SystemEntryIntegration => "system.entry-integration",
+            Self::ResidentMonitorSurface => "surface.resident-monitor",
+            Self::CustomDashboardPages => "surface.custom-dashboard",
+            Self::LocalReadOnlyMcpServer => "integration.local-mcp",
+            Self::LocalReadOnlyWebDashboard => "integration.local-web-dashboard",
         }
     }
 
@@ -253,7 +259,9 @@ impl FeatureId {
             | Self::ProcessFreezeThawControl
             | Self::ProcessCustomLabel
             | Self::ProcessAncestorLineage
-            | Self::ProcessCompoundFilter => FeatureArea::ProcessLifecycle,
+            | Self::ProcessCompoundFilter
+            | Self::ProcessAutomationPolicy
+            | Self::SystemEntryIntegration => FeatureArea::ProcessLifecycle,
             Self::MemoryBreakdownRssPss
             | Self::MemorySmapsRollupTiering
             | Self::MemoryProcessSwapCharge
@@ -418,7 +426,9 @@ impl FeatureId {
             | Self::IpcBufferSaturation
             | Self::UseBottleneckAttribution
             | Self::UnresponsiveAppDetection
-            | Self::PressureNativeAlertIntegration => FeatureArea::PressureSaturation,
+            | Self::PressureNativeAlertIntegration
+            | Self::ResidentMonitorSurface
+            | Self::CustomDashboardPages => FeatureArea::PressureSaturation,
             Self::DbusServiceTopology
             | Self::DbusIntrospection
             | Self::DbusTrafficMonitoring
@@ -463,7 +473,9 @@ impl FeatureId {
             | Self::BenchmarkAbComparison
             | Self::HistoryChartImageExport
             | Self::VariableSpeedReplayEngine
-            | Self::EnterprisePrivacyRedaction => FeatureArea::HistoryTimeTravel,
+            | Self::EnterprisePrivacyRedaction
+            | Self::LocalReadOnlyMcpServer
+            | Self::LocalReadOnlyWebDashboard => FeatureArea::HistoryTimeTravel,
         }
     }
 }

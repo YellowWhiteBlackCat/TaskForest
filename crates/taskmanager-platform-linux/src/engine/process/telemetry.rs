@@ -21,14 +21,19 @@ use taskforest_core::core::process_telemetry::{
     ProcessGpuSnapshot, ProcessIdentity, ProcessNetworkSnapshot,
 };
 
+pub mod accelerator_attribution;
+pub mod container_inventory;
 pub mod containers;
+pub mod deep_inspection;
 pub mod environment;
 mod facets;
+pub mod file_occupation;
 pub mod gpu;
 pub mod gpu_engines;
 pub mod isolation;
 pub mod memory_maps;
 mod memory_probe;
+pub mod on_demand_diagnostics;
 mod uds_peers;
 // The AF_PACKET attribution join consumes the Linux-only boundary crate; the
 // rest of this telemetry hub compiles on every target.
@@ -36,7 +41,9 @@ mod uds_peers;
 pub mod net_accounting;
 pub mod network;
 pub mod open_files;
+pub mod resource_budget;
 pub mod resources;
+pub mod socket_inventory;
 pub mod threads;
 
 pub use facets::{
@@ -77,15 +84,6 @@ pub(crate) fn status_from_io_error(error: &std::io::Error) -> DeviceStatus {
         std::io::ErrorKind::NotFound => DeviceStatus::Stale,
         _ => DeviceStatus::Stale,
     }
-}
-
-pub(crate) fn parse_start_time_ticks(text: &str) -> Option<u64> {
-    let right_paren = text.rfind(')')?;
-    let fields = text
-        .get(right_paren + 1..)?
-        .split_whitespace()
-        .collect::<Vec<_>>();
-    fields.get(19)?.parse().ok()
 }
 
 pub(crate) fn safe_cgroup_path(root: &Path, path: &str) -> Option<PathBuf> {

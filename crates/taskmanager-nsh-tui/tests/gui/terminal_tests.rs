@@ -862,3 +862,9 @@ mod columns_routes;
 
 #[path = "saved_views_routes_tests.rs"]
 mod saved_views_routes;
+
+#[path = "parity_tests.rs"]
+mod parity;
+
+#[path = "parity_workbench_tests.rs"]
+mod parity_workbench;

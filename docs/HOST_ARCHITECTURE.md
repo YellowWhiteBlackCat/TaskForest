@@ -1,8 +1,8 @@
 # TaskForest 宿主与 surface 架构
 
-本文定义两个产品面的宿主边界：同一 core/application/shell 组合出 NSH 桌面与 TUI
-终端；业务投影、页面语义和主题合同不因窗口角色复制。GPUI 只作为 NSH 的宿主，
-不是独立产品（ADR-066）。
+本文定义 NSH 统一产品的宿主边界：同一 core/application/shell 与 NSH surface 组合出
+桌面与终端两个宿主后端；业务投影、页面语义和主题合同不因窗口角色复制。GPUI 只作为
+NSH 桌面宿主，不是独立产品（ADR-066）。
 
 ## 1. 所有权
 
@@ -37,15 +37,15 @@ raw-window-handle 或任何 toolkit 类型。`LayerShellSpec` 在交给 adapter 
 validation；`exclusive_zone` 只接受 `-1` 或非负值，namespace 不能为空。
 
 NSH 当前使用 standalone 桌面窗口。`LayerShell` 是已登记的 typed 合同，但当前没有
-产品面声明它；未来 NSH adapter 只能在 probe、configure、ack 和 buffer commit 全部
+宿主后端声明它；未来 NSH adapter 只能在 probe、configure、ack 和 buffer commit 全部
 成功后声称 layer-shell 已生效。TUI 没有窗口角色，surface role 对它不适用。
 
 ## 3. 宿主路径
 
-| 产品面 | 主宿主 | 可选 surface |
+| NSH 宿主后端 | 主宿主 | 可选 surface |
 |---|---|---|
-| NSH 桌面 | `nsh-platform-gpui` 的 GPUI Fast Wayland/desktop window | `LayerShell` 合同已定义，当前未声明 |
-| TUI 终端 | `ratatui` + `crossterm` alternate-screen terminal | 不适用 |
+| NSH 桌面宿主 | `nsh-platform-gpui` 的 GPUI Fast Wayland/desktop window | `LayerShell` 合同已定义，当前未声明 |
+| NSH 终端宿主 | `ratatui` + `crossterm` alternate-screen terminal | 不适用 |
 
 两条路径共享 application client、shell track、projection、主题和页面语义；不共享
 toolkit 的窗口对象、事件循环或 renderer surface 生命周期。
@@ -83,7 +83,7 @@ transitive dependency 假定为公共合同，也不得把 raw object 传入 cor
 - NSH layer-shell：在真正实现后验证 anchor、zero size、exclusive zone、keyboard mode、
   output 选择、output disconnect 和 compositor restart；未实现时只能报 `SKIP`；
 - TUI：验证 alternate-screen 进入/退出、resize、键盘输入和最小 cell grid；
-- 两个产品面验证同一 projection 与命令语义，不因 host 分支产生第二份业务状态；
+- NSH 桌面与终端宿主验证同一 projection 与命令语义，不因 host 分支产生第二份业务状态；
 - 真实 compositor/终端证据只能来自对应环境，fixture 不能替代平台验证。
 
 不可逆的分叉边界记录在 [ADR-037](../adr/037-parallel-frontend-hosts-and-layer-shell-contract.md)

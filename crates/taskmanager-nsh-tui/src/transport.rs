@@ -33,7 +33,7 @@ use signal_hook::{SigId, consts::SIGTERM, flag, low_level};
 
 use crate::capture::CaptureReceipt;
 use crate::clipboard::ClipboardQueue;
-use crate::profile::{AsciiBackend, GlyphMode, TerminalProfile};
+use crate::profile::{AsciiBackend, GlyphMode, MouseMode, TerminalProfile};
 use crate::root::app;
 
 /// Arm restoration *before* applying the optional modes: a partial setup
@@ -41,16 +41,25 @@ use crate::root::app;
 struct Screen;
 
 impl Screen {
-    fn enter() -> io::Result<Self> {
+    fn enter(mouse: bool) -> io::Result<Self> {
         enable_raw_mode()?;
         let guard = Self;
-        execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            EnableMouseCapture,
-            EnableFocusChange
-        )?;
+        if mouse {
+            execute!(
+                io::stdout(),
+                EnterAlternateScreen,
+                EnableBracketedPaste,
+                EnableMouseCapture,
+                EnableFocusChange
+            )?;
+        } else {
+            execute!(
+                io::stdout(),
+                EnterAlternateScreen,
+                EnableBracketedPaste,
+                EnableFocusChange
+            )?;
+        }
         Ok(guard)
     }
 }
@@ -149,7 +158,8 @@ fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::R
             .borrow_mut()
             .replace(io::Error::other(error.to_owned()));
     });
-    let _screen = Screen::enter()?;
+    let mouse = profile.mouse == MouseMode::On;
+    let _screen = Screen::enter(mouse)?;
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(AsciiBackend::new(
         backend,
@@ -172,7 +182,13 @@ fn run_surface(app_id: Option<String>, demo: bool, shutdown: &Shutdown) -> io::R
         // or read (including an interrupted call) converges on Exit.
         let input = event::poll(timeout).and_then(|ready| {
             if ready {
-                event::read().map(translate)
+                event::read().map(|event| {
+                    if mouse {
+                        translate(event)
+                    } else {
+                        translate_with_mouse(event, false)
+                    }
+                })
             } else {
                 Ok(RunEvent::Idle)
             }
@@ -263,10 +279,17 @@ fn mouse(event: MouseEvent) -> Input {
 }
 
 pub(super) fn translate(event: Event) -> RunEvent {
+    translate_with_mouse(event, true)
+}
+
+/// Translate terminal input, dropping pointer events when mouse capture was
+/// disabled for this run so the terminal keeps its native selection.
+pub(super) fn translate_with_mouse(event: Event, mouse_enabled: bool) -> RunEvent {
     let input = match event {
         Event::FocusGained => Input::Focus(true),
         Event::FocusLost => Input::Focus(false),
         Event::Resize(_, _) => return RunEvent::Redraw,
+        Event::Mouse(_) if !mouse_enabled => return RunEvent::Idle,
         Event::Mouse(event) => mouse(event),
         Event::Paste(mut text) => {
             // Keep bracketed paste atomic. Never turn pasted newlines into

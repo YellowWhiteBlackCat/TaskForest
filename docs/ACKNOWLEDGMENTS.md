@@ -23,8 +23,8 @@
 
 ## 宿主与依赖边界
 
-NSH 通过 `nsh-platform-gpui` / `gpui-fast` 消费 GPUI；GPUI 是 NSH 的宿主，不是独立
-产品面。当前 workspace 不再消费 `iced`、`bevy` 门面或 `zhuge-ui-kit-iced/bevy`。
+NSH 通过 `nsh-platform-gpui` / `gpui-fast` 消费 GPUI；GPUI 是 NSH 桌面宿主，不是独立
+产品。当前 workspace 不再消费 `iced`、`bevy` 门面或 `zhuge-ui-kit-iced/bevy`。
 `taskmanager-platform-runtime` 仅复用 `bevy_app` / `bevy_ecs` 的调度内核。
 
 依赖升级遵循“配套最新版”而非逐 crate 追最高版本：TaskForest 的 Windows API 直接依赖

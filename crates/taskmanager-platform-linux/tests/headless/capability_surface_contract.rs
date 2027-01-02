@@ -13,13 +13,18 @@ use std::time::{Duration, Instant};
 use taskforest_contract::{
     CapabilityId, CapabilityStatus, PlatformAxis, PlatformSource, RequestEnvelope, RequestId,
 };
-use taskmanager_application::{CpuThrottleEvent, CpuThrottleRequest, PlatformEvent};
+use taskforest_core::SocketInventoryScanBounds;
+use taskforest_core::core::file_occupation::FileOccupationScanBounds;
+use taskmanager_application::{
+    CpuThrottleEvent, CpuThrottleRequest, FileOccupationEvent, FileOccupationRequest,
+    PlatformEvent, SocketInventoryEvent, SocketInventoryRequest,
+};
 use taskmanager_platform_conformance::assert_capability_surface_matches_catalog;
 use taskmanager_platform_linux::{LinuxPlatformRuntime, capability_surface};
 
-/// The Linux adapter registers 49 real lanes; the number is pinned so a
+/// The Linux adapter registers 52 real lanes; the number is pinned so a
 /// registration change must move the layer-B declaration in the same change.
-const DECLARED_PRESENT_LANES: usize = 49;
+const DECLARED_PRESENT_LANES: usize = 52;
 
 #[test]
 fn the_linux_capability_surface_is_the_live_catalog_registration_face() {
@@ -106,6 +111,103 @@ fn the_linux_absence_declarations_are_typed_and_catalog_consistent() {
         absent_with_source.is_empty(),
         "Linux registers no pending lane, so no absent declaration may have a source: {absent_with_source:?}"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_linux_file_occupation_lane_answers_the_shared_bounded_scan() {
+    let handle = LinuxPlatformRuntime::spawn().expect("complete Linux composition");
+    let port = handle
+        .facets()
+        .storage()
+        .file_occupation()
+        .expect("the registered lane must expose its request port");
+    port.try_submit(RequestEnvelope {
+        id: RequestId::new(8).expect("request id"),
+        capability: CapabilityId::FILESYSTEM_FILE_OCCUPATION,
+        submitted_at_ms: 1,
+        payload: FileOccupationRequest::Scan {
+            bounds: FileOccupationScanBounds {
+                max_processes: 1,
+                max_handles_per_process: 1,
+                max_path_chars: 128,
+                timeout_ms: 1_000,
+            },
+        },
+    })
+    .expect("the file-occupation lane accepts a bounded scan");
+
+    let started = Instant::now();
+    loop {
+        if let Some(event) = handle.events().try_recv().expect("event port") {
+            match event.outcome {
+                Ok(PlatformEvent::FileOccupation(FileOccupationEvent::Snapshot(snapshot))) => {
+                    assert!(snapshot.scan.performed);
+                    assert_eq!(snapshot.scan.processes_scanned <= 1, true);
+                    assert_eq!(snapshot.scan.handles_scanned <= 1, true);
+                    return;
+                }
+                Ok(other) => panic!("expected a FileOccupation event, got {other:?}"),
+                Err(failure) => {
+                    panic!("the file-occupation lane reported a failure: {failure:?}")
+                }
+            }
+        }
+        let waited = started.elapsed();
+        assert!(
+            waited < Duration::from_secs(10),
+            "timed out after {waited:?} waiting for a FileOccupation snapshot event from the live lane",
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_linux_socket_inventory_lane_answers_the_shared_bounded_scan() {
+    let handle = LinuxPlatformRuntime::spawn().expect("complete Linux composition");
+    let port = handle
+        .facets()
+        .system()
+        .socket_inventory()
+        .expect("the registered lane must expose its request port");
+    port.try_submit(RequestEnvelope {
+        id: RequestId::new(9).expect("request id"),
+        capability: CapabilityId::NETWORK_SOCKET_INVENTORY,
+        submitted_at_ms: 1,
+        payload: SocketInventoryRequest::Scan {
+            bounds: SocketInventoryScanBounds {
+                max_processes: 2,
+                max_sockets: 4,
+                timeout_ms: 1_000,
+            },
+        },
+    })
+    .expect("the socket-inventory lane accepts a bounded scan");
+
+    let started = Instant::now();
+    loop {
+        if let Some(event) = handle.events().try_recv().expect("event port") {
+            match event.outcome {
+                Ok(PlatformEvent::SocketInventory(SocketInventoryEvent::Snapshot(snapshot))) => {
+                    assert!(snapshot.observed_at_ms.is_some());
+                    assert!(snapshot.processes.len() <= 2);
+                    assert!(snapshot.host_listeners.is_some());
+                    return;
+                }
+                Ok(other) => panic!("expected a SocketInventory event, got {other:?}"),
+                Err(failure) => {
+                    panic!("the socket-inventory lane reported a failure: {failure:?}")
+                }
+            }
+        }
+        let waited = started.elapsed();
+        assert!(
+            waited < Duration::from_secs(10),
+            "timed out after {waited:?} waiting for a SocketInventory snapshot event from the live lane",
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
 }
 
 /// The registered `telemetry.cpu.throttle` lane is a real read, not a

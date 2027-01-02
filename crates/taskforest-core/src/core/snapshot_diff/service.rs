@@ -21,10 +21,10 @@ fn service_key(service: &ServiceItem) -> String {
 fn service_row(
     kind: SnapshotServiceDeltaKind,
     host: &str,
+    service: &ServiceItem,
     base: Option<&ServiceItem>,
     target: Option<&ServiceItem>,
 ) -> SnapshotServiceDelta {
-    let service = target.or(base).expect("service endpoint");
     SnapshotServiceDelta {
         kind,
         host: host.to_owned(),
@@ -87,6 +87,7 @@ pub(super) fn service_deltas(
                 let row = service_row(
                     SnapshotServiceDeltaKind::Added,
                     &target.source.host,
+                    target_service,
                     None,
                     Some(target_service),
                 );
@@ -96,6 +97,7 @@ pub(super) fn service_deltas(
                 let row = service_row(
                     SnapshotServiceDeltaKind::Removed,
                     &base.source.host,
+                    base_service,
                     Some(base_service),
                     None,
                 );
@@ -111,6 +113,7 @@ pub(super) fn service_deltas(
                 let row = service_row(
                     SnapshotServiceDeltaKind::Changed,
                     &target.source.host,
+                    target_service,
                     Some(base_service),
                     Some(target_service),
                 );

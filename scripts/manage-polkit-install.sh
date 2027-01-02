@@ -44,7 +44,7 @@ trap 'exit 130' INT TERM
 
 usage() {
     printf '%s\n' \
-        "usage: $0 {status|verify|install|uninstall} {perf|net|process|smbios|rapl|msr|smart-self-test} [--staging DIR]" \
+        "usage: $0 {status|verify|install|uninstall} {perf|net|process|socket-control|smbios|rapl|msr|smart-self-test} [--staging DIR]" \
         "  status    read-only host inspection" \
         "  verify    require both exact artifacts to be installed" \
         "  install   root-only, conflict-safe installation" \
@@ -77,6 +77,14 @@ configure_feature() {
             POLICY_CANONICAL_DST="/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy"
             HELPER_ID="POLKIT-PROCESS-HELPER"
             POLICY_ID="POLKIT-PROCESS-POLICY"
+            ;;
+        socket-control)
+            HELPER_SRC="$REPO_ROOT/target/release/taskmanager-socket-control-helper"
+            POLICY_SRC="$REPO_ROOT/polkit/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy.in"
+            HELPER_CANONICAL_DST="/usr/libexec/taskforest-socket-control-helper"
+            POLICY_CANONICAL_DST="/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy"
+            HELPER_ID="POLKIT-SOCKET-CONTROL-HELPER"
+            POLICY_ID="POLKIT-SOCKET-CONTROL-POLICY"
             ;;
         smbios)
             HELPER_SRC="$REPO_ROOT/target/release/taskmanager-smbios-helper"

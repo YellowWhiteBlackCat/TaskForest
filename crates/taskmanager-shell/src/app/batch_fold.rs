@@ -126,6 +126,9 @@ enum IndependentDomainSystem {
     Sessions,
     DynamicDevices,
     DirectoryUsage,
+    FileOccupation,
+    SocketInventory,
+    SocketControl,
     GpuEngineRows,
     Npu,
     DesktopAppearance,
@@ -136,7 +139,7 @@ enum IndependentDomainSystem {
 impl IndependentDomainSystem {
     /// Single production registry. Its order is conventional: every member
     /// must commute with every other member for disjoint batch domains.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 20] = [
         Self::Telemetry,
         Self::Hardware,
         Self::Processes,
@@ -149,6 +152,9 @@ impl IndependentDomainSystem {
         Self::Sessions,
         Self::DynamicDevices,
         Self::DirectoryUsage,
+        Self::FileOccupation,
+        Self::SocketInventory,
+        Self::SocketControl,
         Self::GpuEngineRows,
         Self::Npu,
         Self::DesktopAppearance,
@@ -216,6 +222,21 @@ impl IndependentDomainSystem {
             Self::DirectoryUsage => on_demand::apply_directory_usage(
                 store,
                 std::mem::take(&mut batch.directory_usage_events),
+                fold,
+            ),
+            Self::FileOccupation => on_demand::apply_file_occupation(
+                store,
+                std::mem::take(&mut batch.file_occupation_events),
+                fold,
+            ),
+            Self::SocketInventory => on_demand::apply_socket_inventory(
+                store,
+                std::mem::take(&mut batch.socket_inventory_events),
+                fold,
+            ),
+            Self::SocketControl => on_demand::apply_socket_control(
+                store,
+                std::mem::take(&mut batch.socket_control_events),
                 fold,
             ),
             Self::GpuEngineRows => on_demand::apply_gpu_engine_rows(

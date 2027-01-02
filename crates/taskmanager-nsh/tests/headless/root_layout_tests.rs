@@ -509,6 +509,31 @@ fn top_level_surface_entries_open_in_one_click_and_survive_narrow_widths() {
 }
 
 #[test]
+fn workbench_panel_mounts_from_channels_menu_and_keeps_controls_reachable() {
+    let mut app = Desktop::new(1152.0, 720.0);
+    app.click("common.actions");
+    app.click("workbench.title");
+    assert!(app.has("nsh-workbench"));
+    assert!(app.has("nsh-workbench-detail"));
+    assert!(app.has("nsh-workbench-platform"));
+    for (width, height) in [(1152.0, 720.0), (720.0, 480.0), (600.0, 720.0)] {
+        app.core.set_viewport(size(px(width), px(height)));
+        app.flush();
+        app.visible("nsh-workbench-title", width, height);
+        let panel = app.measure("nsh-workbench");
+        assert!(panel.frame.size.width.0 <= width + 1.0);
+        assert!(app.has("nsh-workbench-previous"));
+        assert!(app.has("nsh-workbench-next"));
+        assert!(app.has("nsh-workbench-diagnostic"));
+    }
+    app.click("nsh-workbench-next");
+    assert!(app.has("nsh-workbench"));
+    app.click("nsh-workbench-diagnostic");
+    assert!(!app.has("nsh-workbench"));
+    assert!(app.has("nsh-panel"));
+}
+
+#[test]
 fn alt_number_shortcuts_include_the_surface_entries() {
     let mut app = Desktop::new(1152.0, 720.0);
     app.shortcut("alt+9", false);
@@ -1006,3 +1031,9 @@ mod saved_views_mounted;
 
 #[path = "process_label_mounted_tests.rs"]
 mod process_label_mounted;
+
+#[path = "file_occupation_mounted_tests.rs"]
+mod file_occupation_mounted;
+
+#[path = "port_browser_mounted_tests.rs"]
+mod port_browser_mounted;

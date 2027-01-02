@@ -36,6 +36,7 @@ pub(super) fn route_armed_gate(app: &mut ShellApp, character: char) -> GateRouti
             ConfirmationKind::StartupControl => app.confirm_startup_control(),
             ConfirmationKind::SessionControl => app.confirm_session_control(),
             ConfirmationKind::SmartSelfTest => app.confirm_confirmation(kind),
+            ConfirmationKind::SocketDisconnect => app.confirm_socket_disconnect(),
         },
         'n' | 'N' => {
             app.dismiss_overlay();

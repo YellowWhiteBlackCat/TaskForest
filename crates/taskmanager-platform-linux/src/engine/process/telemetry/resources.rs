@@ -1,4 +1,5 @@
 //! `/proc/<pid>/limits`, cgroup membership and cgroup-v2 resource facts.
+use taskmanager_socket_control::parse_proc_stat_start_token;
 
 use std::path::Path;
 #[cfg(target_os = "linux")]
@@ -12,7 +13,6 @@ use taskforest_core::{
 };
 
 #[cfg(target_os = "linux")]
-use super::parse_start_time_ticks;
 use super::safe_cgroup_path;
 
 mod observation;
@@ -326,7 +326,7 @@ impl CgroupPlanIo for LinuxCgroupPlanIo {
     fn read_start_time_ticks(&mut self, pid: u32) -> Result<u64, CgroupIoError> {
         let text = std::fs::read_to_string(self.proc_root.join(pid.to_string()).join("stat"))
             .map_err(cgroup_io_error)?;
-        parse_start_time_ticks(&text).ok_or(CgroupIoError::Unavailable)
+        parse_proc_stat_start_token(&text).ok_or(CgroupIoError::Unavailable)
     }
 
     fn read_unified_group(&mut self, pid: u32) -> Result<Option<String>, CgroupIoError> {

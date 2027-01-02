@@ -116,6 +116,31 @@
   仅将脱敏回执存入内部归档，真实用户窗口、日志和诊断原件不进公开 Git 历史。
   缺实机或待签字的平台保持 `BLOCKED`，可复测的功能差距回填 `NSH-0701`／`NSH-0702`。
 
+## 0.9 竞品对标的外部回执
+
+### RECV-0901 `BLOCKED` [line: mainline] [version: external] [kind: test] [target: platform]：0.9 竞品对标实机、硬件与外部客户端回执批次
+- 波次：0.9 竞品对标 · 外部回执
+- **覆盖任务**：`NSH-0901`、`NSH-0902`、`TUI-0901`、`TUI-0902`、`TUI-0903`、`TUI-0904` 的真实桌面/终端
+  capture；`PLAT-0901` 的 Windows/Linux/macOS NPU 与 GPU 实机；`PLAT-0902` 的 Windows
+  可选传感器硬件与驱动安装/卸载；`PLAT-0903`、`PLAT-0904` 的 macOS 能量、IOKit、
+  `proc_pidinfo` 实机；`PLAT-0905` 的三平台计划任务/定时器/登录项实机启停；
+  `PLAT-0906` 的 Windows 注册表、热键与管理员路径；`DIAG-0901`/
+  `DIAG-0902` 的逐线程 trace 切片、原生采样、等待链与转储；`DIAG-0904` 的 Windows
+  IP Helper 真实 socket-inventory 采集（本机仅纯映射测试与 Windows 目标交叉编译）；
+  `DIAG-0907` 的 Linux
+  cgroup v2 委派与 Windows Job Object 实机；`OPS-0901` 的真实 Prometheus/OpenMetrics
+  scrape；`OPS-0906`/`OPS-0907` 的真实双机只读回执与审计；`OPS-0910` 的 MCP 客户端集成；
+  `OPS-0911` 的外部工具打开回执；`OPS-0912` 的常驻托盘/菜单栏/任务栏/Dock/悬浮窗 capture；
+  `OPS-0915` 的服务/启动项危险动作实机回执；`OPS-0916` 的真实容器宿主；`OPS-0917` 的浏览器访问。
+- **精确 blocker**：当前 Linux 工作站无法运行 Windows/macOS 原生路径，缺少对应的
+  NPU、可选传感器、容器/委派 cgroup、真实桌面/终端会话与外部客户端/浏览器环境；
+  无头帧、fixture、交叉编译或旧 receipt 不能替代。
+- **恢复条件**：在对应原生主机、终端或客户端环境按各 task 验收执行，记录准确 SHA、
+  平台/硬件、场景、预期/实际与失败或 skipped 原因；脱敏后回执归档并回填对应 task
+  与支持矩阵。缺失回执保持 `BLOCKED`/`SKIP`，不得写成 PASS。
+- **不阻塞窗口**：本条不阻塞 0.9.0 实现、离线验收或窗口关闭；窗口只按代码交付、
+  typed 契约/fixture 与 headless 行为测试验收，真实 capture/实机证据只在本台账销账。
+
 ## 外部条件待满足条目（上游发版 / 原生设备 / 人工签字）
 
 > 以下条目各自带有精确 blocker 与恢复条件；它们不阻塞任何版本窗口的关闭。

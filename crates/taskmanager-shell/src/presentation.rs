@@ -24,6 +24,7 @@ pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod energy;
 pub mod feedback;
+pub mod file_occupation;
 pub mod first_run;
 pub mod gpu_chart_metric;
 pub mod gpu_engine_rows;
@@ -38,9 +39,11 @@ mod malicious_connection;
 pub mod memory;
 mod mutex_contention;
 mod network;
+pub mod parity_workbench;
 mod percent;
 mod pipe_graph;
 mod pipe_peers;
+pub mod port_browser;
 pub mod power;
 pub mod privilege_center;
 mod process;
@@ -78,10 +81,20 @@ pub use diagnostic_workbench::{
 };
 pub use energy::process_energy_impact_summary;
 pub use feedback::status_marker;
+pub use file_occupation::{
+    FileOccupationPresentation, file_occupation_parity_projection, file_occupation_presentation,
+};
 pub use gpu_engine_rows::{format_engine_cycles, format_engine_time};
 pub use graph_readout::*;
 pub use graph_window::*;
 pub use help::*;
+pub use parity_workbench::{
+    parity_platform_matrix_rows, parity_projection_rows, parity_projection_summary,
+};
+pub use port_browser::{
+    PortBrowserPresentation, port_browser_parity_projection, port_browser_presentation,
+    port_browser_topology_presentation,
+};
 mod history_bookmarks;
 pub use history_bookmarks::{
     history_bookmark_error_text, history_bookmark_outside_text, history_bookmark_row_text,

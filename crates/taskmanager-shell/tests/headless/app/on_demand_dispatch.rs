@@ -10,9 +10,11 @@ use taskforest_contract::{
     CapabilityCatalog, CapabilityRequest, CapabilitySnapshot, EventEnvelope, EventPort,
     EventPortError, RequestEnvelope, RequestPort, SubmissionError,
 };
+use taskforest_core::SocketInventoryScanBounds;
 use taskforest_core::core::directory_usage::{
     DirectoryScanBounds, DirectoryScanId, DirectoryScanSpec,
 };
+use taskforest_core::core::file_occupation::FileOccupationScanBounds;
 use taskforest_core::core::identity::DeviceId;
 use taskforest_core::core::process::FrozenProcessIdentity;
 use taskforest_core::core::process_telemetry::ResourceGroupLimitRequest;
@@ -21,12 +23,13 @@ use taskforest_core::core::storage::StorageDeviceTarget;
 use taskforest_core::core::target::ServiceId;
 use taskmanager_application::ProcessInsightUnavailable;
 use taskmanager_application::{
-    AppPage, CommandLaunchRequest, DirectoryUsageRequest, GpuEngineRowsRequest, IntegrationFacets,
-    MsrReadoutRequest, PlatformClient, PlatformEvent, PlatformFacets, PlatformHandle,
-    ProcessAffinityControlRequest, ProcessAffinityRequest, ProcessFacets,
-    ProcessNetworkEscalationRequest, ProcessResourceControlRequest, RaplPowerRequest,
-    ServiceDependenciesRequest, ServiceFacets, ServiceLogSnapshotRequest, SetupScriptRequest,
-    SmartControlRequest, SmbiosMemoryRequest, StorageFacets, SystemFacets,
+    AppPage, CommandLaunchRequest, DirectoryUsageRequest, FileOccupationRequest,
+    GpuEngineRowsRequest, IntegrationFacets, MsrReadoutRequest, PlatformClient, PlatformEvent,
+    PlatformFacets, PlatformHandle, ProcessAffinityControlRequest, ProcessAffinityRequest,
+    ProcessFacets, ProcessNetworkEscalationRequest, ProcessResourceControlRequest,
+    RaplPowerRequest, ServiceDependenciesRequest, ServiceFacets, ServiceLogSnapshotRequest,
+    SetupScriptRequest, SmartControlRequest, SmbiosMemoryRequest, SocketInventoryRequest,
+    StorageFacets, SystemFacets,
 };
 use taskmanager_application::{
     GpuEngineRowsState, MsrReadoutState, NetworkEscalationState, ProcessAffinityState,
@@ -170,6 +173,58 @@ fn directory_usage_effect_submits_the_scan_lifecycle_request() {
         app.feedback_text()
             .contains("Directory usage scan queued for /var"),
         "queued status must name the scan root: {}",
+        app.feedback_text()
+    );
+}
+
+#[test]
+fn file_occupation_effect_submits_the_bounded_scan_request() {
+    let recorder = Arc::new(RecordingRequests::<FileOccupationRequest>::default());
+    let mut client = client_with(
+        PlatformFacets::default()
+            .with_storage(StorageFacets::default().with_file_occupation(recorder.clone())),
+    );
+    let mut app = crate::demo_app();
+    let request = FileOccupationRequest::Scan {
+        bounds: FileOccupationScanBounds::default(),
+    };
+
+    queue_effect(
+        &mut app,
+        &mut client,
+        ShellApp::request_file_occupation(request.clone()),
+    );
+
+    assert_eq!(recorded(&recorder), vec![request]);
+    assert!(
+        app.feedback_text().contains("File occupation scan queued"),
+        "queued status must name the file-occupation lane: {}",
+        app.feedback_text()
+    );
+}
+
+#[test]
+fn socket_inventory_effect_submits_the_bounded_scan_request() {
+    let recorder = Arc::new(RecordingRequests::<SocketInventoryRequest>::default());
+    let mut client = client_with(
+        PlatformFacets::default()
+            .with_system(SystemFacets::default().with_socket_inventory(recorder.clone())),
+    );
+    let mut app = crate::demo_app();
+    let request = SocketInventoryRequest::Scan {
+        bounds: SocketInventoryScanBounds::default(),
+    };
+
+    queue_effect(
+        &mut app,
+        &mut client,
+        ShellApp::request_socket_inventory(request.clone()),
+    );
+
+    assert_eq!(recorded(&recorder), vec![request]);
+    assert!(
+        app.feedback_text().contains("Socket inventory scan queued"),
+        "queued status must name the socket-inventory lane: {}",
         app.feedback_text()
     );
 }

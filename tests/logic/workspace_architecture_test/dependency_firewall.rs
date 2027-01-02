@@ -461,6 +461,15 @@ fn workspace_dependency_dag_matches_the_inward_firewall() {
                 "taskmanager-perf-ioctl",
             ][..],
         ),
+        // ADR-071: ONE safe-Rust authority for exact Linux controlled TCP
+        // teardown — procfs identity/inode parsing plus kernel sock_diag
+        // lookup and cookie-pinned SOCK_DESTROY — shared by the unprivileged
+        // Linux adapter and the pkexec socket-control helper.
+        ("taskmanager-socket-control", &["taskforest-core"][..]),
+        (
+            "taskmanager-socket-control-helper",
+            &["taskforest-core", "taskmanager-socket-control"][..],
+        ),
         // ADR-023 C1: ONE authority for SMBIOS record parsing — a pure-safe
         // zero-dependency leaf consumed by BOTH the unprivileged Linux
         // adapter's raw-DMI probe and the pkexec-escalated memory helper, so
@@ -493,6 +502,7 @@ fn workspace_dependency_dag_matches_the_inward_firewall() {
                 "taskmanager-platform-provider",
                 "taskmanager-platform-runtime",
                 "taskmanager-smbios-tables",
+                "taskmanager-socket-control",
             ][..],
         ),
         (

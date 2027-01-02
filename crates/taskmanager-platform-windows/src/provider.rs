@@ -29,12 +29,12 @@ use taskmanager_application::{
     ProcessNetworkEscalationRequest, ProcessNetworkRequest, ProcessOpenFilesRequest,
     ProcessResourceControlRequest, ProcessResourcesRequest, ProcessThreadsRequest,
     RaplPowerRequest, SessionControlRequest, SessionInventoryRequest, SetupScriptRequest,
-    SmbiosMemoryRequest, StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
-    StorageTelemetryRequest,
+    SmbiosMemoryRequest, SocketInventoryRequest, StartupControlRequest, StartupEvidenceRequest,
+    StartupInventoryRequest, StorageTelemetryRequest,
 };
 use taskmanager_platform_provider::{
     CpuThrottleProvider, GpuEngineRowsProvider, HardwareInventoryProvider, MsrReadoutProvider,
-    NpuInventoryProvider, RaplPowerProvider, SmbiosMemoryProvider,
+    NpuInventoryProvider, RaplPowerProvider, SmbiosMemoryProvider, SocketInventoryProvider,
 };
 use taskmanager_platform_runtime::ProviderRegistration;
 
@@ -68,9 +68,10 @@ use self::storage::{
 use self::system::{
     WinContainerRollupProvider, WinCpuTelemetryProvider, WinGpuTelemetryProvider,
     WinHardwareInventoryProvider, WinHostTelemetryProvider, WinMemoryTelemetryProvider,
-    WinNetworkTelemetryProvider, WinStorageTelemetryProvider,
+    WinNetworkTelemetryProvider, WinSocketInventoryProvider, WinStorageTelemetryProvider,
 };
 
+mod entry_integration;
 mod environment;
 mod integration;
 mod power;
@@ -109,6 +110,8 @@ const RAPL_POWER_PROVIDER: ProviderId = ProviderId::borrowed("windows.telemetry.
 const MSR_READOUT_PROVIDER: ProviderId = ProviderId::borrowed("windows.telemetry.cpu.msr");
 const CPU_THROTTLE_PROVIDER: ProviderId =
     ProviderId::borrowed("windows.telemetry.cpu.throttle-pending");
+const SOCKET_INVENTORY_PROVIDER: ProviderId =
+    ProviderId::borrowed("windows.system.socket-inventory");
 const HARDWARE_INVENTORY_PROVIDER: ProviderId = ProviderId::borrowed("windows.hardware.inventory");
 const CONTAINER_ROLLUP_PROVIDER: ProviderId = ProviderId::borrowed("windows.containers.wsl");
 const PROCESS_LIST_PROVIDER: ProviderId = ProviderId::borrowed("windows.process.list");
@@ -240,6 +243,10 @@ const REGISTERED_CAPABILITY_SOURCES: &[(CapabilityId, PlatformSource)] = &[
     (CapabilityId::TELEMETRY_NETWORK, PlatformSource::Present),
     (CapabilityId::TELEMETRY_GPU, PlatformSource::Present),
     (CapabilityId::TELEMETRY_GPU_ENGINES, PlatformSource::Present),
+    (
+        CapabilityId::NETWORK_SOCKET_INVENTORY,
+        PlatformSource::Present,
+    ),
     (CapabilityId::ACCELERATOR_NPU, PlatformSource::Present),
     (CapabilityId::HARDWARE_INVENTORY, PlatformSource::Present),
     (CapabilityId::CONTAINERS, PlatformSource::Present),
@@ -388,6 +395,10 @@ pub(super) fn windows_provider_registry() -> WindowsProviderRegistry {
                 cpu_throttle: ProviderRegistration::<CpuThrottleRequest, _>::new(
                     CPU_THROTTLE_PROVIDER.clone(),
                     Box::new(PendingCpuThrottleProvider) as Box<dyn CpuThrottleProvider>,
+                ),
+                socket_inventory: ProviderRegistration::<SocketInventoryRequest, _>::new(
+                    SOCKET_INVENTORY_PROVIDER.clone(),
+                    Box::new(WinSocketInventoryProvider) as Box<dyn SocketInventoryProvider>,
                 ),
             }),
         ),

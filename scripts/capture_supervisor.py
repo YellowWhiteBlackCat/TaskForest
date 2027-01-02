@@ -38,6 +38,9 @@ RUNTIME_PREFIXES = {
     "gpui": "taskforest-capture-gpui-",
     "iced": "taskforest-capture-iced-",
     "tui": "taskforest-capture-tui-",
+    # A matrix session shares one supervisor/cgroup/runtime/compositor across
+    # rows; each row still owns its UUID-scoped evidence run directory.
+    "tui-session": "taskforest-capture-tui-",
     "bevy": "taskforest-capture-bevy-",
     "host-wayland": "taskforest-capture-host-wayland-",
     "isolation": "taskforest-capture-isolation-",
@@ -47,6 +50,7 @@ EVIDENCE_ROOTS = {
     "gpui": "screenshot-evidence",
     "iced": "iced-evidence",
     "tui": "tui-evidence",
+    "tui-session": "tui-evidence/sessions",
     "bevy": "bevy-evidence",
     "host-wayland": "host-wayland-diagnostic",
     "isolation": "capture-isolation",
@@ -369,6 +373,59 @@ def reclaim_stale(repo_root: Path) -> int:
     return reclaimed
 
 
+def validate_session_binding(
+    metadata: dict[str, str],
+    repo_root: Path,
+    session_uuid: uuid.UUID,
+) -> None:
+    """Bind a matrix row receipt to the supervisor that owns its session.
+
+    In session mode the compositor/runtime/cgroup/watchdog belong to one
+    supervisor session, while each row still has its own UUID-scoped evidence
+    run root. Both the row's session root and the session's own supervisor
+    receipt must agree on the session UUID, supervisor PID, cgroup path and
+    runtime root, so a row cannot silently borrow another session's owner.
+    """
+
+    session_root_value = metadata.get("capture_session_root", "")
+    if not session_root_value or Path(session_root_value).is_absolute():
+        raise SupervisorError("metadata capture_session_root is missing or not repository-relative")
+    session_root = (repo_root / session_root_value).resolve()
+    expected_session_root = (
+        repo_root / "target" / "tui-evidence" / "sessions" / "runs" / str(session_uuid)
+    ).resolve()
+    if session_root != expected_session_root:
+        raise SupervisorError("metadata capture_session_root is not the UUID-owned session directory")
+    supervisor_path = session_root / "supervisor.json"
+    try:
+        session_receipt = json.loads(supervisor_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SupervisorError(f"capture session supervisor receipt is unavailable: {error}") from error
+    if not isinstance(session_receipt, dict):
+        raise SupervisorError("capture session supervisor receipt is not an object")
+    if session_receipt.get("run_uuid") != str(session_uuid):
+        raise SupervisorError("capture session receipt UUID differs from metadata capture_session_uuid")
+    if session_receipt.get("frontend") != "tui-session":
+        raise SupervisorError("capture session receipt is not a tui-session supervisor receipt")
+    try:
+        session_pid = int(str(session_receipt.get("supervisor_pid", "")))
+        row_pid = int(metadata["supervisor_pid"])
+    except (TypeError, ValueError) as error:
+        raise SupervisorError("capture session supervisor PID is invalid") from error
+    if session_pid != row_pid:
+        raise SupervisorError("capture session supervisor PID differs from row metadata")
+    if session_receipt.get("cgroup_path") != metadata.get("cgroup_path"):
+        raise SupervisorError("capture session cgroup differs from row metadata")
+    if session_receipt.get("runtime_root") != metadata.get("runtime_root"):
+        raise SupervisorError("capture session runtime root differs from row metadata")
+    try:
+        receipt_session_root = Path(str(session_receipt.get("run_root"))).resolve()
+    except (TypeError, ValueError) as error:
+        raise SupervisorError("capture session run root is invalid") from error
+    if receipt_session_root != session_root:
+        raise SupervisorError("capture session run root differs from its ownership receipt")
+
+
 def validate_supervised_metadata(
     metadata: dict[str, str],
     repo_root: Path,
@@ -415,9 +472,23 @@ def validate_supervised_metadata(
         or not runtime_root.name.startswith(expected_prefix)
     ):
         raise SupervisorError(f"metadata runtime_root is not {frontend}-private")
+    session_uuid_text = metadata.get("capture_session_uuid", "")
+    if session_uuid_text:
+        if frontend != "tui":
+            raise SupervisorError("capture_session_uuid is only supported for TUI captures")
+        try:
+            session_uuid = uuid.UUID(session_uuid_text)
+        except ValueError as error:
+            raise SupervisorError("metadata capture_session_uuid is not a UUID") from error
+        validate_session_binding(metadata, repo_root, session_uuid)
+        cgroup_owner = session_uuid
+    else:
+        if "capture_session_root" in metadata:
+            raise SupervisorError("metadata capture_session_root has no capture_session_uuid")
+        cgroup_owner = run_uuid
     cgroup_path = Path(metadata["cgroup_path"])
-    if cgroup_path.name != f"{CAPTURE_CGROUP_PREFIX}{run_uuid.hex}":
-        raise SupervisorError("metadata cgroup_path is not owned by this run UUID")
+    if cgroup_path.name != f"{CAPTURE_CGROUP_PREFIX}{cgroup_owner.hex}":
+        raise SupervisorError("metadata cgroup_path is not owned by this run or session UUID")
     if not str(cgroup_path).startswith("/sys/fs/cgroup/"):
         raise SupervisorError("metadata cgroup_path is outside cgroup v2")
     return run_uuid

@@ -86,6 +86,10 @@ const STANDARD_SURFACE: &[(&str, &str)] = &[
     ("telemetry.storage", "windows.system.storage"),
     ("telemetry.network", "windows.system.network"),
     ("telemetry.gpu", "windows.system.gpu"),
+    (
+        "network.socket-inventory",
+        "windows.system.socket-inventory",
+    ),
     ("hardware.inventory", "windows.hardware.inventory"),
     ("containers.rollup", "windows.containers.wsl"),
     ("process.list", "windows.process.list"),

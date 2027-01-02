@@ -2,14 +2,14 @@
 //! navigation. A text input, confirmation or detail panel owns its keys
 //! exclusively. No terminal handler submits an OS operation directly.
 
+mod interaction;
+mod keymap;
 mod lookup;
 mod navigation;
 mod sidebar;
 
-use lookup::{directory_action_for_key, filter, types_search_character};
-use nsh_core::element::{KeyOptions, ParentElement, PressEvent, desktop, on_key_with};
-use nsh_core::keymap::{OverFocused, When};
-use nsh_core::prelude::{IntoElement, computed, view, when};
+use lookup::{directory_action_for_key, filter};
+use nsh_core::element::{KeyOptions, PressEvent, desktop};
 use taskmanager_application::system_timeline::{SystemHistoryWindow, SystemPageSection};
 use taskmanager_application::{AppPage, ProcessDetailsSection, ProcessInsightFacet};
 use taskmanager_nsh_surface::bridge::performance_replay::PerformanceReplayAction;
@@ -19,7 +19,7 @@ use taskmanager_nsh_surface::bridge::{
     ServiceLogCopyFeedback, Session, SmartAction, SystemIntent, SystemPlan, ViewModel,
     section_token,
 };
-use taskmanager_nsh_surface::ui::global::{GlobalHost, Shortcut, shortcuts};
+use taskmanager_nsh_surface::ui::global::Shortcut;
 use taskmanager_nsh_surface::ui::performance::directory_usage::{
     DirectoryUsageAction, directory_usage_rows,
 };
@@ -33,149 +33,6 @@ use super::navigation::{adjacent_page, step};
 use super::{Controls, Hit, active_device, inventory};
 
 impl Controls {
-    pub(super) fn bind(&self) {
-        for binding in shortcuts(GlobalHost::Terminal) {
-            if !types_search_character(binding) {
-                self.bind_global(binding);
-            }
-        }
-        for key in [
-            "escape",
-            "f4",
-            "f3",
-            "f6",
-            "f9",
-            "delete",
-            "f",
-            "g",
-            "i",
-            "w",
-            "p",
-            "l",
-            "t",
-            "e",
-            "c",
-            "b",
-            "r",
-            "s",
-            "shift+s",
-            "shift+up",
-            "shift+down",
-            "m",
-            "q",
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "[",
-            "]",
-        ] {
-            let mut options = shortcut();
-            options.repeat = matches!(key, "shift+up" | "shift+down");
-            if key == "escape" {
-                options.when = When::Always;
-            }
-            let controls = self.clone();
-            on_key_with(key, options, move |key| controls.handle(key));
-        }
-    }
-
-    // Typable shortcuts belong to the field while focus is handed off.
-    // Non-character shortcuts such as F1 can remain global.
-    pub(super) fn search_character_bindings(&self) -> impl IntoElement + use<> {
-        let editing = self.editing;
-        let controls = self.clone();
-        when(
-            move || !editing.get(),
-            move || {
-                for binding in shortcuts(GlobalHost::Terminal) {
-                    if types_search_character(binding) {
-                        controls.bind_global(binding);
-                    }
-                }
-            },
-        )
-    }
-
-    fn bind_global(&self, binding: Shortcut) {
-        let controls = self.clone();
-        let mut options = shortcut();
-        if binding.while_editing {
-            options.when = When::Always;
-        }
-        on_key_with(binding.stroke, options, move |_| {
-            controls.global_key(binding)
-        });
-    }
-
-    pub(super) fn navigation_bindings(&self) -> impl IntoElement + use<> {
-        let model = self.model;
-        let eligible = computed(move || {
-            model.with(|vm| {
-                vm.settings.is_none()
-                    && vm.affinity.is_none()
-                    && vm.global_panel().is_none()
-                    && vm.event_center.is_none()
-                    && vm.column_toggles.is_none()
-                    && vm.saved_views.is_none()
-            })
-        });
-        let ordinary = computed(move || {
-            eligible.get()
-                && model.with(|vm| {
-                    vm.service_details.is_none()
-                        && vm.smart_details.is_none()
-                        && vm.page != PageKind::System
-                        && (vm.page != PageKind::Performance || !vm.performance_replay.is_replay())
-                })
-        });
-        let system = computed(move || {
-            eligible.get()
-                && model.with(|vm| {
-                    vm.service_details.is_none()
-                        && vm.smart_details.is_none()
-                        && vm.page == PageKind::System
-                })
-        });
-        let controls = self.clone();
-        let system_controls = controls.clone();
-        let ordinary_controls = controls.clone();
-        view()
-            .child(when(eligible, move || {
-                controls.bind_navigation(&["up", "down", "home", "end", "pageup", "pagedown"]);
-            }))
-            .child(when(ordinary, move || {
-                ordinary_controls.bind_navigation(&["left", "right", "tab", "shift+tab", "enter"]);
-            }))
-            .child(when(system, move || {
-                system_controls.bind_system_navigation();
-            }))
-    }
-
-    fn bind_navigation(&self, keys: &[&'static str]) {
-        for &key in keys {
-            let mut options = shortcut();
-            options.repeat = matches!(key, "up" | "down" | "pageup" | "pagedown");
-            let controls = self.clone();
-            on_key_with(key, options, move |key| controls.handle(key));
-        }
-    }
-
-    fn bind_system_navigation(&self) {
-        for key in ["tab", "shift+tab", "enter"] {
-            let controls = self.clone();
-            let mut options = shortcut();
-            if key == "enter" {
-                options.over_focused = OverFocused::Never;
-            }
-            on_key_with(key, options, move |key| controls.system_navigation_key(key));
-        }
-    }
-
     fn system_navigation_key(&self, key: &str) {
         let choices = self
             .model
@@ -494,8 +351,15 @@ impl Controls {
             }
             "s" | "shift+s" if model.page == PageKind::Applications => {
                 let sort = if key == "s" { "s" } else { "S" };
-                self.apply(|session| session.handle_key(sort, false, false, key != "s", false));
+                self.apply_following(|session| {
+                    session.handle_key(sort, false, false, key != "s", false);
+                });
             }
+            "k" if model.page == PageKind::Applications => self.open_signal_menu(),
+            "p" => self.toggle_pause(),
+            "f7" => self.cycle_layout(),
+            "f8" => self.apply(Session::open_workbench),
+            "shift+f" if model.page == PageKind::Applications => self.toggle_follow(),
             "i" if let Some(lease) = &model.smart_entry => {
                 self.smart_choice(SmartAction::Open(lease.clone()));
             }
@@ -504,7 +368,7 @@ impl Controls {
                     let _ = session.cycle_gpu_chart_metric();
                 });
             }
-            "f" => self.apply(|session| filter(session, &model)),
+            "f" => self.apply_following(|session| filter(session, &model)),
             _ => {}
         }
     }

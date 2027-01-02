@@ -52,7 +52,7 @@ fn the_unsupported_feature_set_matches_the_unified_nsh_surface_baseline() {
     // command-identity mismatch line) plus the shared History trace export
     // entry, so its honest gap set is three features smaller than the shared
     // 105-feature surface gap.
-    assert_eq!(unsupported.len(), 102);
+    assert_eq!(unsupported.len(), 106);
 }
 
 #[test]
@@ -79,9 +79,9 @@ fn the_committed_feature_anchors_fold_cleanly_for_nsh_tui() {
         .iter()
         .filter(|cell| matches!(cell.status, FeaturePlatformStatus::Missing(_)))
         .count();
-    // 102 honest gap features over the three platform axes.
+    // 106 honest gap features over the three platform axes.
     assert_eq!(
-        missing, 306,
+        missing, 318,
         "TUI Missing cells must match the declared gap set"
     );
     assert!(

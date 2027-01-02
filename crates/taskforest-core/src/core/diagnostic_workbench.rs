@@ -25,8 +25,9 @@
 //! localized labels and renderer-neutral projections live in
 //! `taskmanager-application` and `taskmanager-shell`.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::core::device_state::{DeviceState, DeviceStatus};
 use crate::core::failure::FailureKind;
 
 /// One export-document schema: a stable identifier plus the numeric revision
@@ -97,7 +98,7 @@ pub const ALL_SCHEMA_IDS: [&str; 8] = [
 /// missing sample, an access refusal, a platform limitation, and an external
 /// tool/receipt block are never folded into the same "not available" bucket
 /// and never replaced with a zero or an empty graph.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticEvidenceState {
     /// A real observation is present.
@@ -180,6 +181,29 @@ impl DiagnosticEvidenceState {
             | FailureKind::Rejected => Self::ExternalBlocked,
             FailureKind::IdentityChanged => Self::MissingObservation,
         }
+    }
+
+    /// Fold a legacy device-health status into the workbench state vocabulary.
+    ///
+    /// This keeps the shared five-state meaning aligned with existing facet
+    /// `DeviceState` values: healthy is observed, a stale/missing observation
+    /// stays missing, permission and unsupported map one-to-one, and a missing
+    /// tool/dependency is an external block.
+    #[must_use]
+    pub const fn from_device_status(status: DeviceStatus) -> Self {
+        match status {
+            DeviceStatus::Healthy => Self::Observed,
+            DeviceStatus::Stale => Self::MissingObservation,
+            DeviceStatus::PermissionDenied => Self::PermissionDenied,
+            DeviceStatus::MissingTool => Self::ExternalBlocked,
+            DeviceStatus::Unsupported => Self::Unsupported,
+        }
+    }
+
+    /// Fold a full device state, using only its status axis.
+    #[must_use]
+    pub const fn from_device_state(state: DeviceState) -> Self {
+        Self::from_device_status(state.status)
     }
 }
 

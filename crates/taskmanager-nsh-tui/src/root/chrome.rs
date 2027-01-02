@@ -20,7 +20,7 @@ use taskmanager_nsh_surface::ui::{
 use unicode_width::UnicodeWidthStr;
 
 use super::menu::Menu;
-use super::{Controls, Frame, Grid, menu};
+use super::{Controls, Frame, Grid, LayoutPreset, menu};
 
 pub(super) fn tabs(controls: Controls, height: Points) -> impl IntoElement {
     let grid = controls.grid;
@@ -122,6 +122,9 @@ pub(super) fn footer(controls: Controls, height: Points) -> impl IntoElement {
     let grid = controls.grid;
     let frame = controls.frame;
     let editing = controls.editing;
+    let paused = controls.paused;
+    let follow = controls.follow;
+    let layout = controls.layout;
     let model = controls.model;
     let open = controls.menu;
     when(
@@ -136,7 +139,17 @@ pub(super) fn footer(controls: Controls, height: Points) -> impl IntoElement {
                 text(move || {
                     let model = model.get();
                     let grid = grid.get();
-                    frame.with(|frame| hints(&model, frame, grid, editing.get()))
+                    frame.with(|frame| {
+                        hints(
+                            &model,
+                            frame,
+                            grid,
+                            editing.get(),
+                            paused.get(),
+                            follow.get(),
+                            layout.get(),
+                        )
+                    })
                 })
                 .h(height)
                 .number_of_lines(1)
@@ -147,35 +160,48 @@ pub(super) fn footer(controls: Controls, height: Points) -> impl IntoElement {
 
 /// Never truncate an action mid-label. On small terminals the core
 /// commands take priority over secondary shortcuts.
-fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String {
+fn append_hint(out: &mut String, width: usize, key: &str, label: &str) {
+    let sep = if out.is_empty() { "" } else { " · " };
+    let space = if label.is_empty() { "" } else { " " };
+    let hint = format!("{sep}{key}{space}{label}");
+    if out.width() + hint.width() <= width {
+        out.push_str(&hint);
+    }
+}
+
+fn hints(
+    model: &ViewModel,
+    frame: &Frame,
+    grid: Grid,
+    editing: bool,
+    paused: bool,
+    follow: bool,
+    layout_preset: LayoutPreset,
+) -> String {
     let width = usize::from(grid.width);
     let mut out = String::new();
-    let mut add = |key: &str, label: &str| {
-        let sep = if out.is_empty() { "" } else { " · " };
-        let space = if label.is_empty() { "" } else { " " };
-        let hint = format!("{sep}{key}{space}{label}");
-        if out.width() + hint.width() <= width {
-            out.push_str(&hint);
-        }
-    };
     if model.overlay.is_some() {
         return String::new();
     }
+    if paused {
+        out.push_str(t("common.paused_badge"));
+        out.push_str(" · ");
+    }
     if editing {
-        add("Esc", t("common.clear"));
-        add("Enter", t("common.close"));
+        append_hint(&mut out, width, "Esc", t("common.clear"));
+        append_hint(&mut out, width, "Enter", t("common.close"));
     } else if model.has_panel() {
-        add("Esc", t("common.close"));
+        append_hint(&mut out, width, "Esc", t("common.close"));
         if model.settings.is_some() {
-            add("F3", t("sidebar.edit_devices"));
-            add("F4", t("saved_views.title"));
+            append_hint(&mut out, width, "F3", t("sidebar.edit_devices"));
+            append_hint(&mut out, width, "F4", t("saved_views.title"));
         }
         if let Some(properties) = &model.properties {
-            add("←→/Tab", "");
+            append_hint(&mut out, width, "←→/Tab", "");
             if properties.section_selected == ProcessDetailsSection::Insights {
-                add("1–8", t("prop.insights"));
+                append_hint(&mut out, width, "1–8", t("prop.insights"));
                 if properties.insight.page.paginated() {
-                    add("[ ]", "");
+                    append_hint(&mut out, width, "[ ]", "");
                 }
             }
         }
@@ -185,36 +211,41 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
             || model.event_center.is_some()
             || model.column_toggles.is_some()
             || model.saved_views.is_some()
+            || model.workbench.is_some()
+            || model.file_occupation.is_some()
+            || model.port_browser.is_some()
             || model.service_details.is_some()
             || model.smart_details.is_some()
         {
-            add("Tab/Enter", "");
+            append_hint(&mut out, width, "Tab/Enter", "");
         }
-        add("PgUp/PgDn", "");
-        add("q", t("tray.quit"));
+        append_hint(&mut out, width, "PgUp/PgDn", "");
+        append_hint(&mut out, width, "q", t("tray.quit"));
     } else if model.page == PageKind::Performance && model.performance_replay.is_replay() {
-        add("Esc/r", t("perf.replay.back_to_live"));
-        add("1/2/3", "");
-        add("w", t("history.application.loaded_window"));
-        add("f/F5", t("common.refresh"));
-        add("Tab/Enter", "");
-        add("PgUp/PgDn", "");
+        append_hint(&mut out, width, "Esc/r", t("perf.replay.back_to_live"));
+        append_hint(&mut out, width, "1/2/3", "");
+        append_hint(&mut out, width, "w", t("history.application.loaded_window"));
+        append_hint(&mut out, width, "f/F5", t("common.refresh"));
+        append_hint(&mut out, width, "Tab/Enter", "");
+        append_hint(&mut out, width, "PgUp/PgDn", "");
     } else {
-        add("q", t("tray.quit"));
+        append_hint(&mut out, width, "q", t("tray.quit"));
         if model.page == PageKind::Performance
             && let Some(action) = model.gpu_engine_rows_action()
             && let Some(label) = gpu_engine_action_label(action)
         {
-            add("e", t(label));
+            append_hint(&mut out, width, "e", t(label));
         }
 
         if model.page == PageKind::AppHistory {
-            add("1/2/3", "");
-            add("w", t("history.application.loaded_window"));
-            add("f", t("perf.replay.refresh"));
-            add("PgUp/PgDn", "");
+            append_hint(&mut out, width, "1/2/3", "");
+            append_hint(&mut out, width, "w", t("history.application.loaded_window"));
+            append_hint(&mut out, width, "f", t("perf.replay.refresh"));
+            append_hint(&mut out, width, "PgUp/PgDn", "");
         }
-        add(
+        append_hint(
+            &mut out,
+            width,
             "F1/?",
             if width >= 60 {
                 t("settings.keyboard")
@@ -222,25 +253,26 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 ""
             },
         );
-        add("F2", t("tab.settings"));
+        append_hint(&mut out, width, "F2", t("tab.settings"));
+        append_hint(&mut out, width, "F8", t("workbench.title"));
         if Menu::available(model, frame, grid) {
-            add("F9", t("common.actions"));
+            append_hint(&mut out, width, "F9", t("common.actions"));
         }
         if model.page == PageKind::Applications {
-            add("t", view_toggle_label(model.process_view));
-            add("C", t("proc.choose_columns"));
-            add("F4", t("saved_views.title"));
+            append_hint(&mut out, width, "t", view_toggle_label(model.process_view));
+            append_hint(&mut out, width, "C", t("proc.choose_columns"));
+            append_hint(&mut out, width, "F4", t("saved_views.title"));
         }
         if model.page == PageKind::Startup && model.startup_evidence.is_some() {
-            add("b", t("startup.timeline"));
+            append_hint(&mut out, width, "b", t("startup.timeline"));
         }
         if matches!(model.page, PageKind::Startup | PageKind::Users) {
-            add("s/S", t("proc.focus_sort"));
+            append_hint(&mut out, width, "s/S", t("proc.focus_sort"));
         }
         if search_label(model.page).is_some() {
-            add("/", t("settings.keys_search"));
+            append_hint(&mut out, width, "/", t("settings.keys_search"));
             if !model.search_query.is_empty() {
-                add("Esc", t("common.clear"));
+                append_hint(&mut out, width, "Esc", t("common.clear"));
             }
             let process = model.rows.iter().find(|row| row.focused);
             if frame.focused() {
@@ -248,7 +280,9 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                     .and_then(|row| row.tree.as_ref())
                     .and_then(|cell| cell.expanded)
                 {
-                    add(
+                    append_hint(
+                        &mut out,
+                        width,
                         "Enter",
                         t(if expanded {
                             "proc.collapse_branch"
@@ -259,16 +293,16 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                 } else if process.is_some_and(|row| row.anchor.is_some())
                     || (model.page == PageKind::Services && model.service_controls.target.is_some())
                 {
-                    add("Enter", t("common.details"));
+                    append_hint(&mut out, width, "Enter", t("common.details"));
                 }
             }
             if matches!(model.page, PageKind::Applications | PageKind::Services) {
-                add("s/S", t("proc.focus_sort"));
+                append_hint(&mut out, width, "s/S", t("proc.focus_sort"));
             }
             if frame.focused() && process.is_some_and(|row| row.anchor.is_some()) {
-                add("m", t("help.binding.mark_batch"));
+                append_hint(&mut out, width, "m", t("help.binding.mark_batch"));
             }
-            add("f", t("proc.status_filter"));
+            append_hint(&mut out, width, "f", t("proc.status_filter"));
             if frame.focused()
                 && model
                     .process_menu
@@ -276,43 +310,54 @@ fn hints(model: &ViewModel, frame: &Frame, grid: Grid, editing: bool) -> String 
                     .and_then(|menu| menu.item(ProcessAction::End))
                     .is_some_and(|item| item.availability.allows_request())
             {
-                add("Delete", t("proc.end_task"));
+                append_hint(&mut out, width, "Delete", t("proc.end_task"));
             }
         }
         if matches!(model.page, PageKind::Performance | PageKind::System) {
-            add("↑↓", "");
-            add("PgUp/PgDn", "");
+            append_hint(&mut out, width, "↑↓", "");
+            append_hint(&mut out, width, "PgUp/PgDn", "");
             if model.page == PageKind::Performance {
-                add("1–8", t("help.binding.perf_resource"));
+                append_hint(&mut out, width, "1–8", t("help.binding.perf_resource"));
             }
             if model.page == PageKind::Performance && model.performance_replay.can_open() {
-                add("r", t("perf.replay.toggle"));
+                append_hint(&mut out, width, "r", t("perf.replay.toggle"));
             }
             if model.page == PageKind::Performance && model.smart_entry.is_some() {
-                add("i", t("dialog.smart_health"));
-                add("t", t("health.short_test"));
+                append_hint(&mut out, width, "i", t("dialog.smart_health"));
+                append_hint(&mut out, width, "t", t("health.short_test"));
             }
             if model.page == PageKind::Performance && !directory_usage_rows(model).is_empty() {
-                add("Enter", t("disk.usage_scan"));
+                append_hint(&mut out, width, "Enter", t("disk.usage_scan"));
             }
             if model.page == PageKind::Performance && model.gpu_metric.is_some() {
-                add("g", t("help.binding.gpu_chart_metric"));
+                append_hint(&mut out, width, "g", t("help.binding.gpu_chart_metric"));
             }
         }
         if model.page == PageKind::System
             && model.system_section == section_token(SystemPageSection::Dashboard)
             && model.dashboard.is_some()
         {
-            add("1–4", t("dashboard.history"));
-            add("w", t("history.application.loaded_window"));
+            append_hint(&mut out, width, "1–4", t("dashboard.history"));
+            append_hint(&mut out, width, "w", t("history.application.loaded_window"));
         }
         if model.page == PageKind::System
             && model.system_section == "hardware"
             && !model.system_body.is_empty()
         {
-            add("c", t("common.copy"));
+            append_hint(&mut out, width, "c", t("common.copy"));
         }
-        add("F5", t("common.refresh"));
+        append_hint(&mut out, width, "F5", t("common.refresh"));
+        append_hint(&mut out, width, "p", t("settings.keys_pause"));
+        append_hint(&mut out, width, "F7", t(layout_preset.label_key()));
+        if model.page == PageKind::Applications {
+            let follow_label = if follow {
+                format!("{} · {}", t("common.follow"), t("common.enabled"))
+            } else {
+                t("common.follow").to_owned()
+            };
+            append_hint(&mut out, width, "F", &follow_label);
+            append_hint(&mut out, width, "k", t("proc.signals"));
+        }
     }
     out
 }

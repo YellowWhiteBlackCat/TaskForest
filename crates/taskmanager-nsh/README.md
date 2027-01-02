@@ -97,7 +97,8 @@ src/root.rs            NSH root component (pages, tick loop, lists)
 src/root/bars.rs       dialog/about/alerts/properties action bars
 src/root/bars/         per-page action bars (alert events/rules, columns,
                        hardware copy, inventory, proc menu/status, properties,
-                       saved views, service details, startup, users)
+                       saved views, service details, startup, users, workbench,
+                       file occupation, port browser)
 src/root/charts.rs     Performance canvases and detached chart window
 src/root/charts/       chart lane modules (dashboard, mini_grid, paint, plot,
                        replay, window)

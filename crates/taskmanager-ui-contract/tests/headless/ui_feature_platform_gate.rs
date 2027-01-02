@@ -617,8 +617,8 @@ fn the_first_anchor_batch_is_a_conscious_census() {
             );
         }
     }
-    assert_eq!(table.anchored_count(), 65, "the anchored census moved");
-    for (frontend, anchored) in [(FrontendShape::Nsh, 8usize), (FrontendShape::Tui, 57)] {
+    assert_eq!(table.anchored_count(), 71, "the anchored census moved");
+    for (frontend, anchored) in [(FrontendShape::Nsh, 12usize), (FrontendShape::Tui, 59)] {
         assert_eq!(
             table
                 .rows_for(frontend)

@@ -63,6 +63,8 @@ MANAGER_DESTINATIONS = (
     "/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.net-launcher.policy",
     "/usr/libexec/taskforest-process-control-helper",
     "/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy",
+    "/usr/libexec/taskforest-socket-control-helper",
+    "/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy",
     "/usr/libexec/taskforest-smart-self-test-helper",
     "/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.smart-self-test.policy",
 )

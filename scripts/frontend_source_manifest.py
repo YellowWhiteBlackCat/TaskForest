@@ -36,6 +36,7 @@ FRONTEND_SCRIPTS = {
     "tui": (
         "scripts/capture-tui.sh",
         "scripts/capture-tui-matrix.sh",
+        "scripts/capture_tui_session.py",
         "scripts/capture_tui_scenarios.tsv",
         "scripts/capture_tui_terminal_env.sh",
         "scripts/capture_tui_terminal_profiles.py",
@@ -268,6 +269,106 @@ def write_manifest(root: Path, frontend: str, output: Path) -> int:
     return 0
 
 
+def _manifest_entries(path: Path) -> dict[str, str]:
+    entries: dict[str, str] = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        recorded, separator, name = line.partition("  ")
+        if (
+            not separator
+            or len(recorded) != 64
+            or any(character not in "0123456789abcdef" for character in recorded)
+            or not name
+            or Path(name).is_absolute()
+        ):
+            raise ValueError(f"invalid source manifest line {number}")
+        if name in entries:
+            raise ValueError(f"duplicate source manifest path: {name}")
+        entries[name] = recorded
+    if not entries:
+        raise ValueError("source manifest is empty")
+    return entries
+
+
+def _relative_source_name(root: Path, path: Path) -> str:
+    return Path(os.path.relpath(path, root)).as_posix()
+
+
+def verify_manifest_live(root: Path, frontend: str, manifest_path: Path) -> str:
+    """Verify an existing manifest still equals the live frontend scope.
+
+    Capture sessions compute the canonical manifest once with
+    :func:`write_manifest` (including ``cargo metadata``) and then reuse it for
+    every row. Before publishing a row, the session must still prove the
+    manifest describes the live tree. This check hashes every recorded path,
+    re-enumerates each walked package ``src`` tree and ``build.rs``, and checks
+    the fixed root/script entries, so a modified, removed, or newly added
+    source file fails closed without paying ``cargo metadata`` for every row.
+    """
+
+    root = root.resolve()
+    manifest_path = manifest_path.resolve()
+    try:
+        manifest_path.relative_to(root)
+    except ValueError as error:
+        raise ValueError(f"source manifest is outside repository: {manifest_path}") from error
+    if not manifest_path.name.endswith(".sha256"):
+        raise ValueError(f"unexpected source manifest name: {manifest_path.name}")
+    entries = _manifest_entries(manifest_path)
+    recorded_paths = set(entries)
+    for name, recorded in entries.items():
+        source = root / name
+        if not source.is_file():
+            raise ValueError(f"source file is missing: {name}")
+        if digest(source) != recorded:
+            raise ValueError(f"source provenance mismatch: {name}")
+
+    fixed_relative = [
+        *ROOT_FILES,
+        *FRONTEND_SCRIPTS[frontend],
+        "scripts/frontend_source_manifest.py",
+    ]
+    for relative in fixed_relative:
+        present = (root / relative).is_file()
+        if present and relative not in recorded_paths:
+            raise ValueError(f"source manifest omits live fixed file: {relative}")
+
+    # Every non-root package manifest in the manifest owns a walked `src` tree
+    # and an optional build script. (The workspace root Cargo.toml can be both
+    # a fixed root file and a non-product package; its `src` is intentionally
+    # outside the frontend dependency scope, so it is not derived here.)
+    package_roots: set[Path] = set()
+    for name in recorded_paths:
+        path = Path(name)
+        if path.name == "Cargo.toml" and name != "Cargo.toml":
+            package_roots.add(path.parent)
+    for relative in sorted(package_roots):
+        package_root = relative if str(relative) != "." else Path()
+        src_relative = (package_root / "src").as_posix()
+        src_dir = root / src_relative
+        if src_dir.is_dir():
+            live = {
+                _relative_source_name(root, path)
+                for path in src_dir.rglob("*")
+                if path.is_file()
+            }
+            recorded = {
+                name
+                for name in recorded_paths
+                if name.startswith(src_relative + "/")
+            }
+            missing = live - recorded
+            extra = recorded - live
+            if missing:
+                raise ValueError(f"source manifest omits live source files: {sorted(missing)[:3]}")
+            if extra:
+                raise ValueError(f"source manifest lists absent source files: {sorted(extra)[:3]}")
+        build_relative = (package_root / "build.rs").as_posix()
+        build_script = root / build_relative
+        if build_script.is_file() and build_relative not in recorded_paths:
+            raise ValueError(f"source manifest omits live build script: {build_relative}")
+    return digest(manifest_path)
+
+
 def self_test() -> int:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -327,10 +428,69 @@ def self_test() -> int:
             pass
         else:
             raise AssertionError("a stale Cargo.lock release must fail closed")
+
+        live_root = root / "live-scope"
+        package = live_root / "crate"
+        (package / "src").mkdir(parents=True)
+        (package / "Cargo.toml").write_text("[package]\nname = \"crate\"\n", encoding="utf-8")
+        (package / "src" / "lib.rs").write_text("pub fn live() {}\n", encoding="utf-8")
+        (live_root / "locales").mkdir()
+        (live_root / "locales" / "en.json").write_text("{}\n", encoding="utf-8")
+        live_manifest = live_root / "tui-source-manifest.sha256"
+        live_paths = [
+            package / "Cargo.toml",
+            package / "src" / "lib.rs",
+            live_root / "locales" / "en.json",
+        ]
+        live_manifest.write_text(
+            "".join(f"{digest(path)}  {source_name(live_root, path)}\n" for path in live_paths),
+            encoding="utf-8",
+        )
+        assert verify_manifest_live(live_root, "tui", live_manifest) == digest(live_manifest)
+        original_manifest = live_manifest.read_text(encoding="utf-8")
+
+        (package / "src" / "added.rs").write_text("pub fn added() {}\n", encoding="utf-8")
+        try:
+            verify_manifest_live(live_root, "tui", live_manifest)
+        except ValueError as error:
+            assert "omits live source files" in str(error)
+        else:
+            raise AssertionError("a new source file must invalidate a live manifest")
+        (package / "src" / "added.rs").unlink()
+
+        (package / "build.rs").write_text("fn main() {}\n", encoding="utf-8")
+        try:
+            verify_manifest_live(live_root, "tui", live_manifest)
+        except ValueError as error:
+            assert "omits live build script" in str(error)
+        else:
+            raise AssertionError("a new build script must invalidate a live manifest")
+        (package / "build.rs").unlink()
+
+        (live_root / "locales" / "zh.json").write_text("{}\n", encoding="utf-8")
+        try:
+            verify_manifest_live(live_root, "tui", live_manifest)
+        except ValueError as error:
+            assert "omits live fixed file" in str(error)
+        else:
+            raise AssertionError("a new fixed root file must invalidate a live manifest")
+        (live_root / "locales" / "zh.json").unlink()
+        live_manifest.write_text(original_manifest, encoding="utf-8")
+
+        (package / "src" / "lib.rs").write_text("pub fn changed() {}\n", encoding="utf-8")
+        try:
+            verify_manifest_live(live_root, "tui", live_manifest)
+        except ValueError as error:
+            assert "provenance mismatch" in str(error)
+        else:
+            raise AssertionError("edited source must invalidate a live manifest")
+        (package / "src" / "lib.rs").write_text("pub fn live() {}\n", encoding="utf-8")
+        assert verify_manifest_live(live_root, "tui", live_manifest) == digest(live_manifest)
     assert FRONTEND_PACKAGES["nsh"] == "taskmanager-nsh"
     assert FRONTEND_PACKAGES["tui"] == "taskmanager-nsh-tui"
     assert FRONTEND_SCRIPTS["nsh"] == ()
     assert "scripts/capture-tui.sh" in FRONTEND_SCRIPTS["tui"]
+    assert "scripts/capture_tui_session.py" in FRONTEND_SCRIPTS["tui"]
     assert "scripts/tui_matrix_receipt.py" in FRONTEND_SCRIPTS["tui"]
     assert "scripts/capture-niri.sh" not in FRONTEND_SCRIPTS["tui"]
     assert dependency_applies_to_host({"target": None})

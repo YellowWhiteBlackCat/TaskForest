@@ -7,7 +7,7 @@ use taskmanager_platform_runtime::SystemAuxiliaryExecutors;
 use super::{
     CpuThrottleRegistration, GpuEngineRowsRegistration, HardwareInventoryRegistration,
     MsrReadoutRegistration, NpuInventoryRegistration, RaplPowerRegistration,
-    SmbiosMemoryRegistration,
+    SmbiosMemoryRegistration, SocketInventoryRegistration,
 };
 
 /// Hardware operations outside domain observation ownership.
@@ -19,6 +19,7 @@ pub struct WinSystemAuxiliaryProviders {
     pub(super) rapl_power: RaplPowerRegistration,
     pub(super) msr_readout: MsrReadoutRegistration,
     pub(super) cpu_throttle: CpuThrottleRegistration,
+    pub(super) socket_inventory: SocketInventoryRegistration,
 }
 
 /// Named composition input for [`WinSystemAuxiliaryProviders`].
@@ -42,6 +43,8 @@ pub struct WinSystemAuxiliaryProvidersParams {
     pub msr_readout: MsrReadoutRegistration,
     /// CPU thermal-throttle counter provider.
     pub cpu_throttle: CpuThrottleRegistration,
+    /// Bounded system-wide socket-inventory provider.
+    pub socket_inventory: SocketInventoryRegistration,
 }
 
 impl WinSystemAuxiliaryProviders {
@@ -55,6 +58,7 @@ impl WinSystemAuxiliaryProviders {
             rapl_power: params.rapl_power,
             msr_readout: params.msr_readout,
             cpu_throttle: params.cpu_throttle,
+            socket_inventory: params.socket_inventory,
         }
     }
 
@@ -67,6 +71,7 @@ impl WinSystemAuxiliaryProviders {
             rapl_power,
             msr_readout,
             cpu_throttle,
+            socket_inventory,
         } = self;
         let mut hardware_inventory = hardware_inventory.into_provider();
         let mut gpu_engine_rows = gpu_engine_rows.into_provider();
@@ -75,6 +80,7 @@ impl WinSystemAuxiliaryProviders {
         let mut rapl_power = rapl_power.into_provider();
         let mut msr_readout = msr_readout.into_provider();
         let mut cpu_throttle = cpu_throttle.into_provider();
+        let mut socket_inventory = socket_inventory.into_provider();
         SystemAuxiliaryExecutors::new(move || hardware_inventory.refresh())
             .with_gpu_engine_rows(move |request| {
                 gpu_engine_rows.read_engine_rows(&request.device_id)
@@ -84,5 +90,8 @@ impl WinSystemAuxiliaryProviders {
             .with_rapl_power(move || rapl_power.read_package_power())
             .with_msr_readout(move || msr_readout.read_msr_readouts())
             .with_cpu_throttle(move || cpu_throttle.read_cpu_throttle())
+            .with_socket_inventory(move |bounds, observed_at_ms| {
+                socket_inventory.scan(bounds, observed_at_ms)
+            })
     }
 }

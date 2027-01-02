@@ -9,16 +9,18 @@ use taskforest_core::core::setup::SetupScriptEvent;
 use super::facets::PlatformEventVisitor;
 use super::{
     ContainerRollupEvent, CpuThrottleEvent, DesktopAppearanceEvent, DirectoryUsageEvent,
-    GpuEngineRowsEvent, HardwareInventoryEvent, MsrReadoutEvent, NpuInventoryEvent, PlatformEvent,
-    PowerSupplyEvent, ProcessAffinityEvent, ProcessEvent, ProjectedProcessInsights,
-    ProjectedStartupEvidence, ProjectedSystemTelemetry, RaplPowerEvent, SensorEvent, ServiceEvent,
-    SessionEvent, ShellEvent, SmartEvent, SmbiosMemoryEvent, StartupEvent, StartupEvidenceEvent,
+    FileOccupationEvent, GpuEngineRowsEvent, HardwareInventoryEvent, MsrReadoutEvent,
+    NpuInventoryEvent, PlatformEvent, PowerSupplyEvent, ProcessAffinityEvent, ProcessEvent,
+    ProjectedProcessInsights, ProjectedStartupEvidence, ProjectedSystemTelemetry, RaplPowerEvent,
+    SensorEvent, ServiceEvent, SessionEvent, ShellEvent, SmartEvent, SmbiosMemoryEvent,
+    SocketControlEvent, SocketInventoryEvent, StartupEvent, StartupEvidenceEvent,
     StorageHealthEvent,
 };
 use taskforest_core::FailureKind;
 
 mod environment;
 mod integration;
+mod network;
 mod power;
 mod process;
 mod sensor;
@@ -30,12 +32,14 @@ pub use environment::{CorrelatedSessionEvent, CorrelatedStartupEvent};
 pub use integration::{
     CorrelatedDesktopAppearanceEvent, CorrelatedSetupScriptEvent, CorrelatedShellEvent,
 };
+pub use network::{CorrelatedSocketControlEvent, CorrelatedSocketInventoryEvent};
 pub use power::CorrelatedPowerSupplyEvent;
 pub use process::{CorrelatedProcessAffinityEvent, CorrelatedProcessEvent};
 pub use sensor::CorrelatedSensorEvent;
 pub use service::CorrelatedServiceEvent;
 pub use storage::{
-    CorrelatedDirectoryUsageEvent, CorrelatedSmartEvent, CorrelatedStorageHealthEvent,
+    CorrelatedDirectoryUsageEvent, CorrelatedFileOccupationEvent, CorrelatedSmartEvent,
+    CorrelatedStorageHealthEvent,
 };
 pub use system::{
     CorrelatedCpuThrottleEvent, CorrelatedGpuEngineRowsEvent, CorrelatedHardwareInventoryEvent,
@@ -74,6 +78,9 @@ pub struct PlatformEventBatch {
     pub power_supply_events: Vec<CorrelatedPowerSupplyEvent>,
     pub smart_events: Vec<CorrelatedSmartEvent>,
     pub directory_usage_events: Vec<CorrelatedDirectoryUsageEvent>,
+    pub file_occupation_events: Vec<CorrelatedFileOccupationEvent>,
+    pub socket_inventory_events: Vec<CorrelatedSocketInventoryEvent>,
+    pub socket_control_events: Vec<CorrelatedSocketControlEvent>,
     pub gpu_engine_rows_events: Vec<CorrelatedGpuEngineRowsEvent>,
     pub npu_inventory_events: Vec<CorrelatedNpuInventoryEvent>,
     pub smbios_memory_events: Vec<CorrelatedSmbiosMemoryEvent>,
@@ -163,6 +170,9 @@ impl PlatformEventBatch {
             power_supply_events,
             smart_events,
             directory_usage_events,
+            file_occupation_events,
+            socket_inventory_events,
+            socket_control_events,
             gpu_engine_rows_events,
             npu_inventory_events,
             smbios_memory_events,
@@ -190,6 +200,9 @@ impl PlatformEventBatch {
             && power_supply_events.is_empty()
             && smart_events.is_empty()
             && directory_usage_events.is_empty()
+            && file_occupation_events.is_empty()
+            && socket_inventory_events.is_empty()
+            && socket_control_events.is_empty()
             && gpu_engine_rows_events.is_empty()
             && npu_inventory_events.is_empty()
             && smbios_memory_events.is_empty()
@@ -230,6 +243,9 @@ impl PlatformEventBatch {
             power_supply_events,
             smart_events,
             directory_usage_events,
+            file_occupation_events,
+            socket_inventory_events,
+            socket_control_events,
             gpu_engine_rows_events,
             npu_inventory_events,
             smbios_memory_events,
@@ -257,6 +273,9 @@ impl PlatformEventBatch {
         sort_correlated(power_supply_events);
         sort_correlated(smart_events);
         sort_correlated(directory_usage_events);
+        sort_correlated(file_occupation_events);
+        sort_correlated(socket_inventory_events);
+        sort_correlated(socket_control_events);
         sort_correlated(gpu_engine_rows_events);
         sort_correlated(npu_inventory_events);
         sort_correlated(smbios_memory_events);
@@ -357,6 +376,18 @@ impl PlatformEventVisitor for BatchEventVisitor<'_> {
 
     fn visit_directory_usage(&mut self, event: DirectoryUsageEvent) {
         storage::push_directory_usage(self.batch, self.context.clone(), event);
+    }
+
+    fn visit_file_occupation(&mut self, event: FileOccupationEvent) {
+        storage::push_file_occupation(self.batch, self.context.clone(), event);
+    }
+
+    fn visit_socket_inventory(&mut self, event: SocketInventoryEvent) {
+        network::push_socket_inventory(self.batch, self.context.clone(), event);
+    }
+
+    fn visit_socket_control(&mut self, event: SocketControlEvent) {
+        network::push_socket_control(self.batch, self.context.clone(), event);
     }
 
     fn visit_gpu_engine_rows(&mut self, event: GpuEngineRowsEvent) {

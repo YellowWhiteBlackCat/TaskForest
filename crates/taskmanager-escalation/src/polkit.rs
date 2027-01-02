@@ -469,6 +469,13 @@ pub use process_control::{
     invoke_foreign_process_control_with,
 };
 
+pub(crate) mod socket_control;
+pub use socket_control::{
+    PkexecSocketControl, SocketControlConnectionState, SocketControlEscalationOutcome,
+    SocketControlHelperFailure, SocketControlProcess, SocketDisconnectHelperTarget,
+    invoke_socket_control, invoke_socket_control_with,
+};
+
 mod gate;
 pub use gate::PolkitGate;
 

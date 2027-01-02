@@ -257,6 +257,12 @@ pub(super) fn storage_runtime(
         context.ecs_scheduler.clone(),
         context.lane_starters.clone(),
     );
+    let (file_occupation_port, file_occupation_rx) = request_lane(
+        context.observation_capacity,
+        bindings.file_occupation.as_ref(),
+        context.ecs_scheduler.clone(),
+        context.lane_starters.clone(),
+    );
 
     let storage = StorageFacets::default();
     let storage = attach_optional(storage, storage_health_port, |storage, port| {
@@ -271,12 +277,16 @@ pub(super) fn storage_runtime(
     let storage = attach_optional(storage, directory_usage_port, |storage, port| {
         storage.with_directory_usage(port)
     });
+    let storage = attach_optional(storage, file_occupation_port, |storage, port| {
+        storage.with_file_occupation(port)
+    });
 
     let lanes = PendingStorageRuntimeLanes::new(
         storage_health_rx,
         smart_observation_rx,
         smart_control_rx,
         directory_usage_rx,
+        file_occupation_rx,
     );
     (storage, lanes)
 }

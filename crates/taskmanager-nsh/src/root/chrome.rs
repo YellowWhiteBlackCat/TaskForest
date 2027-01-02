@@ -14,12 +14,13 @@ use taskmanager_nsh_surface::ui::{
     app_history::{HistoryLayout, app_history_band},
     global::{CopyOutcome, Documents, GlobalLayout, documents},
     navigation::{NavigationLayout, active_page, icon_control, navigation_with_entries},
+    primitives::style_action_button,
     review::{ReviewLayout, confirmation},
     search::{SearchField, SearchLayout, search},
     status::{HeadingLayout, band_notice, heading, page_status, status},
     system::system_navigation_band,
 };
-use taskmanager_theme::tokens::{SPACE_4, SPACE_6, SPACE_8};
+use taskmanager_theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use taskmanager_ui_contract::IconId;
 use taskmanager_ui_contract::navigation::{NavOrientation, SurfaceEntry};
 use taskmanager_ui_contract::presentation::vocabulary::{BOTTOM_SAFETY_BAND, LayoutProfile};
@@ -538,8 +539,14 @@ impl ShellUi {
         )
     }
 
+    fn tools_button() -> nsh_base::ButtonElement {
+        style_action_button(nsh_base::button())
+            .h(px(28.0))
+            .py(px(SPACE_2.0))
+    }
+
     fn tools_menu(&self) -> impl IntoElement + use<> {
-        let mut items = view().flex_col().gap(px(SPACE_6.0));
+        let mut items = view().flex_col().gap(px(SPACE_2.0));
         for (label, command) in [
             (
                 "system_about.title",
@@ -548,10 +555,13 @@ impl ShellUi {
             ("tab.containers", Session::open_containers),
             ("health.title", Session::open_health),
             ("diagnostics.action", Session::open_diagnostic),
+            ("workbench.title", Session::open_workbench),
+            ("file_occupation.title", Session::open_file_occupation),
+            ("port_browser.title", Session::open_port_browser),
         ] {
             let ui = self.clone();
             items = items.child(
-                super::action_button()
+                Self::tools_button()
                     .test_id(label)
                     .on_press(move || ui.open_panel(command))
                     .child(text(t(label)).text_color(move || theme().foreground)),
@@ -563,7 +573,7 @@ impl ShellUi {
         ] {
             let ui = self.clone();
             items = items.child(
-                super::action_button()
+                Self::tools_button()
                     .test_id(label)
                     .on_press(move || ui.run_global(action))
                     .child(text(t(label)).text_color(move || theme().foreground)),

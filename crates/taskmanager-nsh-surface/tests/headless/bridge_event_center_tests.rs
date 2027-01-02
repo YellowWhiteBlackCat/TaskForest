@@ -142,3 +142,25 @@ fn event_center_read_and_clear_do_not_change_active_alerts_or_acknowledge_unseen
         1
     );
 }
+
+#[test]
+fn capture_scene_overrides_select_the_real_empty_and_event_center_states() {
+    let mut empty = Session::demo();
+    empty.act(AppAction::SelectPage(AppPage::Applications));
+    empty.apply_capture_scene("apps-empty");
+    let model = empty.view_model();
+    assert_eq!(model.page, PageKind::Applications);
+    assert!(model.rows.is_empty());
+    assert!(model.search_query.is_empty());
+    assert!(model.proc_status_filter == "all");
+
+    let mut events_session = Session::demo();
+    events_session.act(AppAction::SelectPage(AppPage::Performance));
+    events_session.apply_capture_scene("health-review-events");
+    let model = events_session.view_model();
+    let doc = events(&model);
+    assert_eq!(doc.alerts.len(), 2);
+    assert_eq!(doc.unread, 2);
+    assert!(model.overlay.is_none());
+    assert!(model.event_center.is_some());
+}

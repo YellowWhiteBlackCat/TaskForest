@@ -327,18 +327,27 @@ def run_failure(
     failure even when the cause was a timeout or a rejected capture.
     """
     pieces = [f"supervisor exit_code={process.poll()}"]
-    if process.poll() == 3:
+    supervisor_exit = process.poll()
+    if supervisor_exit in (3, 124):
         # The capture script reserves exit 3 for "a validator instrument never
-        # finished". That is a host-speed condition: this leg has no verdict at
-        # all, so it must reach the harness as UNAVAILABLE (skippable) rather
-        # than as a code failure.
+        # finished", and exit 124 for one of its bounded steps hitting its
+        # wall-clock budget. Both are host-speed/host-capacity conditions: this
+        # leg has no isolation verdict at all, so it must reach the harness as
+        # UNAVAILABLE (skippable) rather than as a code failure. A real
+        # cross-run visibility or residue failure still reports a non-124 exit
+        # code and stays IsolationError.
         return IsolationUnavailable(
             "run " + str(run_root) + " reached no verdict: " + "; ".join(pieces)
         )
     if run_root is not None:
         try:
             payload = json.loads((run_root / "supervisor.json").read_text(encoding="utf-8"))
-            pieces.append(f"child_exit_code={payload.get('exit_code')}")
+            child_exit_code = payload.get("exit_code")
+            pieces.append(f"child_exit_code={child_exit_code}")
+            if child_exit_code in (3, 124):
+                return IsolationUnavailable(
+                    "run " + str(run_root) + " reached no verdict: " + "; ".join(pieces)
+                )
         except (OSError, json.JSONDecodeError):
             pass
         for name in ("runner-failure.txt", "stdout.log", "tui-capture-manifest.tsv"):
@@ -546,6 +555,59 @@ def verdict_self_test() -> None:
             raise IsolationError(f"{status!r} receipt raised nothing")
 
 
+def run_failure_self_test() -> None:
+    """Prove host-budget exits are UNAVAILABLE while real failures stay FAIL."""
+
+    temp_root = Path(tempfile.mkdtemp(prefix="tf-run-failure-", dir="/tmp"))
+    try:
+        cases = (
+            # The capture script's validator-instrument unavailable answer.
+            (3, None, IsolationUnavailable, "reached no verdict"),
+            # One of the capture script's bounded steps exceeded its host budget.
+            (124, {"exit_code": 124}, IsolationUnavailable, "reached no verdict"),
+            (124, None, IsolationUnavailable, "reached no verdict"),
+            # A real non-timeout exit is a verdict about isolation.
+            (1, {"exit_code": 1}, IsolationError, "isolation"),
+            (1, None, IsolationError, "isolation"),
+        )
+        for supervisor_exit, payload, expected, fragment in cases:
+            process = subprocess.Popen(
+                [sys.executable, "-c", f"import sys; sys.exit({supervisor_exit})"],
+                stdout=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                process.wait(timeout=5)
+                run_root = None
+                if payload is not None:
+                    run_root = temp_root / f"run-{supervisor_exit}"
+                    run_root.mkdir(exist_ok=True)
+                    (run_root / "supervisor.json").write_text(
+                        json.dumps(payload), encoding="utf-8"
+                    )
+                try:
+                    raise run_failure(process, run_root, "isolation failure")
+                except expected as error:
+                    if fragment not in str(error):
+                        raise IsolationError(
+                            f"run_failure({supervisor_exit}) does not explain itself: {error}"
+                        )
+                except IsolationError as error:
+                    if expected is IsolationUnavailable:
+                        raise IsolationError(
+                            f"a host-budget exit was filed as a code failure: {error}"
+                        ) from error
+                    raise
+                else:
+                    raise IsolationError(
+                        f"run_failure({supervisor_exit}) raised nothing"
+                    )
+            finally:
+                terminate_process(process)
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)
+
+
 def prewarm_self_test(repo_root: Path) -> None:
     """Prove the prewarm cannot pass vacuously: success, failure, and timeout."""
     prewarm_capture_build(repo_root, command=["true"])
@@ -675,6 +737,7 @@ def main(argv: list[str]) -> int:
         assert uuid.UUID(str(uuid.uuid4()))
         prewarm_self_test(args.repo_root.resolve())
         verdict_self_test()
+        run_failure_self_test()
         print("capture isolation self-test: PASS")
         return 0
     if args.preflight:

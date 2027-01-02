@@ -169,6 +169,11 @@ impl Document {
         for row in keys::key_rows(host) {
             commands = commands.child(self.legend(row.keys, row.label, row.description));
         }
+        if host == GlobalHost::Terminal {
+            for row in keys::TERMINAL_HELP_ROWS {
+                commands = commands.child(self.legend(row.keys, row.label, row.description));
+            }
+        }
         for (keys, label, description) in keys::contextual_rows(host) {
             commands = commands.child(self.legend(keys, label, description));
         }

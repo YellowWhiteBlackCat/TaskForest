@@ -15,7 +15,7 @@ use taskforest_core::core::storage::StorageDeviceTarget;
 use taskforest_core::core::storage_health::FilesystemHealthSnapshot;
 use taskforest_core::core::system_health::{SmartSelfTestIntent, SmartSelfTestObservation};
 
-use crate::DirectoryUsageRequestPort;
+use crate::{DirectoryUsageRequestPort, FileOccupationRequestPort};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageHealthRequest {
@@ -177,6 +177,7 @@ pub struct StorageFacets {
     smart_observation: Option<Arc<SmartObservationRequestPort>>,
     smart_control: Option<Arc<SmartControlRequestPort>>,
     directory_usage: Option<Arc<DirectoryUsageRequestPort>>,
+    file_occupation: Option<Arc<FileOccupationRequestPort>>,
 }
 
 #[cfg(test)]
@@ -209,6 +210,12 @@ impl StorageFacets {
     }
 
     #[must_use]
+    pub fn with_file_occupation(mut self, port: Arc<FileOccupationRequestPort>) -> Self {
+        self.file_occupation = Some(port);
+        self
+    }
+
+    #[must_use]
     pub fn health(&self) -> Option<&StorageHealthRequestPort> {
         self.health.as_deref()
     }
@@ -226,5 +233,10 @@ impl StorageFacets {
     #[must_use]
     pub fn directory_usage(&self) -> Option<&DirectoryUsageRequestPort> {
         self.directory_usage.as_deref()
+    }
+
+    #[must_use]
+    pub fn file_occupation(&self) -> Option<&FileOccupationRequestPort> {
+        self.file_occupation.as_deref()
     }
 }

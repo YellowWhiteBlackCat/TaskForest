@@ -17,8 +17,8 @@
 # committed anchor, so absence is never a silent delivery claim. Pending is not
 # a pass; it records a surveyed gap that the platform gate keeps refused.
 #
-# NSH anchors are the six census features delivered by the TIER-1 desktop
-# surface. TUI anchors cover the terminal surface's full delivered feature set.
+# NSH anchors cover the delivered desktop surfaces anchored below. TUI
+# anchors cover the terminal surface's full delivered feature set.
 feature_id	frontend	test_id	status	note	co_test_id
 handles.enumeration	tui	ui::process_details::insights::tests::open_files_preview_renders_count_unreadable_and_rows	anchored	-	-
 handles.enumeration	nsh	bridge::tests::census_tests::open_files_facet_renders_entries_with_unreadable_marker	anchored	-	-
@@ -49,6 +49,10 @@ process.ancestor-lineage	tui	ui::process_properties::vm_parity_tests::process_an
 process.ancestor-lineage	nsh	bridge::tests::census_tests::properties_lineage_renders_the_ancestor_chain	anchored	-	-
 handles.fd-limit-saturation	tui	ui::process_details::insights::tests::open_files_preview_renders_fd_limit_saturation	anchored	-	-
 handles.fd-limit-saturation	nsh	bridge::tests::census_tests::open_files_facet_renders_fd_limit_saturation	anchored	-	-
+handles.reverse-path-search	nsh	bridge::file_occupation::tests::observed_snapshot_projects_matches_ghost_audit_and_workbench_state	anchored	-	-
+handles.reverse-path-search	tui	tests::parity_workbench::workbench_opens_file_occupation_and_port_browser_with_typed_states	anchored	-	-
+network.socket-inventory	nsh	bridge::port_browser::tests::observed_snapshot_projects_rows_listener_topology_and_workbench_state	anchored	-	-
+network.listening-port-topology	nsh	bridge::port_browser::tests::observed_snapshot_projects_rows_listener_topology_and_workbench_state	anchored	-	-
 gpu.adapter-enumeration	tui	ui::tests::device_render::gpu_selector_enumerates_every_projected_adapter	anchored	-	-
 security.sandbox-detection	tui	ui::process_details::insights::tests::security::insights_lines_renders_sandbox_detection	anchored	-	-
 security.namespace-audit	tui	ui::process_details::insights::tests::security::insights_lines_renders_namespace_audit	anchored	-	-
@@ -63,7 +67,7 @@ handles.type-classification	tui	ui::process_details::insights::tests::format_ope
 handles.deleted-file-watch	tui	ui::process_details::insights::tests::format_open_file_row_keeps_unreadable_target_honest	anchored	-	-
 security.seccomp-filter	tui	ui::process_details::insights::tests::security::insights_lines_renders_seccomp_filter	anchored	-	-
 security.masquerading-detection	tui	runtime::tests::process_properties::command_identity_mismatch_renders_masquerading_warning	anchored	-	-
-network.socket-inventory	tui	runtime::tests::process_properties::network_connections_surface_renders_socket_inventory_and_rtt	anchored	-	-
+network.socket-inventory	tui	tests::parity_workbench::workbench_opens_file_occupation_and_port_browser_with_typed_states	anchored	-	-
 network.socket-rtt	tui	runtime::tests::process_properties::network_connections_surface_renders_socket_inventory_and_rtt	anchored	-	-
 network.process-throughput	tui	ui::tests::process_render::apps_table_projects_typed_pss_and_swap_without_zero_fallbacks	anchored	-	-
 storage.process-logical-physical-io	tui	ui::process_properties::vm_parity_tests::overview_rows_mirror_the_neutral_vm	anchored	-	-
@@ -85,3 +89,5 @@ tracing.standard-export	nsh	bridge::snapshot_diff::tests::trace_export_runs_thro
 tracing.standard-export	tui	tests::shared_routes::history_trace_export_action_surfaces_typed_unavailable_without_a_worker	anchored	-	-
 history.snapshot-diff	nsh	bridge::snapshot_diff::tests::diff_export_uses_the_worker_and_folds_its_completion	anchored	-	-
 history.snapshot-diff	tui	tests::shared_routes::history_diff_export_action_surfaces_typed_unavailable_without_a_worker	anchored	-	-
+network.socket-reset	nsh	bridge::port_browser::tests::socket_disconnect_arms_confirmation_and_submits_frozen_command	anchored	-	-
+network.socket-reset	tui	tests::parity_workbench::port_browser_disconnect_selection_arms_confirmation	anchored	-	-

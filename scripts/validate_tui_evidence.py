@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import uuid
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -221,6 +222,82 @@ def self_test() -> None:
             pass
         else:
             raise EvidenceError("evidence path outside the run root was accepted")
+
+        session_uuid = uuid.uuid4()
+        row_uuid = uuid.uuid4()
+        session_root = repo_root / "target" / "tui-evidence" / "sessions" / "runs" / str(session_uuid)
+        row_root = repo_root / "target" / "tui-evidence" / "runs" / str(row_uuid)
+        session_root.mkdir(parents=True)
+        row_root.mkdir(parents=True)
+        cgroup_path = (
+            "/sys/fs/cgroup/user.slice/test"
+            f"/taskforest-capture-{session_uuid.hex}"
+        )
+        runtime_root = "/tmp/taskforest-capture-tui-selftest"
+        (session_root / "supervisor.json").write_text(
+            json.dumps(
+                {
+                    "run_uuid": str(session_uuid),
+                    "frontend": "tui-session",
+                    "run_root": str(session_root),
+                    "runtime_root": runtime_root,
+                    "supervisor_pid": 1234,
+                    "cgroup_path": cgroup_path,
+                }
+            ),
+            encoding="utf-8",
+        )
+        row_metadata_path = row_root / "tui-capture-metadata.txt"
+        row_metadata_path.write_text("placeholder\n", encoding="utf-8")
+        session_metadata = {
+            "run_id": str(row_uuid),
+            "run_uuid": str(row_uuid),
+            "frontend": "tui",
+            "run_root": row_root.relative_to(repo_root).as_posix(),
+            "runtime_root": runtime_root,
+            "supervisor_pid": "1234",
+            "cgroup_path": cgroup_path,
+            "dbus_address_sha256": "a" * 64,
+            "capture_session_uuid": str(session_uuid),
+            "capture_session_root": session_root.relative_to(repo_root).as_posix(),
+        }
+        from capture_supervisor import SupervisorError, validate_supervised_metadata
+
+        assert validate_supervised_metadata(
+            session_metadata, repo_root, row_metadata_path, "tui"
+        ) == row_uuid
+        wrong_cgroup = dict(
+            session_metadata,
+            cgroup_path=cgroup_path.replace(session_uuid.hex, row_uuid.hex),
+        )
+        try:
+            validate_supervised_metadata(wrong_cgroup, repo_root, row_metadata_path, "tui")
+        except SupervisorError:
+            pass
+        else:
+            raise EvidenceError("session row accepted a cgroup owned by the wrong UUID")
+        wrong_session = dict(session_metadata, capture_session_uuid=str(uuid.uuid4()))
+        try:
+            validate_supervised_metadata(wrong_session, repo_root, row_metadata_path, "tui")
+        except SupervisorError:
+            pass
+        else:
+            raise EvidenceError("session row accepted a foreign session UUID")
+        missing_pair = dict(session_metadata)
+        missing_pair.pop("capture_session_uuid")
+        try:
+            validate_supervised_metadata(missing_pair, repo_root, row_metadata_path, "tui")
+        except SupervisorError:
+            pass
+        else:
+            raise EvidenceError("session row accepted capture_session_root without UUID")
+        (session_root / "supervisor.json").unlink()
+        try:
+            validate_supervised_metadata(session_metadata, repo_root, row_metadata_path, "tui")
+        except SupervisorError:
+            pass
+        else:
+            raise EvidenceError("session row accepted a missing session supervisor receipt")
 
     for row in read_profiles().values():
         values = {"terminal_scenario": row["name"]}
