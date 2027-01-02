@@ -11,7 +11,7 @@ use nsh_core::prelude::*;
 use taskforest_core::core::failure::FailureKind;
 use taskmanager_application::i18n::t;
 use taskmanager_nsh_surface::bridge::{
-    PageKind, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
+    PageKind, ProcessAction, ProcessActionAvailability, ProcessActionItem, ProcessActionMenu,
     ProcessActionOutcome, ProcessCopy, ProcessCopyStatus, Session, ViewModel,
 };
 use taskmanager_nsh_surface::ui::inventory::{
@@ -149,6 +149,24 @@ impl Menu {
         let menu = Self {
             target,
             at: 0,
+            lease: Rc::new(()),
+        };
+        menu.review(model, frame, grid)?.entry.map(|_| menu)
+    }
+
+    /// Open the same action review at the first permitted signal entry.
+    pub(super) fn open_signals(model: &ViewModel, frame: &Frame, grid: Grid) -> Option<Self> {
+        let target = Target::open(model)?;
+        let at = match &target {
+            Target::Process(menu) => menu
+                .items
+                .iter()
+                .position(|item| matches!(item.action, ProcessAction::Signal(_)))?,
+            Target::Inventory(_) => return None,
+        };
+        let menu = Self {
+            target,
+            at,
             lease: Rc::new(()),
         };
         menu.review(model, frame, grid)?.entry.map(|_| menu)

@@ -62,6 +62,10 @@ on:
         description: Mark the published GitHub Release as a prerelease
         type: boolean
         default: false
+      release_channel:
+        description: Release channel label shown in the release title (stable/alpha/beta/rc)
+        type: string
+        default: stable
     secrets:
       WINDOWS_CERT_B64:
         description: Optional base64-encoded Authenticode PFX certificate
@@ -158,6 +162,7 @@ jobs:
             -p taskmanager-privilege-helper \
             -p taskmanager-net-launcher \
             -p taskmanager-process-control-helper \
+            -p taskmanager-socket-control-helper \
             -p taskmanager-smbios-helper \
             -p taskmanager-rapl-helper \
             -p taskmanager-msr-helper
@@ -414,7 +419,17 @@ jobs:
 
   publish:
     name: Publish release artifacts
-    if: inputs.publish
+    # Platform-scoped prereleases leave the unselected build job skipped; the
+    # explicit result checks still require every selected platform to succeed.
+    if: >-
+      ${{
+        always() &&
+        !cancelled() &&
+        inputs.publish &&
+        (inputs.linux || inputs.windows) &&
+        (needs.linux.result == 'success' || !inputs.linux) &&
+        (needs.windows.result == 'success' || !inputs.windows)
+      }}
     needs: [linux, windows]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -429,6 +444,8 @@ jobs:
         working-directory: release-artifacts
         run: |
           set -euo pipefail
+          linux_enabled="${{ inputs.linux }}"
+          windows_enabled="${{ inputs.windows }}"
           deb_n_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-N-*-x64.deb' -print -quit)
           deb_n_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-N-*-arm64.deb' -print -quit)
           deb_t_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-T-*-x64.deb' -print -quit)
@@ -445,33 +462,46 @@ jobs:
           deb_daemon_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-arm64.deb' -print -quit)
           rpm_daemon_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-x64.rpm' -print -quit)
           rpm_daemon_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-Daemon-*-arm64.rpm' -print -quit)
-
           msi_n_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-N-*-x64.msi' -print -quit)
           msi_n_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-N-*-arm64.msi' -print -quit)
           msi_t_amd64=$(find . -maxdepth 1 -type f -name 'TaskForest-T-*-x64.msi' -print -quit)
           msi_t_arm64=$(find . -maxdepth 1 -type f -name 'TaskForest-T-*-arm64.msi' -print -quit)
 
-          for package in \
-            "$deb_n_amd64" "$deb_n_arm64" \
-            "$deb_t_amd64" "$deb_t_arm64" \
-            "$rpm_n_amd64" "$rpm_n_arm64" \
-            "$rpm_t_amd64" "$rpm_t_arm64" \
-            "$deb_common_amd64" "$deb_common_arm64" \
-            "$rpm_common_amd64" "$rpm_common_arm64" \
-            "$deb_daemon_amd64" "$deb_daemon_arm64" \
-            "$rpm_daemon_amd64" "$rpm_daemon_arm64" \
-            "$msi_n_amd64" "$msi_n_arm64" \
-            "$msi_t_amd64" "$msi_t_arm64"; do
-            test -n "$package"
-            test -s "$package"
-          done
+          if [[ "$linux_enabled" == "true" ]]; then
+            for package in \
+              "$deb_n_amd64" "$deb_n_arm64" \
+              "$deb_t_amd64" "$deb_t_arm64" \
+              "$rpm_n_amd64" "$rpm_n_arm64" \
+              "$rpm_t_amd64" "$rpm_t_arm64" \
+              "$deb_common_amd64" "$deb_common_arm64" \
+              "$rpm_common_amd64" "$rpm_common_arm64" \
+              "$deb_daemon_amd64" "$deb_daemon_arm64" \
+              "$rpm_daemon_amd64" "$rpm_daemon_arm64"; do
+              test -n "$package"
+              test -s "$package"
+            done
+          fi
+          if [[ "$windows_enabled" == "true" ]]; then
+            for package in "$msi_n_amd64" "$msi_n_arm64" "$msi_t_amd64" "$msi_t_arm64"; do
+              test -n "$package"
+              test -s "$package"
+            done
+          fi
 
           package_count=$(find . -maxdepth 1 -type f \
             \( -name 'TaskForest-*.deb' -o -name 'TaskForest-*.rpm' -o -name 'TaskForest-*.msi' \) \
             | wc -l)
           manifest_count=$(find . -maxdepth 1 -type f -name 'checksums-sha256-*.txt' | wc -l)
-          test "$package_count" -eq 20
-          test "$manifest_count" -eq 4
+          if [[ "$linux_enabled" == "true" && "$windows_enabled" == "true" ]]; then
+            test "$package_count" -eq 20
+            test "$manifest_count" -eq 4
+          elif [[ "$linux_enabled" == "true" ]]; then
+            test "$package_count" -eq 16
+            test "$manifest_count" -eq 2
+          else
+            test "$package_count" -eq 4
+            test "$manifest_count" -eq 2
+          fi
 
           check_checksum_manifest() {
             local manifest=$1
@@ -488,38 +518,41 @@ jobs:
             sha256sum --check --strict "$manifest"
           }
 
-          check_checksum_manifest checksums-sha256-linux-x64.txt \
-            "$(basename "$deb_n_amd64")" \
-            "$(basename "$deb_t_amd64")" \
-            "$(basename "$rpm_n_amd64")" \
-            "$(basename "$rpm_t_amd64")" \
-            "$(basename "$deb_common_amd64")" \
-            "$(basename "$rpm_common_amd64")" \
-            "$(basename "$deb_daemon_amd64")" \
-            "$(basename "$rpm_daemon_amd64")"
-          check_checksum_manifest checksums-sha256-linux-arm64.txt \
-            "$(basename "$deb_n_arm64")" \
-            "$(basename "$deb_t_arm64")" \
-            "$(basename "$rpm_n_arm64")" \
-            "$(basename "$rpm_t_arm64")" \
-            "$(basename "$deb_common_arm64")" \
-            "$(basename "$rpm_common_arm64")" \
-            "$(basename "$deb_daemon_arm64")" \
-            "$(basename "$rpm_daemon_arm64")"
-          check_checksum_manifest checksums-sha256-windows-x64.txt \
-            "$(basename "$msi_n_amd64")" \
-            "$(basename "$msi_t_amd64")"
-          check_checksum_manifest checksums-sha256-windows-arm64.txt \
-            "$(basename "$msi_n_arm64")" \
-            "$(basename "$msi_t_arm64")"
+          if [[ "$linux_enabled" == "true" ]]; then
+            check_checksum_manifest checksums-sha256-linux-x64.txt \
+              "$(basename "$deb_n_amd64")" \
+              "$(basename "$deb_t_amd64")" \
+              "$(basename "$rpm_n_amd64")" \
+              "$(basename "$rpm_t_amd64")" \
+              "$(basename "$deb_common_amd64")" \
+              "$(basename "$rpm_common_amd64")" \
+              "$(basename "$deb_daemon_amd64")" \
+              "$(basename "$rpm_daemon_amd64")"
+            check_checksum_manifest checksums-sha256-linux-arm64.txt \
+              "$(basename "$deb_n_arm64")" \
+              "$(basename "$deb_t_arm64")" \
+              "$(basename "$rpm_n_arm64")" \
+              "$(basename "$rpm_t_arm64")" \
+              "$(basename "$deb_common_arm64")" \
+              "$(basename "$rpm_common_arm64")" \
+              "$(basename "$deb_daemon_arm64")" \
+              "$(basename "$rpm_daemon_arm64")"
+          fi
+          if [[ "$windows_enabled" == "true" ]]; then
+            check_checksum_manifest checksums-sha256-windows-x64.txt \
+              "$(basename "$msi_n_amd64")" \
+              "$(basename "$msi_t_amd64")"
+            check_checksum_manifest checksums-sha256-windows-arm64.txt \
+              "$(basename "$msi_n_arm64")" \
+              "$(basename "$msi_t_arm64")"
+          fi
       - name: Attach validated artifacts to the GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.prerelease && format('{0} ({1} prerelease)', inputs.release_tag, inputs.release_channel) || inputs.release_tag }}
           prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
           files: |
-            release-artifacts/TaskForest-*-*.deb
-            release-artifacts/TaskForest-*-*.rpm
-            release-artifacts/TaskForest-*-*.msi
+            release-artifacts/TaskForest-*-*
             release-artifacts/checksums-sha256-*.txt

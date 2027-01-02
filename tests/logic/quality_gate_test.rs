@@ -1375,3 +1375,47 @@ fn release_documentation_matches_full_release_matrix() {
     assert!(release_doc.contains("20 项构建产物"));
     assert!(release_doc.contains("24 个发布附件"));
 }
+
+#[test]
+fn platform_scoped_prerelease_releases_are_explicit_and_never_stable() {
+    let release = include_str!("../../.github/workflows/release.yml");
+    let packaging = include_str!("../../.github/workflows/packaging.yml");
+    let release_doc = include_str!("../../docs/RELEASE.md");
+
+    assert!(
+        release.contains("platforms:"),
+        "release.yml must expose the manual platform selection input"
+    );
+    assert!(
+        release.contains("alpha") && release.contains("beta"),
+        "release.yml must recognize explicit alpha/beta prerelease channels"
+    );
+    assert!(
+        release.contains("platform-scoped release requires an alpha or beta prerelease tag"),
+        "stable tags must never be platform-scoped"
+    );
+    assert!(
+        release.contains("platform-scoped release is limited to alpha/beta channels"),
+        "rc and unknown channels must not bypass the full release matrix"
+    );
+    assert!(
+        release.contains("linux: ${{ needs.precheck.outputs.linux == 'true' }}")
+            && release.contains("windows: ${{ needs.precheck.outputs.windows == 'true' }}"),
+        "release.yml must forward the resolved platform scope to packaging.yml"
+    );
+    assert!(
+        packaging.contains("test \"$package_count\" -eq 16")
+            && packaging.contains("test \"$package_count\" -eq 4"),
+        "packaging.yml must assert the complete Linux-only and Windows-only inventories"
+    );
+    assert!(
+        packaging.contains("release_channel") && packaging.contains("prerelease"),
+        "packaging.yml must carry the release channel label into the release title"
+    );
+    assert!(
+        release_doc.contains("预发布渠道与平台独立发布")
+            && release_doc.contains("vX.Y.Z-alphaN-linux")
+            && release_doc.contains("vX.Y.Z-betaN-windows"),
+        "docs/RELEASE.md must document the platform-scoped alpha/beta channels"
+    );
+}

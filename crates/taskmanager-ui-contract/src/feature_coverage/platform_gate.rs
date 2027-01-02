@@ -701,7 +701,7 @@ fn frontend_index(frontend: FrontendShape) -> usize {
 /// The length is pinned on purpose: expanding `CapabilityId::EXPECTED_SURFACE`
 /// fails to compile here until the gate policy is re-checked in the same
 /// change.
-static PRODUCT_EXPECTED_SURFACE: [CapabilityId; 81] = CapabilityId::EXPECTED_SURFACE;
+static PRODUCT_EXPECTED_SURFACE: [CapabilityId; 82] = CapabilityId::EXPECTED_SURFACE;
 
 /// Expected capabilities no feature binds yet: the M1 feature registry is a
 /// 75-item representative subset, so this is a FEATURE-AXIS vocabulary gap,
@@ -931,8 +931,19 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   process sets, resources, and health) lowered it by three more to 150;
 ///   and the NSH `LeaderboardRankEvolution` delivery (the History page
 ///   replaying bounded process rank movements with metric toggles and
-///   playback controls) lowered it by three more to 147, which is the live
-///   value.
+///   playback controls) lowered it by three more to 147; and the NSH
+///   `TraceDataStandardExport` delivery (the shared History snapshot-diff
+///   panel's Export trace action feeding the bounded trace export worker)
+///   lowered the NSH ceiling by three more to 144 and the TUI ceiling by
+///   three to 312; the 0.9.0 competitive-parity registry then admitted six
+///   new `FeatureId`s (`ProcessAutomationPolicy`, `SystemEntryIntegration`,
+///   `ResidentMonitorSurface`, `CustomDashboardPages`,
+///   `LocalReadOnlyMcpServer`, `LocalReadOnlyWebDashboard`) that both
+///   frontends declare as typed `Unsupported` across all three platforms,
+///   raising the live ceilings by 18 each to 162 (NSH) and 330 (TUI);
+///   the NSH `HandleReversePathSearch` delivery (the workbench-launched
+///   file-occupation reverse lookup over the shared DIAG-0903 snapshot)
+///   lowered the NSH ceiling by three more to 159.
 ///
 /// - `unregistered_per_frontend` is the live `NotInVocabulary` census
 ///   multiplied by the three platforms. The M3.3 lowering pass rebound every
@@ -948,7 +959,7 @@ static UNBOUND_EXPECTED_CAPABILITIES: &[CapabilityId] = &[
 ///   ADR-066 unified NSH + NSH-TUI over `taskmanager-nsh-surface`:
 ///   The ceilings below count missing platform cells, including all three platforms.
 pub static PLATFORM_GATE_BASELINE: PlatformGateBaseline<'static> = PlatformGateBaseline {
-    missing_by_frontend: &[(FrontendShape::Nsh, 147), (FrontendShape::Tui, 315)],
+    missing_by_frontend: &[(FrontendShape::Nsh, 156), (FrontendShape::Tui, 318)],
     unregistered_per_frontend: 3,
     unbound_expected_capabilities: UNBOUND_EXPECTED_CAPABILITIES,
 };

@@ -9,21 +9,18 @@ layer-shell 并存合同见 [HOST_ARCHITECTURE.md](HOST_ARCHITECTURE.md)。不�
 TaskForest 是 Linux、Windows、macOS 三平台系统监视器；数据存在、真实零、缺失、
 暂时失败、权限不足和不支持必须可区分。
 
-显示服务器体系：**Linux (Wayland) + Windows (Win32) + macOS (Cocoa/Metal)**。
-Linux 上唯一的图形产品面 NSH 以 Wayland 为会话面；`nsh-platform-gpui` / gpui-fast
-在 Linux 上携带 X11 传递依赖的已记录偏差见 ADR-065，但 NSH 不宣称 X11 会话支持。
-纯文本终端产品 `taskforest-nt`（NSH/Tui）作为跨全终端环境（含无头控制台、SSH、容器）
-的通用基石。
-
-两个产品面是两个独立产品：NSH（`taskforest-n`，GPUI 仅作为宿主）与 TUI
-（`taskforest-nt`）各自是一个产品 crate 加一个二进制（ADR-066），消费同一应用投影，
-不拥有独立业务事实。两者都纳入官方发布流水线矩阵。
+**NSH 是统一产品**：桌面宿主（GPUI，Linux 以 Wayland 为会话面）与终端宿主
+（`nsh-platform-tui`，覆盖无头控制台、SSH、容器）共享同一应用投影与
+`taskmanager-nsh-surface`，不拥有独立业务事实；`taskforest-n` 与 `taskforest-nt` 是它的
+两个二进制入口（ADR-066），都纳入官方发布流水线矩阵。平台覆盖为 **Linux (Wayland) +
+Windows (Win32) + macOS (Cocoa/Metal)**；`nsh-platform-gpui` / gpui-fast 在 Linux 上携带
+X11 传递依赖的已记录偏差见 ADR-065，但 NSH 不宣称 X11 会话支持。
 
 ## 2. 单向依赖与数据流
 
-产品轴在分层之上：两个产品 crate（`taskmanager-nsh`、`taskmanager-nsh-tui`）各自是
-"前端 crate + 共享 CLI 组合边（`taskmanager-cli`）"，没有第三种产品形态，也没有任何
-feature 开关（ADR-066）：
+产品轴在分层之上：NSH 的两个宿主 crate（`taskmanager-nsh` 桌面、`taskmanager-nsh-tui`
+终端）共用共享 CLI 组合边（`taskmanager-cli`）与同一 NSH surface，没有第三种产品形态，
+也没有任何 feature 开关（ADR-066）：
 
 ```text
 taskforest-n  taskforest-nt  ← 产品 bin
@@ -55,7 +52,8 @@ OS → platform adapter → runtime → application reducer → cached projectio
 前端不能直接读取 `/proc`、注册表、系统 API 或命令输出；平台 crate 不能拥有 UI 状态；
 `core` 不能执行 I/O。
 
-跨 crate 不建立 forwarding facade：领域事实从 `taskforest-core` 导入，能力与端口类型从 `taskforest-contract` 导入，application 只暴露自家命令与投影。`taskmanager-app-host` 与 `taskmanager-platform-native` 仅承担组合与选择；宿主拓扑支持双模态自适应（ADR-055）：前端通过 `taskforest-ipc` 订阅 `taskforest-daemon` 后台流，守护进程缺席时透明降级为 Standalone 直采模式。
+跨 crate 不建立 forwarding facade：领域事实从 `taskforest-core` 导入，能力与端口类型从 `taskforest-contract` 导入，application 只暴露自家命令与投影。导入 owner 类型必须在模块
+边界 `use`，禁止用长限定路径替代导入。`taskmanager-app-host` 与 `taskmanager-platform-native` 仅承担组合与选择；宿主拓扑支持双模态自适应（ADR-055）：前端通过 `taskforest-ipc` 订阅 `taskforest-daemon` 后台流，守护进程缺席时透明降级为 Standalone 直采模式。
 
 ## 3. 层级职责
 

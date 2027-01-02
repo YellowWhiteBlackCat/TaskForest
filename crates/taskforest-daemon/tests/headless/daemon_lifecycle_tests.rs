@@ -175,7 +175,10 @@ fn e2e_daemon_telemetry_broadcast_to_subscribers() {
         }) = client.receive_daemon_message()
         {
             assert!(timestamp_ms > 0);
-            assert_eq!(facet_mask, SubscriptionMask::ALL.bits());
+            assert_eq!(
+                facet_mask,
+                (SubscriptionMask::CPU | SubscriptionMask::MEMORY).bits()
+            );
             assert!(!payload_json.is_empty());
             received_batch = true;
             break;

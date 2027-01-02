@@ -10,9 +10,13 @@
 # Actions UI: the original tag event is preserved.
 #
 # Platform gates:
-#   Linux   always releases (blocking).
-#   Windows always releases and is blocking; the MSI is part of the artifact
-#           contract for every published tag.
+#   Stable vX.Y.Z and vX.Y.Z-rcN tags release the full Linux + Windows matrix
+#           (20 packages + 4 checksum manifests) and are never platform-scoped.
+#   Alpha/beta prerelease tags may carry a -linux or -windows routing suffix
+#           (or be dispatched with platforms=linux|windows) and publish only
+#           that platform's complete artifact set as a GitHub prerelease.
+#           Scoped releases are rejected for stable/rc tags so an unverified
+#           platform can never masquerade as a stable release.
 #   macOS   deferred — no packaging job exists yet.
 #
 # This workflow is the ONLY place the release token gains contents:write;
@@ -34,6 +38,15 @@ on:
         description: Skip the tag == Cargo.toml version equality (emergency only)
         type: boolean
         default: false
+      platforms:
+        description: Publish only one platform (alpha/beta prerelease tags only); auto derives from a -linux/-windows tag suffix
+        type: choice
+        options:
+          - auto
+          - all
+          - linux
+          - windows
+        default: auto
 
 permissions:
   contents: read
@@ -50,6 +63,9 @@ jobs:
     outputs:
       tag: ${{ steps.resolve-tag.outputs.tag }}
       prerelease: ${{ steps.resolve-tag.outputs.prerelease }}
+      linux: ${{ steps.resolve-tag.outputs.linux }}
+      windows: ${{ steps.resolve-tag.outputs.windows }}
+      release_channel: ${{ steps.resolve-tag.outputs.release_channel }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,24 +75,84 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       - name: Resolve the releasing tag
         id: resolve-tag
+        env:
+          RAW_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          PLATFORMS_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'auto' }}
         run: |
-          echo "tag=${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}" >>"$GITHUB_OUTPUT"
-          # A semver prerelease suffix (v0.1.0-rc.1) publishes as a GitHub
-          # prerelease; softprops does not infer this from the tag itself.
-          echo "prerelease=${{ contains(github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name, '-') }}" >>"$GITHUB_OUTPUT"
+          set -euo pipefail
+          raw_tag="$RAW_TAG"
+          version_tag="$raw_tag"
+          platform_tag=""
+          case "$raw_tag" in
+            *-linux) platform_tag="linux"; version_tag="${raw_tag%-linux}" ;;
+            *-windows) platform_tag="windows"; version_tag="${raw_tag%-windows}" ;;
+          esac
+          case "$PLATFORMS_REQUESTED" in
+            auto) platforms="${platform_tag:-all}" ;;
+            all)
+              if [[ -n "$platform_tag" ]]; then
+                echo "tag '$raw_tag' names platform '$platform_tag' but platforms=all was requested" >&2; exit 1
+              fi
+              platforms="all"
+              ;;
+            linux|windows)
+              if [[ -n "$platform_tag" && "$platform_tag" != "$PLATFORMS_REQUESTED" ]]; then
+                echo "tag '$raw_tag' names platform '$platform_tag' but platforms='$PLATFORMS_REQUESTED' was requested" >&2; exit 1
+              fi
+              platforms="$PLATFORMS_REQUESTED"
+              ;;
+            *)
+              echo "unknown platforms input '$PLATFORMS_REQUESTED'" >&2; exit 1
+              ;;
+          esac
+          if [[ "$version_tag" == *-* ]]; then
+            prerelease=true
+            suffix="${version_tag#*-}"
+          else
+            prerelease=false
+            suffix=""
+          fi
+          case "$suffix" in
+            alpha*) channel="alpha" ;;
+            beta*) channel="beta" ;;
+            rc*) channel="rc" ;;
+            "") channel="stable" ;;
+            *) channel="prerelease" ;;
+          esac
+          if [[ "$platforms" != "all" ]]; then
+            if [[ "$prerelease" != "true" ]]; then
+              echo "platform-scoped release requires an alpha or beta prerelease tag, got '$raw_tag'" >&2; exit 1
+            fi
+            if [[ "$channel" != "alpha" && "$channel" != "beta" ]]; then
+              echo "platform-scoped release is limited to alpha/beta channels, got '$raw_tag' ($channel)" >&2; exit 1
+            fi
+          fi
+          linux=true
+          windows=true
+          [[ "$platforms" == "windows" ]] && linux=false
+          [[ "$platforms" == "linux" ]] && windows=false
+          {
+            echo "tag=$raw_tag"
+            echo "version_tag=$version_tag"
+            echo "prerelease=$prerelease"
+            echo "linux=$linux"
+            echo "windows=$windows"
+            echo "release_channel=$channel"
+          } >>"$GITHUB_OUTPUT"
       - name: Verify tag shape and version equality
         env:
           ALLOW_MISMATCH: ${{ inputs.allow_version_mismatch || false }}
           RELEASE_TAG: ${{ steps.resolve-tag.outputs.tag }}
+          VERSION_TAG: ${{ steps.resolve-tag.outputs.version_tag }}
         run: |
-          tag="$RELEASE_TAG"
+          version_tag="$VERSION_TAG"
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
-          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "tag '$tag' is not semver (vX.Y.Z[-pre])" >&2; exit 1
+          if [[ ! "$version_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "tag '$RELEASE_TAG' is not semver (vX.Y.Z[-pre], optional -linux/-windows suffix)" >&2; exit 1
           fi
-          bare="${tag#v}"
+          bare="${version_tag#v}"
           if [[ "$ALLOW_MISMATCH" != "true" && "$bare" != "$version" ]]; then
-            echo "tag '$tag' does not match Cargo.toml version '$version'" >&2
+            echo "tag '$RELEASE_TAG' (version '$bare') does not match Cargo.toml version '$version'" >&2
             echo "bump Cargo.toml (and Cargo.lock) or set allow_version_mismatch" >&2; exit 1
           fi
       - name: Verify workspace release boundary
@@ -113,8 +189,8 @@ jobs:
     uses: ./.github/workflows/packaging.yml
     with:
       publish: true
-      linux: true
-      windows: true
+      linux: ${{ needs.precheck.outputs.linux == 'true' }}
+      windows: ${{ needs.precheck.outputs.windows == 'true' }}
       # `ref` pins every packaging checkout to the tag even on the dispatch
       # path; `release_tag` names the GitHub Release the assets attach to.
       # `version` intentionally stays empty: the packaging jobs read the
@@ -122,6 +198,7 @@ jobs:
       ref: ${{ needs.precheck.outputs.tag }}
       release_tag: ${{ needs.precheck.outputs.tag }}
       prerelease: ${{ needs.precheck.outputs.prerelease == 'true' }}
+      release_channel: ${{ needs.precheck.outputs.release_channel }}
     secrets:
       WINDOWS_CERT_B64: ${{ secrets.WINDOWS_CERT_B64 }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}

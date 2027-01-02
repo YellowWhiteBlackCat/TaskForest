@@ -16,7 +16,7 @@ use crate::feature_coverage::FeatureId;
 /// variants carry a non-empty note that `note()` returns.
 #[test]
 fn platform_binding_is_total_typed_and_explained() {
-    assert_eq!(FeatureId::ALL.len(), 225);
+    assert_eq!(FeatureId::ALL.len(), 231);
     let mut requires = 0usize;
     let mut not_applicable = 0usize;
     let mut not_in_vocabulary = 0usize;
@@ -71,7 +71,7 @@ fn platform_binding_is_total_typed_and_explained() {
     }
     assert_eq!(
         (requires, not_applicable, not_in_vocabulary),
-        (194, 30, 1),
+        (196, 34, 1),
         "binding-shape counts are part of the contract; changing one is a conscious registry change"
     );
     assert_eq!(
@@ -100,6 +100,7 @@ fn required_capabilities_are_a_pinned_product_expectation_surface() {
             "desktop.responsiveness",
             "filesystem.fd-limits",
             "filesystem.file-locks",
+            "filesystem.file-occupation",
             "hardware.inventory",
             "hardware.power-supplies",
             "history.process-events",

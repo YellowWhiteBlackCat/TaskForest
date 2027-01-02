@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use taskforest_contract::{
-    CapabilityCatalog, CapabilityId, CapabilityRequest, RequestEnvelope, RequestId,
+    CapabilityCatalog, CapabilityId, CapabilityRequest, PlatformAxis, RequestEnvelope, RequestId,
     RequestIdGenerator, RequestPort, SubmissionError, SubmissionErrorKind,
 };
 
@@ -41,6 +41,10 @@ mod system_projection;
 /// independently composable platform facets.
 pub struct PlatformClient {
     handle: PlatformHandle,
+    /// Host platform axis selected by composition (`taskmanager-platform-native`).
+    /// `None` on test/fixture handles that did not declare one; platform-gated
+    /// actions fail closed without it.
+    host_platform: Option<PlatformAxis>,
     request_ids: RequestIdGenerator,
     process_insights_projection: ProcessInsightsProjection,
     process_insight_requests: HashMap<RequestId, PendingProcessInsightRequest>,
@@ -71,6 +75,7 @@ impl PlatformClient {
     pub fn new(handle: PlatformHandle) -> Self {
         Self {
             handle,
+            host_platform: None,
             request_ids: RequestIdGenerator::default(),
             process_insights_projection: ProcessInsightsProjection::default(),
             process_insight_requests: HashMap::new(),
@@ -82,6 +87,20 @@ impl PlatformClient {
             startup_evidence_requests: HashMap::new(),
             startup_evidence_revision: StartupEvidenceRevision::default(),
         }
+    }
+
+    /// Attach the composition-selected host platform axis. Only the native
+    /// composition edge (`taskmanager-app-host`) calls this; fixtures may set
+    /// it explicitly when exercising a platform-gated action.
+    #[must_use]
+    pub fn with_host_platform(mut self, axis: PlatformAxis) -> Self {
+        self.host_platform = Some(axis);
+        self
+    }
+
+    #[must_use]
+    pub const fn host_platform(&self) -> Option<PlatformAxis> {
+        self.host_platform
     }
 
     #[must_use]

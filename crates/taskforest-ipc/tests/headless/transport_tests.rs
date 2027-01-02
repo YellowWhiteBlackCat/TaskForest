@@ -4,7 +4,7 @@
 
 use std::io::Cursor;
 
-use taskforest_ipc::protocol::{Frame, FrameHeader, IpcError, Opcode};
+use taskforest_ipc::protocol::{Frame, FrameHeader, IpcError, MAX_PAYLOAD_LEN, Opcode};
 use taskforest_ipc::transport::{FramedReader, FramedWriter, IpcEndpoint};
 
 #[cfg(not(windows))]
@@ -59,6 +59,43 @@ fn corrupted_and_oversized_payload_protection() {
     header[12..16].copy_from_slice(&((32 * 1024 * 1024u32).to_be_bytes())); // 32 MiB > 16 MiB limit
     let res = FrameHeader::decode(&header);
     assert!(matches!(res, Err(IpcError::PayloadTooLarge { .. })));
+}
+
+#[test]
+fn framed_writer_enforces_outbound_payload_and_header_bounds() {
+    let mut writer = FramedWriter::new();
+    let exact = Frame::new(Opcode::Ping, 1, vec![0u8; MAX_PAYLOAD_LEN]);
+    let mut sink = Cursor::new(Vec::new());
+    writer.write_frame(&mut sink, &exact).unwrap();
+    assert_eq!(
+        sink.get_ref().len(),
+        taskforest_ipc::protocol::HEADER_LEN + MAX_PAYLOAD_LEN
+    );
+
+    let oversized_len = MAX_PAYLOAD_LEN + 1;
+    let oversized = Frame::new(Opcode::Ping, 2, vec![0u8; oversized_len]);
+    let mut rejected = Cursor::new(Vec::new());
+    assert!(matches!(
+        writer.write_frame(&mut rejected, &oversized),
+        Err(IpcError::PayloadTooLarge { len, limit })
+            if len == oversized_len && limit == MAX_PAYLOAD_LEN
+    ));
+    assert!(
+        rejected.get_ref().is_empty(),
+        "rejection must write no bytes"
+    );
+
+    let mut malformed = Frame::new(Opcode::Ping, 3, b"ping".to_vec());
+    malformed.header.payload_len = 0;
+    let mut malformed_sink = Cursor::new(Vec::new());
+    assert!(matches!(
+        writer.write_frame(&mut malformed_sink, &malformed),
+        Err(IpcError::ProtocolViolation(_))
+    ));
+    assert!(
+        malformed_sink.get_ref().is_empty(),
+        "malformed frames must not write"
+    );
 }
 
 #[test]

@@ -12,6 +12,7 @@
 
 mod environment;
 mod integration;
+mod network;
 mod power;
 mod process;
 mod sensor;
@@ -27,6 +28,7 @@ pub use integration::{
     CommandLaunchProvider, DesktopAppearanceProvider, DesktopNotificationProvider,
     ResourceRevealProvider, SetupScriptProvider, UrlOpenProvider,
 };
+pub use network::{SocketControlProvider, SocketInventoryProvider};
 pub use power::PowerSupplyProvider;
 pub use process::{
     ProcessAffinityControlProvider, ProcessAffinityProvider, ProcessControlProvider,
@@ -41,8 +43,8 @@ pub use service::{
     ServiceLogSnapshotProvider, ServiceLogStreamProvider,
 };
 pub use storage::{
-    DirectoryUsageProvider, FilesystemHealthProvider, SmartSelfTestControlProvider,
-    SmartSelfTestObservationProvider,
+    DirectoryUsageProvider, FileOccupationProvider, FilesystemHealthProvider,
+    SmartSelfTestControlProvider, SmartSelfTestObservationProvider,
 };
 pub use system::{
     ContainerRollupProvider, CpuTelemetryProvider, CpuThrottleProvider, GpuEngineRowsProvider,

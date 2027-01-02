@@ -6,7 +6,8 @@ use taskforest_core::core::storage::StorageDeviceTarget;
 use taskmanager_application::{
     CorrelatedDesktopAppearanceEvent, CorrelatedPowerSupplyEvent, CorrelatedProcessEvent,
     CorrelatedSensorEvent, CorrelatedSetupScriptEvent, CorrelatedShellEvent,
-    CorrelatedSystemTelemetryOutcome, ServiceUpdate, SessionControlOutcome, StartupControlOutcome,
+    CorrelatedSystemTelemetryOutcome, ServiceUpdate, SessionControlOutcome, SocketControlOutcome,
+    StartupControlOutcome,
 };
 
 use super::ProcessControlFeedback;
@@ -84,6 +85,9 @@ pub struct BatchFoldChanges {
     pub dynamic_devices: bool,
     pub containers: bool,
     pub directory_usage: bool,
+    pub file_occupation: bool,
+    pub socket_inventory: bool,
+    pub socket_control: bool,
     pub gpu_engine_rows: bool,
     pub npu_inventory: bool,
     pub desktop_appearance: bool,
@@ -120,6 +124,9 @@ impl BatchFoldChanges {
             || self.dynamic_devices
             || self.containers
             || self.directory_usage
+            || self.file_occupation
+            || self.socket_inventory
+            || self.socket_control
             || self.gpu_engine_rows
             || self.npu_inventory
             || self.desktop_appearance
@@ -163,6 +170,7 @@ pub struct BatchFoldOutput {
     pub startup_control_outcomes: Vec<StartupControlOutcome>,
     pub session_control_outcomes: Vec<SessionControlOutcome>,
     pub service_control_outcomes: Vec<ServiceControlOutcome>,
+    pub socket_control_outcomes: Vec<SocketControlOutcome>,
     pub network_capture_escalations: Vec<RequestId>,
     pub shell_events: Vec<CorrelatedShellEvent>,
     pub setup_script_events: Vec<CorrelatedSetupScriptEvent>,

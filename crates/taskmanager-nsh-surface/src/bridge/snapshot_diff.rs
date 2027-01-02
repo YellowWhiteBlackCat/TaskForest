@@ -6,19 +6,46 @@
 
 use std::sync::Arc;
 
+use taskforest_core::core::DiagnosticSourceIdentity;
 use taskforest_core::core::process::ProcessItem;
 use taskforest_core::core::units::UnitPreferences;
 use taskforest_core::core::{
     PressureWindow, ProcessScalarObservations, ResourcePressure, ScalarObservation,
     SystemPressureSnapshot,
 };
+use taskmanager_app_host::{SnapshotDiffExportClient, TraceExportClient};
 use taskmanager_application::i18n::t;
+use taskmanager_application::snapshot_diff::SnapshotDiffObservation;
+use taskmanager_application::snapshot_diff_export::{
+    SnapshotDiffExportPayload, SnapshotDiffExportSession, SnapshotDiffExportState,
+    SnapshotDiffExportSubmitError, SnapshotDiffExportTarget,
+};
+use taskmanager_application::trace_export::{
+    TraceExportPayload, TraceExportSession, TraceExportState, TraceExportSubmitError,
+    TraceExportTarget,
+};
 use taskmanager_shell::presentation::{
-    SnapshotDiffProcessRow, SnapshotDiffResourceRow, missing_value, snapshot_diff_process_rows,
-    snapshot_diff_process_summary, snapshot_diff_resource_rows, snapshot_diff_timestamp_text,
+    SnapshotDiffProcessRow, SnapshotDiffResourceRow, SnapshotDiffServiceRow, missing_value,
+    snapshot_diff_group_summary, snapshot_diff_process_rows, snapshot_diff_process_summary,
+    snapshot_diff_resource_rows, snapshot_diff_service_rows, snapshot_diff_service_summary,
+    snapshot_diff_timestamp_text,
 };
 
 use super::{AppPage, LocalBar, Session};
+
+/// Session-owned non-blocking diff export worker plus its latest notice.
+#[derive(Default)]
+pub(super) struct SnapshotDiffExportSlot {
+    pub(super) session: Option<SnapshotDiffExportSession<SnapshotDiffExportClient>>,
+    pub(super) notice: Option<String>,
+}
+
+/// Session-owned non-blocking trace export worker plus its latest notice.
+#[derive(Default)]
+pub(super) struct TraceExportSlot {
+    pub(super) session: Option<TraceExportSession<TraceExportClient>>,
+    pub(super) notice: Option<String>,
+}
 
 /// Pointer actions for the snapshot differential selectors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +55,8 @@ pub enum SnapshotDiffAction {
     StepTargetPrevious,
     StepTargetNext,
     Swap,
+    ExportTrace,
+    ExportDiff,
 }
 
 /// Renderable snapshot-differential state for the History page.
@@ -41,9 +70,16 @@ pub struct SnapshotDiffView {
     pub can_step_target_previous: bool,
     pub can_step_target_next: bool,
     pub can_swap: bool,
+    pub can_export_trace: bool,
+    pub trace_export_notice: Option<String>,
+    pub can_export_diff: bool,
+    pub diff_export_notice: Option<String>,
     pub process_summary: String,
+    pub service_summary: String,
+    pub group_summary: String,
     pub resources: Vec<SnapshotDiffResourceRow>,
     pub processes: Vec<SnapshotDiffProcessRow>,
+    pub services: Vec<SnapshotDiffServiceRow>,
 }
 
 impl Session {
@@ -64,10 +100,23 @@ impl Session {
             return;
         };
         let timestamp_ms = snapshot.timestamp_ms;
-        let snapshot = snapshot.clone();
-        let processes = processes.clone();
-        self.snapshot_diff.record(&snapshot, &processes);
-        self.leaderboard_evolution.record(timestamp_ms, &processes);
+        let source = DiagnosticSourceIdentity::new(
+            projection
+                .hardware
+                .as_ref()
+                .and_then(|hardware| hardware.hostname.clone())
+                .filter(|host| !host.trim().is_empty())
+                .unwrap_or_else(|| "unknown-host".to_owned()),
+            "taskforest",
+        );
+        let services = projection.services.clone();
+        self.snapshot_diff.record(SnapshotDiffObservation::new(
+            source,
+            snapshot.clone(),
+            processes.as_slice().to_vec(),
+            services,
+        ));
+        self.leaderboard_evolution.record(timestamp_ms, processes);
     }
 
     pub(super) fn snapshot_diff_view(&self, units: UnitPreferences) -> Arc<SnapshotDiffView> {
@@ -75,6 +124,8 @@ impl Session {
         let Some(first) = points.first() else {
             return Arc::new(SnapshotDiffView {
                 empty: true,
+                trace_export_notice: self.trace_export.notice.clone(),
+                diff_export_notice: self.snapshot_diff_export.notice.clone(),
                 ..SnapshotDiffView::default()
             });
         };
@@ -103,14 +154,35 @@ impl Session {
                     )
                 });
         let diff = self.snapshot_diff.diff();
-        let (process_summary, resources, processes) = match diff.as_ref() {
-            Some(diff) => (
-                snapshot_diff_process_summary(diff),
-                snapshot_diff_resource_rows(diff, units),
-                snapshot_diff_process_rows(diff, units),
-            ),
-            None => (String::new(), Vec::new(), Vec::new()),
-        };
+        let (process_summary, service_summary, group_summary, resources, processes, services) =
+            match diff.as_ref() {
+                Some(diff) => (
+                    snapshot_diff_process_summary(diff),
+                    snapshot_diff_service_summary(diff),
+                    snapshot_diff_group_summary(diff),
+                    snapshot_diff_resource_rows(diff, units),
+                    snapshot_diff_process_rows(diff, units),
+                    snapshot_diff_service_rows(diff),
+                ),
+                None => (
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+            };
+        let trace_export_active = self
+            .trace_export
+            .session
+            .as_ref()
+            .is_some_and(|session| session.state().is_active());
+        let diff_export_active = self
+            .snapshot_diff_export
+            .session
+            .as_ref()
+            .is_some_and(|session| session.state().is_active());
         Arc::new(SnapshotDiffView {
             empty: false,
             base_label,
@@ -120,9 +192,16 @@ impl Session {
             can_step_target_previous: target_index > 0,
             can_step_target_next: target_index < last_index,
             can_swap: base_index != target_index,
+            can_export_trace: self.trace_export.session.is_some() && !trace_export_active,
+            trace_export_notice: self.trace_export.notice.clone(),
+            can_export_diff: self.snapshot_diff_export.session.is_some() && !diff_export_active,
+            diff_export_notice: self.snapshot_diff_export.notice.clone(),
             process_summary,
+            service_summary,
+            group_summary,
             resources,
             processes,
+            services,
         })
     }
 
@@ -144,6 +223,142 @@ impl Session {
             SnapshotDiffAction::StepTargetPrevious => self.snapshot_diff.step_target(false),
             SnapshotDiffAction::StepTargetNext => self.snapshot_diff.step_target(true),
             SnapshotDiffAction::Swap => self.snapshot_diff.swap(),
+            SnapshotDiffAction::ExportTrace => self.submit_trace_export(),
+            SnapshotDiffAction::ExportDiff => self.submit_snapshot_diff_export(),
+        }
+    }
+
+    fn submit_trace_export(&mut self) -> bool {
+        self.submit_trace_export_to(TraceExportTarget::current_directory("taskforest-trace"))
+    }
+
+    pub(crate) fn submit_trace_export_to(&mut self, target: TraceExportTarget) -> bool {
+        let samples = self.snapshot_diff.trace_samples();
+        let Some(session) = self.trace_export.session.as_mut() else {
+            self.trace_export.notice = Some(t("snapshot_diff.trace_export_unavailable").to_owned());
+            return false;
+        };
+        if samples.is_empty() {
+            self.trace_export.notice = Some(t("snapshot_diff.trace_export_no_data").to_owned());
+            return false;
+        }
+        let host = self
+            .shell
+            .projection()
+            .hardware
+            .as_ref()
+            .and_then(|hardware| hardware.hostname.clone())
+            .filter(|host| !host.trim().is_empty())
+            .unwrap_or_else(|| "unknown-host".to_owned());
+        let payload = TraceExportPayload::new(
+            DiagnosticSourceIdentity::new(host, "taskforest"),
+            samples,
+            target,
+        );
+        match session.submit(payload) {
+            Ok(_) => {
+                self.trace_export.notice = Some(t("snapshot_diff.trace_export_queued").to_owned());
+                true
+            }
+            Err(TraceExportSubmitError::Busy(_)) => {
+                self.trace_export.notice = Some(t("snapshot_diff.trace_export_busy").to_owned());
+                false
+            }
+            Err(TraceExportSubmitError::RequestSpaceExhausted) => {
+                self.trace_export.notice =
+                    Some(t("snapshot_diff.trace_export_unavailable").to_owned());
+                false
+            }
+            Err(TraceExportSubmitError::Rejected(error)) => {
+                self.trace_export.notice =
+                    Some(t("snapshot_diff.trace_export_failed").replace("{}", error.detail()));
+                false
+            }
+        }
+    }
+
+    fn submit_snapshot_diff_export(&mut self) -> bool {
+        self.submit_snapshot_diff_export_to(SnapshotDiffExportTarget::current_directory(
+            "taskforest-snapshot-diff",
+        ))
+    }
+
+    pub(crate) fn submit_snapshot_diff_export_to(
+        &mut self,
+        target: SnapshotDiffExportTarget,
+    ) -> bool {
+        let Some(session) = self.snapshot_diff_export.session.as_mut() else {
+            self.snapshot_diff_export.notice =
+                Some(t("snapshot_diff.diff_export_unavailable").to_owned());
+            return false;
+        };
+        let Some(document) = self.snapshot_diff.diff_document() else {
+            self.snapshot_diff_export.notice =
+                Some(t("snapshot_diff.diff_export_no_data").to_owned());
+            return false;
+        };
+        let payload = SnapshotDiffExportPayload::new(document, target);
+        match session.submit(payload) {
+            Ok(_) => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_queued").to_owned());
+                true
+            }
+            Err(SnapshotDiffExportSubmitError::Busy(_)) => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_busy").to_owned());
+                false
+            }
+            Err(SnapshotDiffExportSubmitError::RequestSpaceExhausted) => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_unavailable").to_owned());
+                false
+            }
+            Err(SnapshotDiffExportSubmitError::Rejected(error)) => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_failed").replace("{}", error.detail()));
+                false
+            }
+        }
+    }
+
+    pub(super) fn drain_snapshot_diff_export(&mut self) {
+        let Some(session) = self.snapshot_diff_export.session.as_mut() else {
+            return;
+        };
+        if session.drain() == 0 {
+            return;
+        }
+        match session.state().clone() {
+            SnapshotDiffExportState::Ready { path, .. } => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_success").replace("{path}", &path));
+            }
+            SnapshotDiffExportState::Failed { error, .. } => {
+                self.snapshot_diff_export.notice =
+                    Some(t("snapshot_diff.diff_export_failed").replace("{}", error.detail()));
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn drain_trace_export(&mut self) {
+        let Some(session) = self.trace_export.session.as_mut() else {
+            return;
+        };
+        if session.drain() == 0 {
+            return;
+        }
+        match session.state().clone() {
+            TraceExportState::Ready { path, .. } => {
+                self.trace_export.notice =
+                    Some(t("snapshot_diff.trace_export_success").replace("{path}", &path));
+            }
+            TraceExportState::Failed { error, .. } => {
+                self.trace_export.notice =
+                    Some(t("snapshot_diff.trace_export_failed").replace("{}", error.detail()));
+            }
+            _ => {}
         }
     }
 
@@ -174,6 +389,13 @@ impl Session {
         set_process_scalars(&mut agent, 9003, 1.8, 48 * 1024 * 1024);
         target_processes.push(agent);
 
+        let base_services = self.shell.projection().services.clone();
+        let target_services = base_services.clone().map(|mut services| {
+            if let Some(first) = services.first_mut() {
+                first.status = taskforest_core::core::services::ServiceStatus::Failed;
+            }
+            services
+        });
         let base_timestamp = 1_700_000_000_000_u64;
         let target_timestamp = base_timestamp + 300_000;
         let mut base = current.clone();
@@ -198,9 +420,29 @@ impl Session {
             target_timestamp,
         );
         target.pressure = Some(demo_pressure(42.0, 12.0, 3.0, target_timestamp));
+        let source = DiagnosticSourceIdentity::new(
+            self.shell
+                .projection()
+                .hardware
+                .as_ref()
+                .and_then(|hardware| hardware.hostname.clone())
+                .filter(|host| !host.trim().is_empty())
+                .unwrap_or_else(|| "demo-host".to_owned()),
+            "taskforest",
+        );
         self.snapshot_diff.clear();
-        self.snapshot_diff.record(&base, &base_processes);
-        self.snapshot_diff.record(&target, &target_processes);
+        self.snapshot_diff.record(SnapshotDiffObservation::new(
+            source.clone(),
+            base,
+            base_processes,
+            base_services,
+        ));
+        self.snapshot_diff.record(SnapshotDiffObservation::new(
+            source,
+            target,
+            target_processes,
+            target_services,
+        ));
     }
 }
 

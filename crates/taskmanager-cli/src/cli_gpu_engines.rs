@@ -101,6 +101,7 @@ fn feature_key() -> &'static str {
         EscalationFeature::PackagePowerRapl => "package_power_rapl",
         EscalationFeature::CpuMsr => "cpu_msr",
         EscalationFeature::StorageSelfTest => "storage_self_test",
+        EscalationFeature::SocketControl => "socket_control",
     }
 }
 

@@ -104,6 +104,18 @@ pub(super) fn system_runtime(
         context.ecs_scheduler.clone(),
         context.lane_starters.clone(),
     );
+    let (socket_inventory_port, socket_inventory_rx) = request_lane(
+        context.observation_capacity,
+        bindings.socket_inventory.as_ref(),
+        context.ecs_scheduler.clone(),
+        context.lane_starters.clone(),
+    );
+    let (socket_control_port, socket_control_rx) = request_lane(
+        context.control_capacity,
+        bindings.socket_control.as_ref(),
+        context.ecs_scheduler.clone(),
+        context.lane_starters.clone(),
+    );
 
     let system = SystemFacets::default();
     let system = attach_optional(system, host_telemetry_port, |system, port| {
@@ -141,6 +153,12 @@ pub(super) fn system_runtime(
             cpu_throttle: cpu_throttle_port,
         },
     );
+    let system = attach_optional(system, socket_inventory_port, |system, port| {
+        system.with_socket_inventory(port)
+    });
+    let system = attach_optional(system, socket_control_port, |system, port| {
+        system.with_socket_control(port)
+    });
 
     let lanes = PendingSystemRuntimeLanes::new(
         crate::PendingSystemObservationLanes::new(
@@ -160,6 +178,8 @@ pub(super) fn system_runtime(
             rapl_power_rx,
             msr_readout_rx,
             cpu_throttle_rx,
+            socket_inventory_rx,
+            socket_control_rx,
         ),
     );
     (system, lanes)

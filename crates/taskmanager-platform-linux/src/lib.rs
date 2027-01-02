@@ -79,6 +79,58 @@ pub use engine::process::telemetry::open_files::{
     classify_open_file_target, collect_open_files_from_proc_dir,
 };
 pub use engine::process::telemetry::threads::{collect_threads_from_proc_dir, parse_thread_stat};
+// Bounded process deep inspection (DIAG-0901): pure /proc parsers and the
+// identity-pinned collector seam. No UI wiring lives here.
+pub use engine::process::telemetry::deep_inspection::{
+    ParsedThreadWait, ProcessDeepInspectionCollector, collect_deep_inspection_from_proc_dir,
+    diagnostic_state_for_io_error, open_file_entry_from_target, parse_deep_memory_maps,
+    parse_environment_entries, parse_schedstat_run_queue_ns, parse_thread_wait_sample,
+    parse_thread_wchan,
+};
+// Bounded on-demand diagnostics (DIAG-0902): pure /proc parsers and the
+// identity-pinned sampling seam. No process write or external tool lives here.
+pub use engine::process::telemetry::on_demand_diagnostics::{
+    ProcessOnDemandDiagnosticsCollector, collect_sample_from_proc_dir,
+    on_demand_state_for_error_kind, on_demand_state_for_io_error, parse_on_demand_thread_sample,
+    parse_thread_stack_result, parse_thread_stack_text, parse_wchan_symbol,
+};
+// Read-only file-occupation reverse lookup and ghost/lock audit (DIAG-0903).
+pub use engine::process::telemetry::file_occupation::{
+    MountInfoHint, ParsedFdTarget, file_occupation_evidence_state_for_io_error,
+    parse_mountinfo_root_hint, parse_proc_fd_target, parse_proc_locks,
+    parse_proc_stat_comm_and_start_token, scan_file_occupation_from_proc_root,
+    scan_live_file_occupation, unescape_mountinfo_field,
+};
+// Bounded read-only socket-inventory scan for the port/connection browser
+// (DIAG-0904). Pure /proc parsers and scanner; no OS write lives here.
+pub use engine::process::telemetry::socket_inventory::{
+    scan_live_socket_inventory, scan_socket_inventory_from_proc_root,
+};
+// Per-process accel/GPU/NPU attribution (PLAT-0901); absent hardware or
+// unrecognized fdinfo remains a typed unavailable fact, never zero.
+pub use engine::process::telemetry::accelerator_attribution::{
+    AcceleratorAttributionLimits, AcceleratorDescriptorKind, ParsedAcceleratorFdinfo,
+    ParsedMemoryFact, ProcessAcceleratorAttributionCollector, classify_accelerator_target,
+    collect_accelerator_attribution_from_proc_root, evidence_state_for_io_error,
+    memory_category_for_region, parse_accelerator_fdinfo, parse_accelerator_memory_bytes,
+    read_bounded_fdinfo_text,
+};
+// Per-application resource budget planning seam over cgroup-v2 authorization
+// (DIAG-0907); pure planning only, no cgroupfs writes.
+pub use engine::process::telemetry::resource_budget::{
+    LinuxBudgetLimitIssue, LinuxBudgetPermissionReason, LinuxBudgetPlan, LinuxBudgetPlanError,
+    LinuxBudgetUnsupportedReason, LinuxCgroupBudgetCapability, LinuxCgroupBudgetFacts,
+    LinuxCgroupDelegation, MAX_LINUX_CGROUP_CPU_PERIOD_US, MIN_LINUX_CGROUP_CPU_PERIOD_US,
+    MIN_LINUX_CGROUP_CPU_QUOTA_US, plan_linux_application_budget,
+    probe_linux_cgroup_budget_capability,
+};
+// Read-only container/sandbox fixture parsers (OPS-0916); pure parsing only,
+// no daemon/socket command or container control.
+pub use engine::process::telemetry::container_inventory::{
+    ContainerFixtureFailure, MAX_CONTAINER_FIXTURE_BYTES, MAX_CONTAINER_FIXTURE_ROWS,
+    fixture_failure_source, inventory_snapshot_from_sources, parse_cgroup_path_fixture,
+    parse_container_list_json, parse_sandbox_facts,
+};
 // Per-container aggregated CPU + memory rollup (cgroup-v2). Plain cgroupfs I/O
 // with no test-only types, so it ships in release builds alongside the
 // open-files/threads collectors. Reuses the runtime detection vocabulary from

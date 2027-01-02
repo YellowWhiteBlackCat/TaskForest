@@ -22,13 +22,13 @@ use taskmanager_application::{
     ContainerRollupRequest, CpuTelemetryRequest, CpuThrottleRequest, GpuEngineRowsRequest,
     GpuTelemetryRequest, HardwareInventoryRequest, HostTelemetryRequest, MemoryTelemetryRequest,
     MsrReadoutRequest, NetworkTelemetryRequest, NpuInventoryRequest, RaplPowerRequest,
-    SmbiosMemoryRequest, StorageTelemetryRequest,
+    SmbiosMemoryRequest, SocketInventoryRequest, StorageTelemetryRequest,
 };
 use taskmanager_platform_provider::{
     ContainerRollupProvider, CpuTelemetryProvider, CpuThrottleProvider, GpuEngineRowsProvider,
     GpuTelemetryProvider, HardwareInventoryProvider, HostTelemetryProvider,
     MemoryTelemetryProvider, MsrReadoutProvider, NetworkTelemetryProvider, NpuInventoryProvider,
-    RaplPowerProvider, SmbiosMemoryProvider, StorageTelemetryProvider,
+    RaplPowerProvider, SmbiosMemoryProvider, SocketInventoryProvider, StorageTelemetryProvider,
 };
 use taskmanager_platform_runtime::{
     ProviderRegistration, SystemExecutors, SystemObservationExecutors, SystemProviderBindings,
@@ -47,6 +47,7 @@ mod network;
 mod rapl_power;
 mod smbios_info;
 mod smbios_memory;
+mod socket_inventory;
 mod virtualization;
 mod wsl;
 
@@ -60,6 +61,7 @@ pub use msr_readout::PendingMsrReadoutProvider;
 pub use network::WinNetworkTelemetryProvider;
 pub use rapl_power::PendingRaplPowerProvider;
 pub use smbios_memory::PendingSmbiosMemoryProvider;
+pub use socket_inventory::WinSocketInventoryProvider;
 use taskforest_core::DeviceStatus;
 use taskforest_core::MemoryOptionalObservations;
 use taskforest_core::OptionalObservation;
@@ -534,6 +536,8 @@ type RaplPowerRegistration = ProviderRegistration<RaplPowerRequest, Box<dyn Rapl
 type MsrReadoutRegistration = ProviderRegistration<MsrReadoutRequest, Box<dyn MsrReadoutProvider>>;
 type CpuThrottleRegistration =
     ProviderRegistration<CpuThrottleRequest, Box<dyn CpuThrottleProvider>>;
+type SocketInventoryRegistration =
+    ProviderRegistration<SocketInventoryRequest, Box<dyn SocketInventoryProvider>>;
 
 /// Per-engine GPU utilization rows (capability `telemetry.gpu.engines`) from
 /// the unprivileged PDH `\GPU Engine(*)` counters — no helper crossing on
@@ -719,6 +723,7 @@ impl WinSystemProviders {
         .with_rapl_power(&self.auxiliary.rapl_power)
         .with_msr_readout(&self.auxiliary.msr_readout)
         .with_cpu_throttle(&self.auxiliary.cpu_throttle)
+        .with_socket_inventory(&self.auxiliary.socket_inventory)
     }
 
     pub(crate) fn into_runtime(self) -> SystemExecutors {

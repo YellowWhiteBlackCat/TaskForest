@@ -7,6 +7,9 @@ use crate::system_timeline::project_timeline;
 use taskforest_contract::{
     CapabilityDescriptor, CapabilityId, CapabilitySnapshot, CapabilityStatus, RequestId,
 };
+use taskforest_core::ProviderId;
+use taskforest_core::core::file_occupation::FileOccupationSnapshot;
+use taskforest_core::core::port_browser::PortBrowserSnapshot;
 use taskforest_core::core::source::SourceStatus;
 use taskforest_core::core::startup::StartupEntryId;
 use taskforest_core::{
@@ -22,14 +25,14 @@ use taskmanager_application::{
     AlertCenter, AlertEvaluation, AppAction, AppPage, AppState, CommandContext, CommandScope,
     ConfirmationKind, ContainerRollupEvent, DesktopNotificationRequest,
     DeviceLifecycleDiagnosticHistory, DeviceLifecycleProjection, DirectoryUsageEvent,
-    HardwareInventoryEvent, KeyCode, LatestControlRequest, LatestServiceControlRequest,
-    LatestSessionControlRequest, Modifiers, PendingConfirmation, PlatformEffect,
-    PlatformEventBatch, PowerSupplyEvent, ProcessAffinityEvent, ProcessEvent,
+    FileOccupationEvent, HardwareInventoryEvent, KeyCode, LatestControlRequest,
+    LatestServiceControlRequest, LatestSessionControlRequest, Modifiers, PendingConfirmation,
+    PlatformEffect, PlatformEventBatch, PowerSupplyEvent, ProcessAffinityEvent, ProcessEvent,
     ProjectedProcessInsights, ProjectedSystemTelemetry, Reduction, RefreshRequest, SensorEvent,
     ServiceControlTarget, ServiceEvent, ServiceUpdate, SessionControlConfirmation, SessionEvent,
-    SmartEvent, SmartObservationProjection, SmartProjectionApplyResult, StartupControlRequest,
-    StartupEvent, StartupEvidenceUnavailable, StorageHealthEvent, SurfaceKind, SurfaceTransition,
-    TelemetryRefreshPolicy, reduce,
+    SmartEvent, SmartObservationProjection, SmartProjectionApplyResult, SocketInventoryEvent,
+    StartupControlRequest, StartupEvent, StartupEvidenceUnavailable, StorageHealthEvent,
+    SurfaceKind, SurfaceTransition, TelemetryRefreshPolicy, reduce,
 };
 use taskmanager_ui_contract::TextEditState;
 
@@ -65,6 +68,7 @@ pub mod search_input;
 mod selection;
 pub mod service_log;
 mod session_control;
+mod socket_control;
 mod sort_axis;
 mod sorting;
 mod system_telemetry;
@@ -105,8 +109,8 @@ use taskforest_core::core::system_health::SmartSelfTestIntent;
 use taskmanager_application::i18n::t;
 use taskmanager_application::{
     AlertEventSeed, AlertRuleEditResult, AlertSuggestionWindow, InteractionEvent,
-    ManagedAlertRuleEdit, PersistentApplicationHistoryRecorder, ServiceDependenciesLifecycle,
-    SessionControlOutcome,
+    LatestSocketControlRequest, ManagedAlertRuleEdit, PersistentApplicationHistoryRecorder,
+    ServiceDependenciesLifecycle, SessionControlOutcome, SocketControlOutcome,
 };
 use taskmanager_telemetry_store::CorrelatedSystemTelemetryIngestor;
 use taskmanager_telemetry_store::live_graph::LiveGraphHistory;
@@ -207,6 +211,20 @@ pub struct SystemProjectionStore {
     /// request correlation. The snapshot's own root/scan_id identifies which
     /// mount it belongs to.
     pub directory_usage: Option<DirectoryUsageSnapshot>,
+    /// Latest bounded file-occupation reverse-lookup scan snapshot
+    /// (DIAG-0903). Arrives via `PlatformEventBatch::file_occupation_events`;
+    /// stored here so every frontend applies the same bounded query projection
+    /// over the provider-neutral snapshot without owning request correlation.
+    pub file_occupation: Option<FileOccupationSnapshot>,
+    /// Provider attribution paired with `file_occupation` so parity/source
+    /// projections name the real collector that produced the snapshot.
+    pub file_occupation_provider: Option<ProviderId>,
+    /// Latest bounded system-wide socket-inventory snapshot (DIAG-0904).
+    /// Arrives via `PlatformEventBatch::socket_inventory_events`; every
+    /// frontend applies the same port-browser query projection over it.
+    pub socket_inventory: Option<PortBrowserSnapshot>,
+    /// Provider attribution paired with `socket_inventory`.
+    pub socket_inventory_provider: Option<ProviderId>,
     /// Latest startup boot-evidence projection (BN-05 boot timeline).
     /// Latest-wins from `PlatformEventBatch::startup_evidence_projections`;
     /// a typed unavailable arrives as a marked snapshot so the timeline block
@@ -293,6 +311,12 @@ pub struct SystemProjectionStore {
     /// Latest-wins correlation for renderer-neutral service-control actions,
     /// including exact target authority for accepted outcomes.
     pub service_control_requests: LatestServiceControlRequest,
+    /// Latest-wins correlation for controlled TCP disconnect actions
+    /// (ADR-071), bound to the exact frozen target.
+    pub socket_control_requests: LatestSocketControlRequest,
+    /// Latest terminal controlled-disconnect outcome for point-of-action
+    /// feedback and port-browser status.
+    pub socket_control_feedback: Option<SocketControlOutcome>,
     /// Latest-wins correlation for renderer-neutral process-control
     /// submissions (end task / affinity control / resource limits): the
     /// platform envelope request id plus the frozen target, echoed back by

@@ -39,12 +39,14 @@ tar -xf %{SOURCE0} -C %{buildroot}
 /usr/libexec/taskforest-smart-self-test-helper
 /usr/libexec/taskforest-net-launcher
 /usr/libexec/taskforest-process-control-helper
+/usr/libexec/taskforest-socket-control-helper
 /usr/libexec/taskforest-smbios-helper
 /usr/libexec/taskforest-rapl-helper
 /usr/libexec/taskforest-msr-helper
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.perf-helper.policy
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.net-launcher.policy
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy
+/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.smbios-helper.policy
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.rapl-helper.policy
 /usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.msr-helper.policy

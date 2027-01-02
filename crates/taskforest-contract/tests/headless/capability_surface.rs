@@ -13,7 +13,7 @@ use taskforest_core::ProviderId;
 /// strings: it is the independent copy that catches a constant dropped from,
 /// or added to, [`CapabilityId::EXPECTED_SURFACE`] without a conscious census
 /// update.
-const PRODUCT_CAPABILITY_CENSUS: [&str; 81] = [
+const PRODUCT_CAPABILITY_CENSUS: [&str; 82] = [
     "accelerator.npu",
     "alerts.notify",
     "containers.rollup",
@@ -23,6 +23,7 @@ const PRODUCT_CAPABILITY_CENSUS: [&str; 81] = [
     "filesystem.directory.usage",
     "filesystem.fd-limits",
     "filesystem.file-locks",
+    "filesystem.file-occupation",
     "first-run.setup",
     "hardware.inventory",
     "hardware.power-supplies",

@@ -10,12 +10,13 @@ use std::sync::Arc;
 use crossbeam_channel::Receiver;
 use taskforest_contract::{CapabilityId, ProviderFailure};
 use taskforest_core::{
-    CpuThrottleSnapshot, MsrReadoutSnapshot, NpuInventorySnapshot, RaplPowerSnapshot,
-    SmbiosMemorySnapshot,
+    CpuThrottleSnapshot, MsrReadoutSnapshot, NpuInventorySnapshot, PortBrowserSnapshot,
+    RaplPowerSnapshot, SmbiosMemorySnapshot, SocketInventoryScanBounds, TcpDisconnectCommand,
 };
 use taskmanager_application::{
     CpuThrottleEvent, MsrReadoutEvent, NpuInventoryEvent, PlatformEvent, RaplPowerEvent,
-    SmbiosMemoryEvent,
+    SmbiosMemoryEvent, SocketControlEvent, SocketControlOutcome, SocketControlRequest,
+    SocketInventoryEvent, SocketInventoryRequest,
 };
 
 use super::{
@@ -35,6 +36,61 @@ type CpuThrottleExecutor =
     dyn FnMut() -> Result<CpuThrottleSnapshot, ProviderFailure> + Send + 'static;
 type NpuInventoryExecutor =
     dyn FnMut(u64) -> Result<NpuInventorySnapshot, ProviderFailure> + Send + 'static;
+pub(super) type SocketInventoryExecutor = dyn FnMut(&SocketInventoryScanBounds, u64) -> Result<PortBrowserSnapshot, ProviderFailure>
+    + Send
+    + 'static;
+pub(super) type SocketControlExecutor =
+    dyn FnMut(&TcpDisconnectCommand) -> Result<(), ProviderFailure> + Send + 'static;
+
+/// Spawn the controlled TCP disconnect lane: one already-validated command
+/// runs on its own control lane and answers with one correlated typed
+/// outcome. The provider result drives capability health while the outcome
+/// event still carries the exact typed failure to the UI.
+pub(super) fn spawn_socket_control_lane(
+    workers: &WorkerRuntime,
+    receiver: Receiver<Queued<SocketControlRequest>>,
+    publisher: Arc<RuntimeEventPublisher>,
+    mut execute: Box<SocketControlExecutor>,
+) -> Result<(), WorkerSpawnError> {
+    crate::spawn_lazy_typed_outcome_lane(
+        workers,
+        receiver,
+        publisher,
+        move |_, request: SocketControlRequest| {
+            let result = execute(&request.command);
+            (
+                PlatformEvent::SocketControl(SocketControlEvent::Completed(SocketControlOutcome {
+                    request_id: request.request_id,
+                    target: request.command.target,
+                    result: result.map_err(ProviderFailure::kind),
+                })),
+                result,
+            )
+        },
+    )
+}
+
+/// Spawn the bounded socket-inventory lane. One request produces one typed
+/// snapshot on its own observation lane; snapshot health follows the shared
+/// port-browser availability projection.
+pub(super) fn spawn_socket_inventory_lane(
+    workers: &WorkerRuntime,
+    receiver: Receiver<Queued<SocketInventoryRequest>>,
+    publisher: Arc<RuntimeEventPublisher>,
+    mut execute: Box<SocketInventoryExecutor>,
+    clock_ms: fn() -> u64,
+) -> Result<(), WorkerSpawnError> {
+    crate::spawn_lazy_observation_lane(
+        workers,
+        receiver,
+        publisher,
+        move |request: SocketInventoryRequest| {
+            let SocketInventoryRequest::Scan { bounds } = request;
+            execute(&bounds, clock_ms())
+        },
+        |snapshot| PlatformEvent::SocketInventory(SocketInventoryEvent::Snapshot(snapshot)),
+    )
+}
 
 /// Spawn the SMBIOS memory-inventory lane: one bounded executor call per
 /// queued request, answered with exactly one correlated publication — real
@@ -364,4 +420,30 @@ pub(super) fn spawn_npu_inventory_lane(
             }
         },
     )
+}
+
+impl super::SystemAuxiliaryExecutors {
+    /// Attach the optional bounded socket-inventory executor (mirrors the
+    /// optional binding; absence means the capability is honestly unavailable).
+    #[must_use]
+    pub fn with_socket_inventory<S>(mut self, socket_inventory: S) -> Self
+    where
+        S: FnMut(&SocketInventoryScanBounds, u64) -> Result<PortBrowserSnapshot, ProviderFailure>
+            + Send
+            + 'static,
+    {
+        self.socket_inventory = Some(Box::new(socket_inventory));
+        self
+    }
+
+    /// Attach the optional controlled TCP disconnect executor (mirrors the
+    /// optional binding; absence means the capability is honestly unavailable).
+    #[must_use]
+    pub fn with_socket_control<S>(mut self, socket_control: S) -> Self
+    where
+        S: FnMut(&TcpDisconnectCommand) -> Result<(), ProviderFailure> + Send + 'static,
+    {
+        self.socket_control = Some(Box::new(socket_control));
+        self
+    }
 }

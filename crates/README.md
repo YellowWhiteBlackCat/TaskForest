@@ -22,9 +22,9 @@ frontend → application → core / shell → platform runtime → app-host / na
   「必须提供什么」，本身不含实现。
 - **platform**：provider SPI 与各平台适配器负责真实 I/O，runtime 负责调度、并发、背压与事件
   投递，app-host 负责挑选并组合平台实现。
-- **frontend**：NSH 与 TUI 是两个独立产品 crate，共享同一套应用投影，区别只在渲染
-  与交互；共享的 CLI harness 提供它们共同的启动骨架。NSH 由 GPUI 宿主服务，GPUI
-  本身不是产品（ADR-066）。
+- **frontend**：NSH 桌面与终端是两个宿主产品 crate，共享同一套 NSH surface 与应用投影，
+  区别只在宿主渲染与交互；共享的 CLI harness 提供共同的启动骨架。GPUI 只作为 NSH
+  桌面宿主，本身不是产品（ADR-066）。
 - **受审边界与工具**：只有少数受审 crate 允许 `unsafe` 或直接触碰内核/系统接口，能力按需授权、
   可单独撤销；`test-support` 与 fuzz workspace 只服务测试，不属于产品依赖。
 

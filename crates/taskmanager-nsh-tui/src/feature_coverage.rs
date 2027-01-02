@@ -157,19 +157,21 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::MemoryCompactionStall
         | FeatureId::NamedSemaphoresInventory
         | FeatureId::FileLocksAudit
+        | FeatureId::HandleReversePathSearch
+        | FeatureId::NetworkSocketReset
         | FeatureId::IpcBufferSaturation
         | FeatureId::MandatoryAccessControlLabels
         | FeatureId::ThreadZombieDetection
         | FeatureId::HandleLeakTrendAnalysis
         | FeatureId::OffCpuBlockingAnalysis
         | FeatureId::MemfdSealsAudit
-        | FeatureId::SandboxEnvironmentDetection => Ported,
+        | FeatureId::SandboxEnvironmentDetection
+        | FeatureId::TraceDataStandardExport => Ported,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessTwoPhaseTermination
         | FeatureId::ProcessFreezeThawControl
         | FeatureId::PowerProfilesDaemon
         | FeatureId::CompilerHardeningAudit
-        | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessIoPriority
         | FeatureId::UserServiceAggregation
@@ -245,7 +247,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::PageFaultCallchainBacktrace
         | FeatureId::ContextSwitchTriggerAnalysis
         | FeatureId::FlightRecordingModeHook
-        | FeatureId::TraceDataStandardExport
         | FeatureId::DynamicTracingCapabilityGate
         | FeatureId::GhostProcessesCapture
         | FeatureId::SystemSnapshotDiff
@@ -262,8 +263,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH terminal surface renders per-inference attribution",
         },
-        FeatureId::HandleReversePathSearch
-        | FeatureId::UnresponsiveAppDetection
+        FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection
         | FeatureId::PipeDeadlockDiagnosis
@@ -274,6 +274,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::TimeTravelScrubber
         | FeatureId::HistoryChartImageExport => Unsupported {
             reason: "no NSH terminal surface renders this shared projection yet",
+        },
+        FeatureId::ProcessAutomationPolicy
+        | FeatureId::SystemEntryIntegration
+        | FeatureId::ResidentMonitorSurface
+        | FeatureId::CustomDashboardPages
+        | FeatureId::LocalReadOnlyMcpServer
+        | FeatureId::LocalReadOnlyWebDashboard => Unsupported {
+            reason: "0.9.0 competitive-parity surface not yet delivered",
         },
     }
 }

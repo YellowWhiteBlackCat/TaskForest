@@ -272,6 +272,9 @@ pub enum FeatureOrigin {
     Blueprint225,
     /// One of the 10 Wave 3 / Wave 4 core architecture deliverables.
     Wave3Wave4,
+    /// A 0.9.0 competitive-parity capability admitted outside the original
+    /// 225 blueprint and the Wave 3/4 delivery set.
+    CompetitiveParity,
 }
 
 impl FeatureOrigin {
@@ -281,6 +284,7 @@ impl FeatureOrigin {
         match self {
             Self::Blueprint225 => "blueprint-225",
             Self::Wave3Wave4 => "wave3-wave4",
+            Self::CompetitiveParity => "competitive-parity",
         }
     }
 }
@@ -749,6 +753,18 @@ pub enum FeatureId {
     VariableSpeedReplayEngine,
     /// Blueprint item 225: enterprise privacy data redaction and compliance audit export.
     EnterprisePrivacyRedaction,
+    /// Competitive parity 0.9: process automation rules matched by executable identity.
+    ProcessAutomationPolicy,
+    /// Competitive parity 0.9: reversible system task-manager entry, hotkey and launch integration.
+    SystemEntryIntegration,
+    /// Competitive parity 0.9: low-footprint resident monitor projection (tray/menu bar/taskbar/Dock).
+    ResidentMonitorSurface,
+    /// Competitive parity 0.9: typed custom dashboard pages and portable presets.
+    CustomDashboardPages,
+    /// Competitive parity 0.9: local read-only MCP server transport over the shared projection.
+    LocalReadOnlyMcpServer,
+    /// Competitive parity 0.9: local read-only loopback web dashboard over the shared projection.
+    LocalReadOnlyWebDashboard,
 }
 
 impl FeatureId {
@@ -981,6 +997,12 @@ impl FeatureId {
         Self::HistoryChartImageExport,
         Self::VariableSpeedReplayEngine,
         Self::EnterprisePrivacyRedaction,
+        Self::ProcessAutomationPolicy,
+        Self::SystemEntryIntegration,
+        Self::ResidentMonitorSurface,
+        Self::CustomDashboardPages,
+        Self::LocalReadOnlyMcpServer,
+        Self::LocalReadOnlyWebDashboard,
     ];
 
     /// Which blueprint produced this feature.
@@ -997,6 +1019,12 @@ impl FeatureId {
             | Self::PipeDeadlockDiagnosis
             | Self::PmuCounterAbstraction
             | Self::MultiResolutionRingBuffer => FeatureOrigin::Wave3Wave4,
+            Self::ProcessAutomationPolicy
+            | Self::SystemEntryIntegration
+            | Self::ResidentMonitorSurface
+            | Self::CustomDashboardPages
+            | Self::LocalReadOnlyMcpServer
+            | Self::LocalReadOnlyWebDashboard => FeatureOrigin::CompetitiveParity,
             _ => FeatureOrigin::Blueprint225,
         }
     }

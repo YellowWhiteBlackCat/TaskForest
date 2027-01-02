@@ -5,11 +5,12 @@
 //! contains no adapter trait and no all-capabilities supertrait.
 
 use crate::platform::{
-    CommandLaunchRequest, DesktopNotificationRequest, DirectoryUsageRequest, GpuEngineRowsRequest,
-    MsrReadoutRequest, NpuInventoryRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
-    ProcessResourceControlRequest, RaplPowerRequest, ResourceRevealRequest,
+    CommandLaunchRequest, DesktopNotificationRequest, DirectoryUsageRequest, FileOccupationRequest,
+    GpuEngineRowsRequest, MsrReadoutRequest, NpuInventoryRequest, ProcessAffinityControlRequest,
+    ProcessAffinityRequest, ProcessResourceControlRequest, RaplPowerRequest, ResourceRevealRequest,
     ServiceDependenciesRequest, ServiceLogSnapshotRequest, ServiceLogStreamRequest,
-    SetupScriptRequest, SmartControlRequest, SmbiosMemoryRequest, UrlOpenRequest,
+    SetupScriptRequest, SmartControlRequest, SmbiosMemoryRequest, SocketControlRequest,
+    SocketInventoryRequest, UrlOpenRequest,
 };
 use crate::{ControlRequestId, RefreshRequest, StartupControlRequest};
 use taskforest_core::core::process::{FrozenProcessIdentity, ProcessBatchIntent, ProcessSignal};
@@ -98,6 +99,18 @@ pub enum PlatformEffect {
     /// results arrive as `DirectoryUsageEvent` publications in the next batch.
     /// Previously GPUI-only (`submit_directory_usage`).
     DirectoryUsage(DirectoryUsageRequest),
+    /// Submit one bounded file-occupation reverse-lookup scan (DIAG-0903).
+    /// The scan runs on its own observation lane; the typed snapshot arrives
+    /// as `FileOccupationEvent::Snapshot` in the next batch.
+    FileOccupation(FileOccupationRequest),
+    /// Submit one bounded system-wide socket-inventory scan (DIAG-0904).
+    /// The scan runs on its own observation lane; the typed snapshot arrives
+    /// as `SocketInventoryEvent::Snapshot` in the next batch.
+    SocketInventory(SocketInventoryRequest),
+    /// Submit one gated controlled TCP disconnect (ADR-071). Only emitted by
+    /// the explicit confirmation transition; the terminal typed outcome
+    /// arrives as `SocketControlEvent::Completed`.
+    SocketControl(SocketControlRequest),
     /// Submit a gated SMART control action (start self-test / stop local
     /// tracking). Previously GPUI-only (`submit_smart_control`).
     SmartControl(SmartControlRequest),

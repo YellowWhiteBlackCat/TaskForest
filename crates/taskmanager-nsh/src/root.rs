@@ -342,6 +342,9 @@ impl ShellUi {
                                         .child(other.bind(containers_bar))
                                         .child(other.bind(health_bar))
                                         .child(other.bind(smart_details_bar))
+                                        .child(other.bind(bars::workbench_bar))
+                                        .child(other.bind(bars::file_occupation_bar))
+                                        .child(other.bind(bars::port_browser_bar))
                                         .child(other.bind(columns_bar)),
                                 )
                                 .into_element()

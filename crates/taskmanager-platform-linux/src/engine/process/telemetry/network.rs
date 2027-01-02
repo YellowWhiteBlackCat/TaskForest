@@ -375,6 +375,19 @@ fn parse_socket_inode(target: &str) -> Option<u64> {
         .ok()
 }
 
+/// Parse the procfs `tx_queue:rx_queue` column (both hexadecimal bytes).
+/// The header spells the two names separately, but every kernel row joins
+/// them with a colon; a row without that shape keeps typed absences.
+fn parse_socket_queue_depths(field: Option<&str>) -> (Option<u64>, Option<u64>) {
+    let Some((send, recv)) = field.and_then(|value| value.split_once(':')) else {
+        return (None, None);
+    };
+    (
+        u64::from_str_radix(send, 16).ok(),
+        u64::from_str_radix(recv, 16).ok(),
+    )
+}
+
 pub fn parse_socket_table(
     text: &str,
     transport: ConnectionTransport,
@@ -388,12 +401,8 @@ pub fn parse_socket_table(
             let remote = parse_endpoint(columns.get(2)?, &family)?;
             let state = parse_connection_state(columns.get(3)?, &transport);
             let provider_key = columns.get(9)?.parse::<u64>().ok()?;
-            let send_queue_bytes = columns
-                .get(4)
-                .and_then(|value| u64::from_str_radix(value, 16).ok());
-            let recv_queue_bytes = columns
-                .get(5)
-                .and_then(|value| u64::from_str_radix(value, 16).ok());
+            let (send_queue_bytes, recv_queue_bytes) =
+                parse_socket_queue_depths(columns.get(4).copied());
             Some(ProcessConnection {
                 transport: transport.clone(),
                 family: family.clone(),

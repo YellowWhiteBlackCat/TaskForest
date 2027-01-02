@@ -146,22 +146,22 @@ impl DaemonService {
                         client_name,
                         pid,
                     } => {
-                        let session_id = now_ms.wrapping_add(pid as u64);
-                        let new_session = ClientSession::new(
-                            session_id,
-                            client_name,
-                            client_version,
-                            pid,
-                            now_ms,
-                        );
-                        if let Ok(mut hub) = service.state.hub.lock() {
-                            hub.register_session(new_session.clone());
-                        }
+                        let new_session =
+                            ClientSession::new(0, client_name, client_version, pid, now_ms);
+                        let Some(new_session) = service
+                            .state
+                            .hub
+                            .lock()
+                            .ok()
+                            .and_then(|mut hub| hub.register_session_with_id(new_session))
+                        else {
+                            break;
+                        };
                         session = Some(new_session);
 
                         let welcome = DaemonMessage::Welcome {
                             daemon_version: daemon_version.to_string(),
-                            supported_facets: SubscriptionMask::ALL,
+                            supported_facets: SubscriptionMask::CPU | SubscriptionMask::MEMORY,
                             min_interval_ms: 100,
                         };
                         let _ = tx.send(welcome);
@@ -263,7 +263,7 @@ impl DaemonService {
                     if let Ok(snapshot) = collector.sample_and_record(now_ms, &service.history) {
                         let telem = DaemonMessage::TelemetryBatch {
                             timestamp_ms: now_ms,
-                            facet_mask: SubscriptionMask::ALL.bits(),
+                            facet_mask: (SubscriptionMask::CPU | SubscriptionMask::MEMORY).bits(),
                             payload_json: serde_json::to_string(&snapshot).unwrap_or_default(),
                         };
                         service.broadcast(&telem);

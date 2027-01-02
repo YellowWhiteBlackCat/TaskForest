@@ -37,7 +37,7 @@ macOS** 上。它想回答一个很朴素的问题：当我们长时间盯着一
   东西。读不到就如实说读不到，TaskForest 不会用空列表或 `0` 把失败伪装成平静。
 - **克制优先于全能。** 主程序始终以普通用户身份运行；需要更高权限的能力单独申请、单独
   撤销，每一步都可见。
-- **同一语义优先于表面一致。** 平台能力可以不同，但同一个概念在三平台、两个产品面上的
+- **同一语义优先于表面一致。** 平台能力可以不同，但同一个概念在三平台、NSH 的两个宿主后端上的
   含义必须相同：标签、缺失性和后果一致，像素和手势可以不同。做不到的能力以明确的"不支持"
   呈现，而不是一个点了却没有反应的按钮。
 
@@ -57,13 +57,13 @@ macOS** 上。它想回答一个很朴素的问题：当我们长时间盯着一
 
 ## 前端
 
-两个产品面共享同一组领域事实、命令和状态投影，各自拥有独立的安装包。GPUI 只作为
-NSH 的窗口/渲染宿主，不再是独立产品：
+NSH 是统一产品；桌面与终端两个宿主后端共享同一组领域事实、命令、状态投影与 NSH
+surface，各自拥有独立的安装包。GPUI 只作为 NSH 桌面的窗口/渲染宿主，不再是独立产品：
 
-| 产品面 | 产品 | 二进制 | 定位 |
+| 宿主后端 | 发布入口 | 二进制 | 定位 |
 |---|---|---|---|
-| NSH 桌面 | TaskForestN | `taskforest-n` | GPUI 宿主承载的桌面表面（Wayland-only） |
-| TUI 终端 | TaskForestT | `taskforest-nt` | 终端产品，不依赖显示服务器，覆盖 SSH/无头/容器 |
+| NSH 桌面宿主 | TaskForestN | `taskforest-n` | GPUI 宿主承载的桌面表面（Wayland-only） |
+| NSH 终端宿主 | TaskForestT | `taskforest-nt` | 终端宿主，不依赖显示服务器，覆盖 SSH/无头/容器 |
 
 ## 平台状态
 
@@ -95,12 +95,12 @@ cargo build --locked --release -p taskmanager-nsh-tui # target/release/taskfores
 - 共享数据包 `taskforest-common` 与两端安装包配合分发。
 
 已发布的 Linux 与 Windows 安装包可在 GitHub Releases 获取。macOS 打包、签名和公证暂缓。
-两个产品面共享同一套 core/application/shell/theme 下层栈，平台差异是唯一的条件编译轴；
+NSH 桌面与终端两个宿主共享同一套 core/application/shell/theme 下层栈，平台差异是唯一的条件编译轴；
 Rust 版本、平台依赖、包内容和发布规则见[文档中心](docs/README.md)与
 [发布说明](docs/RELEASE.md)。
 
 > [!WARNING]
-> TaskForest 仍处于实验阶段，尚无稳定版本。最新发布版本为 `0.6.2`。
+> TaskForest 仍处于实验阶段，尚无稳定版本。最新发布版本为 `0.7.2`。
 > 部分平台数据源、安装流程、签名和真实硬件验证仍在持续完善，请勿把它作为
 > 生产环境的唯一监控或管理工具。
 

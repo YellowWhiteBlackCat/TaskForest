@@ -26,8 +26,10 @@ use taskmanager_ui_contract::{FactTone, IconId};
 mod alert_events;
 mod alert_rules;
 mod columns;
+mod file_occupation;
 mod hardware;
 mod inventory;
+mod port_browser;
 mod proc_menu;
 mod proc_status;
 mod properties;
@@ -35,12 +37,15 @@ mod saved_views;
 mod service_details;
 mod startup;
 mod users;
+mod workbench;
 
 pub(super) use alert_events::alert_events_bar;
 pub(super) use alert_rules::alert_rules_bar;
 pub(super) use columns::columns_bar;
+pub(super) use file_occupation::file_occupation_bar;
 pub(super) use hardware::hardware_actions_bar;
 pub(super) use inventory::{inventory_cells, inventory_header, inventory_toolbar};
+pub(super) use port_browser::port_browser_bar;
 pub(super) use proc_menu::proc_action_rows;
 pub(super) use proc_status::proc_status_filter_rows;
 pub(super) use properties::properties_bar;
@@ -52,6 +57,7 @@ pub(super) use startup::{
     startup_boot_report, startup_boot_timeline_bar, startup_filter_rows, startup_source_notice_bar,
 };
 pub(super) use users::users_source_notice;
+pub(super) use workbench::workbench_bar;
 
 pub(super) fn alerts_bar(
     bar_session: SharedSession,

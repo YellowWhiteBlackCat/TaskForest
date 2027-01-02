@@ -106,6 +106,7 @@ and the Linux polkit helpers are not part of it.
 | GPU PMU optional capability | `taskforest-privilege-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.perf-helper.policy` | Package transaction or [`scripts/manage-polkit-install.sh`](../scripts/manage-polkit-install.sh) `perf` transaction |
 | Per-process network optional capability | `taskforest-net-launcher` plus `io.github.YellowWhiteBlackCat.TaskForest.net-launcher.policy` | Package transaction or the same manager's `net` transaction |
 | Process-control capability | `taskforest-process-control-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.process-control.policy` | Package transaction or the same manager's `process` transaction |
+| Controlled TCP disconnect capability | `taskforest-socket-control-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy` | Package transaction or the same manager's `socket-control` transaction |
 | SMBIOS memory optional capability | `taskforest-smbios-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.smbios-helper.policy` | Package transaction or the same manager's `smbios` transaction |
 | RAPL package-power optional capability | `taskforest-rapl-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.rapl-helper.policy` | Package transaction or the same manager's `rapl` transaction |
 | MSR readout optional capability | `taskforest-msr-helper` plus `io.github.YellowWhiteBlackCat.TaskForest.msr-helper.policy` | Package transaction or the same manager's `msr` transaction |
@@ -120,7 +121,7 @@ the TSV instead of being inferred from this summary table.
 ## Polkit helper installation procedure
 
 The manager accepts exactly one feature token: `perf`, `net`, `process`,
-`smbios`, `rapl`, or `msr`.
+`socket-control`, `smbios`, `rapl`, `msr`, or `smart-self-test`.
 Each transaction owns only that feature's helper and policy pair. For the GPU
 PMU feature shown in the UI:
 

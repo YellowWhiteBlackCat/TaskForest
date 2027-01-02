@@ -362,9 +362,10 @@ pub const fn delivery_definition(feature: FeatureId) -> Option<&'static str> {
                                       indicators across active sockets."
         }
         FeatureId::NetworkSocketReset => {
-            "A network connection management surface offers a typed \
-                                      emergency socket reset/drop action for selected open \
-                                      sockets, draining through the kernel socket control lane."
+            "A network connection management surface offers a confirmed \
+                                      controlled TCP disconnect for one selected connection, \
+                                      identified by exact process identity and the TCP four-tuple, \
+                                      with typed outcomes and audit."
         }
         FeatureId::NetworkTrafficShaping => {
             "A process or cgroup network surface renders traffic control \

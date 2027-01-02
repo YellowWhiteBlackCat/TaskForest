@@ -1,0 +1,30 @@
+[package]
+name = "taskmanager-socket-control"
+version = "0.8.0-alpha1"
+edition = "2024"
+rust-version = "1.101.0"
+authors = ["TaskForest"]
+license = "Apache-2.0"
+description = "ONE authority for exact Linux controlled TCP teardown (sock_diag/SOCK_DESTROY) shared by the unprivileged Linux adapter and the pkexec socket-control helper (TaskForest, ADR-071)."
+publish = false
+
+# ONE authority for the Linux controlled-TCP-teardown boundary: procfs
+# identity/inode parsing, kernel sock_diag exact lookup, and netlink
+# SOCK_DESTROY. Both the unprivileged Linux adapter (direct attempt) and the
+# pkexec-escalated socket-control helper (privileged retry) call the same
+# safe-Rust implementation so the two can never drift on tuple encoding,
+# identity revalidation, or error classification.
+
+[lib]
+name = "taskmanager_socket_control"
+path = "src/lib.rs"
+
+[dependencies]
+taskforest-core = { path = "../taskforest-core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.32", features = ["socket", "poll"] }
+
+# Lint 事实源：根 `Cargo.toml` 的 `[workspace.lints]`（见 ADR-056）。
+[lints]
+workspace = true

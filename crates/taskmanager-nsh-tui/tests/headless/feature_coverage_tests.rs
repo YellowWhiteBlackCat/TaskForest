@@ -24,6 +24,17 @@ fn declaration_is_total_and_every_absence_is_registered() {
 }
 
 #[test]
+fn trace_data_standard_export_is_backed_by_the_history_trace_export_entry() {
+    let declaration = feature_coverage_declaration();
+    let entry = declaration
+        .entries
+        .iter()
+        .find(|entry| entry.feature == FeatureId::TraceDataStandardExport)
+        .expect("trace export feature is declared");
+    assert_eq!(entry.support, CapabilitySupport::Ported);
+}
+
+#[test]
 fn the_unsupported_feature_set_matches_the_unified_nsh_surface_baseline() {
     let declaration = feature_coverage_declaration();
     let unsupported: Vec<&str> = declaration
@@ -38,9 +49,10 @@ fn the_unsupported_feature_set_matches_the_unified_nsh_surface_baseline() {
         .collect();
     // The terminal delivers the two anchored process-properties facets the
     // committed evidence table names (`proc.sched_policy` and the
-    // command-identity mismatch line), so its honest gap set is two features
-    // smaller than the shared 105-feature surface gap.
-    assert_eq!(unsupported.len(), 103);
+    // command-identity mismatch line) plus the shared History trace export
+    // entry, so its honest gap set is three features smaller than the shared
+    // 105-feature surface gap.
+    assert_eq!(unsupported.len(), 106);
 }
 
 #[test]
@@ -67,9 +79,9 @@ fn the_committed_feature_anchors_fold_cleanly_for_nsh_tui() {
         .iter()
         .filter(|cell| matches!(cell.status, FeaturePlatformStatus::Missing(_)))
         .count();
-    // 103 honest gap features over the three platform axes.
+    // 106 honest gap features over the three platform axes.
     assert_eq!(
-        missing, 309,
+        missing, 318,
         "TUI Missing cells must match the declared gap set"
     );
     assert!(

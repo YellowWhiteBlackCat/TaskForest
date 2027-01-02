@@ -9,6 +9,10 @@ use taskforest_contract::{
     SubmissionErrorKind,
 };
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::file_occupation::{
+    FileLockInventory, FileOccupationScanBounds, FileOccupationScanStatus,
+    FileOccupationScanSummary, FileOccupationSnapshot,
+};
 use taskforest_core::core::identity::ProviderId;
 use taskforest_core::core::session::SessionControlAction;
 use taskforest_core::core::source::{SourceOutcome, SourceStatus};
@@ -17,17 +21,17 @@ use taskforest_core::{
     DeviceGeneration, DeviceId, DeviceState, DeviceStatus, DirectoryScanControl, DirectoryScanSpec,
     DirectoryScanStatus, DirectoryScanTotals, DirectoryUsageSnapshot, FilesystemHealthSnapshot,
     FrozenProcessIdentity, GpuEngineMetric, GpuEngineRowsSnapshot, GpuTelemetryObservation,
-    HardwareInfo, HostRuntimeFacts, HostRuntimeObservation, MemoryMetrics,
+    HardwareInfo, HostListenerInventory, HostRuntimeFacts, HostRuntimeObservation, MemoryMetrics,
     MemoryTelemetryObservation, MsrReadoutSnapshot, NetworkTelemetryObservation,
-    NpuInventorySnapshot, PowerSupplySnapshot, ProcessGpuSnapshot, ProcessIdentity,
-    ProcessInsightSnapshot, ProcessIsolation, ProcessItem, ProcessNetworkSnapshot,
+    NpuInventorySnapshot, PortBrowserSnapshot, PowerSupplySnapshot, ProcessGpuSnapshot,
+    ProcessIdentity, ProcessInsightSnapshot, ProcessIsolation, ProcessItem, ProcessNetworkSnapshot,
     ProcessOpenFiles, ProcessResourceSnapshot, ProcessThreads, RaplPowerSnapshot,
     ResourceGroupLimitRequest, SensorCenterSnapshot, ServiceAction, ServiceDeps, ServiceId,
     ServiceItem, ServiceLogErrorKind, ServiceLogLevelFilter, ServiceLogQuery, ServiceLogState,
     ServiceLogStreamState, ServiceLogTimeFilter, ServiceRelationKind, SessionId, SessionIdentity,
     SessionIncarnation, SessionItem, SmartSelfTestIntent, SmartSelfTestReport,
-    SmbiosMemorySnapshot, StartupBootEvidenceSnapshot, StartupEntry, StorageDeviceTarget,
-    StorageTelemetryObservation,
+    SmbiosMemorySnapshot, SocketInventoryScanBounds, StartupBootEvidenceSnapshot, StartupEntry,
+    StorageDeviceTarget, StorageTelemetryObservation, TcpDisconnectCommand,
 };
 use taskmanager_application::{
     CommandLaunchRequest, CpuTelemetryRequest, DesktopAppearanceEvent, DesktopAppearanceRequest,
@@ -38,8 +42,9 @@ use taskmanager_application::{
     SensorEvent, SensorRequest, ServiceControlRequest, ServiceDependenciesRequest, ServiceEvent,
     ServiceInventoryRequest, ServiceLogSnapshotRequest, ServiceLogStreamRequest, ServiceUpdate,
     SessionControlRequest, ShellEvent, SmartControlRequest, SmartEvent, SmartObservationRequest,
-    SmartTrackingEndReason, StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
-    StorageHealthEvent, StorageHealthRequest, SystemTelemetryRevision, UrlOpenRequest,
+    SmartTrackingEndReason, SocketControlRequest, SocketInventoryRequest, StartupControlRequest,
+    StartupEvidenceRequest, StartupInventoryRequest, StorageHealthEvent, StorageHealthRequest,
+    SystemTelemetryRevision, UrlOpenRequest,
 };
 use taskmanager_platform_linux::{
     EnvironmentProviders, IntegrationProviders, LinuxPlatformRuntime, LinuxProviderRegistry,
@@ -50,20 +55,20 @@ use taskmanager_platform_linux::{
 };
 use taskmanager_platform_provider::{
     CommandLaunchProvider, ContainerRollupProvider, CpuTelemetryProvider, CpuThrottleProvider,
-    DesktopAppearanceProvider, DirectoryUsageProvider, FilesystemHealthProvider,
-    GpuEngineRowsProvider, GpuTelemetryProvider, HardwareInventoryProvider, HostTelemetryProvider,
-    MemoryTelemetryProvider, MsrReadoutProvider, NetworkTelemetryProvider, NpuInventoryProvider,
-    PowerSupplyProvider, ProcessAffinityControlProvider, ProcessAffinityProvider,
-    ProcessControlProvider, ProcessEnvironmentProvider, ProcessGpuProvider,
-    ProcessIsolationProvider, ProcessListProvider, ProcessMemoryMapsProvider,
-    ProcessNetworkEscalationProvider, ProcessNetworkProvider, ProcessOpenFilesProvider,
-    ProcessResourceControlProvider, ProcessResourcesProvider, ProcessThreadsProvider,
-    RaplPowerProvider, ResourceRevealProvider, SensorProvider, ServiceControlProvider,
-    ServiceDependenciesProvider, ServiceInventoryProvider, ServiceLogSnapshotProvider,
-    ServiceLogStreamProvider, SessionControlProvider, SessionInventoryProvider,
-    SmartSelfTestControlProvider, SmartSelfTestObservationProvider, SmbiosMemoryProvider,
-    StartupControlProvider, StartupEvidenceProvider, StartupInventoryProvider,
-    StorageTelemetryProvider, UrlOpenProvider,
+    DesktopAppearanceProvider, DirectoryUsageProvider, FileOccupationProvider,
+    FilesystemHealthProvider, GpuEngineRowsProvider, GpuTelemetryProvider,
+    HardwareInventoryProvider, HostTelemetryProvider, MemoryTelemetryProvider, MsrReadoutProvider,
+    NetworkTelemetryProvider, NpuInventoryProvider, PowerSupplyProvider,
+    ProcessAffinityControlProvider, ProcessAffinityProvider, ProcessControlProvider,
+    ProcessEnvironmentProvider, ProcessGpuProvider, ProcessIsolationProvider, ProcessListProvider,
+    ProcessMemoryMapsProvider, ProcessNetworkEscalationProvider, ProcessNetworkProvider,
+    ProcessOpenFilesProvider, ProcessResourceControlProvider, ProcessResourcesProvider,
+    ProcessThreadsProvider, RaplPowerProvider, ResourceRevealProvider, SensorProvider,
+    ServiceControlProvider, ServiceDependenciesProvider, ServiceInventoryProvider,
+    ServiceLogSnapshotProvider, ServiceLogStreamProvider, SessionControlProvider,
+    SessionInventoryProvider, SmartSelfTestControlProvider, SmartSelfTestObservationProvider,
+    SmbiosMemoryProvider, SocketControlProvider, SocketInventoryProvider, StartupControlProvider,
+    StartupEvidenceProvider, StartupInventoryProvider, StorageTelemetryProvider, UrlOpenProvider,
 };
 
 #[path = "ports_contract/fixture.rs"]

@@ -36,9 +36,11 @@ route.
 src/provider/
 ├── process/                   list, insights, control, uac (ADR-035 transport)
 ├── system/                    cpu_freq, cpu_info, cpu_throttle, disk, gpu,
-│                              hardware_inventory, msr_readout, network, auxiliary
+│                              hardware_inventory, msr_readout, network,
+│                              socket_inventory, auxiliary
 ├── service/ (+ log_runtime)  storage/  environment/ (+ sessions, boot_evidence)
 ├── power/  sensor/  integration/
+├── entry_integration/        Windows system-entry registry/hotkey fixture seam (ADR-069)
 src/bindings.rs                taskmanager-windows-api consumption wrappers
 src/command.rs  config.rs  instance.rs  local_time.rs  tray.rs  window_capture.rs
 ```

@@ -7,25 +7,70 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-if [ "${TM_CAPTURE_SUPERVISED:-0}" != "1" ] \
-  || [ "${TM_CAPTURE_SUPERVISOR_TOKEN:-}" != "${TM_CAPTURE_RUN_UUID:-}" ]; then
-  command -v python3 >/dev/null 2>&1 \
-    || { printf 'capture requires the supervisor interpreter\n' >&2; exit 2; }
-  command -v timeout >/dev/null 2>&1 \
-    || { printf 'capture requires timeout for supervisor lifetime bounding\n' >&2; exit 2; }
-  exec timeout --kill-after=10s 30m python3 "$REPO/scripts/capture_supervisor.py" \
-    --repo-root "$REPO" --frontend tui -- bash "$0" "$@"
+CAPTURE_ATTACHED="${TM_TUI_CAPTURE_SESSION_ATTACHED:-0}"
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  if [ "${TM_CAPTURE_SUPERVISED:-0}" != "1" ] \
+    || [ "${TM_CAPTURE_SUPERVISOR_TOKEN:-}" != "${TM_CAPTURE_RUN_UUID:-}" ]; then
+    printf 'attached TUI capture requires a supervised matrix session\n' >&2
+    exit 2
+  fi
+else
+  if [ "${TM_CAPTURE_SUPERVISED:-0}" != "1" ] \
+    || [ "${TM_CAPTURE_SUPERVISOR_TOKEN:-}" != "${TM_CAPTURE_RUN_UUID:-}" ]; then
+    command -v python3 >/dev/null 2>&1 \
+      || { printf 'capture requires the supervisor interpreter\n' >&2; exit 2; }
+    command -v timeout >/dev/null 2>&1 \
+      || { printf 'capture requires timeout for supervisor lifetime bounding\n' >&2; exit 2; }
+    exec timeout --kill-after=10s 30m python3 "$REPO/scripts/capture_supervisor.py" \
+      --repo-root "$REPO" --frontend tui -- bash "$0" "$@"
+  fi
+  unset TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST
 fi
-CAPTURE_RUN_UUID="${TM_CAPTURE_RUN_UUID:-}"
-CAPTURE_RUN_ROOT="${TM_CAPTURE_RUN_ROOT:-}"
+SESSION_RUN_UUID="${TM_CAPTURE_RUN_UUID:-}"
+SESSION_RUN_ROOT="${TM_CAPTURE_RUN_ROOT:-}"
 CAPTURE_RUNTIME_ROOT="${TM_CAPTURE_RUNTIME_ROOT:-}"
-if [ -z "$CAPTURE_RUN_UUID" ] || [ -z "$CAPTURE_RUN_ROOT" ] || [ -z "$CAPTURE_RUNTIME_ROOT" ]; then
-  printf 'capture must be started by the private supervisor\n' >&2
-  exit 2
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  CAPTURE_RUN_UUID="${TM_TUI_CAPTURE_ROW_RUN_UUID:-}"
+  CAPTURE_RUN_ROOT="${TM_TUI_CAPTURE_ROW_RUN_ROOT:-}"
+  if [ -z "$SESSION_RUN_UUID" ] || [ -z "$SESSION_RUN_ROOT" ] \
+    || [ -z "$CAPTURE_RUN_UUID" ] || [ -z "$CAPTURE_RUN_ROOT" ] \
+    || [ -z "$CAPTURE_RUNTIME_ROOT" ]; then
+    printf 'attached capture is missing its matrix session identity\n' >&2
+    exit 2
+  fi
+  case "$SESSION_RUN_ROOT" in
+    "$REPO"/target/tui-evidence/sessions/runs/"$SESSION_RUN_UUID") ;;
+    *)
+      printf 'attached capture session root is not UUID-owned: %s\n' "$SESSION_RUN_ROOT" >&2
+      exit 2
+      ;;
+  esac
+  case "$CAPTURE_RUN_ROOT" in
+    "$REPO"/target/tui-evidence/runs/"$CAPTURE_RUN_UUID") ;;
+    *)
+      printf 'attached capture row root is not UUID-owned: %s\n' "$CAPTURE_RUN_ROOT" >&2
+      exit 2
+      ;;
+  esac
+  [ -d "$SESSION_RUN_ROOT" ] && [ -d "$CAPTURE_RUN_ROOT" ] || {
+    printf 'attached capture run directories are missing\n' >&2
+    exit 2
+  }
+else
+  CAPTURE_RUN_UUID="$SESSION_RUN_UUID"
+  CAPTURE_RUN_ROOT="$SESSION_RUN_ROOT"
+  if [ -z "$CAPTURE_RUN_UUID" ] || [ -z "$CAPTURE_RUN_ROOT" ] || [ -z "$CAPTURE_RUNTIME_ROOT" ]; then
+    printf 'capture must be started by the private supervisor\n' >&2
+    exit 2
+  fi
 fi
 
 if [ "${TM_CAPTURE_NIRI_BACKGROUND:-1}" = "1" ] \
   && [ "${TM_CAPTURE_PRIVATE_DBUS:-0}" != "1" ]; then
+  if [ "$CAPTURE_ATTACHED" = "1" ]; then
+    printf 'attached TUI capture requires the session private D-Bus\n' >&2
+    exit 2
+  fi
   command -v dbus-run-session >/dev/null 2>&1 \
     || { printf 'background TUI capture requires dbus-run-session\n' >&2; exit 2; }
   private_session_config="$(cd "$(dirname "$0")" && pwd)/private-session.conf"
@@ -34,7 +79,9 @@ if [ "${TM_CAPTURE_NIRI_BACKGROUND:-1}" = "1" ] \
 fi
 
 cd "$REPO"
-eval "$(scripts/agent-workdir.sh enter tui-capture)"
+if [ "$CAPTURE_ATTACHED" != "1" ]; then
+  eval "$(scripts/agent-workdir.sh enter tui-capture)"
+fi
 # The shared sccache socket exceeds Linux SUN_LEN for this repository path;
 # keep Cargo on the shared target but use rustc directly for this bounded run.
 export RUSTC_WRAPPER=
@@ -114,11 +161,32 @@ case "$CAPTURE_PAGE" in
     ;;
 esac
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-GIT_HEAD="$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || printf 'no-git')"
-if [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]; then
-  WORKTREE_STATE=dirty
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  GIT_HEAD="${TM_TUI_CAPTURE_SESSION_GIT_HEAD:?attached capture needs session git head}"
+  WORKTREE_STATE="${TM_TUI_CAPTURE_SESSION_WORKTREE:?attached capture needs session worktree state}"
+  CAPTURE_SESSION_UUID="$SESSION_RUN_UUID"
+  CAPTURE_SESSION_ROOT="${SESSION_RUN_ROOT#"$REPO/"}"
+  SESSION_SOURCE_MANIFEST="${TM_TUI_CAPTURE_SESSION_SOURCE_MANIFEST:?attached capture needs session source manifest}"
+  SESSION_SOURCE_MANIFEST_SHA256="${TM_TUI_CAPTURE_SESSION_SOURCE_MANIFEST_SHA256:?attached capture needs session source manifest hash}"
+  SESSION_BINARY="${TM_TUI_CAPTURE_SESSION_BINARY:?attached capture needs session binary}"
+  SESSION_BINARY_SHA256="${TM_TUI_CAPTURE_SESSION_BINARY_SHA256:?attached capture needs session binary hash}"
+  SESSION_BINARY_SOURCE="${TM_TUI_CAPTURE_SESSION_BINARY_SOURCE:?attached capture needs session binary source}"
+  SESSION_BINARY_PROVISION="${TM_TUI_CAPTURE_SESSION_BINARY_PROVISION:?attached capture needs session binary provision}"
+  SESSION_RUST_VERSION="${TM_TUI_CAPTURE_SESSION_RUST_VERSION:?attached capture needs session rust version}"
+  SESSION_NIRI_VERSION="${TM_TUI_CAPTURE_SESSION_NIRI_VERSION:?attached capture needs session niri version}"
+  SESSION_TERMINAL_VERSION="${TM_TUI_CAPTURE_SESSION_TERMINAL_VERSION:?attached capture needs session terminal version}"
+  SESSION_NIRI_RUNTIME_DIR="${TM_TUI_CAPTURE_SESSION_NIRI_RUNTIME_DIR:?attached capture needs session niri runtime}"
+  SESSION_NIRI_SOCKET="${TM_TUI_CAPTURE_SESSION_NIRI_SOCKET:?attached capture needs session niri socket}"
+  SESSION_NIRI_IPC="${TM_TUI_CAPTURE_SESSION_NIRI_IPC:?attached capture needs session niri IPC}"
 else
-  WORKTREE_STATE=clean
+  GIT_HEAD="$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || printf 'no-git')"
+  if [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]; then
+    WORKTREE_STATE=dirty
+  else
+    WORKTREE_STATE=clean
+  fi
+  CAPTURE_SESSION_UUID=""
+  CAPTURE_SESSION_ROOT=""
 fi
 RUN_ID="$CAPTURE_RUN_UUID"
 RUN_DIR="$CAPTURE_RUN_ROOT"
@@ -145,6 +213,11 @@ KWIN_RUNTIME=""
 KWIN_ROOT=""
 KWIN_SOCKET=""
 KWIN_DISPLAY=""
+ROW_XDG_ROOT=""
+XDG_CONFIG_DIR=""
+XDG_DATA_DIR=""
+XDG_CACHE_DIR=""
+XDG_STATE_DIR=""
 
 REQUIRED_CAPTURE_COMMANDS=(cargo chmod cp env file git jq niri ps rustc sha256sum setsid stat timeout)
 if [ "$CAPTURE_SCENE" = "health-review-events" ]; then
@@ -164,16 +237,18 @@ if [ "$CAPTURE_TERMINAL_SCENARIO" != "<manual>" ]; then
     "$REPO/scripts/capture_tui_terminal_profiles.py" \
     --check-environment "$CAPTURE_TERMINAL_SCENARIO"
 fi
-PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 \
-  "$REPO/scripts/capture_tui_terminal_profiles.py" --self-test
-PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 \
-  "$REPO/scripts/validate_tui_evidence.py" --self-test
-if [ "$CAPTURE_SCENE" = "health-review-events" ]; then
-  PYTHONDONTWRITEBYTECODE=1 timeout 15s python3 \
-    "$REPO/scripts/validate_tui_health_review_events.py" --self-test
-elif [ "$CAPTURE_SCENE" = "apps-empty" ]; then
-  PYTHONDONTWRITEBYTECODE=1 timeout 15s python3 \
-    "$REPO/scripts/validate_tui_apps_empty.py" --self-test
+if [ "$CAPTURE_ATTACHED" != "1" ]; then
+  PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 \
+    "$REPO/scripts/capture_tui_terminal_profiles.py" --self-test
+  PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 \
+    "$REPO/scripts/validate_tui_evidence.py" --self-test
+  if [ "$CAPTURE_SCENE" = "health-review-events" ]; then
+    PYTHONDONTWRITEBYTECODE=1 timeout 15s python3 \
+      "$REPO/scripts/validate_tui_health_review_events.py" --self-test
+  elif [ "$CAPTURE_SCENE" = "apps-empty" ]; then
+    PYTHONDONTWRITEBYTECODE=1 timeout 15s python3 \
+      "$REPO/scripts/validate_tui_apps_empty.py" --self-test
+  fi
 fi
 
 # Read the rendered frame's mean luminance so the receipt records what was
@@ -250,11 +325,30 @@ case "$DBUS_ADDRESS_SHA256" in
   *) printf 'private D-Bus address hash could not be recorded\n' >&2; exit 2 ;;
 esac
 
-mkdir -p "$RUN_DIR" "$RUN_DIR/bin" "$EVIDENCE_ROOT"
-RUNTIME_DIR="$CAPTURE_RUNTIME_ROOT/niri"
-mkdir -p "$RUNTIME_DIR" "$RUNTIME_DIR/config" "$RUNTIME_DIR/data" \
-  "$RUNTIME_DIR/cache" "$RUNTIME_DIR/state"
-chmod 700 "$RUNTIME_DIR"
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  RUNTIME_DIR="$SESSION_NIRI_RUNTIME_DIR"
+  [ -d "$RUNTIME_DIR" ] || {
+    printf 'attached capture session niri runtime is missing: %s\n' "$RUNTIME_DIR" >&2
+    exit 2
+  }
+  ROW_XDG_ROOT="$CAPTURE_RUNTIME_ROOT/rows/$CAPTURE_RUN_UUID"
+  XDG_CONFIG_DIR="$ROW_XDG_ROOT/config"
+  XDG_DATA_DIR="$ROW_XDG_ROOT/data"
+  XDG_CACHE_DIR="$ROW_XDG_ROOT/cache"
+  XDG_STATE_DIR="$ROW_XDG_ROOT/state"
+  mkdir -p "$RUN_DIR" "$XDG_CONFIG_DIR" "$XDG_DATA_DIR" "$XDG_CACHE_DIR" "$XDG_STATE_DIR"
+  chmod 700 "$ROW_XDG_ROOT"
+else
+  mkdir -p "$RUN_DIR" "$RUN_DIR/bin" "$EVIDENCE_ROOT"
+  RUNTIME_DIR="$CAPTURE_RUNTIME_ROOT/niri"
+  mkdir -p "$RUNTIME_DIR" "$RUNTIME_DIR/config" "$RUNTIME_DIR/data" \
+    "$RUNTIME_DIR/cache" "$RUNTIME_DIR/state"
+  chmod 700 "$RUNTIME_DIR"
+  XDG_CONFIG_DIR="$RUNTIME_DIR/config"
+  XDG_DATA_DIR="$RUNTIME_DIR/data"
+  XDG_CACHE_DIR="$RUNTIME_DIR/cache"
+  XDG_STATE_DIR="$RUNTIME_DIR/state"
+fi
 
 process_group() {
   local pid="$1"
@@ -288,6 +382,15 @@ terminate_owned() {
 cleanup() {
   terminate_owned "$WINDOW_PID" "$WINDOW_PGID"
   terminate_owned "$ALACRITTY_PID" "$ALACRITTY_PGID"
+  if [ "$CAPTURE_ATTACHED" = "1" ]; then
+    if [ -n "$ROW_XDG_ROOT" ] && [ -d "$ROW_XDG_ROOT" ]; then
+      case "$ROW_XDG_ROOT" in
+        "$CAPTURE_RUNTIME_ROOT"/rows/*) rm -rf -- "$ROW_XDG_ROOT" ;;
+        *) printf 'cleanup refused unexpected row XDG root: %s\n' "$ROW_XDG_ROOT" >&2 ;;
+      esac
+    fi
+    return 0
+  fi
   terminate_owned "$NIRI_PID" "$NIRI_PGID"
   terminate_owned "$KWIN_PID" "$KWIN_PGID"
   if [ -n "$KWIN_ROOT" ] && [ -d "$KWIN_ROOT" ]; then
@@ -307,14 +410,54 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-git -C "$REPO" status --short >"$RUN_DIR/git-status.txt"
-git -C "$REPO" diff --binary >"$RUN_DIR/worktree.diff"
-git -C "$REPO" diff --binary --cached >>"$RUN_DIR/worktree.diff"
-PYTHONDONTWRITEBYTECODE=1 timeout 60s python3 scripts/frontend_source_manifest.py \
-  --frontend tui --repo-root "$REPO" --output "$SOURCE_MANIFEST"
-SOURCE_MANIFEST_SHA256="$(sha256sum "$SOURCE_MANIFEST" | cut -d' ' -f1)"
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  case "$SESSION_SOURCE_MANIFEST" in
+    /*) SHARED_SOURCE_MANIFEST="$SESSION_SOURCE_MANIFEST" ;;
+    *) SHARED_SOURCE_MANIFEST="$REPO/$SESSION_SOURCE_MANIFEST" ;;
+  esac
+  if [ ! -f "$SHARED_SOURCE_MANIFEST" ]; then
+    printf 'attached capture session source manifest is missing: %s\n' \
+      "$SHARED_SOURCE_MANIFEST" >&2
+    exit 2
+  fi
+  cp -- "$SHARED_SOURCE_MANIFEST" "$SOURCE_MANIFEST"
+  SOURCE_MANIFEST_SHA256="$(sha256sum "$SOURCE_MANIFEST" | cut -d' ' -f1)"
+  if [ "$SOURCE_MANIFEST_SHA256" != "$SESSION_SOURCE_MANIFEST_SHA256" ]; then
+    printf 'attached capture source manifest differs from the session receipt\n' >&2
+    exit 2
+  fi
+  export TM_TUI_CAPTURE_LIVE_SOURCE_MANIFEST="$SESSION_SOURCE_MANIFEST"
+else
+  git -C "$REPO" status --short >"$RUN_DIR/git-status.txt"
+  git -C "$REPO" diff --binary >"$RUN_DIR/worktree.diff"
+  git -C "$REPO" diff --binary --cached >>"$RUN_DIR/worktree.diff"
+  PYTHONDONTWRITEBYTECODE=1 timeout 60s python3 scripts/frontend_source_manifest.py \
+    --frontend tui --repo-root "$REPO" --output "$SOURCE_MANIFEST"
+  SOURCE_MANIFEST_SHA256="$(sha256sum "$SOURCE_MANIFEST" | cut -d' ' -f1)"
+fi
 
-if [ -n "$CAPTURE_PREBUILT_BINARY" ]; then
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  case "$SESSION_BINARY" in
+    /*) ATTACHED_APP="$SESSION_BINARY" ;;
+    *) ATTACHED_APP="$REPO/$SESSION_BINARY" ;;
+  esac
+  case "$ATTACHED_APP" in
+    "$REPO"/target/tui-evidence/*) ;;
+    *)
+      printf 'attached capture binary is outside TUI evidence: %s\n' "$ATTACHED_APP" >&2
+      exit 2
+      ;;
+  esac
+  if [ ! -f "$ATTACHED_APP" ] || [ ! -x "$ATTACHED_APP" ]; then
+    printf 'attached capture session binary is not executable: %s\n' "$ATTACHED_APP" >&2
+    exit 2
+  fi
+  APP="$ATTACHED_APP"
+  APP_RELATIVE="${APP#"$REPO/"}"
+  BINARY_SHA256="$SESSION_BINARY_SHA256"
+  BINARY_PROVISION="$SESSION_BINARY_PROVISION"
+  BINARY_SOURCE="$SESSION_BINARY_SOURCE"
+elif [ -n "$CAPTURE_PREBUILT_BINARY" ]; then
   case "$CAPTURE_PREBUILT_BINARY" in
     /*) PREBUILT_PATH="$CAPTURE_PREBUILT_BINARY" ;;
     *) PREBUILT_PATH="$REPO/$CAPTURE_PREBUILT_BINARY" ;;
@@ -329,17 +472,20 @@ if [ -n "$CAPTURE_PREBUILT_BINARY" ]; then
   chmod 0555 "$APP"
   BINARY_PROVISION=prebuilt
   BINARY_SOURCE=target/debug/taskforest-nt
+  BINARY_SHA256="$(sha256sum "$APP" | cut -d' ' -f1)"
+  APP_RELATIVE="${APP#"$REPO/"}"
 else
   (cd "$REPO" && timeout --kill-after=10s 20m python3 scripts/capture_build.py \
     --repo-root "$REPO" --source "$REPO/target/debug/taskforest-nt" \
     --destination "$APP" -- cargo build --locked --quiet -p taskmanager-nsh-tui --bin taskforest-nt)
   BINARY_PROVISION=capture-build
   BINARY_SOURCE=target/debug/taskforest-nt
+  BINARY_SHA256="$(sha256sum "$APP" | cut -d' ' -f1)"
+  APP_RELATIVE="${APP#"$REPO/"}"
 fi
-BINARY_SHA256="$(sha256sum "$APP" | cut -d' ' -f1)"
-APP_RELATIVE="${APP#"$REPO/"}"
 
-cat >"$CONF" <<KDL
+if [ "$CAPTURE_ATTACHED" != "1" ]; then
+  cat >"$CONF" <<KDL
 screenshot-path "$RUN_DIR/shot-%Y-%m-%d-%H-%M-%S.png"
 hotkey-overlay {
     skip-at-startup
@@ -349,7 +495,8 @@ window-rule {
     open-floating true
 }
 KDL
-timeout 10s niri validate --config "$CONF"
+  timeout 10s niri validate --config "$CONF"
+fi
 
 start_capture_host() {
   if [ "$CAPTURE_NIRI_BACKGROUND" -eq 0 ]; then
@@ -398,71 +545,82 @@ start_capture_host() {
   printf 'background capture host: kwin-wayland --virtual (%s)\n' "$KWIN_DISPLAY"
 }
 
-start_capture_host || exit 1
+if [ "$CAPTURE_ATTACHED" != "1" ]; then
+  start_capture_host || exit 1
+fi
 
 case "$CAPTURE_SCENE" in
   history-replay|application-history-replay)
-    mkdir -p "$RUNTIME_DIR/config/taskmanager"
-    printf '{"history_persistence":true}\n' >"$RUNTIME_DIR/config/taskmanager/config.json"
+    mkdir -p "$XDG_CONFIG_DIR/taskmanager"
+    printf '{"history_persistence":true}\n' >"$XDG_CONFIG_DIR/taskmanager/config.json"
     history_kind=system
     [ "$CAPTURE_SCENE" != application-history-replay ] || history_kind=application
-    timeout 60s python3 "$REPO/scripts/capture_history_fixtures.py" --directory "$RUNTIME_DIR/data/taskmanager/history" --kind "$history_kind"
+    timeout 60s python3 "$REPO/scripts/capture_history_fixtures.py" --directory "$XDG_DATA_DIR/taskmanager/history" --kind "$history_kind"
     ;;
 esac
 
-# Software GL keeps the nested capture reliable: on hosts whose GPU context
-# is degraded (KWin "atomic commit failed" storms), EGL initialization hangs
-# and windows never map or present. llvmpipe renders the same frame; pixel
-# content is unchanged. Applied to both the nested compositor and Alacritty.
-XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$RUNTIME_DIR/config" \
-  XDG_DATA_HOME="$RUNTIME_DIR/data" XDG_CACHE_HOME="$RUNTIME_DIR/cache" \
-  XDG_STATE_HOME="$RUNTIME_DIR/state" WAYLAND_DISPLAY="$NIRI_PARENT_WAYLAND" DISPLAY= \
-  LIBGL_ALWAYS_SOFTWARE=1 RUST_LOG=niri=info \
-  setsid timeout --foreground --kill-after=10s 20m niri --config "$CONF" \
-  >"$RUN_DIR/niri.log" 2>&1 &
-NIRI_PID=$!
-# setsid establishes the owned group after fork; wait for that transition.
-for _ in $(seq 1 20); do
-  NIRI_PGID="$(process_group "$NIRI_PID")"
-  [ "$NIRI_PGID" = "$NIRI_PID" ] && break
-  kill -0 "$NIRI_PID" 2>/dev/null || break
-  sleep 0.05
-done
-[ "$NIRI_PGID" = "$NIRI_PID" ] || {
-  printf 'nested Niri did not obtain a private process group\n' >&2
-  exit 1
-}
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  SOCK="$SESSION_NIRI_SOCKET"
+  IPC="$SESSION_NIRI_IPC"
+  if [ ! -S "$RUNTIME_DIR/$SOCK" ] || [ ! -S "$IPC" ]; then
+    printf 'attached capture session compositor sockets are unavailable\n' >&2
+    exit 1
+  fi
+else
+  # Software GL keeps the nested capture reliable: on hosts whose GPU context
+  # is degraded (KWin "atomic commit failed" storms), EGL initialization hangs
+  # and windows never map or present. llvmpipe renders the same frame; pixel
+  # content is unchanged. Applied to both the nested compositor and Alacritty.
+  XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$RUNTIME_DIR/config" \
+    XDG_DATA_HOME="$RUNTIME_DIR/data" XDG_CACHE_HOME="$RUNTIME_DIR/cache" \
+    XDG_STATE_HOME="$RUNTIME_DIR/state" WAYLAND_DISPLAY="$NIRI_PARENT_WAYLAND" DISPLAY= \
+    LIBGL_ALWAYS_SOFTWARE=1 RUST_LOG=niri=info \
+    setsid timeout --foreground --kill-after=10s 20m niri --config "$CONF" \
+    >"$RUN_DIR/niri.log" 2>&1 &
+  NIRI_PID=$!
+  # setsid establishes the owned group after fork; wait for that transition.
+  for _ in $(seq 1 20); do
+    NIRI_PGID="$(process_group "$NIRI_PID")"
+    [ "$NIRI_PGID" = "$NIRI_PID" ] && break
+    kill -0 "$NIRI_PID" 2>/dev/null || break
+    sleep 0.05
+  done
+  [ "$NIRI_PGID" = "$NIRI_PID" ] || {
+    printf 'nested Niri did not obtain a private process group\n' >&2
+    exit 1
+  }
 
-SOCK=""
-IPC=""
-for _ in $(seq 1 60); do
-  SOCK="$(find "$RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-[0-9]*' \
-    -printf '%f\n' -quit 2>/dev/null || true)"
-  if [ -z "$SOCK" ]; then
-    SOCK="$(grep -oE 'wayland-[0-9]+' "$RUN_DIR/niri.log" | head -1 || true)"
+  SOCK=""
+  IPC=""
+  for _ in $(seq 1 60); do
+    SOCK="$(find "$RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-[0-9]*' \
+      -printf '%f\n' -quit 2>/dev/null || true)"
+    if [ -z "$SOCK" ]; then
+      SOCK="$(grep -oE 'wayland-[0-9]+' "$RUN_DIR/niri.log" | head -1 || true)"
+    fi
+    IPC="$(find "$RUNTIME_DIR" -maxdepth 1 -type s -name 'niri.*.sock' \
+      -print -quit 2>/dev/null || true)"
+    if [ -z "$IPC" ]; then
+      IPC="$(grep -oE "$RUNTIME_DIR/niri\\.[^ ]*\\.sock" "$RUN_DIR/niri.log" | head -1 || true)"
+    fi
+    if [ -n "$SOCK" ] && [ -S "$RUNTIME_DIR/$SOCK" ] && [ -n "$IPC" ]; then
+      break
+    fi
+    sleep 0.2
+  done
+  if ! kill -0 "$NIRI_PID" 2>/dev/null || [ -z "$SOCK" ] || [ -z "$IPC" ]; then
+    tail -20 "$RUN_DIR/niri.log" >&2
+    exit 1
   fi
-  IPC="$(find "$RUNTIME_DIR" -maxdepth 1 -type s -name 'niri.*.sock' \
-    -print -quit 2>/dev/null || true)"
-  if [ -z "$IPC" ]; then
-    IPC="$(grep -oE "$RUNTIME_DIR/niri\.[^ ]*\.sock" "$RUN_DIR/niri.log" | head -1 || true)"
-  fi
-  if [ -n "$SOCK" ] && [ -S "$RUNTIME_DIR/$SOCK" ] && [ -n "$IPC" ]; then
-    break
-  fi
-  sleep 0.2
-done
-if ! kill -0 "$NIRI_PID" 2>/dev/null || [ -z "$SOCK" ] || [ -z "$IPC" ]; then
-  tail -20 "$RUN_DIR/niri.log" >&2
-  exit 1
 fi
 
 # Software GL keeps nested Alacritty's window creation reliable: on hosts
 # whose GPU context is degraded (KWin "atomic commit failed" storms), EGL
 # initialization against the nested compositor hangs and the terminal never
 # maps a window. llvmpipe renders the same frame; pixel content is unchanged.
-XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$RUNTIME_DIR/config" \
-  XDG_DATA_HOME="$RUNTIME_DIR/data" XDG_CACHE_HOME="$RUNTIME_DIR/cache" \
-  XDG_STATE_HOME="$RUNTIME_DIR/state" WAYLAND_DISPLAY="$SOCK" \
+XDG_RUNTIME_DIR="$RUNTIME_DIR" XDG_CONFIG_HOME="$XDG_CONFIG_DIR" \
+  XDG_DATA_HOME="$XDG_DATA_DIR" XDG_CACHE_HOME="$XDG_CACHE_DIR" \
+  XDG_STATE_HOME="$XDG_STATE_DIR" WAYLAND_DISPLAY="$SOCK" \
   TM_SKIN="$CAPTURE_SKIN" \
   LIBGL_ALWAYS_SOFTWARE=1 \
   setsid alacritty --class "$APP_ID" --title "TaskForest TUI Evidence" \
@@ -573,14 +731,25 @@ elif [ "$CAPTURE_SCENE" = "apps-empty" ]; then
     --receipt "$RUN_DIR/apps-empty-validation.json"
 fi
 
-RUST_VERSION="$(rustc -V)"
-NIRI_VERSION="$(niri --version)"
+if [ "$CAPTURE_ATTACHED" = "1" ]; then
+  RUST_VERSION="$SESSION_RUST_VERSION"
+  NIRI_VERSION="$SESSION_NIRI_VERSION"
+  TERMINAL_VERSION="$SESSION_TERMINAL_VERSION"
+else
+  RUST_VERSION="$(rustc -V)"
+  NIRI_VERSION="$(niri --version)"
+  TERMINAL_VERSION="$(alacritty --version)"
+fi
 CAPTURED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 {
   printf 'run_id=%s\n' "$RUN_ID"
   printf 'run_uuid=%s\n' "$CAPTURE_RUN_UUID"
   printf 'frontend=tui\n'
   printf 'run_root=%s\n' "$RUN_RELATIVE"
+  if [ "$CAPTURE_ATTACHED" = "1" ]; then
+    printf 'capture_session_uuid=%s\n' "$CAPTURE_SESSION_UUID"
+    printf 'capture_session_root=%s\n' "$CAPTURE_SESSION_ROOT"
+  fi
   printf 'runtime_root=%s\n' "$CAPTURE_RUNTIME_ROOT"
   printf 'supervisor_pid=%s\n' "${TM_CAPTURE_SUPERVISOR_PID:-}"
   printf 'cgroup_path=%s\n' "${TM_CAPTURE_CGROUP_PATH:-}"
@@ -589,7 +758,7 @@ CAPTURED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf 'worktree=%s\n' "$WORKTREE_STATE"
   printf 'rust=%s\n' "$RUST_VERSION"
   printf 'niri=%s\n' "$NIRI_VERSION"
-  printf 'terminal=%s\n' "$(alacritty --version)"
+  printf 'terminal=%s\n' "$TERMINAL_VERSION"
   printf 'stack=ratatui 0.30.2 + crossterm 0.29.0\n'
   printf 'app_id=%s\n' "$APP_ID"
   printf 'binary=%s\n' "$APP_RELATIVE"
@@ -655,6 +824,6 @@ PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 "$REPO/scripts/cap
   --repo-root "$REPO" --frontend tui --run-root "$RUN_DIR" --run-uuid "$RUN_ID"
 printf 'TUI capture evidence: PASS -> %s\n' "$RUN_DIR"
 if [[ "${TM_CAPTURE_ISOLATION_HOLD_SECONDS:-0}" =~ ^[0-9]+$ ]] \
-  && [ "$TM_CAPTURE_ISOLATION_HOLD_SECONDS" -gt 0 ]; then
+  && [ "${TM_CAPTURE_ISOLATION_HOLD_SECONDS:-0}" -gt 0 ]; then
   sleep "$TM_CAPTURE_ISOLATION_HOLD_SECONDS"
 fi

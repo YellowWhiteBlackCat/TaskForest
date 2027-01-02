@@ -22,12 +22,13 @@ use taskmanager_application::{
     ConfigClient, ConfigCoordinator, ConfigRuntimeStartError, PlatformClient,
 };
 use taskmanager_platform_native::{
-    NativePlatformRuntime, history_lock_holder_is_gone, native_config_path, native_history_dir,
-    native_local_time_rules, native_locale_name,
+    NativePlatformRuntime, history_lock_holder_is_gone, host_platform_axis, native_config_path,
+    native_history_dir, native_local_time_rules, native_locale_name,
 };
 use taskmanager_platform_runtime::CompositionError;
 
 mod diagnostic_bundle_runtime;
+mod document_publish;
 mod frame_timing_sink;
 mod history_frontend;
 mod history_frontend_runtime;
@@ -36,10 +37,12 @@ mod history_replay_runtime;
 mod mode;
 mod presentation;
 mod process_termination;
+mod snapshot_diff_export_runtime;
 mod snapshot_export_runtime;
 #[cfg(test)]
 #[path = "../tests/common/test_support.rs"]
 mod test_support;
+mod trace_export_runtime;
 mod window_capture_runtime;
 mod worker_fault;
 use diagnostic_bundle_runtime::DiagnosticBundleCoordinator;
@@ -76,11 +79,17 @@ pub use presentation::{
     WindowPresentation,
 };
 pub use process_termination::{ProcessTermination, ProcessTerminationInstallError};
+use snapshot_diff_export_runtime::SnapshotDiffExportCoordinator;
+pub use snapshot_diff_export_runtime::{
+    SnapshotDiffExportClient, SnapshotDiffExportRuntimeStartError,
+};
 use snapshot_export_runtime::SnapshotExportCoordinator;
 pub use snapshot_export_runtime::{SnapshotExportClient, SnapshotExportRuntimeStartError};
 use taskforest_core::core::tray::TrayEvent;
 use taskforest_core::core::tray::TraySpec;
 use taskmanager_platform_native::capability_surface;
+use trace_export_runtime::TraceExportCoordinator;
+pub use trace_export_runtime::{TraceExportClient, TraceExportRuntimeStartError};
 use window_capture_runtime::WindowCaptureCoordinator;
 pub use window_capture_runtime::{WindowCaptureClient, WindowCaptureRuntimeStartError};
 
@@ -163,6 +172,10 @@ pub struct NativeAppHost {
         Arc<OnceLock<Result<HistoryPersistenceWriterGeneration, HistoryPersistenceStartError>>>,
     snapshot_export_runtime:
         Arc<OnceLock<Result<SnapshotExportCoordinator, SnapshotExportRuntimeStartError>>>,
+    trace_export_runtime:
+        Arc<OnceLock<Result<TraceExportCoordinator, TraceExportRuntimeStartError>>>,
+    snapshot_diff_export_runtime:
+        Arc<OnceLock<Result<SnapshotDiffExportCoordinator, SnapshotDiffExportRuntimeStartError>>>,
     window_capture_runtime:
         Arc<OnceLock<Result<WindowCaptureCoordinator, WindowCaptureRuntimeStartError>>>,
     diagnostic_bundle_runtime:
@@ -227,6 +240,14 @@ impl fmt::Debug for NativeAppHost {
                 &self.snapshot_export_runtime.get().is_some(),
             )
             .field(
+                "trace_export_runtime_started",
+                &self.trace_export_runtime.get().is_some(),
+            )
+            .field(
+                "snapshot_diff_export_runtime_started",
+                &self.snapshot_diff_export_runtime.get().is_some(),
+            )
+            .field(
                 "diagnostic_bundle_runtime_started",
                 &self.diagnostic_bundle_runtime.get().is_some(),
             )
@@ -271,6 +292,8 @@ impl NativeAppHost {
             history_replay_runtime: Arc::new(OnceLock::new()),
             history_persistence_runtime: Arc::new(OnceLock::new()),
             snapshot_export_runtime: Arc::new(OnceLock::new()),
+            trace_export_runtime: Arc::new(OnceLock::new()),
+            snapshot_diff_export_runtime: Arc::new(OnceLock::new()),
             window_capture_runtime: Arc::new(OnceLock::new()),
             diagnostic_bundle_runtime: Arc::new(OnceLock::new()),
             host_mode: Arc::new(OnceLock::new()),
@@ -383,6 +406,30 @@ impl NativeAppHost {
             .map_err(Clone::clone)
     }
 
+    /// Create one named non-blocking client backed by the process-wide Chrome
+    /// Trace export worker. Trace encoding and atomic file publication remain
+    /// behind this composition edge so UI threads never touch the filesystem.
+    pub fn trace_export_client(&self) -> Result<TraceExportClient, TraceExportRuntimeStartError> {
+        self.trace_export_runtime
+            .get_or_init(TraceExportCoordinator::start)
+            .as_ref()
+            .map(TraceExportCoordinator::client)
+            .map_err(Clone::clone)
+    }
+
+    /// Create one named non-blocking client backed by the process-wide
+    /// snapshot-differential export worker. JSON encoding and atomic file
+    /// publication remain behind this composition edge.
+    pub fn snapshot_diff_export_client(
+        &self,
+    ) -> Result<SnapshotDiffExportClient, SnapshotDiffExportRuntimeStartError> {
+        self.snapshot_diff_export_runtime
+            .get_or_init(SnapshotDiffExportCoordinator::start)
+            .as_ref()
+            .map(SnapshotDiffExportCoordinator::client)
+            .map_err(Clone::clone)
+    }
+
     /// Create a named client backed by the process-wide current-window PNG
     /// capture worker. Native capture stays in the selected OS adapter; this
     /// host owns bounded request delivery and atomic filesystem publication.
@@ -434,6 +481,7 @@ impl NativeAppHost {
     /// Spawn the selected OS adapter and wrap it in the application port
     /// consumed by a frontend or the neutral CLI.
     pub fn spawn_client(&self) -> Result<PlatformClient, CompositionError> {
-        NativePlatformRuntime::spawn().map(PlatformClient::new)
+        NativePlatformRuntime::spawn()
+            .map(|handle| PlatformClient::new(handle).with_host_platform(host_platform_axis()))
     }
 }

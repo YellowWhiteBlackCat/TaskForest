@@ -1,6 +1,6 @@
 [package]
 name = "taskmanager-nsh-tui"
-version = "0.7.2"
+version = "0.8.0-alpha1"
 edition = "2024"
 rust-version = "1.101.0"
 license = "Apache-2.0"
@@ -11,8 +11,8 @@ publish = false
 # Only NSH owns the view tree. Ratatui supplies its cell grid and
 # Crossterm transport, not a dependency on the existing TUI product.
 [dependencies]
-nsh-core = { version = "=0.11.0", default-features = false }
-nsh-platform-tui = { version = "=0.11.0", default-features = false, features = ["run-app"] }
+nsh-core = { version = "=0.12.0", default-features = false }
+nsh-platform-tui = { version = "=0.12.0", default-features = false, features = ["run-app"] }
 crossterm = { version = "0.29", default-features = false, features = ["osc52"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 unicode-width = "0.2"
@@ -40,6 +40,9 @@ path = "src/lib.rs"
 [[bin]]
 name = "taskforest-nt"
 path = "src/main.rs"
+
+[dev-dependencies]
+taskforest-contract = { path = "../taskforest-contract" }
 
 [lints]
 workspace = true

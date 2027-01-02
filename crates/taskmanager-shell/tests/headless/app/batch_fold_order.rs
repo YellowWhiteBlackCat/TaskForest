@@ -1,9 +1,12 @@
 use taskforest_contract::{CapabilityId, EventSequence, PartialSourceSnapshot, RequestId};
+use taskforest_core::ProviderId;
 use taskforest_core::core::directory_usage::{
     DirectoryScanId, DirectoryScanStatus, DirectoryScanTotals, DirectoryUsageSnapshot,
 };
+use taskforest_core::core::file_occupation::FileOccupationSnapshot;
 use taskmanager_application::{
-    CorrelatedEvent, DirectoryUsageEvent, PlatformEventBatch, PlatformEventContext, ServiceEvent,
+    CorrelatedEvent, CorrelatedFileOccupationEvent, DirectoryUsageEvent, FileOccupationEvent,
+    PlatformEventBatch, PlatformEventContext, ServiceEvent,
 };
 
 use super::*;
@@ -34,6 +37,17 @@ fn independent_batch() -> PlatformEventBatch {
             totals: DirectoryScanTotals::fresh(1),
         }),
     ));
+    let mut occupation = context(9, CapabilityId::FILESYSTEM_FILE_OCCUPATION);
+    occupation.provider = Some(ProviderId::borrowed("fixture.file-occupation"));
+    batch
+        .file_occupation_events
+        .push(CorrelatedFileOccupationEvent::new(
+            occupation,
+            FileOccupationEvent::Snapshot(FileOccupationSnapshot {
+                observed_at_ms: Some(9),
+                ..FileOccupationSnapshot::default()
+            }),
+        ));
     batch
 }
 
@@ -62,6 +76,18 @@ fn independent_domain_systems_commute_under_the_production_registry() {
     assert_eq!(forward.services, reverse.services);
     assert_eq!(forward.services_source, reverse.services_source);
     assert_eq!(forward.directory_usage, reverse.directory_usage);
+    assert_eq!(forward.file_occupation, reverse.file_occupation);
+    assert_eq!(
+        forward.file_occupation_provider,
+        reverse.file_occupation_provider
+    );
+    assert_eq!(
+        forward
+            .file_occupation_provider
+            .as_ref()
+            .map(ProviderId::as_str),
+        Some("fixture.file-occupation")
+    );
     assert_eq!(forward.services_revision, reverse.services_revision);
     assert_eq!(forward.refresh_count, reverse.refresh_count);
     assert_eq!(forward_output.changes, reverse_output.changes);

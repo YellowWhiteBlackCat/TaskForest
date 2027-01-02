@@ -116,7 +116,7 @@ pub fn parse_memory_rollup(text: &str) -> MemoryRollup {
     rollup
 }
 
-fn parse_memory_region_line(line: &str) -> Option<MemoryRegion> {
+pub(super) fn parse_memory_region_line(line: &str) -> Option<MemoryRegion> {
     let mut fields = Vec::with_capacity(5);
     let mut rest = line;
     for _ in 0..5 {

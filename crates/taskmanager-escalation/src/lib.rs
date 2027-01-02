@@ -135,6 +135,12 @@ pub enum EscalationFeature {
     /// [`polkit::invoke_msr_helper`]. Unimplemented registers and the
     /// unverifiable base clock decode to honest per-field nulls.
     CpuMsr,
+    /// Controlled TCP disconnect of one exact connection (`SOCK_DESTROY`),
+    /// which the kernel restricts to `CAP_NET_ADMIN`. The per-feature
+    /// `taskforest-socket-control-helper` revalidates the exact process
+    /// identity, socket ownership, and TCP four-tuple before the syscall; the
+    /// crossing is [`polkit::invoke_socket_control`].
+    SocketControl,
 }
 
 impl EscalationFeature {
@@ -146,7 +152,7 @@ impl EscalationFeature {
     /// cover "all escalation features" can never again drift to different
     /// counts (a prior workspace gate hardcoded too few variants and silently
     /// missed later features). Adding a variant requires appending it here too.
-    pub const ALL: [EscalationFeature; 9] = [
+    pub const ALL: [EscalationFeature; 10] = [
         EscalationFeature::IntelPmu,
         EscalationFeature::PerProcessNet,
         EscalationFeature::AtaSmart,
@@ -156,6 +162,7 @@ impl EscalationFeature {
         EscalationFeature::MemorySmbios,
         EscalationFeature::PackagePowerRapl,
         EscalationFeature::CpuMsr,
+        EscalationFeature::SocketControl,
     ];
 }
 

@@ -19,10 +19,12 @@ use taskforest_core::core::time::unix_millis;
 use taskmanager_app_host::{HistoryFrontendRuntime, NativeAppHost};
 use taskmanager_application::diagnostics::DiagnosticBundleSession;
 use taskmanager_application::first_run::FirstRunController;
+use taskmanager_application::snapshot_diff_export::SnapshotDiffExportSession;
 use taskmanager_application::snapshot_export::SnapshotExportSession;
 use taskmanager_application::system_timeline::SystemHistoryWindow;
+use taskmanager_application::trace_export::TraceExportSession;
 use taskmanager_application::window_capture::WindowCaptureSession;
-use taskmanager_application::{AppAction, AppPage, PlatformEffect, RefreshRequest};
+use taskmanager_application::{AppAction, AppPage, PlatformClient, PlatformEffect, RefreshRequest};
 use taskmanager_shell::fixture;
 use taskmanager_shell::{ShellApp, queue_effect};
 
@@ -110,6 +112,14 @@ impl Session {
         self.mutate_config(|config| config.sidebar_width = next);
     }
 
+    /// Compose a session over an existing shell projection and platform
+    /// client. Hosts with their own composition root and behavior tests use
+    /// this seam; [`Session::live_or_failed`] remains the production shortcut.
+    #[must_use]
+    pub fn with_platform(shell: ShellApp, platform: PlatformClient) -> Self {
+        Self::with_defaults(shell, Some(platform), false, None)
+    }
+
     /// Live session over the app-host composition seam. On failure the
     /// returned session carries the typed failure instead of panicking.
     #[must_use]
@@ -133,6 +143,11 @@ impl Session {
                     .snapshot_export_client()
                     .ok()
                     .map(SnapshotExportSession::new);
+                let trace_export = host.trace_export_client().ok().map(TraceExportSession::new);
+                let snapshot_diff_export = host
+                    .snapshot_diff_export_client()
+                    .ok()
+                    .map(SnapshotDiffExportSession::new);
                 let mut window_capture = super::window_capture::NshWindowCaptureRuntime::default();
                 if let Ok(client) = host.window_capture_client() {
                     window_capture.install_with(|| WindowCaptureSession::new(client));
@@ -155,6 +170,8 @@ impl Session {
                 session.diag_session = diag_session;
                 session.service_log_export = service_log_export;
                 session.snapshot_export = snapshot_export;
+                session.trace_export.session = trace_export;
+                session.snapshot_diff_export.session = snapshot_diff_export;
                 session.window_capture = window_capture;
                 session.first_run = first_run;
                 session.local_time_rules = host.local_time_rules();
@@ -450,6 +467,26 @@ impl Session {
         let _ = shell.apply_action(AppAction::SelectPage(AppPage::Applications));
         seed_event_history(&mut shell);
         Self::with_defaults(shell, None, true, None)
+    }
+
+    /// Apply the private capture runner's deterministic demo scene state.
+    ///
+    /// The TUI capture entry calls this only when its marker environment is
+    /// present. Each branch installs a real shared-owner projection state
+    /// (an empty process snapshot or the mounted Event Center) rather than a
+    /// renderer-only substitute; ordinary demo launches never reach it.
+    pub fn apply_capture_scene(&mut self, scene: &str) {
+        match scene {
+            "apps-empty" => {
+                fixture::edit_processes(&mut self.shell, |processes| {
+                    *processes = Some(Vec::new());
+                });
+                self.shell.clear_process_selection();
+            }
+            "event-center" | "health-review-events" => self.open_alert_events(),
+            "workbench" => self.open_workbench(),
+            _ => {}
+        }
     }
 }
 

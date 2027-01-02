@@ -8,6 +8,7 @@ mod capabilities;
 mod connection;
 mod connection_audit;
 mod containers;
+mod deep_inspection;
 mod energy;
 mod environment;
 mod gpu;
@@ -44,6 +45,19 @@ pub use connection_audit::{
     SocketConnectionAuditHistory, SocketConnectionAuditTracker,
 };
 pub use containers::{ContainerRollup, ContainerSummary};
+pub use deep_inspection::{
+    DEFAULT_DEEP_INSPECTION_MAX_HANDLES, DEFAULT_DEEP_INSPECTION_MAX_MEMORY_REGIONS,
+    DEFAULT_DEEP_INSPECTION_MAX_MODULES, DEFAULT_DEEP_INSPECTION_MAX_THREADS,
+    DEFAULT_DEEP_INSPECTION_MEMORY_MAP_BYTES, DEFAULT_DEEP_INSPECTION_TIMEOUT_MS,
+    EnvironmentExposure, EnvironmentVariableValue, LoadedModule, MAX_DEEP_INSPECTION_HANDLES,
+    MAX_DEEP_INSPECTION_MEMORY_MAP_BYTES, MAX_DEEP_INSPECTION_MEMORY_REGIONS,
+    MAX_DEEP_INSPECTION_MODULES, MAX_DEEP_INSPECTION_THREADS, MAX_DEEP_INSPECTION_TIMEOUT_MS,
+    ModuleSignatureState, ProcessDeepInspection, ProcessDeepInspectionSections,
+    ProcessEnvironmentInspection, ProcessEnvironmentVariable, ProcessInspectionIssue,
+    ProcessInspectionLimits, ProcessInspectionSection, ProcessInspectionSectionKind,
+    ProcessWaitChain, ProcessWaitChainEntry, is_sensitive_environment_key,
+    loaded_modules_from_memory_regions, project_environment_inspection, wait_chain_entries,
+};
 pub use energy::{
     ENERGY_IMPACT_CPU_WEIGHT, ENERGY_IMPACT_FULL_SCALE_WAKEUPS_PER_SECOND,
     ENERGY_IMPACT_GPU_WEIGHT, ENERGY_IMPACT_WAKEUP_WEIGHT, ProcessEnergyImpact,

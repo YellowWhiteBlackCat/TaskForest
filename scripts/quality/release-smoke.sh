@@ -47,6 +47,7 @@ timeout --kill-after=30s "$build_timeout" cargo build --locked --release -j "$jo
     -p taskmanager-privilege-helper \
     -p taskmanager-net-launcher \
     -p taskmanager-process-control-helper \
+    -p taskmanager-socket-control-helper \
     -p taskmanager-smbios-helper \
     -p taskmanager-rapl-helper \
     -p taskmanager-msr-helper

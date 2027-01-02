@@ -45,6 +45,11 @@ EXPECTED_OWNER_RESOLVERS = (
     "pub fn more_rows_label(",
     "pub fn process_details_section_label(",
     "pub fn device_visibility_label(",
+    "pub fn diagnostic_capability_label(",
+    "pub fn diagnostic_evidence_state_label(",
+    "pub fn diagnostic_severity_label(",
+    "pub fn diagnostic_evidence_kind_label(",
+    "pub fn diagnostic_graph_relation_label(",
 )
 
 # A frontend-local vocabulary: the enum, its catalog keys, and every call

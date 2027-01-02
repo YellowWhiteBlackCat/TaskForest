@@ -69,6 +69,14 @@ existing ADRs: cross-references and history depend on stable numbers.
 | [062](062-backdrop-sampled-optical-glass.md) | Backdrop-sampled optical glass is capability-gated | Optical glass requires real backdrop sampling plus blur/refraction/dispersion/specular/grain; renderer reports are explicit, fallbacks are typed, and vendor/fork/patch workarounds are forbidden. | UI, Frontend |
 | [063](063-public-resource-single-authority.md) | Public UI resources have one authority and no frontend fork | Copy/language, theme tokens and icon semantics each have one owner; frontends bind, never fork, and mechanical gates reject a second dictionary or new hard-coded copy while ratcheting the legacy census down. | Layering, UI, Frontend |
 | [064](064-presentation-resolution-layer.md) | Presentation resolution layer | Layout vocabulary/folds, control roles and hit targets, motion roles/curves and the cross-shape parity grid are shared; each frontend writes one resolver binding and registers deliberate differences. | UI, Frontend, Layering |
+| [065](065-nsh-frontend-gpui-host.md) | NSH fifth frontend, GPUI hosts NSH | NSH is the fifth product over the shared `taskmanager-cli` harness with GPUI as host; records the gpui-fast X11-linkage deviation (amended by ADR-066). | Frontend, Release |
+| [066](066-two-surface-product-nsh-tui.md) | Two product surfaces — NSH desktop and TUI | Hard cutover to two product surfaces: NSH (GPUI host only) and TUI; Iced, Bevy, and the GPUI product are deleted; v0.6.1 is their final release. | Frontend, Release, Layering |
+| [067](067-local-readonly-observation-servers.md) | Local read-only MCP server and web dashboard trust boundary | Local MCP and web dashboard are default-off, opt-in, stdio/loopback-only read-only views over the redacted observation projection, with no write/control/shell surface. | Safety, Capability |
+| [068](068-windows-optional-hardware-sensors-deferred.md) | Windows optional hardware sensor backend deferred | PawnIO/signed-helper sensor work is deferred pending a dedicated ADR, license/provenance review, clean install/uninstall rollback, and real hardware receipt; Windows stays typed `Unsupported`. | Platform, Safety |
+| [069](069-windows-system-entry-integration.md) | Windows system-entry replacement, global hotkey, controlled launch/restart | Reversible opt-in Task Manager entry replacement, global hotkey, bounded no-shell new-task launch, and exact-identity Explorer restart with confirmation, audit, and rollback. | Platform, Safety, Privilege |
+| [070](070-service-startup-dangerous-actions-audit.md) | Service and startup dangerous actions with undoable audit | Service/startup/scheduled-task mutations require explicit (double for delete) confirmation, permission gate, backup/restore suggestion, typed failures, and auditable rollback; delete is never default. | Platform, Safety, Privilege |
+| [071](071-scoped-local-control-actions.md) | Scoped local control actions — automation, budgets, TCP disconnect | Process automation, cgroup/Job Object budgets, and controlled TCP disconnect stay default off with consent, dry-run, exact identity, conflict precedence, audit/rollback, and typed failures. | Platform, Safety, Privilege |
+| [072](072-read-only-remote-host.md) | Read-only remote host observation | Remote hosts are observed read-only through a fixed allowlist, verified host keys, default-off opt-in and typed failures; no shell, write, control or implicit escalation. | Local servers & dangerous-action safety |
 
 ## Decision chains
 
@@ -118,17 +126,27 @@ existing ADRs: cross-references and history depend on stable numbers.
 - ADR-066 executes the hard cutover: NSH (GPUI host only) and TUI are the
   only product surfaces; Iced, Bevy, and the GPUI product are deleted, and
   v0.6.1 is their final release.
+- ADR-067 extends ADR-055's local trust-boundary discipline to external local
+  MCP/browser clients under ADR-023's unprivileged model and adds no write path.
+- ADR-068 keeps the ADR-031/ADR-056 audited unsafe boundary set unchanged and
+  defers Windows hardware sensors until a superseding ADR supplies signed-helper,
+  license/provenance, install/uninstall rollback, and hardware evidence.
+- ADR-069, ADR-070, and ADR-071 extend ADR-023's per-feature escalation gate to
+  Windows entry/launch actions, service/startup mutations, and scoped process/
+  network controls; each remains default off with typed confirmation, audit,
+  rollback, and typed failures.
 
 ## Find by topic
 
 | Topic | ADRs |
 |---|---|
 | Layering & cross-crate boundary | 005, 008, 009, 011, 027, 037, 047 |
-| Platform acquisition & data sources | 006, 009, 010, 011, 013, 018, 019, 024, 031, 043, 044, 049, 050 |
+| Platform acquisition & data sources | 006, 009, 010, 011, 013, 018, 019, 024, 031, 043, 044, 049, 050, 068 |
 | Observation & availability semantics | 007, 015, 016, 053, 059 |
 | History & refresh | 014, 036 |
-| Privilege & escalation | 023, 035, 048 |
+| Privilege & escalation | 023, 035, 048, 069, 070, 071 |
 | Audited unsafe boundaries | 022, 024, 025, 031, 056 |
+| Local servers & dangerous-action safety | 067, 068, 069, 070, 071 |
 | Frontend & UI | 017, 020, 026, 027, 028, 029, 032, 037, 038, 039, 040, 041, 042, 046, 050, 051, 052, 061, 062, 063, 065, 066 |
 | Accessibility & semantic output | 054 |
 | Build & dependency policy | 056, 057, 058, 060 |

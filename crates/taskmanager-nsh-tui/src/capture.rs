@@ -85,6 +85,9 @@ pub(super) fn apply_demo_overrides(session: &mut Session) {
         page.as_deref(),
         scene.as_deref(),
     )));
+    if let Some(scene) = scene.as_deref() {
+        session.apply_capture_scene(scene);
+    }
     let Some(device) = env::var(DEVICE_ENV).ok().filter(|key| !key.is_empty()) else {
         return;
     };

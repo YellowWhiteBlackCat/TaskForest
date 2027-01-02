@@ -154,6 +154,42 @@ pub(crate) fn settings_hint(host: GlobalHost) -> String {
     hints.join(" · ")
 }
 
+/// A terminal-only shortcut row that the TUI root binds locally rather than
+/// through the shared desktop `GlobalAction` table.
+pub(super) struct TerminalHelpRow {
+    pub(super) keys: &'static str,
+    pub(super) label: &'static str,
+    pub(super) description: Option<&'static str>,
+}
+
+pub(super) const TERMINAL_HELP_ROWS: &[TerminalHelpRow] = &[
+    TerminalHelpRow {
+        keys: "p",
+        label: "settings.keys_pause",
+        description: Some("command.toggle_pause.description"),
+    },
+    TerminalHelpRow {
+        keys: "F8",
+        label: "workbench.title",
+        description: None,
+    },
+    TerminalHelpRow {
+        keys: "F7",
+        label: "settings.mode",
+        description: None,
+    },
+    TerminalHelpRow {
+        keys: "F",
+        label: "common.follow",
+        description: None,
+    },
+    TerminalHelpRow {
+        keys: "k",
+        label: "proc.signals",
+        description: Some("proc.signal_review_body"),
+    },
+];
+
 pub(super) const fn contextual_rows(
     host: GlobalHost,
 ) -> [(&'static str, &'static str, Option<&'static str>); 4] {

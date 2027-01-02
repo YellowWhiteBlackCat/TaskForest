@@ -5,10 +5,14 @@
 > 人工复核在恢复条件具备时在这里单独销账。
 >
 > 实现工作不因此停摆：对应的代码与接线照常留在 [future.md](future.md) 的版本窗口里推进，
-> 窗口验收只要求代码交付、契约/fixture 证据与四端接线，不以本台账条目为前置。
+> 窗口验收只要求代码交付、契约/fixture 证据与 NSH/TUI 接线，不以本台账条目为前置。
 >
 > 归口：本台账是"外部设备 + 人工验证"的唯一归口；[future.md](future.md) 不再重复承载
 > 同类条目。流转协议见 [README.md](README.md)。
+>
+> **ADR-066 硬切换（当前事实）**：当前人工验证只保留 NSH 桌面（GPUI 仅作宿主）与 TUI
+> 终端的交付回执；Iced、Bevy 与独立 GPUI 产品的历史回执不再作为活动 blocker，历史源码与
+> 完整历史见 [ADR-066](../adr/066-two-surface-product-nsh-tui.md) 及 [archive.md](archive.md)。
 
 ## 台账规则
 
@@ -42,7 +46,7 @@
 - 波次：0.7 平台事实 · 实机回执
 - **覆盖事实**：`PLAT-0702`（Windows 服务事件日志）、`PLAT-0703`（Windows 进程打开文件）。
 - **背景**：这两条的能力代码与 provider 接线已在 Windows 审计边界交付，0.7.0 窗口内做的是
-  清单对齐、边界复核与四端 capture；**实机回执不作为窗口关闭的前置**。
+  清单对齐、边界复核与 NSH/TUI capture；**实机回执不作为窗口关闭的前置**。
 - **精确 blocker**：需要一台可运行 Windows 的主机（或 Windows runner）；当前 Linux 工作站
   无法运行 `winevtapi` 与句柄枚举路径，Wine 不能替代。
 - **恢复条件**：拿到 Windows 主机后跑一次回执批次，逐条核对：服务启动/停止/失败/日志轮转
@@ -67,7 +71,7 @@
 
 ### RECV-0703 `BLOCKED` [line: mainline] [version: external] [kind: test] [target: nsh]：NSH 双宿主实机验收
 
-- **统一入口**：NSH + GPUI（`taskforest-n`）和 NSH + TUI（`taskforest-nt`）的实机
+- **统一入口**：NSH 桌面（`taskforest-n`，GPUI 仅作宿主）和 TUI（`taskforest-nt`）的实机
   验证集中在本条，由所有者安排统一执行，不再给每个功能开重复的实机 TODO。它不阻塞
   `0.7.0` 的代码开发、离线验收和提交推送，也不等于已通过实机或获准切换发行面。
 - **固定基准**：原 `0.6.2` 的 GPUI 桌面与传统 TUI 组件以 `42e72a765cdd5d374e52e3787d7403aae83c32b1`
@@ -77,7 +81,9 @@
   （如 Linux 终端、Windows Terminal、macOS Terminal），记录系统、架构、GPU 与驱动、
   DPI、输入法和终端程序。覆盖支持的 x86_64 / aarch64 原生组合，缺机器的格子明确记录。
   Linux NSH 引入上游 X11 链接不代表支持 X11 会话。无头帧、交叉编译或 Wine 不替代实机。
-- **当前阻塞**：开发环境无可用原生图形会话；Windows/macOS 实机未提供。终端 PTY 能运行并看到
+- **当前状态**：Linux Wayland/Niri capture 前置现已可执行；本轮 fresh receipt 尚未取得，
+  因此不写 PASS。Windows/macOS 原生实机尚未提供，继续保持 `BLOCKED`；本台账中的特殊硬件
+  与设备条目也继续保持 `BLOCKED`。这些外部回执都不阻塞版本窗口。终端 PTY 能运行并看到
   实时进程，但同环境的原基线也无法凑齐六域遥测首帧，且诊断导出不可用、L1 缓存不可见。
   首帧迟到与后端失败保持各自的真实状态，不用快照或历史数据冒充现值。
   守护进程的两条宿主回归需要能绑定隔离临时目录中的 Unix 本地套接字；开发环境在
@@ -85,11 +91,11 @@
 
 | 批次 | 实机步骤 | 通过标准 |
 | --- | --- | --- |
-| 桌面页面与既有设计 | 原 GPUI 与 NSH 按性能、应用、服务、系统、启动项、用户、历史逐页同场景抓拍；横／纵导航、浅／深色、高对比、100% 与高 DPI、窄宽与低高度下逐一操作。 | 标题、表头、读数、图例、空态与控制项可逐项对照；不能裁掉确认按钮、关键列或焦点。对不可避免的后台呈现差异逐项记原因，不用总截图分数替代。 |
+| 桌面页面与既有设计 | 历史 GPUI 基准与 NSH 按性能、应用、服务、系统、启动项、用户、历史逐页同场景抓拍；横／纵导航、浅／深色、高对比、100% 与高 DPI、窄宽与低高度下逐一操作。 | 标题、表头、读数、图例、空态与控制项可逐项对照；不能裁掉确认按钮、关键列或焦点。对不可避免的后台呈现差异逐项记原因，不用总截图分数替代。 |
 | 原生交互 | 用真实中文输入法编辑和取消；拖列宽与性能侧栏；打开右键、设置、属性、服务详情／日志和 SMART 确认；分离图表后切换主窗设备，合回并关闭；重启应用检查可持久化设置。 | IME 未提交的组合不会触发命令；焦点和滚动归位；确认框消失前不会漏出底层动作。浮窗确为可单独管理的系统窗口，随原设备代际消费正确数据。 |
 | 终端流程 | 在真实终端分别用约 40×12、80×24、120×36；键鼠、搜索粘贴、翻页、多选、属性和服务日志、确认与取消；退出和中断后检查终端。 | 与桌面共享目标身份、标签、状态、授权、时间窗和采集值；字符图取代画布不算丢失事实。窄屏无法显示完整确认时拒绝确认；退出恢复光标、输入模式和备用屏幕。记录终端本身不支持的修饰键、剪贴板、颜色和图形差异。 |
 | 实时数据与安全 | 在已获批准的测试设备验证完整首帧、CPU／内存／磁盘／网络／GPU、历史回放及不可用来源；为服务／进程控制使用演示或自建一次性目标。 | 采集成功后从等待到就绪；断开设备、目标复用或权限不足时拒绝旧目标，保留缺测原因。不得用装作成功的零值，也不得对日常进程／服务执行破坏性操作。 |
-| 切换发行前复验 | 仅在 NSH 包加入待验发行矩阵后，对首装、启动、升级、卸载逐项验证，并记录运行对应的源码 SHA。 | 旧版设置和兼容路径无回退；包名与应用身份相符，真实安装/卸载不误删用户数据。本轮分支推送不等于打包、发布或替换 GPUI。 |
+| 切换发行前复验 | 仅在 NSH 包加入待验发行矩阵后，对首装、启动、升级、卸载逐项验证，并记录运行对应的源码 SHA。 | 旧版设置和兼容路径无回退；包名与应用身份相符，真实安装/卸载不误删用户数据。本轮分支推送不等于打包、发布或替换当前 NSH/TUI 产品面。 |
 
 - **执行与归档**：以 `cargo run --locked -j 4 -p taskmanager-nsh -- --demo` 和
   `cargo run --locked -j 4 -p taskmanager-nsh-tui -- --demo` 为可复现入口；实时检查去掉
@@ -110,130 +116,34 @@
   仅将脱敏回执存入内部归档，真实用户窗口、日志和诊断原件不进公开 Git 历史。
   缺实机或待签字的平台保持 `BLOCKED`，可复测的功能差距回填 `NSH-0701`／`NSH-0702`。
 
+## 0.9 竞品对标的外部回执
+
+### RECV-0901 `BLOCKED` [line: mainline] [version: external] [kind: test] [target: platform]：0.9 竞品对标实机、硬件与外部客户端回执批次
+- 波次：0.9 竞品对标 · 外部回执
+- **覆盖任务**：`NSH-0901`、`NSH-0902`、`TUI-0901`、`TUI-0902`、`TUI-0903`、`TUI-0904` 的真实桌面/终端
+  capture；`PLAT-0901` 的 Windows/Linux/macOS NPU 与 GPU 实机；`PLAT-0902` 的 Windows
+  可选传感器硬件与驱动安装/卸载；`PLAT-0903`、`PLAT-0904` 的 macOS 能量、IOKit、
+  `proc_pidinfo` 实机；`PLAT-0905` 的三平台计划任务/定时器/登录项实机启停；
+  `PLAT-0906` 的 Windows 注册表、热键与管理员路径；`DIAG-0901`/
+  `DIAG-0902` 的逐线程 trace 切片、原生采样、等待链与转储；`DIAG-0904` 的 Windows
+  IP Helper 真实 socket-inventory 采集（本机仅纯映射测试与 Windows 目标交叉编译）；
+  `DIAG-0907` 的 Linux
+  cgroup v2 委派与 Windows Job Object 实机；`OPS-0901` 的真实 Prometheus/OpenMetrics
+  scrape；`OPS-0906`/`OPS-0907` 的真实双机只读回执与审计；`OPS-0910` 的 MCP 客户端集成；
+  `OPS-0911` 的外部工具打开回执；`OPS-0912` 的常驻托盘/菜单栏/任务栏/Dock/悬浮窗 capture；
+  `OPS-0915` 的服务/启动项危险动作实机回执；`OPS-0916` 的真实容器宿主；`OPS-0917` 的浏览器访问。
+- **精确 blocker**：当前 Linux 工作站无法运行 Windows/macOS 原生路径，缺少对应的
+  NPU、可选传感器、容器/委派 cgroup、真实桌面/终端会话与外部客户端/浏览器环境；
+  无头帧、fixture、交叉编译或旧 receipt 不能替代。
+- **恢复条件**：在对应原生主机、终端或客户端环境按各 task 验收执行，记录准确 SHA、
+  平台/硬件、场景、预期/实际与失败或 skipped 原因；脱敏后回执归档并回填对应 task
+  与支持矩阵。缺失回执保持 `BLOCKED`/`SKIP`，不得写成 PASS。
+- **不阻塞窗口**：本条不阻塞 0.9.0 实现、离线验收或窗口关闭；窗口只按代码交付、
+  typed 契约/fixture 与 headless 行为测试验收，真实 capture/实机证据只在本台账销账。
+
 ## 外部条件待满足条目（上游发版 / 原生设备 / 人工签字）
 
 > 以下条目各自带有精确 blocker 与恢复条件；它们不阻塞任何版本窗口的关闭。
-
-
-### GLASS-04 `BLOCKED` [line: mainline] [version: external] [kind: arch-risk] [target: gpui]：GPUI 元素级背景采样与折射管线（当前锁定版本 NO_GO）
-- 波次：GLASS optical glass
-- **来源**：`GLASS-03` P0；生产闭包锁定 `gpui-kit 0.8.1` → `gpui-pre 0.3.10` /
-  `gpui-pre-wgpu 0.3.10`。`gpui-fast 0.1.12` 未启用，不是当前渲染器。
-- **P0 结论**：`NO_GO`。`Scene::Primitive` 无 backdrop/custom shader primitive；生产 surface
-  只申请 `RENDER_ATTACHMENT`；`record_frame` 直接向 frame view 开主 pass；公开面拿不到
-  lower composite，也不能在同一 pass 采样正在写入的 target。
-- **硬约束**：严禁 vendor、fork、`[patch]`、私有分支或本地 renderer 补丁；不启用
-  `gpui-fast` 绕过结论。`WindowBackgroundAppearance::Blurred`/Mica/Vibrancy 不能冒充。
-- **恢复触发器**：上游正式发布同时提供通用 backdrop/custom shader primitive、可采样
-  lower-composite 句柄、pass 分割与 Wayland/Windows/macOS 生产路径后，迁回现在佛重跑 P0。
-- **恢复后范围**：P0 重验 → `OpticalGlassElement` → Performance 卡片 → 菜单/tooltip/toast/
-  模态/嵌套；每步保留 Painted/Frosted typed fallback。
-- **当前 fallback**：GPUI capability 必须报告 unavailable，页面继续使用现有绘制式材质。
-- **P0 报告**：GPUI NO_GO。
-
-
-### GLASS-05 `BLOCKED` [line: iced] [version: external] [kind: arch-risk] [target: iced]：Iced 元素级背景采样与折射管线（当前锁定版本 NO_GO）
-- 波次：GLASS optical glass
-- **来源**：`GLASS-03` P0；锁定 `iced 0.14.0` / `iced_wgpu 0.14.0` / `iced_widget 0.14.2`。
-- **P0 结论**：`NO_GO`。`iced_wgpu::primitive::Primitive::draw` 写入当前 target；
-  `render` 只有 encoder/target view/clip，没有可采样的 lower-composite view；surface 仅
-  `RENDER_ATTACHMENT`；同一 layer 的 quads → triangles → primitives → images → text 固定
-  子层顺序，通用 painter-order 合成不成立。
-- **硬约束**：严禁 vendor、fork、`[patch]`、私有分支或本地 `iced_wgpu` 补丁；不得用
-  screenshot、CPU readback、颜色/渐变或 tiny-skia 位图冒充 backdrop。
-- **恢复触发器**：上游正式发布 custom primitive 可访问 lower composite、offscreen/ping-pong
-  与真实 painter-order 合成接口后，迁回现在佛重跑 P0。
-- **恢复后范围**：P0 重验 → `OpticalGlassProgram`/custom widget → Performance 卡片 →
-  菜单/tooltip/toast/模态/嵌套；tiny-skia/headless 始终返回诚实 fallback。
-- **当前 fallback**：Iced capability 必须报告 unavailable，页面继续使用现有绘制式材质。
-- **P0 报告**：Iced NO_GO。
-
-
-### ICED-005 `BLOCKED` [line: iced] [version: external] [kind: test] [target: iced]：capture 证据管线（采集/机检完成；待所有者截图复核签字）
-
-旧台账引用的 `20260829T011441Z...` 目录已不存在，且“28 场景 × 3 轮”与当前脚本/manifest 不符。现行
-`scripts/capture_iced_scenarios.tsv` 有 **198 个唯一场景**（含标准/紧凑、语言、主题、页面与交互状态），每个 matrix row
-由 `capture-iced-matrix.sh` 顺序采一帧。
-
-历史 run `e1683430-e617-45c7-9af2-49f4355deb18`、`d5383806-d759-4ae1-a256-69d214dc3117`、`775777a8-b22d-41bf-8f1d-0c731c5129b0` 与 `93cdabd7-7638-4176-b03e-edabcdccd61f` 均已被后续 source freeze supersede。当前 run `b62eb35d-1d00-4552-b959-78776fc9d724` 在 Iced self-test confirmation 布局修复后通过 198/198 sequential scenarios；窗口/PID、marker、尺寸、PNG 内容/hash、source provenance 全部由 `validate_iced_matrix.py` 通过，supervisor `exit_code=0`、`residue=none`。binary SHA-256 `f3ee6eeb4edc4f98f0037f38b66ec6c0437d80bc13d7df7badff9b334830ad73`，source manifest SHA-256 `f7dd1e66d31e743c72be3d1ad5f77b57d368c9bbc3d7fc78bec29cef676e5348`。完整收据、6 张当前联系表与全分辨率图像索引已固定到 当前 ICED-005 review bundle；原始图像和逐场景 provenance 留在 `target/iced-evidence/runs/b62eb35d-1d00-4552-b959-78776fc9d724`。`capture-iced-matrix.sh` 的 900 秒验证预算覆盖当前 198 张 PNG。
-
-源复核和修复（2026-10-12）：六张旧联系表中发现 CPU per-core 读数把历史 gap `NaN` 格式化为 `NaN%`。GPUI/TUI/Bevy 使用当前 typed CPU observation 并把非有限值视为缺失；Iced 已改用同一 typed observation，历史曲线仍消费共享 history。缺失当前值显示 `—`，可用频率事实独立保留。行为锚验证缺失/非有限 utilization 与独立 frequency；Iced nextest 775/775 PASS，全仓 quick gate 54/54 stages PASS。修复后完整矩阵已重采并通过。
-
-Codex pre-review（2026-10-12）：当前六张联系表均已查看，SMART self-test confirmation standard/compact 全分辨率帧已放大复核。标准尺寸的目标摘要和 Confirm/Cancel 完整可见；紧凑尺寸的相同 controls 在 bounded stats-rail scroll 的初始视口下方。其余联系表未见明显裁切或重叠。`cpu-eyeforest` 全分辨率画面呈浅色，但 `appearance.tsv` 对它记为 `appearance_control=unknown`；仍需所有者确认 EyeForest 的预期观感。
-
-阻塞：只剩所有者逐屏视觉复核并签字，记录 reviewer/date/decision。当前联系表覆盖 198 场景；原 PNG 与每场景 provenance 同目录可放大查看。签字时须人工确认 EyeForest 主题观感并登记结论；Codex pre-review 不代替所有者签收。CORE-07 所需的 Windows GPUI/Iced 字重配对验收独立于本条。
-
-
-### ICED-008 `BLOCKED` [line: iced] [version: external] [kind: feature] [target: iced]：文本能力面（选择、富文本、测量）
-
-第一切片 `DONE（2026-08-28）`：SelectableText 落地，capability 矩阵
-`TextSelection` 由 Divergent 翻转为 Ported（CORE-08 守卫测试同步更新，
-登记差异只剩 toast）。
-
-- `src/ui/components/selectable_text.rs`：只读可选文本，语义对照
-  `taskmanager-ui::SelectableText`（GPUI-05）逐条移植——单击锚定/拖拽扩展
-  （拖拽出界后继续：iced 事件全量投递到树，拖拽会话期内停止按 bounds 过滤）、
-  双击取词（`.`/`:`/`-`/`_` 计入标识符，IP/MAC 整体选中）、三击全选、
-  窗口内单一活动选区（`Message::TextSelectionClaimed` + InputState 单槽
-  所有权，对应 GPUI 的 SelectionRegistry）、拖拽结束写入 primary 剪贴板
-  （iced 0.14 `Kind::Primary`，Wayland/X11 中键粘贴）、Ctrl/Cmd-C 写标准
-  剪贴板。选区按字节区间存（与参考一致）；cosmic `hit_test` 给字节偏移、
-  `grapheme_position` 要字形索引，两单位经 unicode-segmentation 换算。
-- 已登记的未移植项：键盘全选（Ctrl-A）——本前端 Ctrl-A 属共享命令词表
-  （行摘要复制），widget 内绑定会全局遮蔽；写进 capabilities 注释。
-- 消费者：网络详情页 IPv4/IPv6/MAC 三行改为可选值，每字段的 Copy 按钮退场
-  （README 页面级差异登记表同步更新）。
-- 消费者（2026-08-29 续）：service details 日志块逐行可选——每行一个
-  SelectableText（行级选择 + 既有 Copy/Export 整块动作覆盖同等意图）。
-  架构取舍入账：整块多行高亮需要 paragraph 行度量/字形 advance API，
-  iced 0.14 未暴露，估计几何会错位——不做近似实现；capabilities 注释
-  已登记该 row-wise 决定。真真实验证：capture 矩阵 28 场景 PASS
-  （20260829T011441Z，含 service-details-compact）。
-- 测试（业务语义）：双击 IPv4/MAC 整体选中、分隔符只选自身不吞邻词、
-  多字节字符内不可起选、claim 消息经 IcedApp::demo 驱动单槽所有权换手。
-  像素级 hit-test 需活体文字引擎，归真实 capture 验收通道。
-
-实现交接时记录的剩余项：canvas 内文本测量工具（图表徽标，需 Paragraph + 无限边界布局的
-包装函数）；该 helper 已在下方收口时实现。若上游暴露行度量 API，再升级整块多行选区。富文本通用化已落地：
-`highlight.rs` 迁入 `components/`（组件词汇表家址），cell/segments 经
-`crate::ui::components::highlight` 供任意页面消费。
-
-CORE-08 2026-10-12 interaction evidence slice 已补：拖动选区、双击取词、三击整段选择与选中片段
-PRIMARY/standard clipboard payload 都由真实 Iced SelectableText event 路径断言；测试直接挂载生产组件，
-尚未从 Network details 或 Service logs 页面根树驱动。该状态为交接时记录；后续 Iced nextest 已通过，像素
-hit-test 的活体文字引擎限制仍归 capture 证据，不伪造 headless 几何证明。
-
-当前阻塞收口（2026-10-12）：canvas 文本 paragraph measurement 与测量宽度截断已经实现于 `src/text_metrics.rs`，由图表 readout/legend 生产调用；measured text 行为锚包含在 Iced nextest 774/774 PASS 中。SelectableText 行为、PRIMARY/standard payload 与富文本 highlight 也已实现并验证。仅整块多行选择仍缺 paragraph 行度量/字形 advance；当前 Iced 0.14 text renderer 没有该 API，禁止以估算几何替代。待上游暴露可观察的行度量 API 后恢复此条，届时补多行 range selection/highlight 的实际 widget 行为和视觉验收。
-
-**前提订正（2026-10-21，核过 Cargo.lock 锁定的 iced_core-0.14.0 源码）**：上一段"当前 Iced 0.14
-text renderer 没有该 API"**不成立**。`Paragraph::grapheme_position(line, index)`（line = layout run
-序号，index = 行内 grapheme 序号）、`Paragraph::span_bounds(index)`（按行矩形）与
-`Paragraph::hit_test(point)`（cosmic-text 真实命中）全部是公开 API，多行选区所需几何在公开面内。
-仓库已落接缝 `crates/taskmanager-iced/src/text_metrics.rs`（`MeasuredParagraph` / `MeasuredLine` /
-`line_at_y`），`SelectableText` 已消费该接缝：行号不再写死 0，含换行的值按多行块处理，选区逐行
-高亮，字形/字节/行三套单位由成形缓冲换算，不再估算。整块多行 range selection 因此**不再是上游阻塞
-项**：由 ICED-043 作为新能力实现（未来佛→现在佛），本条剩余部分随之收口。禁止另起平行几何实现。
-
-
-### CORE-07 `BLOCKED` [line: mainline] [version: external] [kind: bug] [target: core]：theme token→前端绑定的单一转换源
-
-2026-10-11 现状复核：中性字重补偿决策在 `taskmanager-theme/src/platform.rs`；GPUI 与 Iced
-各自消费 toolkit 的绑定在前端 crate（Iced 为 `taskmanager-iced/src/theme_binding.rs`），
-`taskmanager-iced/src/theme.rs` 只负责样式组装。旧记录中“theme crate 新增可选 Iced feature /
-`src/iced.rs`”不符合当前源码，应视为过时记录；不得为收口把绑定重新移回 theme owner。
-
-代码和决策表门已闭合。最终证据需要 Windows 真机下 GPUI 与 Iced 的字重 450 视觉密度对照，
-包含 Iced 字重梯量化到偏重端的审查，以及确认两边实际 Windows 文本栈/DirectWrite 轴。Iced
-Windows WGC route 的本地实现、完整 paired-bundle fail-closed 测试和交叉目标编译已完成，按
-ICED-028 归档；其真实 Windows receipt 与目检属于本条。当前 Linux 工作站不能运行
-Windows.Graphics.Capture。故 CORE-07 仍标为 `BLOCKED`，直到取得同场景、同窗口高度、同主题的
-GPUI/Iced Windows 配对回执并完成字重与文本栈目检。原生 Windows Git Bash checkout 到
-`0.2.1-core-todo` 的干净 HEAD 后，从仓库根运行 `bash scripts/capture-iced-windows.sh`；默认 pair 是
-`performance-cpu`、1180×780、`windows-dark`，回执写入被忽略的
-`target/windows-evidence/<pair-id>/<stamp>_<head>_clean/{iced,gpui}/`。执行后目检两张 PNG 及 Iced
-450→Medium/500 映射和双方真实文本栈；脚本自动运行完整 receipt validator。场景名 `windows-dark`、
-Linux Niri 收据、Wine 或交叉编译都不能替代该实机证据。
-CORE-06 的共享行为 crosswalk 不是本条前置。
 
 
 ### CORE-20 `BLOCKED` [line: mainline] [version: external] [kind: feature] [target: platform]：Windows 平台深度遥测补齐（WLAN Wi-Fi 状态、DirectML/MCDM NPU 安全探针与网络流量速率评估）
@@ -281,10 +191,10 @@ running_reports_for_other_device_lifecycles_do_not_block_confirmation}`。测试
 注入报告，覆盖 t/palette arm guard、gate 打开后 Running recheck、以及 device ID/generation 双精确匹配。
 
 Health-review `z`/`x` shortcut 属于 TUI-010 的 CORE-04 scope correction，由该条移除；TUI-013
-只保留 Performance·Disk Short `t` 与 palette 同臂。Bevy 对应 UI 缺口由 BEVY-002 跟进；
+只保留 Performance·Disk Short `t` 与 palette 同臂。历史 Bevy UI 缺口随 ADR-066 归档，不是当前产品依赖；
 Extended/Conveyance 及失败会话持久渲染面不属于本条范围。
 
-自动行为验证已完成：quick gate clean；四前端 nextest **2608/2608 PASS**，包含上述三个测试锚和既有
+自动行为验证已完成：quick gate clean；历史四前端快照 nextest **2608/2608 PASS**，包含上述三个测试锚和既有
 `t_on_a_smart_capable_disk_arms_the_shared_confirmation_with_the_frozen_identity`,
 `palette_runs_the_same_smart_arm_under_the_same_scope`,
 `y_confirms_the_displayed_intent_into_the_typed_smart_effect`。
@@ -297,7 +207,7 @@ typed 支持状态、确认前后 request、设备报告的 Running 与最终完
 工作树 provenance、脱敏设备身份、时间、设备/provider 结果及对应 TUI marker/真实终端 capture；
 demo scene 或 `smart-self-test-confirm` 确认页截图不能替代真盘观察。
 
-依赖更新（2026-10-12）：CORE-18 已完成共享 per-kind support/authorization、Linux fixed helper/polkit 路径和四端投影；该依赖已解除。
+依赖更新（2026-10-12）：CORE-18 已完成共享 per-kind support/authorization、Linux fixed helper/polkit 路径和 NSH/TUI 投影；该依赖已解除。
 唯一剩余阻塞：缺少经设备 capability 明确支持 `Short` 的完整真实磁盘自检收据。TUI-015 Linux live-launch receipt 仅证明该主机有
 `smartctl` 且发现 NVMe namespaces；它不证明所选设备报告支持 Short，也不证明由 TUI 发起的
 自检实际进入 Running 并到达最终结果。2026-10-12 的本机尝试见
@@ -326,78 +236,30 @@ Linux demo frame，不替代以下缺口。
 工作站无法运行这两个 native composition/runtime。收齐两份 receipt 后再恢复 `PENDING VERIFY` 并复核全部三平台。
 
 
-### ICED-003 `BLOCKED` [line: iced] [version: external] [kind: test] [target: iced]：cargo deny/advisories 与 dependency-floor 门
-
-cargo deny/advisories 与 dependency-floor 门在主线 CORE-07 验证轮已 PASS
-（2026-08-28/29）；cryoglyph 上游发版后撤 patch 时按 ADR-045 走一轮矩阵。
-
-2026-10-12 trigger audit：上游主线已把 lru floor 提至 0.18.2，但尚无可替代本地
-patch 的兼容发行版。上游 master 当前仍标为 0.1.0，同时将 wgpu 提到 30、etagere
-提到 0.3，并改用 cosmic-text git revision；Iced 当前锁定线仍需 wgpu 27、etagere
-0.2 与 cosmic-text 0.15。crates.io/docs.rs 仍只列 0.1.0（其 lru floor 为 0.16、
-wgpu 为 27、etagere 为 0.2），GitHub releases 页面也没有发布条目。
-([upstream master manifest](https://github.com/iced-rs/cryoglyph/blob/master/Cargo.toml),
-[published 0.1.0 dependency/version record](https://docs.rs/crate/cryoglyph/0.1.0),
-[upstream releases](https://github.com/iced-rs/cryoglyph/releases))。
-本地 patch 因此仍是针对已发布 API/依赖线的最小 floor 修正。精确恢复条件：上游
-发布能替代本地 patch、维持 Iced 当前依赖兼容线且声明 lru >= 0.18.2 的发行版；
-届时同一切片撤除 root patch 与 vendored source，并重跑 dependency-floor、
-deny/advisories 和完整 Iced 矩阵。当前只有未发布、依赖线已前进的 master manifest，
-不能直接切换，故保持未来佛并记为 BLOCKED。
-
-
-### ICED-012 `BLOCKED` [line: iced] [version: external] [kind: feature] [target: iced]：reduced-motion 无 OS 事件源
-
-iced 0.14 + winit 0.30 不暴露 prefers-reduced-motion（src/app/motion.rs:23-28），
-config 是当前唯一诚实开关。上游暴露能力后接 OS 源；在那之前不伪造 OS 值。
-
-2026-10-12 trigger audit：当前 lockfile 仍解析 winit 0.30.13；其官方
-`WindowEvent` 清单含 `ThemeChanged`，没有 prefers-reduced-motion 的系统偏好事件
-([winit 0.30.13 WindowEvent](https://docs.rs/winit/0.30.13/winit/event/enum.WindowEvent.html))。
-`src/app/motion.rs` 的 Normal/Reduced/NoMotion 仍只由配置词汇驱动。精确恢复条件：
-Iced/winit 提供可读取且可观察变化的 OS reduced-motion 来源；届时接入 OS 值并保留
-显式配置优先级。在上游能力出现前不推断系统偏好、不改代码，故保持未来佛并记为
-BLOCKED。
-
-
-### ICED-052 `BLOCKED` [line: iced] [version: external] [kind: bug] [target: iced]：解决 Windows WGC 与特定 Linux 环境下中性字重偏粗的问题，精准还原 Normal/Medium 灰度
-- 波次：T1-WI Iced 22 项表现对齐
-- 依据：`2026-10-21-ui-parity-106-gap-inventory.md` PARITY-101
-- **停放理由（必须阻塞）**：Windows 一列的 450→Medium 吸附是**共享策略**（`taskmanager-theme/src/platform.rs::effective_weight`），改它会同时改 GPUI 在 Windows 的渲染，属**需实机裁定**的决策（CORE-07 的决策表已闭合、只等配对回执）；目检回执需要**真实 Windows 主机**。
-- **精确恢复条件**：拿到 Windows 主机后：① 按 CORE-07 的决策表裁定 DirectWrite 轴的 450 落点；② 跑 `scripts/capture-iced-windows.sh` 取 `font_weight_450_name/value` 的成对回执；③ 复核两列一致。在此之前**不得**用 Linux 侧结果代替 Windows 收据，也**不得**单方面改共享策略。
-
-
-### BEVY-190 `BLOCKED` [line: bevy] [version: external] [kind: feature] [target: bevy]：Bevy 文本的亚像素抗锯齿（上游缺能力）
-- 波次：T3-W12 设置中心与渲染管线
-- **停放理由（必须阻塞）**：Bevy 0.20 **没有亚像素抗锯齿变体**（上游源码里是 `// TODO: Add subpixel antialias support`）：这半边需要的不是本仓库的改动，而是**上游能力**。当前前端显式钉住 `AntiAliased` + hinting（**不假装有亚像素**）。
-- **精确恢复条件**：Bevy 提供可选的亚像素抗锯齿变体（且 Linux Wayland 下可启用）后，由本条把文本抗锯齿接到该变体，并补一条「亚像素模式下边缘不糊」的 capture 证据。在此之前**不得**用灰度抖动或字体合成冒充亚像素。
-
-
 ### CORE-57 `BLOCKED` [line: mainline] [version: external] [kind: test] [target: core]：容器配额的**真实 cgroup 收据**（需要带容器的主机）
 - 波次：T4 合同层
-- **停放理由（必须阻塞）**：合同、Linux 采集器与四端消费**都已交付并有断言**，但这台主机**没有容器 cgroup**（无 docker / podman / kubepods），因此「一个声明了配额的容器」的**实机收据**取不到。
+- **停放理由（必须阻塞）**：合同、Linux 采集器与 NSH/TUI 消费**都已交付并有断言**，但这台主机**没有容器 cgroup**（无 docker / podman / kubepods），因此「一个声明了配额的容器」的**实机收据**取不到。
 - **精确恢复条件**：在一台**真的跑着容器**的 Linux 主机上采集一次 `ContainerSummary.quota`，核对 `memory_hard_limit_bytes` / `memory_soft_limit_bytes` / `cpu` 与 cgroup v2 的 `memory.max` / `memory.high` / `cpu.max` **逐项一致**（含 `quota_us == None` 的「max」形状），并把该收据与本条一起归档。
 
 
 ### REL-0611 `BLOCKED` [line: mainline] [version: external] [kind: release] [target: infra]：macOS 发行面（打包 / 签名 / 公证）
 - **现状事实**：`docs/RELEASE.md` 明写「macOS 打包、签名和公证**暂缓**」；
-  当前官方发布矩阵是 Linux（四端 × DEB/RPM × amd64/arm64）+ Windows（四端 × MSI × x64/arm64）
-  + 共享 `taskforest-common` 与 `taskforest-daemon` 服务包 = 32 项构建产物
-  + 4 份 sha256 = 36 个附件。
-  `packaging/macos/` 已有 `build-app.sh`、`Info.plist`、`Info-Iced.plist`、`icon.icns`
-  与 7 档 PNG 图标，但 `.github/workflows/release.yml` **没有 macOS job**。
+  当前官方发布矩阵是 Linux（NSH/TUI × DEB/RPM × amd64/arm64）+ Windows（NSH/TUI × MSI × x64/arm64）
+  + 共享 `taskforest-common` 与 `taskforest-daemon` 服务包；macOS 仍没有正式发布 job。
+  `packaging/macos/` 保留历史 plist/icon 资产与 `build-app.sh`，但 `.github/workflows/release.yml`
+  **没有 macOS job**。
   `docs/CROSSPLATFORM_STRATEGY.md` 的平台矩阵对 macOS 的原则是
   「能编译不等于实机完成；缺 receipt 保持 contract/Unsupported」。
 - **范围**（本条是**可选项**，不是 0.6.0 的必需项；需所有者裁决是否进 0.6.0）：
-  1. 四端 `.app` 打包脚本从 `build-app.sh` 扩到 G / I / T / B 四端
-     （当前只有 `Info.plist` 与 `Info-Iced.plist` 两个变体）。
+  1. NSH/TUI `.app` 打包脚本从 `build-app.sh` 扩展到当前两产品，并补齐各自的
+     plist/应用身份变体；历史 Iced/Bevy/独立 GPUI 变体不再纳入当前矩阵。
   2. 签名（Developer ID Application）与公证（notarization）流水线；
      无证书时按 MSI 的既有口径产出明确标注的未签名预发布包。
   3. release workflow 增加 macOS job；产物命名接入
      `TaskForest-<UI>-<版本>-<平台>.<格式>` 的统一规则。
-  4. 四端在 macOS 上的**实机 receipt**（Wayland 无关，macOS 是独立路径）——
+  4. NSH/TUI 在 macOS 上的**实机 receipt**（Wayland 无关，macOS 是独立路径）——
      没有实机回执就不能声称 macOS 发行面已交付。
-- **验收依据**：四端 `.app` 可构建、可公证、可安装；产物命名与矩阵一致；
+- **验收依据**：NSH/TUI `.app` 可构建、可公证、可安装；产物命名与矩阵一致；
   macOS 原生边界检查（`portability.yml` 的月度 advisory）转正；
   `docs/RELEASE.md` 的发行面矩阵同步更新。
 - **blocker**：需要 macOS 原生 runner + Apple Developer 证书；

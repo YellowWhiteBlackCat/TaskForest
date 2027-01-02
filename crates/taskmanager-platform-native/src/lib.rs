@@ -30,6 +30,27 @@ compile_error!(
 #[cfg(target_os = "linux")]
 pub use taskmanager_platform_linux::NativePlatformRuntime;
 
+/// The host platform axis selected at compile time for this artifact.
+///
+/// Composition is the only place allowed to map "the host this binary runs
+/// on" to a platform axis; shared layers consume this typed fact instead of
+/// selecting an OS themselves.
+#[must_use]
+pub const fn host_platform_axis() -> taskforest_contract::PlatformAxis {
+    #[cfg(target_os = "linux")]
+    {
+        taskforest_contract::PlatformAxis::Linux
+    }
+    #[cfg(target_os = "macos")]
+    {
+        taskforest_contract::PlatformAxis::Macos
+    }
+    #[cfg(target_os = "windows")]
+    {
+        taskforest_contract::PlatformAxis::Windows
+    }
+}
+
 /// The selected adapter's layer-B capability registration surface.
 ///
 /// Each adapter declares the surface next to its real route/provider

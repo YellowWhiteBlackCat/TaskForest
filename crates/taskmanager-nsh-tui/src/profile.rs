@@ -17,6 +17,25 @@ use ratatui::layout::{Position, Size};
 use taskmanager_application::i18n::{Language, current_language};
 
 const GLYPH_OVERRIDE_ENV: &str = "TM_TUI_GLYPHS";
+const MOUSE_OVERRIDE_ENV: &str = "TM_TUI_MOUSE";
+
+/// Whether interactive mouse capture is requested at startup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MouseMode {
+    /// Capture and translate pointer events.
+    On,
+    /// Leave the terminal's native pointer selection untouched.
+    Off,
+}
+
+/// Resolve the optional mouse-capture switch from an environment value.
+#[must_use]
+pub(crate) fn mouse_mode_from_signals(value: Option<&str>) -> MouseMode {
+    match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("off" | "0" | "false" | "disabled" | "none") => MouseMode::Off,
+        _ => MouseMode::On,
+    }
+}
 
 /// The glyph repertoire the terminal can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +100,8 @@ pub(crate) struct TerminalProfile {
     pub(crate) glyphs: GlyphMode,
     /// The color depth the platform may paint at.
     pub(crate) color: ColorMode,
+    /// Whether the host requested mouse capture.
+    pub(crate) mouse: MouseMode,
 }
 
 impl TerminalProfile {
@@ -94,14 +115,17 @@ impl TerminalProfile {
             .ok()
             .or_else(|| env::var("LC_CTYPE").ok())
             .or_else(|| env::var("LANG").ok());
-        Self::from_signals(
+        let mouse = mouse_mode_from_signals(env::var(MOUSE_OVERRIDE_ENV).ok().as_deref());
+        let mut profile = Self::from_signals(
             term.as_deref(),
             color_term.as_deref(),
             no_color,
             glyph_override.as_deref(),
             locale.as_deref(),
             current_language(),
-        )
+        );
+        profile.mouse = mouse;
+        profile
     }
 
     /// Resolve the profile from already-read signals. Pure: the same signals
@@ -149,6 +173,7 @@ impl TerminalProfile {
             language,
             glyphs,
             color,
+            mouse: MouseMode::On,
         }
     }
 
@@ -216,6 +241,10 @@ impl<B> AsciiBackend<B> {
     pub(crate) fn new(inner: B, ascii: bool) -> Self {
         Self { inner, ascii }
     }
+
+    pub(crate) fn inner(&self) -> &B {
+        &self.inner
+    }
 }
 
 impl<B: Backend> Backend for AsciiBackend<B> {
@@ -269,7 +298,7 @@ impl<B: Backend> Backend for AsciiBackend<B> {
     }
 
     fn size(&self) -> Result<Size, Self::Error> {
-        self.inner.size()
+        self.inner().size()
     }
 
     fn window_size(&mut self) -> Result<WindowSize, Self::Error> {

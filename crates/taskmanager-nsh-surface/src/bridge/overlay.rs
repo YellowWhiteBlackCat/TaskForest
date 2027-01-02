@@ -158,6 +158,18 @@ pub(super) fn overlay_info(pending: &PendingConfirmation, services: &[ServiceIte
                 .replace("{disk}", &one_line(&intent.display_name)),
             confirm_label: t("health.confirm").to_owned(),
         },
+        PendingConfirmation::SocketDisconnect(pending) => {
+            let target = &pending.command.target;
+            OverlayInfo {
+                title: t("port_browser.confirm_title").to_owned(),
+                body: t("port_browser.confirm_message")
+                    .replace("{pid}", &target.process.pid().to_string())
+                    .replace("{local}", &target.connection.local.to_string())
+                    .replace("{remote}", &target.connection.remote.to_string())
+                    .replace("{state}", pending.command.observed_state.as_str()),
+                confirm_label: t("port_browser.disconnect").to_owned(),
+            }
+        }
     }
 }
 

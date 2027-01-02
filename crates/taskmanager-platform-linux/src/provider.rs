@@ -8,12 +8,13 @@ use std::sync::{Arc, Mutex};
 use taskforest_contract::{CapabilityId, PlatformAxis, PlatformCapabilitySurface, PlatformSource};
 use taskforest_core::ProviderId;
 use taskmanager_application::{
-    DirectoryUsageRequest, ProcessAffinityControlRequest, ProcessAffinityRequest,
-    ProcessControlRequest, ProcessEnvironmentRequest, ProcessGpuRequest, ProcessIsolationRequest,
-    ProcessListRequest, ProcessMemoryMapsRequest, ProcessNetworkEscalationRequest,
-    ProcessNetworkRequest, ProcessOpenFilesRequest, ProcessResourceControlRequest,
-    ProcessResourcesRequest, ProcessThreadsRequest, SessionControlRequest, SessionInventoryRequest,
-    StartupControlRequest, StartupEvidenceRequest, StartupInventoryRequest,
+    DirectoryUsageRequest, FileOccupationRequest, ProcessAffinityControlRequest,
+    ProcessAffinityRequest, ProcessControlRequest, ProcessEnvironmentRequest, ProcessGpuRequest,
+    ProcessIsolationRequest, ProcessListRequest, ProcessMemoryMapsRequest,
+    ProcessNetworkEscalationRequest, ProcessNetworkRequest, ProcessOpenFilesRequest,
+    ProcessResourceControlRequest, ProcessResourcesRequest, ProcessThreadsRequest,
+    SessionControlRequest, SessionInventoryRequest, StartupControlRequest, StartupEvidenceRequest,
+    StartupInventoryRequest,
 };
 #[cfg(not(target_os = "linux"))]
 use taskmanager_escalation::polkit::NetLaunchHandle;
@@ -52,6 +53,7 @@ use crate::engine::storage_target::LiveStorageTargetVerifier;
 
 mod directory_usage;
 mod environment;
+mod file_occupation;
 mod gpu_engine_rows;
 mod integration;
 mod msr_readout;
@@ -63,12 +65,15 @@ mod rapl_power;
 mod sensor;
 mod service;
 mod smbios_memory;
+mod socket_control;
+mod socket_inventory;
 mod source_status;
 mod storage;
 mod system;
 
 use directory_usage::NativeDirectoryUsageProvider;
 use environment::{NativeSessionProvider, NativeStartupEvidenceProvider, NativeStartupProvider};
+use file_occupation::NativeFileOccupationProvider;
 use integration::{
     NativeCommandLaunchProvider, NativeDesktopAppearanceProvider,
     NativeDesktopNotificationProvider, NativeResourceRevealProvider, NativeSetupScriptProvider,
@@ -109,6 +114,7 @@ const SMART_OBSERVATION_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.storage.smart.observation");
 const SMART_CONTROL_PROVIDER: ProviderId = ProviderId::borrowed("linux.storage.smart.control");
 const DIRECTORY_USAGE_PROVIDER: ProviderId = ProviderId::borrowed("linux.storage.directory-usage");
+const FILE_OCCUPATION_PROVIDER: ProviderId = ProviderId::borrowed("linux.storage.file-occupation");
 const SENSOR_CAPABILITY_PROVIDER: ProviderId = ProviderId::borrowed("linux.sensor.registry");
 const POWER_SUPPLY_CAPABILITY_PROVIDER: ProviderId =
     ProviderId::borrowed("linux.power-supply.registry");
@@ -277,6 +283,18 @@ const REGISTERED_CAPABILITY_SOURCES: &[(CapabilityId, PlatformSource)] = &[
     (CapabilityId::SMART, PlatformSource::Present),
     (CapabilityId::SMART_CONTROL, PlatformSource::Present),
     (CapabilityId::DIRECTORY_USAGE, PlatformSource::Present),
+    (
+        CapabilityId::FILESYSTEM_FILE_OCCUPATION,
+        PlatformSource::Present,
+    ),
+    (
+        CapabilityId::NETWORK_SOCKET_INVENTORY,
+        PlatformSource::Present,
+    ),
+    (
+        CapabilityId::NETWORK_SOCKET_CONTROL,
+        PlatformSource::Present,
+    ),
     (CapabilityId::SENSORS, PlatformSource::Present),
     (CapabilityId::POWER_SUPPLIES, PlatformSource::Present),
 ];
@@ -530,6 +548,10 @@ pub(super) fn real_provider_registry() -> LinuxProviderRegistry {
             ProviderRegistration::<DirectoryUsageRequest, _>::new(
                 DIRECTORY_USAGE_PROVIDER.clone(),
                 NativeDirectoryUsageProvider::new(),
+            ),
+            ProviderRegistration::<FileOccupationRequest, _>::new(
+                FILE_OCCUPATION_PROVIDER.clone(),
+                NativeFileOccupationProvider,
             ),
         ),
         sensors: SensorProviders::new(ProviderRegistration::new(

@@ -2,7 +2,9 @@
 
 use taskmanager_application::i18n::Language;
 
-use crate::profile::{ColorMode, GlyphMode, TerminalProfile, ascii_cell_symbol};
+use crate::profile::{
+    ColorMode, GlyphMode, MouseMode, TerminalProfile, ascii_cell_symbol, mouse_mode_from_signals,
+};
 
 #[test]
 fn profile_resolves_the_runner_signal_matrix() {
@@ -90,6 +92,15 @@ fn the_receipt_describes_the_profile_the_run_painted_under() {
         profile.marker(),
         "TUI_CAPTURE_MARKER event=terminal_profile language=en glyphs=unicode color=ansi256\n"
     );
+}
+
+#[test]
+fn mouse_capture_is_optional_from_startup_signals() {
+    assert_eq!(mouse_mode_from_signals(None), MouseMode::On);
+    assert_eq!(mouse_mode_from_signals(Some("on")), MouseMode::On);
+    assert_eq!(mouse_mode_from_signals(Some("off")), MouseMode::Off);
+    assert_eq!(mouse_mode_from_signals(Some(" DISABLED ")), MouseMode::Off);
+    assert_eq!(mouse_mode_from_signals(Some("0")), MouseMode::Off);
 }
 
 #[test]

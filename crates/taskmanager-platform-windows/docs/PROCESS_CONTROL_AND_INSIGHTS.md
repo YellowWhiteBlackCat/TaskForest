@@ -29,6 +29,12 @@ shared portable parser, and NPU inventory via the SetupAPI compute
 accelerator class with utilization deliberately typed-unavailable until a
 counter-set receipt exists. The environment insight reads another same-user
 process's variables and working directory from its PEB through the boundary.
+The system-wide socket inventory reads the bounded IP Helper TCP/UDP owner
+tables and maps them into the shared port-browser snapshot; rows bind to the
+native creation-time token when available, and missing metadata stays
+`PidOnly` with typed partial evidence rather than an invented exact identity.
+The scan is read-only and never closes a socket, signals a process, or starts a
+shell.
 
 ## WSL, startup, and local time
 

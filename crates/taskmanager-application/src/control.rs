@@ -1,6 +1,7 @@
 //! Platform-neutral control requests and their asynchronous outcomes.
 
 use taskforest_core::core::failure::FailureKind;
+use taskforest_core::core::port_browser::TcpDisconnectTarget;
 use taskforest_core::core::services::ServiceAction;
 use taskforest_core::core::session::{SessionControlAction, SessionIdentity};
 use taskforest_core::core::startup::{StartupEntry, StartupEntryId};
@@ -70,6 +71,60 @@ impl LatestServiceControlRequest {
         self.pending
             .as_ref()
             .map(|(request_id, service_id, action)| (*request_id, service_id, *action))
+    }
+}
+
+/// Latest-wins controlled TCP disconnect intent correlation bound to the
+/// exact frozen target. A matching request id alone cannot authorize an
+/// outcome for a different connection or process incarnation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LatestSocketControlRequest {
+    generation: LatestControlRequest,
+    pending: Option<(ControlRequestId, TcpDisconnectTarget)>,
+}
+
+impl LatestSocketControlRequest {
+    #[must_use]
+    pub fn begin(&mut self, target: TcpDisconnectTarget) -> ControlRequestId {
+        let request_id = self.generation.begin();
+        self.pending = Some((request_id, target));
+        request_id
+    }
+
+    pub fn accept(&mut self, request_id: ControlRequestId, target: &TcpDisconnectTarget) -> bool {
+        if !self
+            .pending
+            .as_ref()
+            .is_some_and(|(expected_request, expected_target)| {
+                *expected_request == request_id && expected_target == target
+            })
+        {
+            return false;
+        }
+        if !self.generation.accept(request_id) {
+            return false;
+        }
+        self.pending = None;
+        true
+    }
+
+    /// Drop a pending intent that never reached the platform (arm-time
+    /// validation failure or submission rejection).
+    pub fn cancel(&mut self, request_id: ControlRequestId) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == request_id)
+        {
+            self.pending = None;
+        }
+    }
+
+    #[must_use]
+    pub fn pending(&self) -> Option<(ControlRequestId, &TcpDisconnectTarget)> {
+        self.pending
+            .as_ref()
+            .map(|(request_id, target)| (*request_id, target))
     }
 }
 

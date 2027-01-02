@@ -62,11 +62,14 @@ pub fn binding_declaration(host: GlobalHost) -> FrontendBindingDeclaration {
                 CommandId::MoveToFirst => Some(table("Home", "home")),
                 CommandId::MoveToLast => Some(table("End", "end")),
                 CommandId::OpenProperties | CommandId::Confirm => Some(table("Enter", "enter")),
+                CommandId::TogglePause => match host {
+                    GlobalHost::Terminal => Some("p"),
+                    GlobalHost::Desktop => None,
+                },
                 // Toolkit focus traversal and frontend-owned shortcuts that
                 // neither NSH shape binds as a command stroke.
                 CommandId::FocusNext
                 | CommandId::FocusPrevious
-                | CommandId::TogglePause
                 | CommandId::ToggleSidebar
                 | CommandId::CopySelectedRow => None,
             };

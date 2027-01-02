@@ -24,9 +24,11 @@ fn opaque_target_tracking(target: &str) -> Result<RequestTracking, RequestTracki
 mod cpu_throttle;
 mod directory_usage;
 mod environment;
+mod file_occupation;
 mod gpu_engine_rows;
 mod integration;
 mod msr_readout;
+mod network;
 mod npu_inventory;
 mod power;
 mod process;
@@ -40,9 +42,11 @@ mod system;
 pub use cpu_throttle::*;
 pub use directory_usage::*;
 pub use environment::*;
+pub use file_occupation::*;
 pub use gpu_engine_rows::*;
 pub use integration::*;
 pub use msr_readout::*;
+pub use network::*;
 pub use npu_inventory::*;
 pub use power::*;
 pub use process::*;
@@ -73,6 +77,9 @@ pub enum PlatformEvent {
     Smart(SmartEvent),
     Containers(ContainerRollupEvent),
     DirectoryUsage(DirectoryUsageEvent),
+    FileOccupation(FileOccupationEvent),
+    SocketInventory(SocketInventoryEvent),
+    SocketControl(SocketControlEvent),
     GpuEngineRows(GpuEngineRowsEvent),
     NpuInventory(NpuInventoryEvent),
     SmbiosMemory(SmbiosMemoryEvent),
@@ -98,6 +105,9 @@ pub(crate) trait PlatformEventVisitor {
     fn visit_smart(&mut self, event: SmartEvent);
     fn visit_containers(&mut self, event: ContainerRollupEvent);
     fn visit_directory_usage(&mut self, event: DirectoryUsageEvent);
+    fn visit_file_occupation(&mut self, event: FileOccupationEvent);
+    fn visit_socket_inventory(&mut self, event: SocketInventoryEvent);
+    fn visit_socket_control(&mut self, event: SocketControlEvent);
     fn visit_gpu_engine_rows(&mut self, event: GpuEngineRowsEvent);
     fn visit_npu_inventory(&mut self, event: NpuInventoryEvent);
     fn visit_smbios_memory(&mut self, event: SmbiosMemoryEvent);
@@ -133,6 +143,9 @@ impl PlatformEvent {
             Self::Smart(event) => event.accepts_capability(capability),
             Self::Containers(event) => event.accepts_capability(capability),
             Self::DirectoryUsage(event) => event.accepts_capability(capability),
+            Self::FileOccupation(event) => event.accepts_capability(capability),
+            Self::SocketInventory(event) => event.accepts_capability(capability),
+            Self::SocketControl(event) => event.accepts_capability(capability),
             Self::GpuEngineRows(event) => event.accepts_capability(capability),
             Self::NpuInventory(event) => event.accepts_capability(capability),
             Self::SmbiosMemory(event) => event.accepts_capability(capability),
@@ -166,6 +179,9 @@ impl PlatformEvent {
             Self::Smart(event) => visitor.visit_smart(event),
             Self::Containers(event) => visitor.visit_containers(event),
             Self::DirectoryUsage(event) => visitor.visit_directory_usage(event),
+            Self::FileOccupation(event) => visitor.visit_file_occupation(event),
+            Self::SocketInventory(event) => visitor.visit_socket_inventory(event),
+            Self::SocketControl(event) => visitor.visit_socket_control(event),
             Self::GpuEngineRows(event) => visitor.visit_gpu_engine_rows(event),
             Self::NpuInventory(event) => visitor.visit_npu_inventory(event),
             Self::SmbiosMemory(event) => visitor.visit_smbios_memory(event),

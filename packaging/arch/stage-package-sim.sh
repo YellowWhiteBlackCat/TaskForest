@@ -16,7 +16,7 @@
 #
 # Prerequisites: the release binaries from build() must already exist under
 # target/release (the NSH desktop artifact plus the setup, privilege, network,
-# and process-control helpers) and python3
+# process-control and socket-control helpers) and python3
 # for the notices generation.
 #
 # Usage: packaging/arch/stage-package-sim.sh [staging-dir]

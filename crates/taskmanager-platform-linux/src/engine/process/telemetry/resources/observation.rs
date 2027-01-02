@@ -1,4 +1,5 @@
 //! Read-only Linux cgroup and rlimit observation.
+use taskmanager_socket_control::parse_proc_stat_start_token;
 
 use std::fs;
 use std::io::ErrorKind;
@@ -10,7 +11,7 @@ use taskforest_core::{
 };
 
 use super::{parse_limit_value, parse_proc_cgroup, parse_proc_limits};
-use crate::engine::process::telemetry::{parse_start_time_ticks, safe_cgroup_path};
+use crate::engine::process::telemetry::safe_cgroup_path;
 use taskforest_core::DeviceState;
 use taskforest_core::DeviceStatus;
 use taskforest_core::ResourceLimit;
@@ -452,7 +453,7 @@ fn unavailable_observations(failure: FailureKind) -> ProcessResourceObservations
 fn identity_is_current(proc_dir: &Path, identity: ProcessIdentity) -> bool {
     fs::read_to_string(proc_dir.join("stat"))
         .ok()
-        .and_then(|text| parse_start_time_ticks(&text))
+        .and_then(|text| parse_proc_stat_start_token(&text))
         == Some(identity.start_token)
 }
 

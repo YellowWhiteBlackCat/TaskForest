@@ -22,6 +22,7 @@ use taskmanager_application::{
 use super::{FairEventPort, LaneFlow, RuntimeCapabilityCatalog, RuntimeEventPublisher};
 use crate::Queued;
 use crate::config::{CapabilityRoute, DeliveryClass};
+use crate::delivery::publisher::EnqueueOutcome;
 use crate::health::CapabilityHealth;
 use taskmanager_application::DirectoryUsageEvent;
 use taskmanager_application::ShellEvent;
@@ -109,15 +110,16 @@ fn send_fixture(
     } else {
         ProviderId::borrowed("fixture.telemetry.cpu")
     };
-    publisher
-        .send(
+    matches!(
+        publisher.send(
             request_id,
             capability.clone(),
             provider,
             fixed_clock(),
             Err(ProviderFailure::ProviderFault),
-        )
-        .is_delivered()
+        ),
+        EnqueueOutcome::Delivered
+    )
 }
 
 fn reserve_fixture_owner(
@@ -492,6 +494,101 @@ fn successfully_published_progress_renews_the_target_lease_from_monotonic_time()
             .stalled
             .is_empty(),
         "the original lease deadline must no longer stall active progress"
+    );
+    let renewed_deadline = crate::ecs::DEFAULT_IN_FLIGHT_LEASE_MS
+        .saturating_mul(2)
+        .saturating_sub(1);
+    let stalled = scheduler
+        .lock()
+        .expect("scheduler lock")
+        .tick_plan(renewed_deadline);
+    assert_eq!(stalled.stalled.len(), 1, "the renewed lease still expires");
+}
+
+#[test]
+fn coalesced_progress_renews_the_target_lease_from_monotonic_time() {
+    set_manual_monotonic_clock(0);
+    let routes = [CapabilityRoute {
+        capability: CapabilityId::DIRECTORY_USAGE,
+        provider: ProviderId::borrowed("fixture.directory"),
+        delivery: DeliveryClass::Observation,
+        domain: crate::config::RuntimeDomain::Storage,
+        cadence_ms: None,
+        sideband_policy: SidebandPolicy::Idempotent,
+    }];
+    let catalog = Arc::new(RuntimeCapabilityCatalog::new(
+        &routes,
+        manual_monotonic_clock,
+    ));
+    let scheduler = catalog.ecs_scheduler_handle();
+    let request = RequestId::new(40).expect("fixture id");
+    assert!(
+        scheduler
+            .lock()
+            .expect("scheduler lock")
+            .reserve_submission_with_tracking(
+                &CapabilityId::DIRECTORY_USAGE,
+                request,
+                0,
+                RequestTracking::Target(
+                    RequestScope::try_from_str("/fixture/coalesced")
+                        .expect("bounded target fixture"),
+                ),
+            )
+    );
+    let (control_tx, _control_rx) = bounded(1);
+    let (observation_tx, observation_rx) = bounded(1);
+    let publisher =
+        RuntimeEventPublisher::new(control_tx, observation_tx, catalog, Vec::new(), fixed_clock);
+
+    // Keep the first progress event in the bounded queue so the second update
+    // takes the coalescing path rather than being delivered directly.
+    assert_eq!(
+        publisher.publish_progress(
+            request,
+            CapabilityId::DIRECTORY_USAGE,
+            ProviderId::borrowed("fixture.directory"),
+            PlatformEvent::DirectoryUsage(DirectoryUsageEvent::Update(DirectoryUsageSnapshot {
+                scan_id: DirectoryScanId::new(request.get()),
+                root: "/fixture/coalesced".into(),
+                status: DirectoryScanStatus::Scanning,
+                entries: Vec::new(),
+                totals: DirectoryScanTotals::fresh(1),
+            })),
+        ),
+        LaneFlow::Continue
+    );
+    assert_eq!(
+        observation_rx.len(),
+        1,
+        "the first progress event fills the queue"
+    );
+
+    set_manual_monotonic_clock(crate::ecs::DEFAULT_IN_FLIGHT_LEASE_MS - 1);
+    assert_eq!(
+        publisher.publish_progress(
+            request,
+            CapabilityId::DIRECTORY_USAGE,
+            ProviderId::borrowed("fixture.directory"),
+            PlatformEvent::DirectoryUsage(DirectoryUsageEvent::Update(DirectoryUsageSnapshot {
+                scan_id: DirectoryScanId::new(request.get()),
+                root: "/fixture/coalesced".into(),
+                status: DirectoryScanStatus::Scanning,
+                entries: Vec::new(),
+                totals: DirectoryScanTotals::fresh(2),
+            })),
+        ),
+        LaneFlow::Continue
+    );
+
+    assert!(
+        scheduler
+            .lock()
+            .expect("scheduler lock")
+            .tick_plan(crate::ecs::DEFAULT_IN_FLIGHT_LEASE_MS)
+            .stalled
+            .is_empty(),
+        "coalesced progress must renew the active target lease"
     );
     let renewed_deadline = crate::ecs::DEFAULT_IN_FLIGHT_LEASE_MS
         .saturating_mul(2)

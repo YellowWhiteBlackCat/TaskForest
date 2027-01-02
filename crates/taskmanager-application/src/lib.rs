@@ -19,12 +19,14 @@ pub const MAX_CONTAINER_ROWS: usize = 200;
 mod alert_suggestion_window;
 mod application_history_projection;
 mod boot_baseline;
+pub mod cli_json_contract;
 mod command;
 mod config_runtime;
 mod config_store;
 mod control;
 mod device_lifecycle;
 pub mod diagnostic_bundle;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod first_run;
 /// Toolkit-neutral history-series decimation kernels (LTTB run selection and
@@ -39,7 +41,9 @@ mod history_replay_samples;
 pub mod i18n;
 mod interaction;
 pub mod leaderboard_evolution;
+pub mod long_range_history;
 mod managed_alert_rules;
+pub mod parity_workbench;
 mod path_contract;
 mod performance_history_projection;
 mod persistent_app_history;
@@ -61,6 +65,7 @@ pub mod process_details_section;
 pub mod process_details_vm;
 pub use process_details_section::ProcessDetailsSection;
 pub mod process_resource_projection;
+pub mod prometheus_exporter;
 pub use process_resource_projection::{ProjectedProcessResources, project_process_resources};
 /// Neutral process-table sort comparator shared by every frontend: the single
 /// source of axis semantics (missing-value handling, case folding, direction,
@@ -73,10 +78,12 @@ mod router;
 mod service_lifecycle;
 pub mod session_slot;
 pub mod snapshot_diff;
+pub mod snapshot_diff_export;
 pub mod snapshot_export;
 mod source_status;
 pub mod system_timeline;
 mod telemetry_refresh_policy;
+pub mod trace_export;
 pub mod window_capture;
 
 pub use action::{AppAction, AppPage, FocusDirection, SelectionDirection};
@@ -109,8 +116,8 @@ pub use config_store::{
 };
 pub use control::{
     ControlRequestId, LatestControlRequest, LatestServiceControlRequest,
-    LatestSessionControlRequest, ServiceControlOutcome, SessionControlOutcome,
-    SessionControlRequest, StartupControlOutcome, StartupControlRequest,
+    LatestSessionControlRequest, LatestSocketControlRequest, ServiceControlOutcome,
+    SessionControlOutcome, SessionControlRequest, StartupControlOutcome, StartupControlRequest,
 };
 pub use device_lifecycle::{
     DeviceLifecycleApplyResult, DeviceLifecycleChange, DeviceLifecycleChangeKind,
@@ -127,6 +134,11 @@ pub use diagnostic_bundle::{
     DiagnosticSystemOverview, DiagnosticTelemetryHealth, collect_diagnostic_bundle_from_client,
     export_client_diagnostic_bundle, export_diagnostic_bundle, generate_diagnostic_report,
 };
+pub use diagnostic_workbench::{
+    DiagnosticCapability, DiagnosticEvidenceKind, DiagnosticGraph, DiagnosticGraphEdge,
+    DiagnosticGraphNode, DiagnosticGraphRelation, DiagnosticProjection, DiagnosticSeverity,
+    DiagnosticTimeline, DiagnosticTimelinePoint,
+};
 pub use diagnostics::{
     DiagnosticBundleCompletion, DiagnosticBundlePort, DiagnosticBundleRequest,
     DiagnosticBundleRequestId, DiagnosticBundleSession, DiagnosticBundleTarget,
@@ -140,11 +152,15 @@ pub use history_replay::{
 };
 pub use interaction::{
     ConfirmationKind, InteractionEvent, InteractionReduction, InteractionState,
-    PendingConfirmation, SessionControlConfirmation, SurfaceDismissReason, SurfaceKind,
-    SurfaceTransition,
+    PendingConfirmation, SessionControlConfirmation, SocketDisconnectConfirmation,
+    SurfaceDismissReason, SurfaceKind, SurfaceTransition,
 };
 pub use managed_alert_rules::{
     AlertRuleImportMode, ManagedAlertRule, ManagedAlertRuleEdit, ManagedAlertRuleEditOutcome,
+};
+pub use parity_workbench::{
+    ParityCapability, ParityCapabilityProjection, ParityDomain, ParityEvidenceKind,
+    ParityPlatformPosture,
 };
 pub use performance_history_projection::PerformanceHistoryProjection;
 pub use persistent_app_history::{
@@ -157,30 +173,32 @@ pub use platform::{
     CommandLaunchRequest, CommandLaunchRequestPort, ContainerRollupEvent, ContainerRollupRequest,
     ContainerRollupRequestPort, CorrelatedContainerRollupEvent, CorrelatedCpuThrottleEvent,
     CorrelatedDesktopAppearanceEvent, CorrelatedDirectoryUsageEvent, CorrelatedEvent,
-    CorrelatedGpuEngineRowsEvent, CorrelatedHardwareInventoryEvent, CorrelatedMsrReadoutEvent,
-    CorrelatedNpuInventoryEvent, CorrelatedPowerSupplyEvent, CorrelatedProcessAffinityEvent,
-    CorrelatedProcessEvent, CorrelatedRaplPowerEvent, CorrelatedSensorEvent,
-    CorrelatedServiceEvent, CorrelatedSessionEvent, CorrelatedSetupScriptEvent,
-    CorrelatedShellEvent, CorrelatedSmartEvent, CorrelatedSmbiosMemoryEvent,
+    CorrelatedFileOccupationEvent, CorrelatedGpuEngineRowsEvent, CorrelatedHardwareInventoryEvent,
+    CorrelatedMsrReadoutEvent, CorrelatedNpuInventoryEvent, CorrelatedPowerSupplyEvent,
+    CorrelatedProcessAffinityEvent, CorrelatedProcessEvent, CorrelatedRaplPowerEvent,
+    CorrelatedSensorEvent, CorrelatedServiceEvent, CorrelatedSessionEvent,
+    CorrelatedSetupScriptEvent, CorrelatedShellEvent, CorrelatedSmartEvent,
+    CorrelatedSmbiosMemoryEvent, CorrelatedSocketControlEvent, CorrelatedSocketInventoryEvent,
     CorrelatedStartupEvent, CorrelatedStorageHealthEvent, CorrelatedSystemTelemetryOutcome,
     CpuTelemetryRequest, CpuTelemetryRequestPort, CpuThrottleEvent, CpuThrottleRequest,
     CpuThrottleRequestPort, DesktopAppearanceEvent, DesktopAppearanceRequest,
     DesktopAppearanceRequestPort, DesktopNotificationRequest, DesktopNotificationRequestPort,
     DirectoryUsageEvent, DirectoryUsageRequest, DirectoryUsageRequestPort, EnvironmentFacets,
-    GpuEngineRowsEvent, GpuEngineRowsRequest, GpuEngineRowsRequestPort, GpuTelemetryRequest,
-    GpuTelemetryRequestPort, HardwareInventoryEvent, HardwareInventoryRequest,
-    HardwareInventoryRequestPort, HostTelemetryRequest, HostTelemetryRequestPort,
-    IntegrationFacets, MemoryTelemetryRequest, MemoryTelemetryRequestPort, MsrReadoutEvent,
-    MsrReadoutRequest, MsrReadoutRequestPort, NetworkTelemetryRequest, NetworkTelemetryRequestPort,
-    NpuInventoryEvent, NpuInventoryRequest, NpuInventoryRequestPort, PlatformClient, PlatformEvent,
-    PlatformEventBatch, PlatformEventContext, PlatformEventPort, PlatformFacets, PlatformHandle,
-    PowerFacets, PowerSupplyEvent, PowerSupplyRequest, PowerSupplyRequestPort,
-    ProcessAffinityControlRequest, ProcessAffinityControlRequestPort, ProcessAffinityEvent,
-    ProcessAffinityRequest, ProcessAffinityRequestPort, ProcessControlRequest,
-    ProcessControlRequestPort, ProcessEnvironmentRequest, ProcessEnvironmentRequestPort,
-    ProcessEvent, ProcessFacets, ProcessGpuRequest, ProcessGpuRequestPort, ProcessInsightFacet,
-    ProcessInsightFacetEvent, ProcessInsightFacetState, ProcessInsightObservation,
-    ProcessInsightUnavailable, ProcessInsightsProjection, ProcessInsightsProjectionApplyResult,
+    FileOccupationEvent, FileOccupationRequest, FileOccupationRequestPort, GpuEngineRowsEvent,
+    GpuEngineRowsRequest, GpuEngineRowsRequestPort, GpuTelemetryRequest, GpuTelemetryRequestPort,
+    HardwareInventoryEvent, HardwareInventoryRequest, HardwareInventoryRequestPort,
+    HostTelemetryRequest, HostTelemetryRequestPort, IntegrationFacets, MemoryTelemetryRequest,
+    MemoryTelemetryRequestPort, MsrReadoutEvent, MsrReadoutRequest, MsrReadoutRequestPort,
+    NetworkTelemetryRequest, NetworkTelemetryRequestPort, NpuInventoryEvent, NpuInventoryRequest,
+    NpuInventoryRequestPort, PlatformClient, PlatformEvent, PlatformEventBatch,
+    PlatformEventContext, PlatformEventPort, PlatformFacets, PlatformHandle, PowerFacets,
+    PowerSupplyEvent, PowerSupplyRequest, PowerSupplyRequestPort, ProcessAffinityControlRequest,
+    ProcessAffinityControlRequestPort, ProcessAffinityEvent, ProcessAffinityRequest,
+    ProcessAffinityRequestPort, ProcessControlRequest, ProcessControlRequestPort,
+    ProcessEnvironmentRequest, ProcessEnvironmentRequestPort, ProcessEvent, ProcessFacets,
+    ProcessGpuRequest, ProcessGpuRequestPort, ProcessInsightFacet, ProcessInsightFacetEvent,
+    ProcessInsightFacetState, ProcessInsightObservation, ProcessInsightUnavailable,
+    ProcessInsightsProjection, ProcessInsightsProjectionApplyResult,
     ProcessInsightsProjectionRejection, ProcessInsightsRevision, ProcessInsightsSubmission,
     ProcessInsightsSubmissionError, ProcessIsolationRequest, ProcessIsolationRequestPort,
     ProcessListRequest, ProcessListRequestPort, ProcessMemoryMapsRequest,
@@ -201,6 +219,8 @@ pub use platform::{
     SmartObservationIssue, SmartObservationProjection, SmartObservationRequest,
     SmartObservationRequestPort, SmartProjectionApplyResult, SmartStateRevision, SmartTrackingEnd,
     SmartTrackingEndReason, SmbiosMemoryEvent, SmbiosMemoryRequest, SmbiosMemoryRequestPort,
+    SocketControlEvent, SocketControlOutcome, SocketControlRequest, SocketControlRequestPort,
+    SocketInventoryEvent, SocketInventoryRequest, SocketInventoryRequestPort,
     StartupControlRequestPort, StartupEvent, StartupEvidenceEvent, StartupEvidenceProjection,
     StartupEvidenceProjectionApplyResult, StartupEvidenceProjectionRejection,
     StartupEvidenceRequest, StartupEvidenceRequestPort, StartupEvidenceRevision,
@@ -211,6 +231,7 @@ pub use platform::{
     SystemTelemetryProjection, SystemTelemetryProjectionApplyResult,
     SystemTelemetryProjectionRejection, SystemTelemetryRevision, SystemTelemetrySubmission,
     SystemTelemetrySubmissionError, SystemTelemetryUnavailable, UrlOpenRequest, UrlOpenRequestPort,
+    disconnect_platform_for_axis,
 };
 pub use request_session::{
     GpuEngineRowsFailed, GpuEngineRowsReady, GpuEngineRowsRequestFailure, GpuEngineRowsSession,

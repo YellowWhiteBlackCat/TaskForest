@@ -20,6 +20,7 @@ use taskforest_core::core::process_telemetry::ContainerRollup;
 use super::cpu_throttle::CpuThrottleRequestPort;
 use super::gpu_engine_rows::GpuEngineRowsRequestPort;
 use super::msr_readout::MsrReadoutRequestPort;
+use super::network::{SocketControlRequestPort, SocketInventoryRequestPort};
 use super::npu_inventory::NpuInventoryRequestPort;
 use super::rapl_power::RaplPowerRequestPort;
 use super::smbios_memory::SmbiosMemoryRequestPort;
@@ -282,6 +283,8 @@ pub struct SystemFacets {
     rapl_power: Option<Arc<RaplPowerRequestPort>>,
     msr_readout: Option<Arc<MsrReadoutRequestPort>>,
     cpu_throttle: Option<Arc<CpuThrottleRequestPort>>,
+    socket_inventory: Option<Arc<SocketInventoryRequestPort>>,
+    socket_control: Option<Arc<SocketControlRequestPort>>,
 }
 
 impl SystemFacets {
@@ -370,6 +373,18 @@ impl SystemFacets {
     }
 
     #[must_use]
+    pub fn with_socket_inventory(mut self, port: Arc<SocketInventoryRequestPort>) -> Self {
+        self.socket_inventory = Some(port);
+        self
+    }
+
+    #[must_use]
+    pub fn with_socket_control(mut self, port: Arc<SocketControlRequestPort>) -> Self {
+        self.socket_control = Some(port);
+        self
+    }
+
+    #[must_use]
     pub fn host(&self) -> Option<&HostTelemetryRequestPort> {
         self.host.as_deref()
     }
@@ -437,5 +452,15 @@ impl SystemFacets {
     #[must_use]
     pub fn cpu_throttle(&self) -> Option<&CpuThrottleRequestPort> {
         self.cpu_throttle.as_deref()
+    }
+
+    #[must_use]
+    pub fn socket_inventory(&self) -> Option<&SocketInventoryRequestPort> {
+        self.socket_inventory.as_deref()
+    }
+
+    #[must_use]
+    pub fn socket_control(&self) -> Option<&SocketControlRequestPort> {
+        self.socket_control.as_deref()
     }
 }

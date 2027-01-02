@@ -35,12 +35,14 @@ src/engine.rs                          collection engine root
 ├── nvml.rs                            NVIDIA NVML GPU telemetry
 ├── power.rs                           power/RAPL collection
 ├── process/                           per-process telemetry collection
+│   └── telemetry/                     deep inspection, on-demand sampling, file occupation, socket inventory, accelerator attribution, resource budget and container inventory seams
 ├── sensors/                           thermal/fan sensor collection
 ├── services/                          systemd service collection
 ├── smart/                             SMART disk health collection
 │   └── tool.rs                        the missing-tool remediation (the real package manager)
 ├── startup/                           startup-item collection
-│   └── phases.rs                      the per-phase boot split (systemd-analyze summary)
+│   ├── phases.rs                      the per-phase boot split (systemd-analyze summary)
+│   └── extensions.rs                  extended startup fixtures (systemd timers, cron, XDG autostart)
 ├── runtime_evidence/                  runtime evidence capture
 ├── desktop_appearance.rs              desktop theme detection
 ├── session.rs  storage_health.rs  storage_target.rs
@@ -50,7 +52,7 @@ src/provider.rs                        capability provider implementations
 ├── power.rs  rapl_power.rs            power and RAPL providers
 ├── sensor.rs  service.rs  storage.rs  system.rs
 ├── gpu_engine_rows.rs  npu_inventory.rs  msr_readout.rs  smbios_memory.rs
-├── directory_usage.rs  source_status.rs
+├── directory_usage.rs  file_occupation.rs  socket_inventory.rs  source_status.rs
 src/backend.rs                         environment, integration, power, process, sensor,
 │                                      service, storage, system control backends
 src/platform_handle/                   native platform handle with polkit bindings

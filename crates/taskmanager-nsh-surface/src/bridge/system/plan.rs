@@ -309,6 +309,26 @@ impl SystemPlan {
             groups,
         }
     }
+
+    /// Return the ordered interactive choices shared by cell and desktop hosts.
+    /// Navigation choices come first, followed by choices in their rendered
+    /// group order; facts and plots do not create synthetic focus targets.
+    #[must_use]
+    pub fn choices(&self) -> Vec<SystemChoice> {
+        let mut choices = Vec::new();
+        let mut append = |row: &SystemRow| {
+            if let SystemRow::Choices(items) = row {
+                choices.extend(items.iter().cloned());
+            }
+        };
+        append(&self.navigation);
+        for group in &self.groups {
+            for row in &group.rows {
+                append(row);
+            }
+        }
+        choices
+    }
 }
 
 fn dashboard_groups(model: &DashboardView, unread: usize) -> Vec<SystemGroup> {

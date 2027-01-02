@@ -20,9 +20,11 @@ mod constants;
 pub mod container_quota;
 mod cpu;
 pub mod device_caption;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod energy;
 pub mod feedback;
+pub mod file_occupation;
 pub mod first_run;
 pub mod gpu_chart_metric;
 pub mod gpu_engine_rows;
@@ -37,9 +39,11 @@ mod malicious_connection;
 pub mod memory;
 mod mutex_contention;
 mod network;
+pub mod parity_workbench;
 mod percent;
 mod pipe_graph;
 mod pipe_peers;
+pub mod port_browser;
 pub mod power;
 pub mod privilege_center;
 mod process;
@@ -71,12 +75,26 @@ pub use connection_audit::{
 pub use constants::{ALERT_MARKER, MISSING_VALUE, SUCCESS_MARKER};
 pub use cpu::*;
 pub use device_caption::{append_status_badge, battery_caption, fan_caption};
+pub use diagnostic_workbench::{
+    diagnostic_capability_title, diagnostic_graph_rows, diagnostic_projection_rows,
+    diagnostic_projection_summary, diagnostic_timeline_rows,
+};
 pub use energy::process_energy_impact_summary;
 pub use feedback::status_marker;
+pub use file_occupation::{
+    FileOccupationPresentation, file_occupation_parity_projection, file_occupation_presentation,
+};
 pub use gpu_engine_rows::{format_engine_cycles, format_engine_time};
 pub use graph_readout::*;
 pub use graph_window::*;
 pub use help::*;
+pub use parity_workbench::{
+    parity_platform_matrix_rows, parity_projection_rows, parity_projection_summary,
+};
+pub use port_browser::{
+    PortBrowserPresentation, port_browser_parity_projection, port_browser_presentation,
+    port_browser_topology_presentation,
+};
 mod history_bookmarks;
 pub use history_bookmarks::{
     history_bookmark_error_text, history_bookmark_outside_text, history_bookmark_row_text,
@@ -119,8 +137,10 @@ pub use process_lifecycle::{
     process_lifecycle_events,
 };
 pub use snapshot_diff::{
-    SnapshotDiffProcessRow, SnapshotDiffResourceRow, snapshot_diff_process_rows,
-    snapshot_diff_process_summary, snapshot_diff_resource_rows, snapshot_diff_timestamp_text,
+    SnapshotDiffProcessRow, SnapshotDiffResourceRow, SnapshotDiffServiceRow,
+    snapshot_diff_group_summary, snapshot_diff_process_rows, snapshot_diff_process_summary,
+    snapshot_diff_resource_rows, snapshot_diff_service_rows, snapshot_diff_service_summary,
+    snapshot_diff_timestamp_text,
 };
 pub use startup::{startup_impact_text, startup_source_text};
 pub use storage::*;

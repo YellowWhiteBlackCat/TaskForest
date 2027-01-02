@@ -3,44 +3,71 @@
 //! process-telemetry, alerts, storage, startup, services, and supporting
 //! state).
 
+pub mod accelerator_attribution;
+pub mod alert_routing;
 pub mod alerts;
 pub mod appearance;
+pub mod batch_operations;
 pub mod config;
 pub use config::Config;
+pub mod container_inventory;
 pub mod cpu_codename;
 pub mod cpu_features;
+pub mod custom_dashboard;
+pub mod dangerous_actions;
 pub mod device_state;
+pub mod diagnostic_source;
+pub mod diagnostic_workbench;
 pub mod diagnostics;
 pub mod directory_usage;
+pub mod energy_facts;
 pub mod export;
 pub mod failure;
+pub mod file_occupation;
 pub mod hardware;
 pub mod history;
+pub mod history_retention;
 pub mod identity;
 pub mod kernel_log;
+pub mod leak_heuristic;
+pub mod local_web_dashboard;
+pub mod macos_process_facts;
+pub mod mcp_service;
 pub mod metrics;
 pub mod npu;
+pub mod on_demand_diagnostics;
 pub mod percent;
+pub mod port_browser;
 pub mod power;
 pub mod process;
+pub mod process_automation;
 pub mod process_batch_history;
 pub mod process_telemetry;
+pub mod remote_host;
+pub mod resident_monitor;
+pub mod resilience;
+pub mod resource_budget;
 pub mod sensors;
 pub mod services;
 pub mod session;
 pub mod setup;
 pub mod smart;
 pub mod snapshot_diff;
+pub mod snapshot_schedule;
 pub mod source;
 pub mod startup;
+pub mod startup_extensions;
 pub mod storage;
 pub mod storage_depletion;
 pub mod storage_health;
 pub mod storage_pool;
+pub mod structured_export;
+pub mod system_entry;
 pub mod system_health;
 pub mod target;
 pub mod text;
 pub mod time;
+pub mod trace_export;
 pub mod tray;
 pub mod units;
 
@@ -59,6 +86,12 @@ pub use device_state::{
     DEFAULT_DEVICE_ABSENCE_RETENTION_MS, DeviceLifecycle, DeviceLifecycleDelta,
     DeviceLifecycleRegistry, DevicePresence, DeviceRefreshOutcome, DeviceState, DeviceStatus,
     StableDeviceSelection,
+};
+pub use diagnostic_source::DiagnosticSourceIdentity;
+pub use diagnostic_workbench::{
+    ALL_SCHEMA_IDS, DiagnosticEvidenceState, DiagnosticSchema, PROCESS_LINEAGE_SCHEMA,
+    REDACTION_MANIFEST_SCHEMA, SERVICE_GRAPH_SCHEMA, SMART_TREND_SCHEMA, SNAPSHOT_DIFF_SCHEMA,
+    STARTUP_CHAIN_SCHEMA, THERMAL_CORRELATION_SCHEMA, TRACE_SCHEMA,
 };
 pub use diagnostics::{
     DiagnosticBundleError, DiagnosticBundleErrorKind, DiagnosticBundlePlan, DiagnosticPreview,
@@ -120,6 +153,19 @@ pub use npu::{
     NpuDevice, NpuEngineKind, NpuEngineUsage, NpuInventoryFailure, NpuInventorySnapshot,
     NpuMemoryReport, NpuPowerObservation, NpuPowerReport,
 };
+pub use port_browser::{
+    ConnectionTupleIssue, DEFAULT_PORT_QUERY_LIMIT, DEFAULT_SOCKET_INVENTORY_MAX_PROCESSES,
+    DEFAULT_SOCKET_INVENTORY_MAX_SOCKETS, DEFAULT_SOCKET_INVENTORY_TIMEOUT_MS, DisconnectAudit,
+    DisconnectAuditField, DisconnectConfirmation, DisconnectPlatform, DisconnectPlatformSupport,
+    DisconnectValidationError, HostListenerInventory, ListenerTopology,
+    MAX_DISCONNECT_AUDIT_TEXT_CHARS, MAX_PORT_QUERY_LIMIT, MAX_SOCKET_INVENTORY_PROCESSES,
+    MAX_SOCKET_INVENTORY_SOCKETS, MAX_SOCKET_INVENTORY_TIMEOUT_MS, PortAddressQuery,
+    PortBrowserSnapshot, PortConflict, PortConflictKind, PortConnectionRow, PortQuery,
+    PortQueryAvailability, PortQueryResult, ProcessSocketInventory, SocketInventoryScanBounds,
+    SocketOwner, SocketRowOrigin, SocketScanFailure, SocketScanSource, SocketServiceAttribution,
+    TcpConnectionTuple, TcpDisconnectCommand, TcpDisconnectRequest, TcpDisconnectTarget,
+    tcp_disconnect_platform_support, tcp_state_is_disconnectable,
+};
 pub use power::{
     BatteryInfo, BatteryScalarObservations, CorrelatedDisplayBacklight,
     DISPLAY_BACKLIGHT_ESTIMATE_FULL_POWER_W, DisplayBacklightAudit, DisplayBacklightReading,
@@ -151,45 +197,56 @@ pub use process_telemetry::{
     CompilerHardeningAudit, ConnectionAddressFamily, ConnectionAuditEvent,
     ConnectionAuditEventKind, ConnectionEndpoint, ConnectionProviderKey, ConnectionState,
     ConnectionTransport, ContainerCpuQuota, ContainerQuota, ContainerRollup, ContainerSummary,
-    ContextSwitchTriggerCensus, CpuAffinityList, DeviceNodeClass, ENERGY_IMPACT_CPU_WEIGHT,
+    ContextSwitchTriggerCensus, CpuAffinityList, DEFAULT_DEEP_INSPECTION_MAX_HANDLES,
+    DEFAULT_DEEP_INSPECTION_MAX_MEMORY_REGIONS, DEFAULT_DEEP_INSPECTION_MAX_MODULES,
+    DEFAULT_DEEP_INSPECTION_MAX_THREADS, DEFAULT_DEEP_INSPECTION_MEMORY_MAP_BYTES,
+    DEFAULT_DEEP_INSPECTION_TIMEOUT_MS, DeviceNodeClass, ENERGY_IMPACT_CPU_WEIGHT,
     ENERGY_IMPACT_FULL_SCALE_WAKEUPS_PER_SECOND, ENERGY_IMPACT_GPU_WEIGHT,
     ENERGY_IMPACT_WAKEUP_WEIGHT, ElfDynamicSection, ElfFileRange, ElfHardeningLayout, ElfLoadRange,
-    EpollSubscription, FutexContentionGroup, FutexWaitParameters, GpuEngineClass, IsolationKind,
-    KernelEventNotifier, KernelNotifierKind, LimitValue, LinuxCapability, LinuxNamespaceAudit,
-    LinuxNamespaceKind, MAX_CONNECTION_AUDIT_EVENTS, MAX_ENVIRONMENT_BYTES,
-    MAX_ENVIRONMENT_ENTRIES, MAX_MALICIOUS_CONNECTION_FINDINGS, MAX_MEMORY_PROBE_BYTES_PER_REGION,
-    MAX_MEMORY_PROBE_REGIONS, MAX_MEMORY_PROBE_SIGNATURES, MAX_MEMORY_PROBE_STRINGS,
-    MAX_PIPE_GRAPH_EDGES, MAX_PIPE_PEER_LINKS, MAX_TRACKED_MUTEX_WORDS, MAX_UDS_PEER_LINKS,
-    MIN_MEMORY_PROBE_STRING_LEN, MaliciousConnectionFinding, MaliciousConnectionKind, MemoryRegion,
-    MemoryRollup, MemorySignatureKind, MemorySignatureMatch, MemoryStringMatch, MemoryStringProbe,
-    MountNamespaceRoot, MountRootEntry, MutexContentionEntry, MutexContentionProjection,
-    MutexContentionTracker, NamespaceAuditEntry, NamespaceAuditStatus, NetworkConnectionCounters,
-    OpenFileEntry, OpenFileItem, OpenFileKind, PipeCommunicationGraph, PipeDescriptor,
-    PipeEndpointRole, PipeGraphEdge, PipeGraphEndpoint, PipePeerLink, PrivilegeAnomaly,
-    PrivilegeAnomalyKind, ProcessCapabilities, ProcessConnection, ProcessEnergyImpact,
-    ProcessEnvironment, ProcessEnvironmentEntry, ProcessGpuDevice, ProcessGpuEngineClass,
-    ProcessGpuEngineKind, ProcessGpuEngineType, ProcessGpuEngineUsage, ProcessGpuEngines,
-    ProcessGpuSnapshot, ProcessIdentity, ProcessInsightSnapshot, ProcessIsolation,
-    ProcessMemoryMaps, ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceObservations,
-    ProcessResourceSnapshot, ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads,
-    ProcessWakeupFrequency, RelroProtection, ResourceGroupCpuLimit, ResourceGroupLimitRequest,
-    ResourceGroupMembership, ResourceLastObservation, ResourceLimit, ResourceLimitKind,
-    ResourceObservation, SocketConnectionAuditHistory, SocketConnectionAuditTracker, ThreadChurn,
-    ThreadCpuSlice, ThreadLocalStorageSizing, ThreadPoolRole, ThreadPoolSummary, ThreadState,
-    ThreadWaitKind, TracingCapabilityGate, TracingCapabilityProbe, TracingLane, UdsPeerLink,
-    UdsSocketDescriptor, UdsSocketObservation, VmaPermissionMutation, VmaPermissions,
-    VmaSnapshotDiff, VmaSnapshotState, VmaSnapshotTracker, WritebackPressure,
-    application_protocol_census, classify_device_node_target, classify_thread_pool_role,
-    code_injection_indicators, context_switch_trigger_census, detect_memory_signatures,
-    diff_vma_snapshots, energy_impact_score, evaluate_tracing_capability_gate,
-    extract_printable_strings, futex_contention_groups, infer_application_protocol,
-    infer_userspace_allocator, is_device_node_target, malicious_connection_audit,
+    EnvironmentExposure, EnvironmentVariableValue, EpollSubscription, FutexContentionGroup,
+    FutexWaitParameters, GpuEngineClass, IsolationKind, KernelEventNotifier, KernelNotifierKind,
+    LimitValue, LinuxCapability, LinuxNamespaceAudit, LinuxNamespaceKind, LoadedModule,
+    MAX_CONNECTION_AUDIT_EVENTS, MAX_DEEP_INSPECTION_HANDLES, MAX_DEEP_INSPECTION_MEMORY_MAP_BYTES,
+    MAX_DEEP_INSPECTION_MEMORY_REGIONS, MAX_DEEP_INSPECTION_MODULES, MAX_DEEP_INSPECTION_THREADS,
+    MAX_DEEP_INSPECTION_TIMEOUT_MS, MAX_ENVIRONMENT_BYTES, MAX_ENVIRONMENT_ENTRIES,
+    MAX_MALICIOUS_CONNECTION_FINDINGS, MAX_MEMORY_PROBE_BYTES_PER_REGION, MAX_MEMORY_PROBE_REGIONS,
+    MAX_MEMORY_PROBE_SIGNATURES, MAX_MEMORY_PROBE_STRINGS, MAX_PIPE_GRAPH_EDGES,
+    MAX_PIPE_PEER_LINKS, MAX_TRACKED_MUTEX_WORDS, MAX_UDS_PEER_LINKS, MIN_MEMORY_PROBE_STRING_LEN,
+    MaliciousConnectionFinding, MaliciousConnectionKind, MemoryRegion, MemoryRollup,
+    MemorySignatureKind, MemorySignatureMatch, MemoryStringMatch, MemoryStringProbe,
+    ModuleSignatureState, MountNamespaceRoot, MountRootEntry, MutexContentionEntry,
+    MutexContentionProjection, MutexContentionTracker, NamespaceAuditEntry, NamespaceAuditStatus,
+    NetworkConnectionCounters, OpenFileEntry, OpenFileItem, OpenFileKind, PipeCommunicationGraph,
+    PipeDescriptor, PipeEndpointRole, PipeGraphEdge, PipeGraphEndpoint, PipePeerLink,
+    PrivilegeAnomaly, PrivilegeAnomalyKind, ProcessCapabilities, ProcessConnection,
+    ProcessDeepInspection, ProcessDeepInspectionSections, ProcessEnergyImpact, ProcessEnvironment,
+    ProcessEnvironmentEntry, ProcessEnvironmentInspection, ProcessEnvironmentVariable,
+    ProcessGpuDevice, ProcessGpuEngineClass, ProcessGpuEngineKind, ProcessGpuEngineType,
+    ProcessGpuEngineUsage, ProcessGpuEngines, ProcessGpuSnapshot, ProcessIdentity,
+    ProcessInsightSnapshot, ProcessInspectionIssue, ProcessInspectionLimits,
+    ProcessInspectionSection, ProcessInspectionSectionKind, ProcessIsolation, ProcessMemoryMaps,
+    ProcessNetworkSnapshot, ProcessOpenFiles, ProcessResourceObservations, ProcessResourceSnapshot,
+    ProcessTelemetrySnapshot, ProcessThreadInfo, ProcessThreads, ProcessWaitChain,
+    ProcessWaitChainEntry, ProcessWakeupFrequency, RelroProtection, ResourceGroupCpuLimit,
+    ResourceGroupLimitRequest, ResourceGroupMembership, ResourceLastObservation, ResourceLimit,
+    ResourceLimitKind, ResourceObservation, SocketConnectionAuditHistory,
+    SocketConnectionAuditTracker, ThreadChurn, ThreadCpuSlice, ThreadLocalStorageSizing,
+    ThreadPoolRole, ThreadPoolSummary, ThreadState, ThreadWaitKind, TracingCapabilityGate,
+    TracingCapabilityProbe, TracingLane, UdsPeerLink, UdsSocketDescriptor, UdsSocketObservation,
+    VmaPermissionMutation, VmaPermissions, VmaSnapshotDiff, VmaSnapshotState, VmaSnapshotTracker,
+    WritebackPressure, application_protocol_census, classify_device_node_target,
+    classify_thread_pool_role, code_injection_indicators, context_switch_trigger_census,
+    detect_memory_signatures, diff_vma_snapshots, energy_impact_score,
+    evaluate_tracing_capability_gate, extract_printable_strings, futex_contention_groups,
+    infer_application_protocol, infer_userspace_allocator, is_device_node_target,
+    is_sensitive_environment_key, loaded_modules_from_memory_regions, malicious_connection_audit,
     parse_elf_dynamic_section, parse_elf_hardening_layout, parse_elf_has_stack_canary,
     parse_elf_pt_tls, parse_futex_syscall, parse_mountinfo_root, parse_namespace_inode,
     pipe_communication_graph, pipe_descriptor_inode, pipe_endpoint_role_from_flags,
     privilege_anomalies, process_energy_impact, process_wakeup_frequency,
-    resolve_compiler_hardening, resolve_pipe_peer_links, resolve_uds_peer_links,
-    socket_descriptor_inode, thread_cpu_slices, writeback_pressure,
+    project_environment_inspection, resolve_compiler_hardening, resolve_pipe_peer_links,
+    resolve_uds_peer_links, socket_descriptor_inode, thread_cpu_slices, wait_chain_entries,
+    writeback_pressure,
 };
 pub use sensors::{
     SensorCenterSnapshot, SensorDescriptor, SensorLifecycleTracker, SensorMagnitude,
@@ -217,8 +274,12 @@ pub use smart::self_test::{
 };
 pub use smart::{AtaSmartAttribute, DiskSmart, SmartProviderFailureKind};
 pub use snapshot_diff::{
-    MAX_SNAPSHOT_DIFF_PROCESS_ROWS, SnapshotProcessDelta, SnapshotProcessDeltaKind,
-    SnapshotResourceDelta, SnapshotResourceMetric, SystemSnapshotDiff, diff_system_snapshots,
+    MAX_SNAPSHOT_DIFF_DEVICE_ROWS, MAX_SNAPSHOT_DIFF_PROCESS_ROWS, MAX_SNAPSHOT_DIFF_SERVICE_ROWS,
+    SNAPSHOT_DIFF_SCHEMA_ID, SNAPSHOT_DIFF_SCHEMA_VERSION, SnapshotDiffDocument, SnapshotEndpoint,
+    SnapshotGroupDelta, SnapshotMetricGroup, SnapshotObservationState, SnapshotProcessDelta,
+    SnapshotProcessDeltaKind, SnapshotResourceDelta, SnapshotResourceMetric, SnapshotServiceDelta,
+    SnapshotServiceDeltaKind, SystemSnapshotDiff, diff_system_snapshots,
+    snapshot_diff_summary_text,
 };
 pub use source::{SourceOutcome, SourceStatus};
 pub use startup::{
@@ -258,6 +319,13 @@ pub use time::{
     LocalDateTime, LocalTimeOffset, LocalTimeRules, LocalTimeRulesCacheKey, LocalTimeRulesChange,
     LocalTimeRulesError, LocalTimeRulesObservation, MAX_LOCAL_TIME_RULE_BYTES, unix_micros,
     unix_millis,
+};
+pub use trace_export::{
+    CPU_TRACE_TID, ChromeTraceDocument, ChromeTraceEvent, DISK_TRACE_TID, GPU_TRACE_TID,
+    MAX_TRACE_CORES, MAX_TRACE_DISKS, MAX_TRACE_EVENTS, MAX_TRACE_GPUS, MAX_TRACE_NETWORKS,
+    MAX_TRACE_PROCESSES, MAX_TRACE_SAMPLES, MEMORY_TRACE_TID, NETWORK_TRACE_TID,
+    PROCESS_TRACE_PID_OFFSET, SYSTEM_TRACE_PID, TRACE_EXPORT_SCHEMA_ID,
+    TRACE_EXPORT_SCHEMA_VERSION, TraceSampleRef, build_chrome_trace,
 };
 pub use tray::{
     MAX_TRAY_ICON_DIMENSION, MAX_TRAY_LABEL_CHARS, MAX_TRAY_MENU_DEPTH, MAX_TRAY_MENU_NODES,

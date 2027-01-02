@@ -68,6 +68,7 @@ use self::system::{
 };
 
 mod directory_usage;
+mod energy_facts;
 mod environment;
 mod gpu;
 mod integration;

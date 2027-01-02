@@ -74,6 +74,11 @@ src/process_resource_projection.rs         per-process resource projection
 src/service_lifecycle.rs                   service dependency and log-stream sessions
 src/snapshot_export.rs  window_capture.rs  immutable export and capture requests
 src/diagnostic_bundle/ (models.rs report.rs)  diagnostic bundle assembly
+src/diagnostic_workbench.rs                 shared diagnostic projection, timeline/graph vocabulary
+src/parity_workbench.rs                    0.9 parity capability/domain/posture vocabulary and typed projection
+src/long_range_history.rs (+ long_range_history/)  long-range playback, at-instant top-N and gap-aware history queries
+src/prometheus_exporter.rs (+ prometheus_exporter/)  versioned Prometheus/OpenMetrics schema, redaction and text rendering
+src/cli_json_contract.rs (+ cli_json_contract/)      CLI automation JSON envelope, exit codes and schema negotiation
 src/diagnostics.rs                         redacted diagnostic plans and publication port
 src/boot_baseline.rs  device_lifecycle.rs  boot evidence and device lifecycle
 src/telemetry_refresh_policy.rs            refresh cadence policy

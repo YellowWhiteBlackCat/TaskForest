@@ -180,6 +180,8 @@ fn help_and_unknown_argument_hint_list_every_mode_flag() {
         "--package-power",
         "--msr",
         "--snapshot",
+        "--export-diagnostic-bundle",
+        "--export-trace",
         "--help",
     ] {
         assert!(help.contains(flag), "--help must list {flag}");
@@ -490,6 +492,92 @@ fn help_output_lists_export_diagnostic_bundle() {
         text.contains("--export-diagnostic-bundle PATH"),
         "--help must list --export-diagnostic-bundle PATH"
     );
+    assert!(
+        text.contains("--export-trace PATH"),
+        "--help must list --export-trace PATH"
+    );
+}
+
+#[test]
+fn parse_args_handles_export_trace_modes() {
+    assert_eq!(
+        parse_args(["--export-trace".into(), "out/trace.json".into()]),
+        Ok(CliMode::ExportTrace {
+            path: PathBuf::from("out/trace.json")
+        })
+    );
+    assert_eq!(
+        parse_args(["--export-trace=out/trace.json".into()]),
+        Ok(CliMode::ExportTrace {
+            path: PathBuf::from("out/trace.json")
+        })
+    );
+    assert_eq!(
+        parse_args(["--export-trace".into()]),
+        Err(CliArgError::MissingTraceOutput)
+    );
+    assert_eq!(
+        parse_args(["--export-trace=".into()]),
+        Err(CliArgError::MissingTraceOutput)
+    );
+    assert_eq!(
+        parse_args([
+            "--export-trace".into(),
+            "out/trace.json".into(),
+            "extra".into()
+        ]),
+        Err(CliArgError::UnknownArgument)
+    );
+    let error = CliArgError::MissingTraceOutput;
+    assert_eq!(error.code(), "missing_trace_output");
+    assert!(
+        error
+            .to_string()
+            .contains("--export-trace requires an output path")
+    );
+}
+
+#[test]
+fn write_trace_document_publishes_parseable_chrome_trace_json() {
+    use taskforest_core::DiagnosticSourceIdentity;
+    use taskforest_core::core::trace_export::build_chrome_trace;
+
+    let source = DiagnosticSourceIdentity::new("unit-host", "cli-test");
+    let document = build_chrome_trace(&source, &[]);
+    let path = crate::test_support::repo_temp_dir().join("cli_trace_export_test.json");
+    let written =
+        crate::cli_trace::write_trace_document(&document, &path).expect("trace document writes");
+    assert_eq!(written, path);
+    let text = std::fs::read_to_string(&path).expect("read written trace");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("trace json parses");
+    assert_eq!(json["displayTimeUnit"], "ms");
+    assert_eq!(json["otherData"]["schema"], "taskforest.trace.v1");
+    assert_eq!(json["otherData"]["host"], "unit-host");
+    assert!(json["traceEvents"].is_array());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn live_export_trace_writes_valid_chrome_trace_json() {
+    let mut client = NativePlatformRuntime::spawn()
+        .map(PlatformClient::new)
+        .expect("native runtime spawns");
+    let scratch = crate::test_support::repo_temp_dir().join("cli_exported_trace.json");
+    let exported = crate::cli_trace::run_export_trace_with(&mut client, &scratch)
+        .expect("trace export succeeds");
+    assert_eq!(exported, scratch);
+    let content = std::fs::read_to_string(&scratch).expect("read exported trace");
+    let value: serde_json::Value = serde_json::from_str(&content).expect("parse json");
+    assert_eq!(value["displayTimeUnit"], "ms");
+    assert_eq!(value["otherData"]["schema"], "taskforest.trace.v1");
+    assert_eq!(value["otherData"]["sample_count"], "5");
+    assert!(
+        value["traceEvents"]
+            .as_array()
+            .is_some_and(|events| !events.is_empty())
+    );
+    let _ = std::fs::remove_file(scratch);
 }
 
 #[test]

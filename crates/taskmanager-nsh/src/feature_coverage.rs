@@ -70,6 +70,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::HistoryLttbDownsampling
         | FeatureId::ProcessAncestorLineage
         | FeatureId::HandleFdLimitSaturation
+        | FeatureId::HandleReversePathSearch
         | FeatureId::MemoryPageFaults
         | FeatureId::MemoryTransparentHugePages
         | FeatureId::HandleTypeClassification
@@ -197,6 +198,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::SandboxEnvironmentDetection
         | FeatureId::HistoryChartImageExport
         | FeatureId::ProcessFreezeThawControl
+        | FeatureId::NetworkSocketReset
         | FeatureId::ProcessSchedulerPolicy
         | FeatureId::ServiceUnitFileDropIns
         | FeatureId::ProcessMasqueradingDetection
@@ -226,11 +228,11 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::ProcessCustomLabel
         | FeatureId::EventTimelineBookmarks
         | FeatureId::SystemSnapshotDiff
-        | FeatureId::LeaderboardRankEvolution => Reference,
+        | FeatureId::LeaderboardRankEvolution
+        | FeatureId::TraceDataStandardExport => Reference,
         // -- facts rendered only as summary text projections --------------
         FeatureId::ProcessTwoPhaseTermination
         | FeatureId::PowerProfilesDaemon
-        | FeatureId::NetworkSocketReset
         | FeatureId::NetworkTrafficShaping
         | FeatureId::ProcessTrimWorkingSet
         | FeatureId::ProcessCoreDump
@@ -260,7 +262,6 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::DynamicAllocationProfiling
         | FeatureId::PageFaultCallchainBacktrace
         | FeatureId::FlightRecordingModeHook
-        | FeatureId::TraceDataStandardExport
         | FeatureId::GhostProcessesCapture
         | FeatureId::BlackboxCrashPreservation
         | FeatureId::OfflineSessionRecording
@@ -272,8 +273,7 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         FeatureId::NpuInferenceTelemetry => Unsupported {
             reason: "no NSH surface renders per-inference attribution",
         },
-        FeatureId::HandleReversePathSearch
-        | FeatureId::UnresponsiveAppDetection
+        FeatureId::UnresponsiveAppDetection
         | FeatureId::DbusServiceTopology
         | FeatureId::DbusIntrospection
         | FeatureId::PipeDeadlockDiagnosis
@@ -284,6 +284,14 @@ const fn support(feature: FeatureId) -> CapabilitySupport {
         | FeatureId::TimeTravelScrubber => Unsupported {
             reason: "reference surface not yet delivered; no NSH surface \
                      renders this shared projection yet",
+        },
+        FeatureId::ProcessAutomationPolicy
+        | FeatureId::SystemEntryIntegration
+        | FeatureId::ResidentMonitorSurface
+        | FeatureId::CustomDashboardPages
+        | FeatureId::LocalReadOnlyMcpServer
+        | FeatureId::LocalReadOnlyWebDashboard => Unsupported {
+            reason: "0.9.0 competitive-parity surface not yet delivered",
         },
     }
 }

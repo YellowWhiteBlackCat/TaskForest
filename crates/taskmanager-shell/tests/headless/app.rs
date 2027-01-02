@@ -112,6 +112,8 @@ mod service_log;
 mod session_control;
 #[path = "app/smbios_rapl_sessions.rs"]
 mod smbios_rapl_sessions;
+#[path = "app/socket_control.rs"]
+mod socket_control;
 #[path = "app/sort.rs"]
 mod sort;
 #[path = "app/source_status.rs"]

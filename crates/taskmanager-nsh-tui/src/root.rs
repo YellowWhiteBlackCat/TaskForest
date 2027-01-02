@@ -3,11 +3,14 @@
 
 mod chrome;
 mod controls;
+mod details;
 mod grid;
 mod history;
+mod layout;
 mod lookup;
 mod menu;
 mod navigation;
+mod parity;
 mod performance;
 mod saved_views;
 mod special_line;
@@ -53,9 +56,10 @@ use taskmanager_nsh_surface::ui::service_inspector::{
 use taskmanager_nsh_surface::ui::settings::{SettingsLayout, settings};
 use taskmanager_nsh_surface::ui::sidebar_editor::{self, SidebarEditorLayout};
 use taskmanager_nsh_surface::ui::startup_boot::BootRow;
-use taskmanager_shell::InventoryRowAnchor;
+use taskmanager_shell::{InventoryRowAnchor, ProcessRowId};
 
 use grid::{Grid, InspectorHeader};
+use layout::LayoutPreset;
 
 pub(super) fn app(app_id: Option<String>, demo: bool) -> App {
     App::Rust(
@@ -93,8 +97,14 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     // The shared device editor renders the rows and owns the actions; the
     // cell host owns which row the keyboard is on, because a cell host has no
     // pointer focus ring to move between the rows.
+    let system_cursor = signal(None::<String>);
     let sidebar_cursor = signal(None::<String>);
-    let grid = computed(move || Grid::measure(&model.get(), editing.get()));
+    let paused = signal(false);
+    let pending = signal(None::<Rc<ViewModel>>);
+    let follow = signal(false);
+    let follow_target = signal(None::<ProcessRowId>);
+    let layout = signal(LayoutPreset::default());
+    let grid = computed(move || Grid::measure(&model.get(), editing.get(), layout.get()));
     let frame = computed(move || {
         Frame::plan(
             &model.get(),
@@ -114,10 +124,16 @@ fn TerminalRoot(props: TerminalProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         offset,
         chart_cursor,
         directory_cursor,
+        system_cursor,
         sidebar_cursor,
+        paused,
+        pending,
+        follow,
+        follow_target,
+        layout,
     };
     let live = controls.clone();
-    drive_session(&session, move |fresh| live.publish(fresh));
+    drive_session(&session, move |fresh| live.publish_live(fresh));
     controls.bind();
     let row_height = cell_size().map_or_else(|| CellSize::default().height(), |size| size.height);
     view()
@@ -188,8 +204,20 @@ struct Controls {
     chart_cursor: Signal<ChartCursor>,
     /// Terminal-only focus identity for shared directory actions.
     directory_cursor: Signal<Option<String>>,
+    /// Terminal-owned cursor over the shared System choices.
+    system_cursor: Signal<Option<String>>,
     /// Terminal-owned cursor over the shared device editor rows.
     sidebar_cursor: Signal<Option<String>>,
+    /// Freeze scheduled projection paints while the owner keeps draining.
+    paused: Signal<bool>,
+    /// Latest scheduled projection retained while rendering is paused.
+    pending: Signal<Option<Rc<ViewModel>>>,
+    /// Keep the followed process selected across refresh/reorder resets.
+    follow: Signal<bool>,
+    /// Stable identity of the followed process row.
+    follow_target: Signal<Option<ProcessRowId>>,
+    /// Host presentation preset; never a second owner of process facts.
+    layout: Signal<LayoutPreset>,
 }
 
 impl Controls {
@@ -234,8 +262,14 @@ impl Controls {
             lookup::directory_cursor_for_rows(&directory_rows, cursor.as_deref())
         });
         self.directory_cursor.set(directory_cursor);
+        self.pending.set(None);
+        self.record_follow_target(&fresh);
         self.model.set(Rc::new(fresh));
     }
+}
+
+fn row_identity(row: &ProcRow) -> Option<ProcessRowId> {
+    row.anchor.map(|anchor| anchor.id())
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -253,13 +287,13 @@ impl Frame {
     }
 
     fn plan(model: &ViewModel, grid: Grid, offset: usize, directory_cursor: Option<&str>) -> Self {
-        let (rows, offset) = body_rows_at(model, grid.width, grid.body_height, offset);
+        let (rows, offset) = body_rows_at(model, grid.body_width, grid.body_height, offset);
         let document_rows = rows.iter().filter(|row| row.document).count();
         let list_rows = rows
             .iter()
             .filter(|row| row.target.is_some() || row.directory.is_some())
             .count();
-        let lines = rows
+        let mut lines: Vec<Line> = rows
             .into_iter()
             .enumerate()
             .map(|(index, row)| {
@@ -298,6 +332,15 @@ impl Frame {
                 }
             })
             .collect();
+        if grid.detail_width > 0 {
+            details::fold_sidebar(
+                &mut lines,
+                model,
+                grid.body_width,
+                grid.detail_width,
+                grid.body_height,
+            );
+        }
         Self {
             lines,
             offset,
@@ -453,7 +496,7 @@ fn optional_inspectors(controls: Controls, row_height: Points) -> impl IntoEleme
                 ))
             },
         )
-        .otherwise(move || editor_or_body(fallback.clone(), row_height))
+        .otherwise(move || parity::panel_or_fallback(fallback.clone(), row_height))
     })
 }
 

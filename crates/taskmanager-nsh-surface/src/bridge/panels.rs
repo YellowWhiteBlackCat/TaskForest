@@ -30,6 +30,9 @@ pub(super) enum LocalBar {
     Events,
     SavedViews,
     Columns,
+    Workbench,
+    FileOccupation,
+    PortBrowser,
 }
 
 impl ViewModel {
@@ -83,6 +86,8 @@ impl Session {
             LocalBar::Containers => self.close_containers(),
             LocalBar::Diagnostic => self.close_diagnostic(),
             LocalBar::Events => self.close_alert_events(),
+            LocalBar::FileOccupation => self.close_file_occupation(),
+            LocalBar::PortBrowser => self.close_port_browser(),
             LocalBar::FirstRun => self.close_first_run(),
             LocalBar::Help => self.close_help(),
             LocalBar::ResourceLimits => self.close_resource_limits(),
@@ -93,6 +98,7 @@ impl Session {
             LocalBar::SmartDetails => self.close_smart_details(),
             LocalBar::StartupBoot => self.close_bar(LocalBar::StartupBoot),
             LocalBar::SystemHealth => self.close_health(),
+            LocalBar::Workbench => self.close_workbench(),
         }
     }
 }

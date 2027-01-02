@@ -4,6 +4,24 @@
 use super::*;
 use taskforest_core::GpuEngineKind;
 
+impl SocketInventoryProvider for FakeProvider {
+    fn scan(
+        &mut self,
+        bounds: &SocketInventoryScanBounds,
+        observed_at_ms: u64,
+    ) -> Result<PortBrowserSnapshot, ProviderFailure> {
+        let _ = bounds;
+        Ok(PortBrowserSnapshot {
+            observed_at_ms: Some(observed_at_ms),
+            processes: Vec::new(),
+            host_listeners: Some(HostListenerInventory {
+                state: DeviceState::healthy(observed_at_ms),
+                listeners: Vec::new(),
+            }),
+        })
+    }
+}
+
 impl HostTelemetryProvider for FakeProvider {
     fn refresh(&mut self, observed_at_ms: u64) -> Result<HostRuntimeObservation, ProviderFailure> {
         let sources = vec![fixture_source(
@@ -272,5 +290,14 @@ impl HardwareInventoryProvider for FakeProvider {
 impl ContainerRollupProvider for FakeProvider {
     fn refresh(&mut self, _now_ms: u64) -> Result<ContainerRollup, ProviderFailure> {
         Ok(ContainerRollup::empty_healthy(0))
+    }
+}
+
+impl SocketControlProvider for FakeProvider {
+    fn disconnect_tcp(&mut self, command: &TcpDisconnectCommand) -> Result<(), ProviderFailure> {
+        let _ = command;
+        // The contract fixture only needs the control lane wired so the
+        // capability is published; no kernel socket teardown runs here.
+        Ok(())
     }
 }

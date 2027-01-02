@@ -8,12 +8,11 @@
 | NSH 桌面 | TaskForestN | `io.github.YellowWhiteBlackCat.TaskForestN` |
 | TUI | TaskForest | 终端进程，无桌面 app id |
 
-NSH（`TaskForestN`）与 TUI 是 ADR-066 规定的两个产品面，均纳入官方发行包矩阵并享有
-平等的安装包分发地位（提供 DEB、RPM、MSI 官方安装包）。两个独立二进制分别为
-`taskforest-n` 与 `taskforest-nt`。GPUI 只作为 NSH 的宿主，不再有独立 GPUI 产品；
-v0.6.1 是 TaskForestG / TaskForestI / TaskForestB 的最后一个发行版。
+NSH 是统一产品，其桌面与终端两个发布入口均纳入官方发行包矩阵并享有平等的安装包分发
+地位（提供 DEB、RPM、MSI 官方安装包）。两个二进制分别为 `taskforest-n` 与
+`taskforest-nt`，是同一 NSH 产品的两个宿主入口。GPUI 只作为 NSH 桌面宿主，不是独立产品。
 
-"两端平权"仅指 NSH/TUI 发行物与产品语义同权，不含"跨平台功能对等"，也不表示三个平台具备
+"两端平权"仅指 NSH 桌面与终端的发行物与产品语义同权，不含"跨平台功能对等"，也不表示三个平台具备
 相同的系统级能力。平台能力一律以 typed 结果呈现——要么是可用值，要么是 typed 不可用
 （五种 `CapabilityStatus` 变体与两轴规则见 [GLOSSARY](GLOSSARY.md)）；未注册的期望身份以
 typed 缺席作答（`CapabilityId::EXPECTED_SURFACE`，机制见
@@ -38,7 +37,7 @@ Linux 发行包安装 `taskforest-n` 与 `taskforest-nt`；TUI 包保留内部 `
 TaskForest-<UI>-<版本>-<平台>.<格式>
 ```
 
-- `<UI>`：产品面的单字母后缀（NSH 为 `N`；TUI 为 `T`）；
+- `<UI>`：宿主发布入口的单字母后缀（NSH 桌面为 `N`；NSH 终端为 `T`）；
   共享数据包为 `Common`，可选守护进程服务包为 `Daemon`；
 - `<版本>`：完整 Cargo 版本；预发布后缀统一连写为 `rcN`（如 `0.1.0-rc5`，不带点），
   与 git tag（`v0.1.0-rc5`）逐字一致；
@@ -53,7 +52,7 @@ TaskForest-<UI>-<版本>-<平台>.<格式>
 
 Linux 安装树中的特权面统一使用产品前缀，全部落在 `/usr/libexec/taskforest-*`：
 `taskforest-setup-helper`、`taskforest-privilege-helper`、`taskforest-net-launcher`、
-`taskforest-process-control-helper`、`taskforest-smart-self-test-helper`（udev 规则资产为
+`taskforest-process-control-helper`、`taskforest-socket-control-helper`、`taskforest-smart-self-test-helper`（udev 规则资产为
 `/usr/share/taskforest/setup/99-taskforest.rules`）。cargo 构建产物名仍是内部的
 `taskmanager-*`，安装时映射为发行名。
 

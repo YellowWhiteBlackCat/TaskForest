@@ -112,7 +112,8 @@ crates/*/docs/*.md       crate 专题章程：单个 crate 的深层细节，由
   不在各文档重复定义。
 - 规则变化直接重写当前文档，不追加"本轮""增补""历史回顾"。
 - 不在公开文档中记录测试数量、完成百分比、设备型号、临时路径或 commit 流水。
-- "能编译""fixture 通过"和"截图存在"都不等于目标平台或发布完成。
+- "能编译""fixture 通过"和"截图存在"都不等于目标平台或发布完成；本机不可验证的平台差异
+  必须显式记 typed 未验证或人工台账，不阻塞共享层与非核心推进，但不得写成完成。
 - 新增 `docs/*.md` 必须从本页路由，否则成为孤儿文档；crate README 必须保留
   Role / Boundary / Contract and verification 三段并维护 Module map 与真实模块树一致。
 - crate 专属文档放在 `crates/*/docs/`（UPPER_SNAKE 命名，每篇 ≤200 行），只能写该 crate

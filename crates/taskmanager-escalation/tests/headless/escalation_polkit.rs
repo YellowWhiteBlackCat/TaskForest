@@ -596,6 +596,37 @@ fn process_control_policy_template_matches_the_fixed_helper_path() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn socket_control_policy_template_matches_the_fixed_helper_path() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../polkit/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy.in");
+    let content = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        panic!(
+            "socket-control policy template should be readable at {}: {error}",
+            path.display()
+        )
+    });
+    for fragment in [
+        "<?xml version=\"1.0\"",
+        "<policyconfig>",
+        "<action id=\"io.github.YellowWhiteBlackCat.TaskForest.socket-control\">",
+        "auth_admin",
+        "/usr/libexec/taskforest-socket-control-helper",
+        "</policyconfig>",
+    ] {
+        assert!(
+            content.contains(fragment),
+            "socket-control policy lost required fragment: {fragment}",
+        );
+    }
+    assert_eq!(
+        socket_control::SOCKET_CONTROL_HELPER_PATH,
+        "/usr/libexec/taskforest-socket-control-helper",
+        "socket-control helper path must match the policy annotation"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn smbios_helper_policy_template_matches_the_fixed_helper_path() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../polkit/io.github.YellowWhiteBlackCat.TaskForest.smbios-helper.policy.in");

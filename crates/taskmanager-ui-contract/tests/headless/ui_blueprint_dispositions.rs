@@ -47,10 +47,18 @@ fn adopted_slots_and_typed_features_agree_bidirectionally() {
                 );
                 assert_eq!(row.area, feature.area(), "{}", feature.id());
             }
-            None => assert_eq!(
-                *feature,
-                FeatureId::MemoryProcessSwapCharge,
-                "only the deliberate extra feature may sit outside the 225 slots"
+            None => assert!(
+                matches!(
+                    *feature,
+                    FeatureId::MemoryProcessSwapCharge
+                        | FeatureId::ProcessAutomationPolicy
+                        | FeatureId::SystemEntryIntegration
+                        | FeatureId::ResidentMonitorSurface
+                        | FeatureId::CustomDashboardPages
+                        | FeatureId::LocalReadOnlyMcpServer
+                        | FeatureId::LocalReadOnlyWebDashboard
+                ),
+                "only deliberate extra features may sit outside the 225 slots"
             ),
         }
     }

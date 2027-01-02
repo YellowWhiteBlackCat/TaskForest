@@ -26,7 +26,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 mkdir -p "$STAGE/usr/lib" "$STAGE/usr/libexec" "$STAGE/usr/share/polkit-1/actions"
-for feature in perf net process smbios rapl msr smart-self-test; do
+for feature in perf net process socket-control smbios rapl msr smart-self-test; do
     case "$feature" in
         perf)
             helper="/usr/libexec/taskforest-privilege-helper"
@@ -39,6 +39,10 @@ for feature in perf net process smbios rapl msr smart-self-test; do
         process)
             helper="/usr/libexec/taskforest-process-control-helper"
             policy="/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.process-control.policy"
+            ;;
+        socket-control)
+            helper="/usr/libexec/taskforest-socket-control-helper"
+            policy="/usr/share/polkit-1/actions/io.github.YellowWhiteBlackCat.TaskForest.socket-control.policy"
             ;;
         smbios)
             helper="/usr/libexec/taskforest-smbios-helper"

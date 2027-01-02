@@ -12,9 +12,10 @@ Rules enforced:
   3. statuses, versions, kinds and targets are from the documented vocabularies;
   4. a task's home matches its status: DONE only in archive, PENDING VERIFY only
      in past, IN PROGRESS only in now, external only for BLOCKED;
-  5. bug entries are due in the next version; arch-risk entries are due within
-     three versions;
-  6. `now.md` only holds the current window (0.6.2).
+  5. bug entries are due in the current release window; arch-risk entries are due
+     within three versions;
+  6. `now.md` only holds the current release window (0.8.0); `future.md`
+     only holds windows after it.
 
 Closed work is history, not a schedule: entries already marked `DONE` in
 `archive.md` keep the version they shipped in and are exempt from the due-date
@@ -58,6 +59,8 @@ VERSIONS = {
     "0.6.1",
     "0.6.2",
     "0.7.0",
+    "0.7.1",
+    "0.7.2",
     "0.8.0",
     "0.9.0",
     "1.0.0",
@@ -83,11 +86,45 @@ TARGETS = {
     "zhuge-ui-kit-ratatui",
     "infra",
 }
-CURRENT = "0.6.2"
-NEXT = "0.7.0"
-ARCH_DEADLINE = "0.8.0"
+CURRENT = "0.8.0"
+NEXT = "0.9.0"
+ARCH_DEADLINE = "0.9.0"
 ROADMAP = REPO / "plans" / "2026-12-02-product-roadmap-0.7-1.0.md"
 ROADMAP_ID = re.compile(r"`([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)`")
+
+# ADR-066 retired the independent GPUI/Iced/Bevy product surfaces.  These IDs
+# remain in the public roadmap only as explicitly labelled historical context;
+# this exact set is the controlled exception, not a general unknown-ID bypass.
+ADR066_LEGACY_ROADMAP_IDS = {
+    "BEVY-0701",
+    "BEVY-0801",
+    "BEVY-0802",
+    "BEVY-0901",
+    "BEVY-0902",
+    "BEVY-1001",
+    "BEVY-1002",
+    "BEVY-1003",
+    "BEVY-194",
+    "GLASS-08",
+    "GPUI-0701",
+    "GPUI-0801",
+    "GPUI-0802",
+    "GPUI-0901",
+    "GPUI-0902",
+    "GPUI-1001",
+    "GPUI-1002",
+    "GPUI-1003",
+    "ICED-055",
+    "ICED-0701",
+    "ICED-0801",
+    "ICED-0802",
+    "ICED-0901",
+    "ICED-0902",
+    "ICED-1001",
+    "ICED-1002",
+    "ICED-1003",
+    "UIFRAME-154",
+}
 
 
 def version_key(version: str) -> tuple[int, ...] | None:
@@ -185,7 +222,11 @@ def check_roadmap(seen: dict[str, tuple[str, dict[str, str]]], problems: list[st
     unknown = sorted(
         task_id
         for task_id in roadmap_ids
-        if task_id not in seen and re.search(r"-\d", task_id)
+        if (
+            task_id not in seen
+            and task_id not in ADR066_LEGACY_ROADMAP_IDS
+            and re.search(r"-\d", task_id)
+        )
     )
     for task_id in unknown:
         problems.append(f"roadmap: {task_id} has no ledger home")
@@ -289,7 +330,7 @@ def self_test() -> int:
         ),
         (
             "current window",
-            "### CORE-01 `OPEN` [line: mainline] [version: 0.6.2] [kind: bug] [target: core]：x",
+            "### CORE-01 `OPEN` [line: mainline] [version: 0.7.2] [kind: bug] [target: core]：x",
             True,
         ),
         (
@@ -329,11 +370,11 @@ def self_test() -> int:
             print(f"  ok   {name}")
 
     sla = [
-        ("bug in next version", "0.6.2", "bug", "OPEN", True),
-        ("bug late", "0.7.0", "bug", "OPEN", False),
-        ("closed bug in a released version", "0.6.1", "bug", "DONE", True),
-        ("arch-risk at deadline", "0.8.0", "arch-risk", "OPEN", True),
-        ("arch-risk late", "0.9.0", "arch-risk", "OPEN", False),
+        ("bug in current release window", CURRENT, "bug", "OPEN", True),
+        ("bug late", NEXT, "bug", "OPEN", False),
+        ("closed bug in a released version", "0.7.1", "bug", "DONE", True),
+        ("arch-risk at deadline", "0.9.0", "arch-risk", "OPEN", True),
+        ("arch-risk late", "1.0.0", "arch-risk", "OPEN", False),
     ]
     for name, version, kind, status, expected in sla:
         ok = True
@@ -349,6 +390,16 @@ def self_test() -> int:
             failed += 1
         else:
             print(f"  ok   {name}")
+
+    legacy_ok = (
+        "GPUI-0701" in ADR066_LEGACY_ROADMAP_IDS
+        and "GPUI-9999" not in ADR066_LEGACY_ROADMAP_IDS
+    )
+    if legacy_ok:
+        print("  ok   ADR-066 legacy IDs are explicit and bounded")
+    else:
+        print("  FAIL ADR-066 legacy ID set is not bounded")
+        failed += 1
 
     print(f"TODO ledger guard self-test: {'PASS' if failed == 0 else 'FAIL'}")
     return 0 if failed == 0 else 1

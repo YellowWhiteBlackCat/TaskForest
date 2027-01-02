@@ -4,7 +4,8 @@
 use taskforest_contract::{RequestId, SubmissionError};
 
 use crate::platform::{
-    DirectoryUsageRequest, SmartControlRequest, SmartObservationRequest, StorageHealthRequest,
+    DirectoryUsageRequest, FileOccupationRequest, SmartControlRequest, SmartObservationRequest,
+    StorageHealthRequest,
 };
 
 use super::{PlatformClient, submit_request};
@@ -67,6 +68,24 @@ impl PlatformClient {
         submit_request(
             id,
             self.handle.facets().storage().directory_usage(),
+            submitted_at_ms,
+            request,
+        )?;
+        Ok(id)
+    }
+
+    /// Submit one bounded file-occupation reverse-lookup scan. The scan runs
+    /// on its own observation lane; the snapshot arrives as
+    /// `FileOccupationEvent::Snapshot` in the next event batch.
+    pub fn submit_file_occupation(
+        &mut self,
+        request: FileOccupationRequest,
+        submitted_at_ms: u64,
+    ) -> Result<RequestId, SubmissionError> {
+        let id = self.request_ids.next_id();
+        submit_request(
+            id,
+            self.handle.facets().storage().file_occupation(),
             submitted_at_ms,
             request,
         )?;

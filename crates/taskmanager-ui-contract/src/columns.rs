@@ -238,10 +238,87 @@ pub const PROCESS_COLUMNS: &[ProcessColumnSpec] = &[
     },
 ];
 
+/// Optional process-table columns contributed by the 0.9.0 competitive-parity
+/// capability cluster (UIFRAME-161). They are registered here so every
+/// frontend binds one token vocabulary; the existing `PROCESS_COLUMNS` band
+/// stays unchanged until a consuming surface admits these columns through the
+/// elastic-layout playbook.
+pub const EXTENDED_PROCESS_COLUMNS: &[ProcessColumnSpec] = &[
+    ProcessColumnSpec {
+        id: "NpuUtilization",
+        default_width: 62.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "NpuEngine",
+        default_width: 88.0,
+        numeric: false,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "NpuMemory",
+        default_width: 70.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "GpuEngine",
+        default_width: 62.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "GpuEngineKind",
+        default_width: 76.0,
+        numeric: false,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "EnergyImpact",
+        default_width: 66.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "Wakeups",
+        default_width: 58.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "SleepInhibit",
+        default_width: 72.0,
+        numeric: false,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "VirtualMemory",
+        default_width: 74.0,
+        numeric: true,
+        hideable: true,
+    },
+    ProcessColumnSpec {
+        id: "WaitChannel",
+        default_width: 86.0,
+        numeric: false,
+        hideable: true,
+    },
+];
+
 /// Look up one column by its stable token.
 #[must_use]
 pub fn find(id: &str) -> Option<&'static ProcessColumnSpec> {
     PROCESS_COLUMNS.iter().find(|spec| spec.id == id)
+}
+
+/// Look up one base or extended process column by its stable token.
+#[must_use]
+pub fn find_any(id: &str) -> Option<&'static ProcessColumnSpec> {
+    PROCESS_COLUMNS
+        .iter()
+        .chain(EXTENDED_PROCESS_COLUMNS)
+        .find(|spec| spec.id == id)
 }
 
 /// The gap between two adjacent table columns, in the graphical shapes' px.

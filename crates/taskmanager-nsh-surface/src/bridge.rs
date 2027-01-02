@@ -22,8 +22,10 @@ mod chart;
 pub mod columns;
 mod devices;
 mod event_fixture;
+pub mod file_occupation;
 mod global;
 mod health;
+pub mod port_browser;
 pub use health::{ContainerRow, ContainerSurface};
 use panels::LocalBar;
 mod hardware_tiles;
@@ -62,6 +64,7 @@ mod users;
 mod viewmodel;
 mod warmup;
 mod window_capture;
+pub mod workbench;
 
 use alert_events::EventCenterState;
 pub use alert_events::{
@@ -73,6 +76,7 @@ pub use cells::{SidebarDeviceView, SidebarReadingLine};
 pub use chart::chart_cards;
 pub use chart::{ChartDialogInfo, ChartKind, ChartUnit};
 pub use columns::{ColumnPickerAction, ColumnToggleView};
+pub use file_occupation::{FileOccupationAction, FileOccupationMode, FileOccupationView};
 pub use hardware_view::HardwareView;
 pub use history_bookmarks::{HistoryBookmarkRow, PerformanceBookmarkAction};
 pub use leaderboard_evolution::{LeaderboardAction, LeaderboardEvolutionView};
@@ -83,9 +87,10 @@ use perf::smart::SmartInspectTarget;
 pub use perf::smart::{
     SmartAction, SmartDetails, SmartEvidence, SmartFact, SmartFactKind, SmartLease, SmartTone,
 };
+pub use port_browser::{PortBrowserAction, PortBrowserMode, PortBrowserView};
 pub use process_labels::{ProcessLabelAction, ProcessLabelEditorView};
 pub use process_menu::{
-    ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
+    ProcCopyField, ProcessAction, ProcessActionAvailability, ProcessActionGroup, ProcessActionItem,
     ProcessActionMenu, ProcessActionOutcome, ProcessCopy, ProcessCopyStatus,
 };
 use process_table::ProcessTreeState;
@@ -114,6 +119,7 @@ pub use system::{
     DashboardCard, DashboardView, SYSTEM_SECTIONS, SystemChoice, SystemGroup, SystemIntent,
     SystemPlan, SystemRow, SystemTone, section_label_key, section_token,
 };
+pub use workbench::{WorkbenchAction, WorkbenchCapabilityView, WorkbenchView};
 
 use crate::theme_binding::AppearanceBinding;
 use crate::ui::toast::ToastReceipt;
@@ -137,36 +143,19 @@ use taskmanager_application::snapshot_diff::SnapshotDiffController;
 use taskmanager_shell::presentation::gpu_chart_metric::GpuChartMetricProjection;
 use taskmanager_shell::{InfoSortCol, InventoryRowAnchor, SortDir};
 
-/// Which selected-process field a Copy action writes (GPUI Win11-TM
-/// Copy group parity).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProcCopyField {
-    Name,
-    Pid,
-    Cmdline,
-}
-
-impl ProcCopyField {
-    pub(super) const fn label_key(self) -> &'static str {
-        match self {
-            Self::Name => "common.name",
-            Self::Pid => "proc.pid",
-            Self::Cmdline => "prop.command_line",
-        }
-    }
-}
-use taskforest_core::core::smart::SmartSelfTestKind;
-use taskforest_core::core::time::{LocalTimeRulesObservation, unix_millis};
+use snapshot_diff::{SnapshotDiffExportSlot, TraceExportSlot};
+use taskforest_core::core::{
+    smart::SmartSelfTestKind,
+    time::{LocalTimeRulesObservation, unix_millis},
+};
 use taskmanager_app_host::{DiagnosticBundleClient, HistoryFrontendRuntime, SnapshotExportClient};
 use taskmanager_application::diagnostics::{DiagnosticBundleSession, DiagnosticBundleUiState};
-use taskmanager_application::first_run::FirstRunController;
-use taskmanager_application::i18n::t;
-use taskmanager_application::snapshot_export::SnapshotExportSession;
-use taskmanager_application::system_timeline::SystemHistoryWindow;
-use taskmanager_application::system_timeline::SystemPageSection;
-use taskmanager_application::system_timeline::TimelineSelection;
 use taskmanager_application::{
     AppAction, AppPage, ConfigClient, ConfirmationKind, DesktopAppearanceEvent, PlatformClient,
+    first_run::FirstRunController,
+    i18n::t,
+    snapshot_export::SnapshotExportSession,
+    system_timeline::{SystemHistoryWindow, SystemPageSection, TimelineSelection},
 };
 use taskmanager_shell::presentation::smart::self_test_intent;
 use taskmanager_shell::{ProcessRowAnchor, ShellApp, StartupStatusFilter};
@@ -425,6 +414,12 @@ pub struct ViewModel {
     pub first_run: Option<String>,
     /// Diagnostic-bundle review/export text while its bar is open.
     pub diagnostic: Option<String>,
+    /// Competitive-parity workbench view while its inspector is open.
+    pub workbench: Option<WorkbenchView>,
+    /// File-occupation reverse-lookup workflow while its inspector is open.
+    pub file_occupation: Option<FileOccupationView>,
+    /// Port/connection browser workflow while its inspector is open.
+    pub port_browser: Option<PortBrowserView>,
     /// Capabilities of the installed UI integration, not demo outcomes.
     pub run_task_availability: RunTaskAvailability,
     pub repository_available: bool,
@@ -550,6 +545,9 @@ pub struct Session {
     run_error: Option<String>,
     affinity_draft: Option<(AffinityStamp, String)>,
     resource_limits_drafts: Option<(ResourceLimitsStamp, ResourceLimitsDrafts)>,
+    workbench: workbench::WorkbenchState,
+    file_occupation: file_occupation::FileOccupationState,
+    port_browser: port_browser::PortBrowserState,
     details: PropertiesState,
     process_tree: ProcessTreeState,
     first_run: FirstRunController,
@@ -559,6 +557,8 @@ pub struct Session {
     service_log_export_notice: Option<String>,
     snapshot_export: Option<SnapshotExportSession<SnapshotExportClient>>,
     snapshot_export_notice: Option<String>,
+    trace_export: TraceExportSlot,
+    snapshot_diff_export: SnapshotDiffExportSlot,
     proc_action_feedback: Option<String>,
     batch_history: ProcessBatchHistory,
     last_recorded_batch_request: Option<RequestId>,
@@ -623,6 +623,9 @@ impl Session {
             run_error: None,
             affinity_draft: None,
             resource_limits_drafts: None,
+            workbench: workbench::WorkbenchState::default(),
+            file_occupation: file_occupation::FileOccupationState::default(),
+            port_browser: port_browser::PortBrowserState::default(),
             details: PropertiesState::default(),
             process_tree: ProcessTreeState::default(),
             first_run: FirstRunController::from_observation(None),
@@ -632,6 +635,8 @@ impl Session {
             service_log_export_notice: None,
             snapshot_export: None,
             snapshot_export_notice: None,
+            trace_export: TraceExportSlot::default(),
+            snapshot_diff_export: SnapshotDiffExportSlot::default(),
             proc_action_feedback: None,
             batch_history: ProcessBatchHistory::default(),
             last_recorded_batch_request: None,
@@ -714,10 +719,12 @@ impl Session {
             });
         }
         self.drain_snapshot_export();
+        self.drain_trace_export();
+        self.drain_snapshot_diff_export();
         self.drain_window_capture_completions();
         self.drain_history_io();
         self.drain_config();
-        let Some(platform) = self.platform.as_mut() else {
+        let Some(mut platform) = self.platform.take() else {
             self.reconcile_gpu_metric();
             self.reconcile_list_selection();
             self.reconcile_properties();
@@ -726,21 +733,21 @@ impl Session {
         };
         self.shell
             .apply_capability_snapshot(platform.capabilities().snapshot());
-        match platform.try_drain() {
-            Ok(batch) => {
-                self.first_run.fold_batch(&batch);
-                if let Some(event) = batch.desktop_appearance_events.last() {
-                    let DesktopAppearanceEvent::Snapshot(snapshot) = &event.event;
-                    self.appearance = snapshot.value;
-                }
-                self.shell.apply_platform_batch(batch);
+        if let Ok(batch) = platform.try_drain() {
+            self.first_run.fold_batch(&batch);
+            if let Some(event) = batch.desktop_appearance_events.last() {
+                let DesktopAppearanceEvent::Snapshot(snapshot) = &event.event;
+                self.appearance = snapshot.value;
             }
-            Err(_error) => {}
+            self.observe_on_demand_batch(&batch);
+            self.shell.apply_platform_batch(batch);
         }
         if !self.shell.paused() {
             platform.set_telemetry_interval(self.shell.telemetry_interval());
             let _ = platform.run_scheduled_refresh(unix_millis(SystemTime::now()));
         }
+        self.platform = Some(platform);
+        self.rescan_after_socket_control();
         self.drain_inventory_refreshes();
         self.reconcile_gpu_metric();
         self.reconcile_list_selection();
@@ -828,6 +835,7 @@ impl Session {
                 let effect = self.shell.confirm_smart_self_test();
                 self.queue(effect);
             }
+            Some(ConfirmationKind::SocketDisconnect) => self.confirm_socket_disconnect_overlay(),
             None => {}
         }
     }

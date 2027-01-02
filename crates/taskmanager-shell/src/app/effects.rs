@@ -20,7 +20,9 @@ use taskmanager_application::{
     ServiceUpdate, SessionControlOutcome, StartupControlOutcome, TelemetryInterval,
     TelemetryRefreshPolicyChange, UiEffect,
 };
-use taskmanager_application::{DirectoryUsageRequest, SmartControlRequest};
+use taskmanager_application::{
+    DirectoryUsageRequest, FileOccupationRequest, SmartControlRequest, SocketInventoryRequest,
+};
 
 impl SystemProjectionStore {
     /// Accept a correlated session-control outcome. Returns the outcome only
@@ -228,6 +230,17 @@ impl ShellApp {
                     format!("Directory usage scan {} cancel queued", scan_id.get())
                 }
             },
+            PlatformEffect::FileOccupation(FileOccupationRequest::Scan { .. }) => {
+                "File occupation scan queued".into()
+            }
+            PlatformEffect::SocketInventory(SocketInventoryRequest::Scan { .. }) => {
+                "Socket inventory scan queued".into()
+            }
+            PlatformEffect::SocketControl(request) => format!(
+                "Socket disconnect queued for {} ({})",
+                request.command.target.process.pid(),
+                request.command.target.connection.local
+            ),
             PlatformEffect::GpuEngineRows(request) => {
                 format!("GPU engine rows queued for {}", request.device_id.as_str())
             }

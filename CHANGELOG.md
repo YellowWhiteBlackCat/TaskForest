@@ -6,6 +6,68 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；0.x 阶段的
 次版本号可以承载破坏性变更。发布与 tag 规则见 [docs/RELEASE.md](docs/RELEASE.md)。
 
+## [0.8.0] — 进行中
+
+0.8.0 是当前开发窗口：**看得懂（诊断工作台）**。工作区版本已切到 `0.8.0-alpha1`；
+首个平台独立预发布为 `v0.8.0-alpha1-linux`（仅 Linux 自动打包验证，不代表真实设备
+安装/视觉验证完成），发布日期在窗口收口时补记。
+
+### 新增
+
+- **Typed 快照对比与导出（DIAG-0801）**：
+  - `taskforest-core::core::snapshot_diff` 覆盖 CPU、内存、磁盘、网络、GPU、进程、
+    服务与健康八组差异的真实事实：缺失端点保持 `None` 且不计算 delta，每个分组带
+    `Observed/Partial/Missing` 观测状态；跨主机对比保留 host 归属且不跨主机误配进程
+    身份；PID 复用在双方都有 live start token 时单独标记 `IdentityChanged`。
+  - 新增 `taskforest.snapshot-diff.v1` JSON 文档与确定性人类可读摘要；同主机两时间点、
+    跨主机同刻、缺观测与身份变化四类夹具及外部 JSON 解析测试覆盖。
+  - application 历史环记录来源身份、进程与服务集合并输出 diff 文档；shell 投影展示
+    设备指标、服务变化、身份变化与分组观测状态；app-host 新增
+    `snapshot_diff_export_runtime` 后台原子发布 worker；NSH/TUI 共享 History 面板新增
+    Export diff 入口与 typed 通知行；`history.snapshot-diff` evidence anchors 已登记。
+- **Chrome Trace / Perfetto 导出（DIAG-0802，进行中）**：
+  - `taskforest-core::core::trace_export` 从采样快照构造有界 Chrome Trace Event JSON：
+    CPU、内存、磁盘、网络、GPU 与进程 CPU/内存/线程计数 counter，缺失观测导出显式
+    `gap.*` 完成事件（`ph: "X"`）而不补零，时间戳统一为相对首个样本的单调微秒时间轴，
+    文档头带 `taskforest.trace.v1` schema 版本与来源身份元数据。
+  - 共享 CLI 新增 `--export-trace PATH`（`-` 输出到 stdout），在短有界采样窗口内导出。
+  - `taskmanager-application::trace_export` 提供无阻塞导出 port/session/reducer；
+    `taskmanager-app-host` 的 `trace_export_runtime` 后台 worker 负责编码与单文件原子
+    发布（有界队列、panic 隔离、可 join 的关闭）。
+  - NSH/TUI 共享的 History 快照差异面板新增 Export trace 入口与 typed 通知行，点击后
+    把已记录快照 ring 交给 worker，完成回执回到界面。
+  - 剩余：线程级事件与真实 capture/外部工具打开回执。
+- **诊断工作台共享词汇与证据契约（UIFRAME-157）**：
+  - `taskforest-core::core::diagnostic_workbench` 统一诊断证据状态
+    （`Observed` 与缺观测/无权限/不支持/外部阻塞四类不可用原因）及八类诊断导出
+    schema 描述符；快照差异与 Chrome Trace 复用各自导出的既有 schema 标识与版本。
+  - `taskmanager-application::diagnostic_workbench` 提供唯一诊断 projection 词汇、
+    时间线/图结构（保留缺失节点、缺失目标边与环检测）以及 capability、severity、
+    evidence-kind 与 graph-relation 的集中 i18n 解析。
+  - `taskmanager-ui-contract::diagnostic_workbench` 将八个诊断能力分别登记到唯一
+    `FeatureId`、共享场景 Token、默认严重度与证据类型；`taskmanager-shell` 统一
+    渲染投影摘要、时间线缺口与图缺失/环标记，NSH/TUI 不保存本地诊断词表。
+  - 新增中英文词条（capability/state/severity/evidence/relation/graph 标记）。
+
+### 依赖
+
+- **NSH 宿主升级到 0.12.0**：`taskmanager-nsh`、`taskmanager-nsh-surface` 与
+  `taskmanager-nsh-tui` 的 `nsh-core`/`nsh-base`/`nsh-platform-gpui`/
+  `nsh-platform-tui` 精确版本由 0.11.0 升级到 0.12.0，并同步 workspace lockfile。
+
+### 修复（0.7.2 发布后收口）
+
+- `taskmanager-app-host` 守护进程订阅 worker 增加有界读超时、可中断 shutdown、
+  bounded `try_send` 与可 join 的 stop/drop；daemon 不再虚报完整 facet 集，前端仅在
+  完整 facet 契约满足时进入 Daemon 模式，否则诚实保持 Standalone。
+- `taskforest-ipc` 订阅会话 ID 改为 hub 持有的单调分配器；outbound writer 强制 16 MiB
+  帧上限与 header/payload 一致性校验；timeout 判定归入 typed error。
+- coalesced progress 会续租 target lease。
+- TUI System Dashboard 的 `Tab`/`Shift+Tab`/`Enter` 改由共享 `SystemPlan` 驱动；
+  NSH Properties 修复窄屏正文与 label editor 可达性；长 label 按 core owner 上限验证。
+- 视觉证据脚本补齐来源校验与超时；`TM_REQUIRE_FRESH_CAPTURE_EVIDENCE` 保持 opt-in，
+  当前没有新的真实 TUI/NSH capture receipt。
+
 ## [0.7.2] — 2026-12-26
 
 0.7.2 修复 0.7.1 发布事务在 Linux arm64 原生 runner 上暴露的静态 TUI 打包缺陷。
