@@ -88,7 +88,7 @@ else
     WORKTREE_STATE=clean
 fi
 SOURCE_MANIFEST="$OUT_DIR/nsh-source-manifest.sha256"
-PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 \
+PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 300s python3 \
     "$REPO/scripts/frontend_source_manifest.py" \
     --frontend nsh --repo-root "$REPO" --output "$SOURCE_MANIFEST" >/dev/null
 SOURCE_MANIFEST_SHA256="$(sha256sum "$SOURCE_MANIFEST" | awk '{print $1}')"
@@ -491,7 +491,7 @@ if [[ "$CAPTURED" -eq 0 ]]; then
 fi
 
 RECEIPT="$OUT_DIR/nsh-capture-validation.json"
-PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 \
+PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 300s python3 \
     "$REPO/scripts/validate_nsh_evidence.py" \
     --repo-root "$REPO" --run-root "$OUT_DIR" \
     --metadata "$OUT_DIR/metadata.txt" \
@@ -499,7 +499,7 @@ PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 \
     --receipt "$RECEIPT" --current-worktree
 
 if [[ "$CUSTOM_OUT" -eq 0 ]]; then
-    PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 30s python3 \
+    PYTHONDONTWRITEBYTECODE=1 timeout --kill-after=5s 300s python3 \
         "$REPO/scripts/capture_publish.py" \
         --repo-root "$REPO" --frontend nsh --run-root "$OUT_DIR" --run-uuid "$RUN_ID"
 else
