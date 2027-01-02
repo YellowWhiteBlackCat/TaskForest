@@ -182,6 +182,7 @@ def validation_state(run_root: Path) -> str:
     path = _first_file(
         run_root,
         (
+            "nsh-capture-validation.json",
             "capture-validation.json",
             "bevy-capture-validation.json",
             "iced-capture-validation.json",
@@ -755,6 +756,17 @@ def self_test() -> int:
                 raise AssertionError(
                     "a single row receipt must not masquerade as the 204-row matrix"
                 )
+
+            nsh_run = repo / "target" / "nsh-evidence" / "runs" / "nsh-run"
+            nsh_run.mkdir(parents=True)
+            if validation_state(nsh_run) != "absent":
+                raise AssertionError("a run root without receipts must report absent")
+            (nsh_run / "nsh-capture-validation.json").write_text(
+                json.dumps({"schema_version": 1, "status": "pass"}),
+                encoding="utf-8",
+            )
+            if validation_state(nsh_run) != "pass":
+                raise AssertionError("a passing nsh validation receipt was not recognized")
     except (AssertionError, OSError, ReceiptError) as error:
         print(f"evidence_status.py self-test: FAIL: {error}", file=sys.stderr)
         return 1
